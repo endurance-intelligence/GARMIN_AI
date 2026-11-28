@@ -1,3 +1,4 @@
+import {coachRecoveryResponse} from './coachRecoveryResponse.mjs'
 import {coachRecoveryAdvice} from './coachRecoveryAdvice.mjs'
 import {buildCoachDailyBrief} from './coachDailyBrief.mjs'
 import {buildCoachProgressStory} from './coachProgressStory.mjs'
@@ -14,6 +15,7 @@ export const COACH_QUESTIONS=[
  {id:'load',label:'Wie ist meine aktuelle Trainingsbelastung?'},
  {id:'method',label:'Was bedeutet polarisiertes Training?'},
  {id:'recovery',label:'Wie sieht meine Erholung aus?'},
+ {id:'recoveryResponse',label:'Wie erhole ich mich nach lockeren und harten Läufen?'},
  {id:'progress',label:'Werde ich besser?'},
  {id:'goal',label:'Bin ich auf Kurs für mein Ziel?'},
  {id:'week',label:'Was steht diese Woche an?'},
@@ -31,6 +33,7 @@ export function resolveCoachQuestion(raw){
  if(/trainingsbelastung|wochenbelastung|trainingsumfang steigern|mehr umfang/.test(q))return 'load'
  if(/kilometer|\bkm\b|laufumfang|wochenumfang/.test(q)&&/woche|letzten 7 tage|letzten sieben tage|umfang/.test(q))return 'volume'
  if(/letzte[rmns]?\s+(lauf|läufe|läufen|training|einheit)|letztes mal|vergleich.*lauf|\bpace\b|durchschnittspuls|durchschnittliche herzfrequenz|wie schnell|wie weit.*gelaufen/.test(q))return 'lastRun'
+ if(/(erhol|regener|hrv|ruhepuls).*(nach.*(lauf|läuf|training|einheit)|locker.*hart|hart.*locker)|(nach.*(lauf|läuf|training|einheit)).*(erhol|regener|hrv|ruhepuls)/.test(q))return 'recoveryResponse'
  if(/gelernt|gedächtnis|historie|rpe|feeling|entscheidung|feedback|verträg/.test(q))return 'memory'
  if(/ziel|wettkampf|rennen|auf kurs|marathon|halbmarathon/.test(q))return 'goal'
  if(/woche|nächste tage|7 tage|wochenplan/.test(q))return 'week'
@@ -67,10 +70,11 @@ export function availableCoachQuestions({today,snapshot,plan,weather}={}){
  const hasVolume=snapshot.boards?.some(b=>b.start===coachMonday(today)&&Array.isArray(b.activities)&&b.activities.length<250)&&complete&&rows.filter(a=>dateOf(a)>=coachMonday(today)).every(a=>number(a.distance_m)&&a.distance_m>=0)
  const progress=buildCoachProgressStory({today,snapshot})
  const memory=buildCoachMemory({today,snapshot})
+ const response=coachRecoveryResponse({today,boards:snapshot.boards,health:snapshot.health})
  const permitted={today:plan.days.some(d=>d.date===today),weather:weather?.date===today&&typeof weather.text==='string'&&!!weather.text.trim(),
  lastRun:rows.some(a=>number(a.distance_m)&&a.distance_m>0&&number(a.duration_s)&&a.duration_s>0),
  volume:hasVolume,load:complete&&number(training.runKm7)&&number(training.previousRunKm7),
- method:true,recovery:recovery.latestDay===today&&recovery.comparable>=2,
+ method:true,recovery:recovery.latestDay===today&&recovery.comparable>=2,recoveryResponse:!!response,
  progress:progress?.status==='complete'&&progress.activeWeeks>0,
  goal:!!snapshot.goal?.goal?.race_name&&!!snapshot.goal?.goal?.race_date&&complete,
  week:plan.days.some(d=>d.date>=today),memory:memory.entries.some(x=>x.outcome==='matched')||!!plan.fourWeekReview?.workoutTolerance?.some(t=>t.rated>=3)}
@@ -154,6 +158,23 @@ export function answerCoachQuestion({topic,today,snapshot,plan,weather,query,pre
  if(topic==='recovery'){
   const r=coachRecoveryAdvice({today,history:Array.isArray(snapshot.health?.longRecoveryMetrics)?snapshot.health.longRecoveryMetrics:snapshot.health?.metrics,plan,context:snapshot.life?.context,training:snapshot.health?.training})
   return answer(r.title,[r.advice,r.tip,r.bodyCheck],'Garmin-Erholungswerte, Verlauf und Belastung','decision',[r.evidence,r.planText])
+ }
+ if(topic==='recoveryResponse'){
+  const r=coachRecoveryResponse({today,boards:snapshot.boards,health:snapshot.health})
+  if(!r)return answer('Für einen persönlichen Vergleich fehlen mir noch Messpaare.',[
+   'Ich benötige jeweils mindestens drei locker und drei sehr hart bewertete Läufe aus mindestens zwei Kalenderwochen je Gruppe. Dazu gehören gültige HRV- und Ruhepulswerte am Lauf- und Folgetag. Weitere Trainingseinheiten am Lauftag schließe ich aus.'
+  ],'Garmin · persönliche Regenerations-Lernschleife','decision')
+  const signed=n=>(n>0?'+':'')+format(n)
+  const line=(name,v)=>name+': HRV '+signed(v.hrvDelta)+' ms, Ruhepuls '+signed(v.pulseDelta)+' bpm (Median aus '+v.count+' Läufen).'
+  return answer('So reagierst du nach unterschiedlich anstrengenden Läufen.',[
+   line('Locker bewertet (RPE 1–4)',r.low),
+   line('Sehr hart bewertet (RPE 8–10)',r.high),
+   'Das sind Veränderungen vom Lauftag zum Folgetag, keine gesicherte Ursache. Schlaf, Stress und andere Einflüsse wirken ebenfalls mit.',
+   plan.attention?'Deine aktuelle Tagesempfehlung hat Vorrang. Kein zusätzliches hartes Training aus dem Rückblick ableiten.':'Ich nutze den Vergleich zur Beobachtung deiner Erholung. Daraus allein folgt keine Änderung des Trainingsplans.'
+  ],'Garmin · persönliche Regenerations-Lernschleife','decision',[
+   'Vergleich innerhalb der letzten 28 Kalendertage. Locker: '+r.low.weeks+' Kalenderwochen; sehr hart: '+r.high.weeks+' Kalenderwochen.',
+   'Nur Tage mit einem aufgezeichneten Lauf, gültiger Garmin-RPE und gepaarten Messwerten. Keine zusätzliche Dateneingabe.'
+  ])
  }
  if(topic==='progress'){
   const progress=buildCoachProgressStory({today,snapshot})
