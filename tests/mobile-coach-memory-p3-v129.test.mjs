@@ -58,3 +58,19 @@ test('both Coach and calendar proposal paths persist the rationale',()=>{
  assert.match(read('src/components/CoachSevenDay.tsx'),/<CoachMemoryCard/)
  assert.equal(buildCoachMemory({today,snapshot:null}).status,'unavailable')
 })
+
+test('memory links validated next-day recovery only to an actually matched run',()=>{
+ const f=fixture()
+ f.boards[0].manual=[]
+ f.health={training:{historyStatus:'complete',truncated:false},metrics:[
+  {metric_date:'2026-11-16',hrv_ms:48,resting_heart_rate:42},
+  {metric_date:'2026-11-17',hrv_ms:44,resting_heart_rate:45},
+  {metric_date:'2026-11-18',hrv_ms:47,resting_heart_rate:43},
+  {metric_date:'2026-11-19',hrv_ms:48,resting_heart_rate:42}]}
+ const m=buildCoachMemory({today,snapshot:f})
+ assert.equal(m.entries.find(x=>x.id==='a').recovery?.activityId,'x')
+ assert.equal(m.entries.find(x=>x.id==='a').recovery?.hrv,-4)
+ assert.ok(m.entries.filter(x=>x.id!=='a').every(x=>x.recovery===null))
+ f.boards[0].manual.push({session_date:'2026-11-16',kind:'rowing'})
+ assert.equal(buildCoachMemory({today,snapshot:f}).entries.find(x=>x.id==='a').recovery,null)
+})
