@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {answerCoachQuestion,availableCoachQuestions,resolveCoachQuestion} from '../src/lib/askCoach.mjs'
 import {coachRecoveryResponse} from '../src/lib/coachRecoveryResponse.mjs'
 const today='2026-11-28',d=i=>new Date(Date.parse(today+'T12:00:00Z')-i*86400000).toISOString().slice(0,10)
 const mk=()=>{
@@ -29,4 +30,20 @@ test('manual activity on another day does not invalidate the whole ISO week',()=
  assert.ok(coachRecoveryResponse(x))
  x.boards[0].manual.push({session_date:d(4),kind:'rowing'})
  assert.equal(coachRecoveryResponse(x),null)
+})
+
+test('local Coach answers from the same observed recovery pattern and hides unavailable question',()=>{
+ const x=mk()
+ const snapshot={health:x.health,boards:x.boards,plans:{entries:[]},goal:{},life:{context:{}}}
+ const plan={today,days:[{date:today,kind:'easy',title:'Locker',reason:'Test',minutes:30}],signals:[],attention:true}
+ const req={today,snapshot,plan}
+ assert.ok(availableCoachQuestions(req).some(q=>q.id==='recoveryResponse'))
+ assert.equal(resolveCoachQuestion('Wie erhole ich mich nach lockeren und harten Läufen?'),'recoveryResponse')
+ const r=answerCoachQuestion({...req,topic:'recoveryResponse'})
+ assert.match(r.body[0],/HRV \+2 ms, Ruhepuls -1 bpm/)
+ assert.match(r.body[1],/HRV -10 ms, Ruhepuls \+5 bpm/)
+ assert.match(r.body.join(' '),/keine gesicherte Ursache/)
+ const insufficient={...req,snapshot:{...snapshot,health:{...x.health,metrics:[]}}}
+ assert.ok(!availableCoachQuestions(insufficient).some(q=>q.id==='recoveryResponse'))
+ assert.match(answerCoachQuestion({...insufficient,topic:'recoveryResponse'}).title,/fehlen/)
 })
