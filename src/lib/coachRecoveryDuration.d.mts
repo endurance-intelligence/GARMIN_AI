@@ -1,0 +1,2 @@
+export type RecoveryDuration={count:number;weeks:number;day2:number;day3:number;notByDay3:number}
+export function coachRecoveryDuration(input:{today:string;boards:unknown;health:unknown}):RecoveryDuration|null
