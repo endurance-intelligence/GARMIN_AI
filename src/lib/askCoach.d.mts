@@ -1,5 +1,5 @@
 import type {SevenDayPlan} from './coachSevenDay.mjs'
-export type CoachTopic='today'|'recovery'|'progress'|'goal'|'week'|'memory'|'symptoms'|'weather'|'lastRun'|'volume'|'load'|'method'
+export type CoachTopic='today'|'recovery'|'recoveryResponse'|'progress'|'goal'|'week'|'memory'|'symptoms'|'weather'|'lastRun'|'volume'|'load'|'method'
 export type CoachAnswer={title:string;body:string[];details?:string[];source:string;action:'decision'|'progress'|'goals'|'symptoms'|null}
 export declare const COACH_QUESTIONS:Array<{id:CoachTopic;label:string}>
 export declare function resolveCoachQuestion(raw:unknown):CoachTopic|null
