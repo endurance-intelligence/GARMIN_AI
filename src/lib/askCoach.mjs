@@ -1,4 +1,4 @@
-import {coachRecoveryResponse} from './coachRecoveryResponse.mjs'
+import {coachRecoveryResponse,recoveryResponsePairs} from './coachRecoveryResponse.mjs'
 import {coachRecoveryAdvice} from './coachRecoveryAdvice.mjs'
 import {buildCoachDailyBrief} from './coachDailyBrief.mjs'
 import {buildCoachProgressStory} from './coachProgressStory.mjs'
@@ -113,8 +113,10 @@ export function answerCoachQuestion({topic,today,snapshot,plan,weather,query,pre
   const filtered=yesterday?rows.filter(a=>dateOf(a)===coachAddDays(today,-1)):rows
   if(!filtered.length)return answer('Kein passender Garmin-Lauf in den geladenen Daten.',['Fehlende Aufzeichnungen sind kein Beweis für einen Ruhetag.'],'Garmin','progress')
   const a=filtered[0],b=filtered[1],rpe=normalizeGarminRpe(a.rpe_raw),feeling=garminFeelingLabel(a.feeling_raw)
+  const pair=recoveryResponsePairs({today,boards:snapshot.boards,health:snapshot.health}).find(p=>p.activityId===String(a.activity_id))
   return answer(yesterday?'Dein letzter aufgezeichneter Lauf von gestern.':compare?'Deine letzten aufgezeichneten Läufe.':'Dein letzter aufgezeichneter Lauf.',[
    runLine(a),rpe!==null?'Deine Anstrengung: '+rpe+'/10.':'Keine Garmin-RPE-Bewertung vorhanden.',feeling?'Dein Gefühl: '+feeling+'.':'',
+   pair?'Am Folgetag ('+pair.nextDate+'): HRV '+format(pair.hrvBefore)+' → '+format(pair.hrvAfter)+' ms, Ruhepuls '+format(pair.pulseBefore)+' → '+format(pair.pulseAfter)+' bpm. Gemessene Tageswerte, keine nachgewiesene Wirkung des Laufs.':'',
    compare?(b?runLine(b):'Kein weiterer passender Lauf verfügbar.'):'',
    compare?'Unterschiedliche Strecke, Höhenmeter, Wetter und Trainingsziel können Tempo und Puls beeinflussen. Daraus allein folgt kein Leistungsfortschritt.':'Tempo und Puls allein entscheiden nicht, ob die Einheit ihren Trainingszweck erfüllt hat.'
   ],'Aufgezeichnete Garmin-Aktivitäten · geladener Zeitraum','progress')

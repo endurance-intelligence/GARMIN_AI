@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {answerCoachQuestion,availableCoachQuestions,resolveCoachQuestion} from '../src/lib/askCoach.mjs'
-import {coachRecoveryResponse} from '../src/lib/coachRecoveryResponse.mjs'
+import {coachRecoveryResponse,recoveryResponsePairs} from '../src/lib/coachRecoveryResponse.mjs'
 const today='2026-11-28',d=i=>new Date(Date.parse(today+'T12:00:00Z')-i*86400000).toISOString().slice(0,10)
 const mk=()=>{
  const boards=[5,12,19,26,33].map(i=>({start:d(i),activities:[],manual:[]}))
@@ -46,4 +46,29 @@ test('local Coach answers from the same observed recovery pattern and hides unav
  const insufficient={...req,snapshot:{...snapshot,health:{...x.health,metrics:[]}}}
  assert.ok(!availableCoachQuestions(insufficient).some(q=>q.id==='recoveryResponse'))
  assert.match(answerCoachQuestion({...insufficient,topic:'recoveryResponse'}).title,/fehlen/)
+})
+
+test('single-session recovery details need valid pairs but not RPE or a learned population',()=>{
+ const x=mk(),run=x.boards.flatMap(b=>b.activities).find(a=>a.activity_id==='4')
+ run.rpe_raw=null
+ const pair=recoveryResponsePairs(x).find(p=>p.activityId==='4')
+ assert.deepEqual([pair.date,pair.nextDate,pair.rpe,pair.hrvBefore,pair.hrvAfter,pair.pulseBefore,pair.pulseAfter],[d(4),d(3),null,50,52,45,44])
+ assert.equal(coachRecoveryResponse(x),null)
+ const snapshot={health:x.health,boards:x.boards,plans:{entries:[]},goal:{},life:{context:{}}}
+ const plan={today,days:[{date:today,kind:'easy',title:'Locker',reason:'Test',minutes:30}]}
+ const a=answerCoachQuestion({topic:'lastRun',today,snapshot,plan})
+ assert.match(a.body.join(' '),/Am Folgetag.*HRV 50 → 52 ms, Ruhepuls 45 → 44 bpm/)
+ x.boards[0].manual.push({session_date:d(4),kind:'rowing'})
+ assert.ok(!recoveryResponsePairs(x).some(p=>p.activityId==='4'))
+})
+test('recovery pair is withheld with duplicate dates or activities, future or missing measurements',()=>{
+ const x=mk()
+ x.health.metrics.push({...x.health.metrics.find(r=>r.metric_date===d(3))})
+ assert.ok(!recoveryResponsePairs(x).some(p=>p.activityId==='4'))
+ const y=mk()
+ y.boards[0].activities.push({...y.boards[0].activities[0],activity_id:'other'})
+ assert.ok(!recoveryResponsePairs(y).some(p=>p.activityId==='4'))
+ const z=mk()
+ z.health.metrics=z.health.metrics.filter(r=>r.metric_date!==d(3))
+ assert.ok(!recoveryResponsePairs(z).some(p=>p.activityId==='4'))
 })
