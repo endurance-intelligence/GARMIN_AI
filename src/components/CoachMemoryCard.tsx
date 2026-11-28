@@ -4,6 +4,7 @@ import {buildCoachMemory} from '../lib/coachMemory.mjs'
 import '../styles/coach-four-weeks.css'
 
 const date=(s:string)=>s.slice(8,10)+'.'+s.slice(5,7)+'.'+s.slice(0,4)
+const fmt=(n:number)=>n.toLocaleString('de-DE',{maximumFractionDigits:1})
 const stateLabel={draft:'Entwurf',pending:'Freigegeben',confirmed:'Bestätigt',cancelled:'Abgebrochen'}
 export function CoachMemoryCard({today,snapshot}:{today:string;snapshot:CoachSnapshot}){
  const memory=useMemo(()=>buildCoachMemory({today,snapshot}),[today,snapshot])
@@ -35,6 +36,9 @@ export function CoachMemoryCard({today,snapshot}:{today:string;snapshot:CoachSna
       entry.outcome==='cancelled'?'Plan wurde abgebrochen.':
       entry.outcome==='unavailable'?'Garmin-Historie für diesen Tag nicht verfügbar.':
       'Keine eindeutige Garmin-Zuordnung. Kein Trainingsausfall unterstellt.'}</p>
+     {entry.recovery&&<p><strong>Erholung am Folgetag · {date(entry.recovery.nextDate)}</strong>
+      HRV {fmt(entry.recovery.hrvBefore)} → {fmt(entry.recovery.hrvAfter)} ms · Ruhepuls {fmt(entry.recovery.pulseBefore)} → {fmt(entry.recovery.pulseAfter)} bpm.
+      {' '}Beobachtete Tageswerte, kein Nachweis der Wirkung der Empfehlung.</p>}
      {entry.outcome==='matched'&&<p className="cfw-muted">Zeitlich plausibler Abgleich, kein Beweis gleicher Intensität oder Wirksamkeit.</p>}
     </article>)}</div>}
    <div className="cfw-next">

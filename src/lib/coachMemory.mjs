@@ -1,3 +1,4 @@
+import {recoveryResponsePairs} from './coachRecoveryResponse.mjs'
 import {buildCoachSessionBridge} from './coachSessionBridge.mjs'
 
 const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&
@@ -27,6 +28,7 @@ export function buildCoachMemory({today,snapshot}={}){
  const historyFrom=validDate(snapshot.plans.historyFrom)?snapshot.plans.historyFrom:null
  const allPlans=snapshot.plans.entries
  const bridge=buildCoachSessionBridge({today,boards:snapshot.boards,plans:allPlans,limit:null})
+ const recoveryById=new Map(recoveryResponsePairs({today,boards:snapshot.boards,health:snapshot.health}).map(p=>[p.activityId,p]))
  const actuals=new Map()
  for(const item of bridge.items){
   if(item.match.status==='matched'&&item.match.plan)
@@ -43,10 +45,11 @@ export function buildCoachMemory({today,snapshot}={}){
    !['draft','pending','confirmed','cancelled'].includes(p.state))continue
   ids.add(String(p.id))
   const actual=['pending','confirmed'].includes(p.state)?actuals.get(String(p.id)):null
+  const recovery=actual?recoveryById.get(actual.id)??null:null
   const reason=typeof s.coachReason==='string'&&s.coachReason.trim()?boundedCoachReason(s.coachReason):null
   entries.push({id:String(p.id),date:d,title:String(p.title||s.title||'Coach-Workout'),
    state:p.state,kind:typeof s.coachKind==='string'?s.coachKind:null,
-   plannedMinutes:duration(s),reason,
+   plannedMinutes:duration(s),reason,recovery,
    outcome:actual?'matched':p.state==='draft'?'draft':p.state==='cancelled'?'cancelled':
     bridge.status==='unavailable'||!covered(d)?'unavailable':'unlinked',
    actual:actual?{minutes:actual.durationMinutes,distanceKm:actual.distanceKm,
