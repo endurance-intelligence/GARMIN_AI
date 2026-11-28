@@ -1,6 +1,7 @@
 import {useMemo} from 'react'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
 import {buildCoachSessionBridge} from '../lib/coachSessionBridge.mjs'
+import {recoveryResponsePairs} from '../lib/coachRecoveryResponse.mjs'
 import {Icon} from './Icon'
 import '../styles/coach-session-bridge.css'
 
@@ -20,6 +21,7 @@ export function CoachSessionBridge({snapshot,today,onOpenSession}:{
  const overview=useMemo(()=>buildCoachSessionBridge({
   boards:snapshot.boards,plans:snapshot.plans.entries,today,limit:4
  }),[snapshot,today])
+ const recovery=useMemo(()=>new Map(recoveryResponsePairs({today,boards:snapshot.boards,health:snapshot.health}).map(p=>[p.activityId,p])),[snapshot,today])
  if(overview.status==='unavailable')return <section className="csb-root" aria-label="Coach und Session Daten">
   <p className="csb-info">Garmin-Einheiten oder Trainingsplan nicht vollständig verfügbar.
    Kein Plan-Ist-Ergebnis ohne Daten.</p>
@@ -37,6 +39,7 @@ export function CoachSessionBridge({snapshot,today,onOpenSession}:{
   </p>:<div className="csb-list">{overview.items.map(item=>{
    const matched=item.match.status==='matched'&&item.match.plan
    const plan=matched?item.match.plan:null
+   const pair=recovery.get(item.id)
    return <article className="csb-item" key={item.id}>
     <div className="csb-top">
      <span>{labelDate(item.date)} · {time(item.date)} Uhr</span>
@@ -56,6 +59,9 @@ export function CoachSessionBridge({snapshot,today,onOpenSession}:{
     </p>:item.match.status==='no-plan'?<p className="csb-subtle">
      Kein zugehöriges freigegebenes Coach-Workout gefunden. Das ist keine ausgelassene Einheit.
     </p>:<p className="csb-subtle">{item.match.reason}</p>}
+    {pair&&<details className="csb-recovery"><summary>Erholung am Folgetag · {labelDate(pair.nextDate)}</summary>
+     <p>HRV: {fmt(pair.hrvBefore)} → {fmt(pair.hrvAfter)} ms · Ruhepuls: {fmt(pair.pulseBefore)} → {fmt(pair.pulseAfter)} bpm</p>
+     <small>Gemessene Tageswerte, kein Nachweis einer Wirkung dieses Laufs. Weitere Einflüsse sind möglich.</small></details>}
     <button type="button" className="csb-open" onClick={()=>onOpenSession(item.id)}>
      <Icon name="activity"/> In Session Analyst öffnen <Icon name="arrow-up-right"/>
     </button>
