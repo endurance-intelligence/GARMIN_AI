@@ -105,12 +105,12 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    <p>{detail.entry.sourceNotes}</p>
    <button type="button" onClick={()=>setShowPhoto(v=>!v)}>{showPhoto?'Originalbild ausblenden':'Originalbild anzeigen'}</button>
    {showPhoto&&<img alt="Originale ORC-Trainingsgrafik" src={'data:'+detail.image_content_type+';base64,'+detail.image_base64}/>}
-   <label>Gruppe<select value={group} onChange={e=>{setGroup(Number(e.target.value));resetPace()}}>{detail.entry.workout.groups.map((g,i)=><option key={i} value={i}>{g.name}</option>)}</select></label>
-   <label>Tempo auswählen<select value={paceMode} onChange={e=>{setPaceMode(e.target.value==='own'?'own':'group');setAnchorIndex(-1);setOwnPace('');setJogPace('')}}>
+   <label>Gruppe<select aria-label="Trainingsgruppe" value={group} onChange={e=>{setGroup(Number(e.target.value));resetPace()}}>{detail.entry.workout.groups.map((g,i)=><option key={i} value={i}>{g.name}</option>)}</select></label>
+   <label>Tempo auswählen<select aria-label="Tempo auswählen" value={paceMode} onChange={e=>{setPaceMode(e.target.value==='own'?'own':'group');setAnchorIndex(-1);setOwnPace('');setJogPace('')}}>
     <option value="group">Originale Gruppen-Pace</option><option value="own">Eigene Pace</option>
    </select></label>
    {paceMode==='own'&&<>
-    <label>Referenzintervall<select value={effectiveAnchor} onChange={e=>setAnchorIndex(Number(e.target.value))}>
+    <label>Referenzintervall<select aria-label="Referenzintervall" value={effectiveAnchor} onChange={e=>setAnchorIndex(Number(e.target.value))}>
      {anchors.length===0&&<option value={-1}>Keine eindeutige Pace vorhanden</option>}
      {anchors.map(({step,index})=><option key={index} value={index}>{'L'+chosen.steps.slice(0,index+1).filter(s=>s.kind==='run').length+' · '+formatPace(step.paceSecondsPerKm)+' min/km'}</option>)}
     </select></label>
