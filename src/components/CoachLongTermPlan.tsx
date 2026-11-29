@@ -10,7 +10,11 @@ import '../styles/coach-long-term.css'
 
 const short=(date:string)=>date.slice(8,10)+'.'+date.slice(5,7)+'.'
 const interval=(week:LongTermWeek)=>short(week.start)+' – '+short(week.end)
-const phaseIcon=(week:LongTermWeek)=>week.isRaceWeek?'flag':week.phase==='recovery'||week.phase==='paused'?'heart-pulse':week.phase==='taper'?'activity':'footprints'
+// A deload is a load decision, not a new training phase. Preserve race/taper/recovery/pause labels.
+const isDeload=(week:LongTermWeek)=>week.deload===true&&!week.isRaceWeek&&['base','build','specific','peak'].includes(week.phase)
+const weekLabel=(week:LongTermWeek)=>isDeload(week)?'Entlastungswoche':week.phaseLabel
+const weekStyle=(week:LongTermWeek)=>isDeload(week)?'recovery':week.phase
+const phaseIcon=(week:LongTermWeek)=>week.isRaceWeek?'flag':isDeload(week)||week.phase==='recovery'||week.phase==='paused'?'heart-pulse':week.phase==='taper'?'activity':'footprints'
 export function CoachLongTermPlan({today,snapshot}:{
  today:string;snapshot:CoachSnapshot
 }){
@@ -35,22 +39,22 @@ export function CoachLongTermPlan({today,snapshot}:{
   {plan.weeks.length===0?<p className="cltp-empty">{plan.message}</p>:<>
    <div className="cltp-roadmap-caption"><span>Deine Wochen</span><small>Woche auswählen</small></div>
    <div className="cltp-roadmap" role="group" aria-label="Trainingswoche auswählen">
-    {plan.weeks.map(w=><button type="button" key={w.start} className={'cltp-step cltp-step-'+w.phase+(w.isCurrent?' is-current':'')+(w.isRaceWeek?' is-race':'')+(week?.start===w.start?' is-selected':'')}
+    {plan.weeks.map(w=><button type="button" key={w.start} className={'cltp-step cltp-step-'+weekStyle(w)+(w.isCurrent?' is-current':'')+(w.isRaceWeek?' is-race':'')+(week?.start===w.start?' is-selected':'')}
      aria-pressed={week?.start===w.start} aria-current={w.isCurrent?'date':undefined}
-     aria-label={'Woche '+w.index+', '+interval(w)+', '+w.phaseLabel+(w.isRaceWeek?', Zielwoche':'')}
+     aria-label={'Woche '+w.index+', '+interval(w)+', '+weekLabel(w)+(w.isRaceWeek?', Zielwoche':'')}
      onClick={()=>setSelection({identity,start:w.start})}>
      <span className="cltp-step-top"><small>W{String(w.index).padStart(2,'0')}</small><Icon name={phaseIcon(w)}/></span>
-     <strong>{w.phaseLabel}</strong>
+     <strong>{weekLabel(w)}</strong>
      <span className="cltp-step-date">{interval(w)}</span>
      <span className="cltp-step-marker">{w.isCurrent?'JETZT':w.isRaceWeek?'DEIN ZIEL':' '}</span>
     </button>)}
    </div>
-   {week&&<div className={'cltp-focus cltp-step-'+week.phase} aria-live="polite">
+   {week&&<div className={'cltp-focus cltp-step-'+weekStyle(week)} aria-live="polite">
     <div className="cltp-focus-top"><div><div className="cltp-focus-meta">WOCHE {String(week.index).padStart(2,'0')} <span>· {interval(week)}</span></div>
-      <h3>{week.key}</h3></div><span className="cltp-focus-status"><Icon name={phaseIcon(week)}/>{week.phaseLabel}</span></div>
+      <h3>{week.key}</h3></div><span className="cltp-focus-status"><Icon name={phaseIcon(week)}/>{weekLabel(week)}</span></div>
     <p className="cltp-focus-copy">{week.focus}</p>
     <div className="cltp-focus-metrics">
-     <div><small>LAUFUMFANG</small><strong>{week.targetKm!==null?week.targetKm.low+'–'+week.targetKm.high:'—'}{week.targetKm!==null&&<em> km</em>}</strong><span>{week.targetKm!==null?'Grobe Orientierung':week.isRaceWeek?'Keine normale Laufwoche':week.phase==='recovery'?'Erholung hat Vorrang':'Noch keine feste Vorgabe'}</span></div>
+     <div><small>LAUFUMFANG</small><strong>{week.targetKm!==null?week.targetKm.low+'–'+week.targetKm.high:'—'}{week.targetKm!==null&&<em> km</em>}</strong><span>{week.targetKm!==null?'Grobe Orientierung':week.isRaceWeek?'Keine normale Laufwoche':(week.phase==='recovery'||isDeload(week))?'Erholung hat Vorrang':'Noch keine feste Vorgabe'}</span></div>
      <div><small>LANGER LAUF</small><strong>{week.longRunMinutes!==null?week.longRunMinutes:'—'}{week.longRunMinutes!==null&&<em> min</em>}</strong><span>{week.longRunMinutes!==null?'Ungefähr':'Nicht vorgegeben'}</span></div>
      <div><small>INTENSITÄT</small><strong>{week.qualityOptions>0?'Bis '+week.qualityOptions:'0'}</strong><span>{week.qualityOptions>0?'Harte Option · sonst locker':'Keine zusätzliche harte Einheit'}</span></div>
     </div>
