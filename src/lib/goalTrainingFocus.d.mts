@@ -10,3 +10,5 @@ export function buildGoalSupplement(input:{today:string;profile:GoalProfile;days
 
 export function buildDailyTrainingAlternatives(input:Parameters<typeof buildGoalSupplement>[0]):GoalSupplementSuggestion[]
 export function trainingAlternativeForDate(plan:import('./coachSevenDay.mjs').SevenDayPlan|null|undefined,date:string):GoalSupplementSuggestion|null
+
+export function recentCrossSportLoad(input:{today:string;evidence:unknown}):{date:string;until:string;description:string;kind:string;rpe:number|null}|null

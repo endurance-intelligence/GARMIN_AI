@@ -2,6 +2,7 @@
  * Phase targets are coaching heuristics, not validated individual prescriptions.
  * Complementary sessions are optional alternatives, not extra training or automatic calendar writes.
  */
+import {normalizeGarminRpe} from './garminPerception.mjs'
 import {hasEquipment,normalizeEquipmentProfile} from './equipmentProfile.mjs'
 import {buildTreadmillSession} from './treadmillTraining.mjs'
 const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(d+'T12:00:00Z').toISOString().slice(0,10)===d
@@ -61,10 +62,10 @@ function activityKind(s){
  s=String(s||'').toLowerCase()
  if(/strength|weight|stabi/.test(s))return 'strength'
  if(/mobility|yoga|pilates/.test(s))return 'mobility'
- if(/rowing/.test(s))return 'rowing'
- if(/cycling|biking/.test(s))return 'cycling'
+ if(/rowing|rower/.test(s))return 'rowing'
+ if(/cycling|biking|bike/.test(s))return 'cycling'
  if(/soccer|football/.test(s))return 'football'
- if(/running|trail_run|treadmill/.test(s))return 'running'
+ if(/running|trail_run|treadmill|ultra_run/.test(s))return 'running'
  return 'other'
 }
 export function crossTrainingEvidence({today,boards}={}){
@@ -79,8 +80,7 @@ export function crossTrainingEvidence({today,boards}={}){
    const key='g:'+a.activity_id
    if(seen.has(key))continue
    seen.add(key)
-   const raw=a.rpe_raw
-   const rpe=finite(raw)?(raw>10?raw/10:raw):null
+   const rpe=normalizeGarminRpe(a.rpe_raw)
    rows.push({date,kind,minutes:a.duration_s/60,rpe,source:'Garmin'})
   }
  }
@@ -90,13 +90,28 @@ export function crossTrainingEvidence({today,boards}={}){
    if(!validDate(date)||date<recent||date>today||a.id==null||seen.has(key)||!finite(a.duration_minutes)||a.duration_minutes<=0)continue
    seen.add(key)
    if(rows.some(r=>r.source==='Garmin'&&r.date===date&&r.kind===kind))continue
-   rows.push({date,kind,minutes:a.duration_minutes,rpe:finite(a.rpe)?a.rpe:null,source:'Manuell'})
+   rows.push({date,kind,minutes:a.duration_minutes,rpe:Number.isInteger(a.rpe)&&a.rpe>=1&&a.rpe<=10?a.rpe:null,source:'Manuell'})
   }
  }
  const seven=rows.filter(r=>r.date>=begin)
  const count=kind=>complete?new Set(seven.filter(r=>r.kind===kind).map(r=>r.date)).size:null
  const recentHard=seven.some(r=>r.date>=add(today,-1)&&(r.kind==='football'||(r.rpe!==null&&r.rpe>=8)))
  return {complete,strengthDays:count('strength'),rowingDays:count('rowing'),cyclingDays:count('cycling'),footballDays:count('football'),minutes:complete?Math.round(seven.reduce((s,r)=>s+r.minutes,0)):null,recentHard,rows}
+}
+/** Recent high effort in another sport is evidence, not equivalent running mileage.
+ * A football session without a rating is a possible hard load, never invented RPE.
+ * Use a short calendar-day guard, independent of configured training rhythm. */
+export function recentCrossSportLoad({today,evidence}={}){
+ if(!validDate(today)||!Array.isArray(evidence?.rows))return null
+ const labels={football:'Fußball',rowing:'Rudern',cycling:'Radfahren',strength:'Krafttraining'}
+ const matches=evidence.rows.filter(r=>r&&Object.hasOwn(labels,r.kind)&&
+  validDate(r.date)&&r.date>=add(today,-1)&&r.date<=today&&finite(r.minutes)&&r.minutes>0&&
+  (r.rpe!==null&&Number.isInteger(r.rpe)&&r.rpe>=7&&r.rpe<=10||
+   r.kind==='football'&&r.rpe===null))
+ if(!matches.length)return null
+ const latest=[...matches].sort((a,b)=>b.date.localeCompare(a.date)||(b.rpe??0)-(a.rpe??0))[0]
+ const description=labels[latest.kind]+' · '+Math.round(latest.minutes)+' Min. · '+(latest.rpe===null?'Anstrengung unbekannt; mögliche intensive Belastung':'RPE '+latest.rpe+'/10')
+ return {date:latest.date,until:add(latest.date,1),description,kind:latest.kind,rpe:latest.rpe}
 }
 export function buildGoalSupplement({today,profile,days,boards,protectedPhase,qualityDay,equipment,candidateDate}={}){
  const evidence=crossTrainingEvidence({today,boards})
