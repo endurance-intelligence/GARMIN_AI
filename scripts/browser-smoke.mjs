@@ -416,6 +416,36 @@ try{
  assert.equal(variantSource.workout.groups[0].steps.length,9,'original unchanged')
  assert.deepEqual(variant.errors,[])
  await variant.ctx.close()
+ const rangeSource=structuredClone(librarySource)
+ rangeSource.number=8
+ rangeSource.individualRule={anchor:'work_pace',offsetSecondsPerKm:0,recoveryOffsetFromWork:[20,25]}
+ rangeSource.sourceNotes='Je Paar 400 m schnell + 400 m Float. Trinkpause nach Hälfte zusätzlich, nicht Ersatz der Float-Strecke; Grafik zeigt Paare. Vor Export prüfen.'
+ rangeSource.workout.title='Range Fixture'
+ rangeSource.workout.groups=[{name:'Wolf',notes:'',steps:Array.from({length:12},(_,i)=>[
+  {kind:'run',distanceMeters:400,durationSeconds:null,paceSecondsPerKm:270,notes:''},
+  {kind:'recovery',distanceMeters:400,durationSeconds:null,paceSecondsPerKm:290,notes:'Zügige Pause: 4:50–4:55 min/km'},
+  ...(i===5?[{kind:'recovery',distanceMeters:null,durationSeconds:60,paceSecondsPerKm:null,notes:'Trinkpause'}]:[])
+ ]).flat()}]
+ const rangeFlow={...libraryFlow,plan:null,writes:[],savedArchive:null,librarySource:rangeSource}
+ const range=await context('owner',390,844,rangeFlow)
+ await range.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
+ await range.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
+ await range.page.getByRole('button',{name:'Aus Bibliothek auswählen',exact:false}).click()
+ await range.page.locator('.wa-orc-list').getByRole('button',{name:/Range Fixture.*Prüfung offen/}).click()
+ await range.page.getByLabel('Tempo auswählen',{exact:true}).selectOption('own')
+ await range.page.getByLabel('Eigene Belastungs-Pace (min/km)',{exact:true}).fill('5:30')
+ const rangeTake=range.page.getByRole('button',{name:/Eigene Pace prüfen & für/})
+ assert.ok(await rangeTake.isDisabled(),'range requires explicit selection')
+ await range.page.getByLabel('Float-Abstand',{exact:true}).selectOption('23')
+ assert.ok(await rangeTake.isEnabled())
+ assert.equal(await range.page.locator('.wa-orc-detail ol li').count(),25)
+ assert.equal(await range.page.locator('.wa-orc-detail ol li').filter({hasText:'Float-Bereich 5:50–5:55'}).count(),12)
+ assert.equal(await range.page.locator('.wa-orc-detail ol li').filter({hasText:'Trinkpause'}).count(),1)
+ await rangeTake.click()
+ await range.page.getByRole('dialog',{name:'Trainertraining prüfen'}).getByText('Prüfung offen: Bitte die Angaben dieser Gruppe mit dem Originalbild vergleichen.').waitFor()
+ assert.deepEqual(rangeFlow.writes,[])
+ assert.deepEqual(range.errors,[])
+ await range.ctx.close()
  console.log('Library browser workflow passed: original selection, review, chosen group, save then calendar draft, no remote publish.')
 
  console.log('Browser smoke passed: anonymous, denied, isolated owner navigation, three viewports, manual session selection.')
