@@ -52,8 +52,8 @@ async function context(mode,width,height,flow=null){
    const body=req.method()==='POST'?req.postDataJSON():null
    if(flow.library&&name==='garmin-workout-archive'){
     if(req.method()==='GET')return send(200,{entries:flow.savedArchive?[flow.savedArchive]:[],hasMore:false,nextPage:null,visionConfigured:false})
-    if(body?.action==='orc_sources')return send(200,{sources:[{id:librarySource.id,title:librarySource.workout.title,source_number:1,review_required:flow.reviewRequired!==false}]})
-    if(body?.action==='orc_source_detail'){assert.equal(body.id,librarySource.id);return send(200,{entry:{...librarySource,reviewRequired:flow.reviewRequired!==false},image_base64:'iVBORw0KGgo=',image_content_type:'image/png'})}
+    if(body?.action==='orc_sources'){const source=flow.librarySource??librarySource;return send(200,{sources:[{id:source.id,title:source.workout.title,source_number:source.number,review_required:flow.reviewRequired!==false}]})}
+    if(body?.action==='orc_source_detail'){const source=flow.librarySource??librarySource;assert.equal(body.id,source.id);return send(200,{entry:{...source,reviewRequired:flow.reviewRequired!==false},image_base64:'iVBORw0KGgo=',image_content_type:'image/png'})}
     if(body?.action==='save'){
      flow.writes.push('archive-save')
      assert.equal(body.reviewed,true);assert.equal(body.sourceKind,'orc_reference');assert.equal(body.sourceImageSha256,librarySource.sourceImageSha256)
@@ -378,6 +378,44 @@ try{
  await safe.page.getByLabel('Tempo auswählen',{exact:true}).selectOption('group')
  assert.deepEqual(safe.errors,[])
  await safe.ctx.close()
+ const variantSource=structuredClone(librarySource)
+ variantSource.number=20
+ variantSource.individualRule={anchor:'threshold',recoveryOffsetFromWork:[25,25]}
+ variantSource.sourceNotes='Wettkampfläufer maximal 3 Wiederholungen; Float zwischen Intervallen.'
+ variantSource.workout.title='Variant Fixture'
+ variantSource.workout.groups=[{name:'Wolf',notes:'4–5 Wiederholungen laut Vorlage; obere Grenze als Beispiel.',steps:Array.from({length:5},(_,i)=>[
+  {kind:'run',distanceMeters:1600,durationSeconds:null,paceSecondsPerKm:270,notes:''},
+  ...(i===4?[]:[{kind:'recovery',distanceMeters:400,durationSeconds:null,paceSecondsPerKm:295,notes:'Aktive Pause'}])
+ ]).flat()}]
+ const variantFlow={...libraryFlow,plan:null,writes:[],savedArchive:null,librarySource:variantSource}
+ const variant=await context('owner',390,844,variantFlow)
+ await variant.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
+ await variant.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
+ await variant.page.getByRole('button',{name:'Aus Bibliothek auswählen',exact:false}).click()
+ await variant.page.locator('.wa-orc-list').getByRole('button',{name:/Variant Fixture.*Prüfung offen/}).click()
+ const variantSelect=variant.page.getByLabel('Trainingsvariante',{exact:true})
+ await variantSelect.waitFor()
+ const variantTake=variant.page.getByRole('button',{name:/Wolf prüfen & für/})
+ assert.ok(await variantTake.isDisabled(),'explicit repetition selection required')
+ assert.equal(await variant.page.locator('.wa-orc-detail ol li').count(),9)
+ await variantSelect.selectOption('race-3')
+ assert.ok(await variantTake.isEnabled())
+ assert.equal(await variant.page.locator('.wa-orc-detail ol li').count(),5)
+ assert.equal(await variant.page.locator('.wa-orc-detail ol li').filter({hasText:'Aktive Pause'}).count(),2)
+ await variant.page.getByLabel('Tempo auswählen',{exact:true}).selectOption('own')
+ await variant.page.getByLabel('Eigene Belastungs-Pace (min/km)',{exact:true}).fill('5:30')
+ assert.equal(await variant.page.getByLabel('Eigene Trab-Pace (optional)',{exact:true}).count(),0)
+ assert.equal(await variant.page.locator('.wa-orc-detail ol li').filter({hasText:'Float-Pause'}).count(),2)
+ assert.equal(await variant.page.locator('.wa-orc-detail ol li').filter({hasText:'5:55/km'}).count(),2)
+ assert.ok(await variant.page.getByRole('button',{name:/Eigene Pace prüfen & für/}).isEnabled())
+ assert.equal(await variant.page.getByLabel('Tempo auswählen',{exact:true}).locator('option[value="coach"]').evaluate(option=>option.disabled),true)
+ await variant.page.getByLabel('Tempo auswählen',{exact:true}).selectOption('group')
+ await variantTake.click()
+ await variant.page.getByRole('dialog',{name:'Trainertraining prüfen'}).getByText('Prüfung offen: Bitte die Angaben dieser Gruppe mit dem Originalbild vergleichen.').waitFor()
+ assert.deepEqual(variantFlow.writes,[],'variant selection and review never writes or exports')
+ assert.equal(variantSource.workout.groups[0].steps.length,9,'original unchanged')
+ assert.deepEqual(variant.errors,[])
+ await variant.ctx.close()
  console.log('Library browser workflow passed: original selection, review, chosen group, save then calendar draft, no remote publish.')
 
  console.log('Browser smoke passed: anonymous, denied, isolated owner navigation, three viewports, manual session selection.')
