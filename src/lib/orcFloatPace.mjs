@@ -42,3 +42,50 @@ export function individualOrcFloatGroup(entry,group,targetPace,variantSelected=f
  copy.steps.forEach(s=>{s.paceSecondsPerKm=targetPace+(isOrcFloatStep(s)?offset:0)})
  return {group:copy,error:null}
 }
+
+// A range must remain visible even though v1 workout exports require a scalar
+// target. The athlete explicitly selects a point within the validated range.
+const clock=p=>Math.floor(p/60)+':'+String(p%60).padStart(2,'0')
+export function orcFloatRange(entry,group){
+ if(entry?.number!==8||entry.individualRule?.anchor!=='work_pace'||entry.individualRule?.offsetSecondsPerKm!==0)return null
+ const offsets=entry.individualRule.recoveryOffsetFromWork
+ if(!Array.isArray(offsets)||offsets.length!==2||offsets[0]!==20||offsets[1]!==25)return null
+ if(clean(entry.sourceNotes)!=='Je Paar 400 m schnell + 400 m Float. Trinkpause nach Hälfte zusätzlich, nicht Ersatz der Float-Strecke; Grafik zeigt Paare. Vor Export prüfen.'||clean(group?.notes)!=='')return null
+ const steps=group?.steps
+ if(!Array.isArray(steps))return null
+ const effort=steps[0]?.paceSecondsPerKm
+ if(!validPace(effort)||!validPace(effort+25))return null
+ let pairs=0,drinks=0,drinkAfter=0,expectRun=true
+ for(const s of steps){
+  if(s.kind==='recovery'&&clean(s.notes)==='Trinkpause'){
+   if(!expectRun||!pairs||++drinks!==1||s.distanceMeters!==null||s.durationSeconds!==60||s.paceSecondsPerKm!==null)return null
+   drinkAfter=pairs;continue
+  }
+  if(s.distanceMeters!==400||s.durationSeconds!==null||!['lap','distance'].includes(s.endMode??'lap'))return null
+  if(expectRun){
+   if(s.kind!=='run'||s.paceSecondsPerKm!==effort||clean(s.notes)!=='')return null
+  }else{
+   const expected='Zügige Pause: '+clock(effort+20)+'-'+clock(effort+25)+' min/km'
+   if(!isOrcFloatStep(s)||s.paceSecondsPerKm!==effort+20||clean(s.notes)!==expected)return null
+   pairs++
+  }
+  expectRun=!expectRun
+ }
+ if(!expectRun||drinks!==1||pairs<10||pairs>14||Math.abs(drinkAfter-(pairs-drinkAfter))>1)return null
+ return {min:20,max:25}
+}
+export function individualOrcFloatRangeGroup(entry,group,targetPace,offset){
+ const range=orcFloatRange(entry,group)
+ if(!range)return {group:null,error:'Float-Bereich nicht eindeutig geprüft.'}
+ if(!Number.isSafeInteger(offset)||offset<range.min||offset>range.max)return {group:null,error:'Bitte einen Float-Abstand von 20 bis 25 s/km ausdrücklich wählen.'}
+ if(!validPace(targetPace)||!validPace(targetPace+range.max))return {group:null,error:'Bitte eine gültige Belastungs-Pace und einen gültigen Float-Bereich eingeben.'}
+ const copy=structuredClone(group)
+ for(const s of copy.steps){
+  if(s.kind==='run')s.paceSecondsPerKm=targetPace
+  else if(isOrcFloatStep(s)){
+   s.paceSecondsPerKm=targetPace+offset
+   s.notes='Float-Bereich '+clock(targetPace+range.min)+'–'+clock(targetPace+range.max)+' min/km; gewählt '+clock(s.paceSecondsPerKm)+' min/km (+ '+offset+' s/km).'
+  }
+ }
+ return {group:copy,error:null}
+}
