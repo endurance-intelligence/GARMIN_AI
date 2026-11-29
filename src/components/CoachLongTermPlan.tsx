@@ -23,7 +23,7 @@ export function CoachLongTermPlan({today,snapshot}:{
  const week=(selection?.identity===identity?plan.weeks.find(w=>w.start===selection.start):undefined)||current
  const raceWeek=plan.weeks.find(w=>w.isRaceWeek)
  const profile=buildGoalProfile({today,goal:snapshot.goal,route:snapshot.goalRoute})
- const phaseFocus=week?goalPhaseFocus(profile,week.phase,{deload:week.index%4===0,hasBase:week.targetKm!==null}):null
+ const phaseFocus=week?goalPhaseFocus(profile,week.phase,{deload:week.deload??(week.index%4===0),hasBase:week.targetKm!==null}):null
  const goalAhead=plan.hasGoal&&plan.raceDate&&plan.raceDate>=today
  return <section className="cltp-root" aria-label="Dein langfristiger Trainingsfahrplan">
   <header className="cltp-roadmap-head">
@@ -52,9 +52,9 @@ export function CoachLongTermPlan({today,snapshot}:{
     <div className="cltp-focus-metrics">
      <div><small>LAUFUMFANG</small><strong>{week.targetKm!==null?week.targetKm.low+'–'+week.targetKm.high:'—'}{week.targetKm!==null&&<em> km</em>}</strong><span>{week.targetKm!==null?'Grobe Orientierung':week.isRaceWeek?'Keine normale Laufwoche':week.phase==='recovery'?'Erholung hat Vorrang':'Noch keine feste Vorgabe'}</span></div>
      <div><small>LANGER LAUF</small><strong>{week.longRunMinutes!==null?week.longRunMinutes:'—'}{week.longRunMinutes!==null&&<em> min</em>}</strong><span>{week.longRunMinutes!==null?'Ungefähr':'Nicht vorgegeben'}</span></div>
-     <div><small>INTENSITÄT</small><strong>{week.qualityOptions>0?'Bis '+week.qualityOptions:'0'}</strong><span>{week.qualityOptions>0?'Harte Option · sonst locker':'Harte Einheiten empfohlen'}</span></div>
+     <div><small>INTENSITÄT</small><strong>{week.qualityOptions>0?'Bis '+week.qualityOptions:'0'}</strong><span>{week.qualityOptions>0?'Harte Option · sonst locker':'Keine zusätzliche harte Einheit'}</span></div>
     </div>
-    {phaseFocus&&<div className="cltp-goal-focus"><div><small>DEIN ZIELPROFIL</small><strong>{profile.label}{profile.ascentM!==null?' · '+profile.ascentM.toLocaleString('de-DE')+' hm':''}</strong><p>{profile.requirements.join(' · ')}</p></div><div><small>TRAININGSREIZ DIESER WOCHE</small><strong>{phaseFocus.title}</strong><p>{phaseFocus.focus}</p><p className="cltp-complement">{phaseFocus.complement}</p>{profile.hills&&week.targetKm!==null&&['base','build','specific'].includes(week.phase)&&week.index%4!==0&&hasEquipment(snapshot.life.equipmentProfile,'treadmill')&&<p>Dein Laufband kann als kontrollierte Bergauf-Alternative dienen. Konkrete Einheit erst nach aktueller Erholungsprüfung im Coach.</p>}</div><small className="cltp-terrain-note">{profile.terrainNote}</small></div>}
+    {phaseFocus&&<div className="cltp-goal-focus"><div><small>DEIN ZIELPROFIL</small><strong>{profile.label}{profile.ascentM!==null?' · '+profile.ascentM.toLocaleString('de-DE')+' hm':''}</strong><p>{profile.requirements.join(' · ')}</p></div><div><small>TRAININGSREIZ DIESER WOCHE</small><strong>{phaseFocus.title}</strong><p>{phaseFocus.focus}</p><p className="cltp-complement">{phaseFocus.complement}</p>{profile.hills&&week.targetKm!==null&&['base','build','specific'].includes(week.phase)&&!(week.deload??(week.index%4===0))&&hasEquipment(snapshot.life.equipmentProfile,'treadmill')&&<p>Dein Laufband kann als kontrollierte Bergauf-Alternative dienen. Konkrete Einheit erst nach aktueller Erholungsprüfung im Coach.</p>}</div><small className="cltp-terrain-note">{profile.terrainNote}</small></div>}
     {week.isRaceWeek&&<p className="cltp-race-note"><Icon name="flag"/> Zielwoche: {plan.raceName}. Der Start ist ein eigener Meilenstein, kein normales Wochenkilometerziel.</p>}
     {!week.isCurrent&&current&&<button type="button" className="cltp-back-current" onClick={()=>setSelection({identity,start:current.start})}>Zur aktuellen Woche</button>}
    </div>}
