@@ -4,7 +4,7 @@ import {readOrcZip,encodeOrcImage} from '../lib/orcZip.mjs'
 import type {OrcSourceEntry} from '../lib/orcZip.mjs'
 import type {TrainerWorkout,ArchiveRecord} from '../lib/workoutLibrary'
 import {formatPace,parsePace} from '../lib/workoutLibrary'
-import {individualOrcGroup} from '../lib/orcIndividualPace.mjs'
+import {individualOrcGroup,orcAdaptationBlock} from '../lib/orcIndividualPace.mjs'
 import {recommendOrcPace} from '../lib/orcCoachPace.mjs'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
 import type {PurposeReview} from '../lib/trainingPurposeAssessment.mjs'
@@ -93,13 +93,14 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  const items=unifiedLibraryItems(sources,entries)
  const current=detail?items.find(item=>item.source?.id===detail.entry.id):undefined
  const chosen=detail?.entry.workout.groups[group]
+ const adaptationBlock=chosen?orcAdaptationBlock(chosen,detail?.entry.reviewRequired):null
  const anchors=chosen?.steps.map((step,index)=>({step,index})).filter(({step})=>step.kind==='run'&&step.paceSecondsPerKm!==null)||[]
  const effectiveAnchor=anchors.some(a=>a.index===anchorIndex)?anchorIndex:(anchors[0]?.index??-1)
  const jogAvailable=chosen?.steps.some(s=>s.kind==='recovery'&&!isDrinkBreak(s)&&s.distanceMeters!==null&&s.durationSeconds===null)??false
  const evidence=fitEvidence?.snapshot===coachSnapshot&&fitEvidence?.today===today?fitEvidence:null
- const advice=paceMode==='coach'&&chosen&&coachSnapshot&&today&&coachPaceAllowed&&evidence&&!evidence.error?recommendOrcPace({group:chosen,anchorIndex:effectiveAnchor,today,qualityAllowed:true,boards:coachSnapshot.boards,plans:coachSnapshot.plans.entries,reviews:evidence.reviews}):null
+ const advice=!adaptationBlock&&paceMode==='coach'&&chosen&&coachSnapshot&&today&&coachPaceAllowed&&evidence&&!evidence.error?recommendOrcPace({group:chosen,anchorIndex:effectiveAnchor,today,qualityAllowed:true,boards:coachSnapshot.boards,plans:coachSnapshot.plans.entries,reviews:evidence.reviews}):null
  const targetPace=paceMode==='coach'?advice?.pace??null:parsePace(ownPace)
- const personal=paceMode!=='group'&&chosen?(jogPace.trim()&&parsePace(jogPace)===null?{group:null,error:'Bitte gültiges Trabtempo eingeben.'}:individualOrcGroup(chosen,effectiveAnchor,targetPace,parsePace(jogPace))):null
+ const personal=paceMode!=='group'&&chosen?(adaptationBlock?{group:null,error:adaptationBlock}:jogPace.trim()&&parsePace(jogPace)===null?{group:null,error:'Bitte gültiges Trabtempo eingeben.'}:individualOrcGroup(chosen,effectiveAnchor,targetPace,parsePace(jogPace))):null
  const displayed=paceMode!=='group'?personal?.group:chosen
  const comments=numberedStepComments(displayed?.steps||[])
  function reviewSelected(){
@@ -138,9 +139,10 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    {showPhoto&&<img alt="Originale ORC-Trainingsgrafik" src={'data:'+detail.image_content_type+';base64,'+detail.image_base64}/>}
    <label>Gruppe<select aria-label="Trainingsgruppe" value={group} onChange={e=>{setGroup(Number(e.target.value));resetPace()}}>{detail.entry.workout.groups.map((g,i)=><option key={i} value={i}>{g.name}</option>)}</select></label>
    <label>Tempo auswählen<select aria-label="Tempo auswählen" value={paceMode} onChange={e=>{setPaceMode(e.target.value==='coach'?'coach':e.target.value==='own'?'own':'group');setAnchorIndex(-1);setOwnPace('');setJogPace('')}}>
-    <option value="group">Originale Gruppen-Pace</option><option value="own">Eigene Pace</option><option value="coach">Coach-Pace (persönlich)</option>
+    <option value="group">Originale Gruppen-Pace</option><option value="own" disabled={!!adaptationBlock}>Eigene Pace</option><option value="coach" disabled={!!adaptationBlock}>Coach-Pace (persönlich)</option>
    </select></label>
-   {paceMode!=='group'&&<>
+   {adaptationBlock&&<p className="wa-hint" role="status">{adaptationBlock}</p>}
+   {paceMode!=='group'&&!adaptationBlock&&<>
     <label>Referenzintervall<select aria-label="Referenzintervall" value={effectiveAnchor} onChange={e=>setAnchorIndex(Number(e.target.value))}>
      {anchors.length===0&&<option value={-1}>Keine eindeutige Pace vorhanden</option>}
      {anchors.map(({step,index})=><option key={index} value={index}>{'L'+chosen.steps.slice(0,index+1).filter(s=>s.kind==='run').length+' · '+formatPace(step.paceSecondsPerKm)+' min/km'}</option>)}

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {individualOrcGroup} from '../src/lib/orcIndividualPace.mjs'
+import {individualOrcGroup,orcAdaptationBlock} from '../src/lib/orcIndividualPace.mjs'
 const step=(kind,distanceMeters,durationSeconds,paceSecondsPerKm,notes='')=>({kind,distanceMeters,durationSeconds,paceSecondsPerKm,notes,endMode:'lap'})
 const group={name:'Reference',notes:'Controlled efforts',steps:[
  step('run',1000,null,275),step('recovery',200,null,310),
@@ -37,4 +37,17 @@ test('missing targets, invalid anchors, conflicting time plus distance and out-o
  const mixed=structuredClone(group);mixed.steps[0].durationSeconds=275
  assert.equal(individualOrcGroup(mixed,0,330).group,null)
  assert.equal(individualOrcGroup(mixed,0,275).error,null)
+})
+
+test('review flags and ambiguous trainer semantics prevent scalar adaptation without modifying originals',()=>{
+ assert.ok(orcAdaptationBlock(group,true))
+ assert.equal(orcAdaptationBlock(group,false),null)
+ for(const notes of ['Bergintervalle','bergauf','downhill','Float','aktive Erholung','7/8×1000 m','7–8 x 1000','4:30 bis 4:40','Wettkampfvariante']){
+  const original=structuredClone(group)
+  original.steps[1].notes=notes
+  const before=structuredClone(original)
+  assert.ok(orcAdaptationBlock(original),notes)
+  assert.equal(individualOrcGroup(original,0,330,360).group,null,notes)
+  assert.deepEqual(original,before)
+ }
 })

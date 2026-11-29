@@ -1,3 +1,4 @@
+import {orcAdaptationBlock} from './orcIndividualPace.mjs'
 import {normalizeGarminRpe,normalizeGarminFeeling} from './garminPerception.mjs'
 import {compareIntervalTargets} from './intervalTargetComparison.mjs'
 const validDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T12:00:00Z'))&&new Date(s+'T12:00:00Z').toISOString().slice(0,10)===s
@@ -12,6 +13,8 @@ const off=reason=>({pace:null,dates:[],reason})
 export function recommendOrcPace({group,anchorIndex,today,qualityAllowed,boards,plans,reviews}={}){
  if(qualityAllowed!==true)return off('Coach-Freigabe für Qualitätstraining oder aktuelle Erholung fehlt.')
  if(!validDate(today)||!Array.isArray(boards)||!Array.isArray(plans)||!Array.isArray(reviews)||!group?.steps)return off('Trainingsdaten unvollständig.')
+ const blocked=orcAdaptationBlock(group)
+ if(blocked)return off(blocked)
  const steps=group.steps,anchor=steps[anchorIndex],efforts=steps.filter(s=>s.kind==='run')
  if(anchor?.kind!=='run'||efforts.length<2||efforts.length>23||uncertain.test(group.notes||'')||efforts.some(s=>!pace(s.paceSecondsPerKm)||!Number.isFinite(s.distanceMeters)||s.distanceMeters<200||s.durationSeconds!=null||uncertain.test(s.notes||'')))return off('Keine eindeutige, vergleichbare Intervallstruktur.')
  const anchorNumber=steps.slice(0,anchorIndex+1).filter(s=>s.kind==='run').length-1
