@@ -331,10 +331,12 @@ try{
  assert.equal(await library.page.getByText('Dein Trainingsarchiv',{exact:true}).count(),0)
  await library.page.getByText('Bereits gespeicherte Versionen (1)',{exact:true}).waitFor()
  await library.page.getByLabel('Trainingsgruppe',{exact:true}).selectOption('1')
- const paceSelect=library.page.getByLabel('Tempo auswählen',{exact:true})
- assert.ok(await paceSelect.locator('option[value="own"]').isDisabled(),'flagged template blocks individual adaptation')
- assert.ok(await paceSelect.locator('option[value="coach"]').isDisabled(),'flagged template blocks Coach adaptation')
  await library.page.getByText(/Originalvorlage noch in Prüfung/).waitFor()
+ const paceSelect=library.page.getByLabel('Tempo auswählen',{exact:true})
+ // Native option disabledness is exposed by HTMLOptionElement.disabled.
+ // Playwright's isDisabled() on option is not reliable across engine versions.
+ assert.equal(await paceSelect.locator('option[value="own"]').evaluate(option=>option.disabled),true,'flagged template blocks individual adaptation')
+ assert.equal(await paceSelect.locator('option[value="coach"]').evaluate(option=>option.disabled),true,'flagged template blocks Coach adaptation')
  assert.deepEqual(libraryFlow.writes,[])
  await library.page.getByRole('button',{name:/Tiger prüfen & für/}).click()
  const review=library.page.getByRole('dialog',{name:'Trainertraining prüfen'})
