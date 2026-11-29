@@ -3,7 +3,8 @@ import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garm
 import {readOrcZip,encodeOrcImage} from '../lib/orcZip.mjs'
 import type {OrcSourceEntry} from '../lib/orcZip.mjs'
 import type {TrainerWorkout,ArchiveRecord} from '../lib/workoutLibrary'
-import {formatPace} from '../lib/workoutLibrary'
+import {formatPace,parsePace} from '../lib/workoutLibrary'
+import {individualOrcGroup} from '../lib/orcIndividualPace.mjs'
 import {numberedStepComments,isDrinkBreak} from '../lib/workoutSplitNotes'
 import {unifiedLibraryItems,libraryItemMatches} from '../lib/unifiedWorkoutLibrary.mjs'
 type Source={id:string;title:string;source_number:number;review_required:boolean}
@@ -22,6 +23,11 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  const [sourcesReady,setSourcesReady]=useState(false)
  const [detail,setDetail]=useState<Detail|null>(null)
  const [group,setGroup]=useState(0)
+ const [paceMode,setPaceMode]=useState<'group'|'own'>('group')
+ const [anchorIndex,setAnchorIndex]=useState(-1)
+ const [ownPace,setOwnPace]=useState('')
+ const [jogPace,setJogPace]=useState('')
+ function resetPace(){setPaceMode('group');setAnchorIndex(-1);setOwnPace('');setJogPace('')}
  const [busy,setBusy]=useState(false)
  const [status,setStatus]=useState('')
  const [error,setError]=useState('')
@@ -54,13 +60,28 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
   finally{lock.current=false;setBusy(false);await refresh()}
  }
  async function select(id:string){
-  const seq=++detailSeq.current;setError('');setDetail(null);setShowPhoto(false);setGroup(0);setDetailLoading(true)
+  const seq=++detailSeq.current;setError('');setDetail(null);setShowPhoto(false);setGroup(0);resetPace();setDetailLoading(true)
   try{const result=await request<Detail>({action:'orc_source_detail',id});if(seq===detailSeq.current){setGroup(Math.max(0,result.entry.workout.groups.findIndex(g=>g.name==='Wolf')));setDetail(result)}}catch(e){if(seq===detailSeq.current)setError(e instanceof Error?e.message:'Original nicht geladen.')}finally{if(seq===detailSeq.current)setDetailLoading(false)}
  }
  const items=unifiedLibraryItems(sources,entries)
  const current=detail?items.find(item=>item.source?.id===detail.entry.id):undefined
  const chosen=detail?.entry.workout.groups[group]
- const comments=numberedStepComments(chosen?.steps||[])
+ const anchors=chosen?.steps.map((step,index)=>({step,index})).filter(({step})=>step.kind==='run'&&step.paceSecondsPerKm!==null)||[]
+ const effectiveAnchor=anchors.some(a=>a.index===anchorIndex)?anchorIndex:(anchors[0]?.index??-1)
+ const jogAvailable=chosen?.steps.some(s=>s.kind==='recovery'&&!isDrinkBreak(s)&&s.distanceMeters!==null&&s.durationSeconds===null)??false
+ const personal=paceMode==='own'&&chosen?(jogPace.trim()&&parsePace(jogPace)===null?{group:null,error:'Bitte gültiges Trabtempo eingeben.'}:individualOrcGroup(chosen,effectiveAnchor,parsePace(ownPace),parsePace(jogPace))):null
+ const displayed=paceMode==='own'?personal?.group:chosen
+ const comments=numberedStepComments(displayed?.steps||[])
+ function reviewSelected(){
+  if(!detail||!displayed||disabled||busy)return
+  const workout=structuredClone(detail.entry.workout)
+  let sourceNotes=detail.entry.sourceNotes
+  if(paceMode==='own'){
+   workout.groups[group]={...structuredClone(displayed),name:'Eigene Pace · '+formatPace(parsePace(ownPace))}
+   sourceNotes+='\nEigene Pace auf Basis der Gruppe '+chosen?.name+'. Trainerhinweise und Zeiten vor Freigabe prüfen; keine automatische Empfehlung.'
+  }
+  onReview(workout,detail.entry.sourceImageSha256,group,detail.entry.reviewRequired,sourceNotes,'data:'+detail.image_content_type+';base64,'+detail.image_base64)
+ }
  return <section className="wa-orc-library" aria-label="Private ORC-Originalbibliothek">
   <div className="wa-list-header"><strong>Alle Trainings</strong><span>{sourcesReady&&!loading?items.length+' Vorlagen':'Lade …'}</span></div>
   <details className="wa-zip-management"><summary>ZIP-Import verwalten</summary>
@@ -84,13 +105,26 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    <p>{detail.entry.sourceNotes}</p>
    <button type="button" onClick={()=>setShowPhoto(v=>!v)}>{showPhoto?'Originalbild ausblenden':'Originalbild anzeigen'}</button>
    {showPhoto&&<img alt="Originale ORC-Trainingsgrafik" src={'data:'+detail.image_content_type+';base64,'+detail.image_base64}/>}
-   <label>Gruppe<select value={group} onChange={e=>setGroup(Number(e.target.value))}>{detail.entry.workout.groups.map((g,i)=><option key={i} value={i}>{g.name}</option>)}</select></label>
-   <button type="button" className="wa-library-select" disabled={disabled||busy} onClick={()=>onReview(structuredClone(detail.entry.workout),detail.entry.sourceImageSha256,group,detail.entry.reviewRequired,detail.entry.sourceNotes,'data:'+detail.image_content_type+';base64,'+detail.image_base64)}> {chosen.name} prüfen &amp; für {date.split('-').reverse().join('.')} übernehmen ›</button>
+   <label>Gruppe<select value={group} onChange={e=>{setGroup(Number(e.target.value));resetPace()}}>{detail.entry.workout.groups.map((g,i)=><option key={i} value={i}>{g.name}</option>)}</select></label>
+   <label>Tempo auswählen<select value={paceMode} onChange={e=>{setPaceMode(e.target.value==='own'?'own':'group');setAnchorIndex(-1);setOwnPace('');setJogPace('')}}>
+    <option value="group">Originale Gruppen-Pace</option><option value="own">Eigene Pace</option>
+   </select></label>
+   {paceMode==='own'&&<>
+    <label>Referenzintervall<select value={effectiveAnchor} onChange={e=>setAnchorIndex(Number(e.target.value))}>
+     {anchors.length===0&&<option value={-1}>Keine eindeutige Pace vorhanden</option>}
+     {anchors.map(({step,index})=><option key={index} value={index}>{'L'+chosen.steps.slice(0,index+1).filter(s=>s.kind==='run').length+' · '+formatPace(step.paceSecondsPerKm)+' min/km'}</option>)}
+    </select></label>
+    <label>Eigene Belastungs-Pace (min/km)<input value={ownPace} placeholder="z. B. 5:30" onChange={e=>setOwnPace(e.target.value)}/></label>
+    {jogAvailable&&<label>Eigene Trab-Pace (optional)<input value={jogPace} placeholder="Original beibehalten" onChange={e=>setJogPace(e.target.value)}/></label>}
+    <p className="wa-hint">Tempoabstände der Belastungen bleiben erhalten. Feste Zeiten, Distanzen und Trinkpausen werden nicht verändert. Trainerhinweise vor Freigabe prüfen.</p>
+    {personal?.error&&<p className="wa-hint" role="status">{personal.error}</p>}
+   </>}
+   <button type="button" className="wa-library-select" disabled={disabled||busy||!displayed} onClick={reviewSelected}> {paceMode==='own'?'Eigene Pace':chosen.name} prüfen &amp; für {date.split('-').reverse().join('.')} übernehmen ›</button>
    <p>Einlaufen: {detail.entry.workout.warmup.distanceMeters??'–'} m · {detail.entry.workout.warmup.notes}</p>
    <p>{chosen.notes}</p>
-   <ol>{chosen.steps.map((s,i)=><li key={i}>{s.kind==='run'?'Belastung':s.kind==='recovery'?(isDrinkBreak(s)?'Trinkpause':'Trabpause'):s.kind} · {s.distanceMeters===null?'':s.distanceMeters+' m'} {s.durationSeconds===null?'':s.durationSeconds+' s'} {s.paceSecondsPerKm===null?'':formatPace(s.paceSecondsPerKm)+'/km'}<small>{comments[i]}{s.notes?' · '+s.notes:''}</small></li>)}</ol>
+   <ol>{(displayed?.steps||[]).map((s,i)=><li key={i}>{s.kind==='run'?'Belastung':s.kind==='recovery'?(isDrinkBreak(s)?'Trinkpause':'Trabpause'):s.kind} · {s.distanceMeters===null?'':s.distanceMeters+' m'} {s.durationSeconds===null?'':s.durationSeconds+' s'} {s.paceSecondsPerKm===null?'':formatPace(s.paceSecondsPerKm)+'/km'}<small>{comments[i]}{s.notes?' · '+s.notes:''}</small></li>)}</ol>
    <p>Auslaufen: {detail.entry.workout.cooldown.notes}</p>
-   <p>Die ausgewählte Gruppe wird als geprüfte Version übernommen. Alle Gruppen des Originals bleiben in der Bibliothek.</p>
+   <p>Die Auswahl wird als persönliche Version zur Prüfung übernommen. Alle Gruppen des Originals bleiben unverändert in der Bibliothek.</p>
    {!!current?.versions.length&&<details className="wa-zip-management"><summary>Bereits gespeicherte Versionen ({current.versions.length})</summary>
     <p className="wa-hint">Vorhandene Versionen mit gleichem Titel bleiben separat nutzbar und werden nicht mit dem Original verschmolzen.</p>
     {current.versions.map(record=><button type="button" key={record.id} disabled={disabled||busy} onClick={()=>onSelectRecord(record)}><span>{record.workout.groups.map(g=>g.name).join(', ')}</span><small>{record.created_at.slice(0,10)} ›</small></button>)}
