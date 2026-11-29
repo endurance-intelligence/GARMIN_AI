@@ -380,6 +380,7 @@ try{
  await safe.ctx.close()
  const variantSource=structuredClone(librarySource)
  variantSource.number=20
+ variantSource.individualRule={anchor:'threshold',recoveryOffsetFromWork:[25,25]}
  variantSource.sourceNotes='Wettkampfläufer maximal 3 Wiederholungen; Float zwischen Intervallen.'
  variantSource.workout.title='Variant Fixture'
  variantSource.workout.groups=[{name:'Wolf',notes:'4–5 Wiederholungen laut Vorlage; obere Grenze als Beispiel.',steps:Array.from({length:5},(_,i)=>[
@@ -401,6 +402,14 @@ try{
  assert.ok(await variantTake.isEnabled())
  assert.equal(await variant.page.locator('.wa-orc-detail ol li').count(),5)
  assert.equal(await variant.page.locator('.wa-orc-detail ol li').filter({hasText:'Aktive Pause'}).count(),2)
+ await variant.page.getByLabel('Tempo auswählen',{exact:true}).selectOption('own')
+ await variant.page.getByLabel('Eigene Belastungs-Pace (min/km)',{exact:true}).fill('5:30')
+ assert.equal(await variant.page.getByLabel('Eigene Trab-Pace (optional)',{exact:true}).count(),0)
+ assert.equal(await variant.page.locator('.wa-orc-detail ol li').filter({hasText:'Float-Pause'}).count(),2)
+ assert.equal(await variant.page.locator('.wa-orc-detail ol li').filter({hasText:'5:55/km'}).count(),2)
+ assert.ok(await variant.page.getByRole('button',{name:/Eigene Pace prüfen & für/}).isEnabled())
+ assert.equal(await variant.page.getByLabel('Tempo auswählen',{exact:true}).locator('option[value="coach"]').evaluate(option=>option.disabled),true)
+ await variant.page.getByLabel('Tempo auswählen',{exact:true}).selectOption('group')
  await variantTake.click()
  await variant.page.getByRole('dialog',{name:'Trainertraining prüfen'}).getByText('Prüfung offen: Bitte die Angaben dieser Gruppe mit dem Originalbild vergleichen.').waitFor()
  assert.deepEqual(variantFlow.writes,[],'variant selection and review never writes or exports')
