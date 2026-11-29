@@ -5,6 +5,10 @@ import type {OrcSourceEntry} from '../lib/orcZip.mjs'
 import type {TrainerWorkout,ArchiveRecord} from '../lib/workoutLibrary'
 import {formatPace,parsePace} from '../lib/workoutLibrary'
 import {individualOrcGroup} from '../lib/orcIndividualPace.mjs'
+import {recommendOrcPace} from '../lib/orcCoachPace.mjs'
+import type {CoachSnapshot} from '../lib/coachSnapshot'
+import type {PurposeReview} from '../lib/trainingPurposeAssessment.mjs'
+import {coachMonday,coachAddDays} from '../lib/coachSevenDay.mjs'
 import {numberedStepComments,isDrinkBreak} from '../lib/workoutSplitNotes'
 import {unifiedLibraryItems,libraryItemMatches} from '../lib/unifiedWorkoutLibrary.mjs'
 type Source={id:string;title:string;source_number:number;review_required:boolean}
@@ -18,15 +22,38 @@ async function request<T>(body:Record<string,unknown>):Promise<T>{
  if(!r.ok)throw Error(result.error||'Import nicht verfügbar (HTTP '+r.status+').')
  return result
 }
-export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMore,onLoadMore,onSelectRecord}:{onReview:(workout:TrainerWorkout,hash:string,groupIndex:number,reviewRequired:boolean,sourceNotes:string,photo:string)=>void;disabled:boolean;date:string;entries:ArchiveRecord[];loading:boolean;hasMore:boolean;onLoadMore:()=>void;onSelectRecord:(record:ArchiveRecord)=>void}){
+export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMore,onLoadMore,onSelectRecord,coachSnapshot,coachPaceAllowed,today}:{coachSnapshot?:CoachSnapshot|null;coachPaceAllowed?:boolean;today?:string;onReview:(workout:TrainerWorkout,hash:string,groupIndex:number,reviewRequired:boolean,sourceNotes:string,photo:string)=>void;disabled:boolean;date:string;entries:ArchiveRecord[];loading:boolean;hasMore:boolean;onLoadMore:()=>void;onSelectRecord:(record:ArchiveRecord)=>void}){
  const [sources,setSources]=useState<Source[]>([])
  const [sourcesReady,setSourcesReady]=useState(false)
  const [detail,setDetail]=useState<Detail|null>(null)
  const [group,setGroup]=useState(0)
- const [paceMode,setPaceMode]=useState<'group'|'own'>('group')
+ const [paceMode,setPaceMode]=useState<'group'|'own'|'coach'>('group')
  const [anchorIndex,setAnchorIndex]=useState(-1)
  const [ownPace,setOwnPace]=useState('')
  const [jogPace,setJogPace]=useState('')
+ const [fitEvidence,setFitEvidence]=useState<{snapshot:CoachSnapshot;today:string;reviews:PurposeReview[];error:string}|null>(null)
+ const [fitLoading,setFitLoading]=useState(false)
+ useEffect(()=>{
+  if(paceMode!=='coach'||!coachSnapshot||!coachPaceAllowed||!today||!garminSupabase)return
+  const snapshot=coachSnapshot,day=today,client=garminSupabase,controller=new AbortController()
+  let current=true
+  setFitLoading(true);setFitEvidence(null)
+  void (async()=>{
+   const {data:{session}}=await client.auth.getSession()
+   if(!session)throw Error('Bitte anmelden.')
+   const monday=coachMonday(day)
+   const starts=Array.from({length:5},(_,i)=>coachAddDays(monday,-7*i))
+   const result=await Promise.all(starts.map(async start=>{
+    const r=await fetch(garminSupabaseUrl+'/functions/v1/garmin-coach-review?start='+encodeURIComponent(start),{cache:'no-store',signal:controller.signal,headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey}})
+    if(!r.ok)throw Error('FIT-Auswertung derzeit nicht verfügbar.')
+    const data=await r.json()
+    if(!Array.isArray(data?.reviews)||data.week?.weekStart!==start)throw Error('FIT-Auswertung unvollständig.')
+    return data.reviews as PurposeReview[]
+   }))
+   if(current)setFitEvidence({snapshot,today:day,reviews:result.flat(),error:''})
+  })().catch(e=>{if(current)setFitEvidence({snapshot,today:day,reviews:[],error:e instanceof Error?e.message:'FIT-Auswertung nicht verfügbar.'})}).finally(()=>{if(current)setFitLoading(false)})
+  return()=>{current=false;controller.abort()}
+ },[paceMode,coachSnapshot,coachPaceAllowed,today])
  function resetPace(){setPaceMode('group');setAnchorIndex(-1);setOwnPace('');setJogPace('')}
  const [busy,setBusy]=useState(false)
  const [status,setStatus]=useState('')
@@ -69,16 +96,20 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  const anchors=chosen?.steps.map((step,index)=>({step,index})).filter(({step})=>step.kind==='run'&&step.paceSecondsPerKm!==null)||[]
  const effectiveAnchor=anchors.some(a=>a.index===anchorIndex)?anchorIndex:(anchors[0]?.index??-1)
  const jogAvailable=chosen?.steps.some(s=>s.kind==='recovery'&&!isDrinkBreak(s)&&s.distanceMeters!==null&&s.durationSeconds===null)??false
- const personal=paceMode==='own'&&chosen?(jogPace.trim()&&parsePace(jogPace)===null?{group:null,error:'Bitte gültiges Trabtempo eingeben.'}:individualOrcGroup(chosen,effectiveAnchor,parsePace(ownPace),parsePace(jogPace))):null
- const displayed=paceMode==='own'?personal?.group:chosen
+ const evidence=fitEvidence?.snapshot===coachSnapshot&&fitEvidence?.today===today?fitEvidence:null
+ const advice=paceMode==='coach'&&chosen&&coachSnapshot&&today&&coachPaceAllowed&&evidence&&!evidence.error?recommendOrcPace({group:chosen,anchorIndex:effectiveAnchor,today,qualityAllowed:true,boards:coachSnapshot.boards,plans:coachSnapshot.plans.entries,reviews:evidence.reviews}):null
+ const targetPace=paceMode==='coach'?advice?.pace??null:parsePace(ownPace)
+ const personal=paceMode!=='group'&&chosen?(jogPace.trim()&&parsePace(jogPace)===null?{group:null,error:'Bitte gültiges Trabtempo eingeben.'}:individualOrcGroup(chosen,effectiveAnchor,targetPace,parsePace(jogPace))):null
+ const displayed=paceMode!=='group'?personal?.group:chosen
  const comments=numberedStepComments(displayed?.steps||[])
  function reviewSelected(){
   if(!detail||!displayed||disabled||busy)return
   const workout=structuredClone(detail.entry.workout)
   let sourceNotes=detail.entry.sourceNotes
-  if(paceMode==='own'){
-   workout.groups[group]={...structuredClone(displayed),name:'Eigene Pace · '+formatPace(parsePace(ownPace))}
-   sourceNotes+='\nEigene Pace auf Basis der Gruppe '+chosen?.name+'. Trainerhinweise und Zeiten vor Freigabe prüfen; keine automatische Empfehlung.'
+  if(paceMode!=='group'){
+   const label=paceMode==='coach'?'Coach-Pace':'Eigene Pace'
+   workout.groups[group]={...structuredClone(displayed),name:label+' · '+formatPace(targetPace)}
+   sourceNotes+='\n'+label+' auf Basis der Gruppe '+chosen?.name+'. Trainerhinweise und Zeiten vor Freigabe prüfen.'+(paceMode==='coach'?' Vergleichbare FIT-Einheiten: '+(advice?.dates||[]).join(', ')+'.':' Keine automatische Empfehlung.')
   }
   onReview(workout,detail.entry.sourceImageSha256,group,detail.entry.reviewRequired,sourceNotes,'data:'+detail.image_content_type+';base64,'+detail.image_base64)
  }
@@ -106,20 +137,24 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    <button type="button" onClick={()=>setShowPhoto(v=>!v)}>{showPhoto?'Originalbild ausblenden':'Originalbild anzeigen'}</button>
    {showPhoto&&<img alt="Originale ORC-Trainingsgrafik" src={'data:'+detail.image_content_type+';base64,'+detail.image_base64}/>}
    <label>Gruppe<select aria-label="Trainingsgruppe" value={group} onChange={e=>{setGroup(Number(e.target.value));resetPace()}}>{detail.entry.workout.groups.map((g,i)=><option key={i} value={i}>{g.name}</option>)}</select></label>
-   <label>Tempo auswählen<select aria-label="Tempo auswählen" value={paceMode} onChange={e=>{setPaceMode(e.target.value==='own'?'own':'group');setAnchorIndex(-1);setOwnPace('');setJogPace('')}}>
-    <option value="group">Originale Gruppen-Pace</option><option value="own">Eigene Pace</option>
+   <label>Tempo auswählen<select aria-label="Tempo auswählen" value={paceMode} onChange={e=>{setPaceMode(e.target.value==='coach'?'coach':e.target.value==='own'?'own':'group');setAnchorIndex(-1);setOwnPace('');setJogPace('')}}>
+    <option value="group">Originale Gruppen-Pace</option><option value="own">Eigene Pace</option><option value="coach">Coach-Pace (persönlich)</option>
    </select></label>
-   {paceMode==='own'&&<>
+   {paceMode!=='group'&&<>
     <label>Referenzintervall<select aria-label="Referenzintervall" value={effectiveAnchor} onChange={e=>setAnchorIndex(Number(e.target.value))}>
      {anchors.length===0&&<option value={-1}>Keine eindeutige Pace vorhanden</option>}
      {anchors.map(({step,index})=><option key={index} value={index}>{'L'+chosen.steps.slice(0,index+1).filter(s=>s.kind==='run').length+' · '+formatPace(step.paceSecondsPerKm)+' min/km'}</option>)}
     </select></label>
-    <label>Eigene Belastungs-Pace (min/km)<input value={ownPace} placeholder="z. B. 5:30" onChange={e=>setOwnPace(e.target.value)}/></label>
+    {paceMode==='own'?<label>Eigene Belastungs-Pace (min/km)<input value={ownPace} placeholder="z. B. 5:30" onChange={e=>setOwnPace(e.target.value)}/></label>:<div role="status" className="wa-hint">
+     <strong>{advice?.pace!==null&&advice?.pace!==undefined?formatPace(advice.pace)+' min/km · Coach-Pace':'Noch keine Coach-Pace'}</strong>
+     <p>{!coachPaceAllowed?'Der Coach sieht für diesen Tag keinen ausreichend abgesicherten Qualitätsreiz.':fitLoading||!evidence?'Vergleichbare FIT-Intervalle werden geprüft …':evidence.error||advice?.reason||'Keine ausreichenden Daten.'}</p>
+     {!!advice?.dates.length&&<small>Vergleichbare Einheiten: {advice.dates.map(d=>d.split('-').reverse().join('.')).join(', ')}</small>}
+    </div>}
     {jogAvailable&&<label>Eigene Trab-Pace (optional)<input value={jogPace} placeholder="Original beibehalten" onChange={e=>setJogPace(e.target.value)}/></label>}
     <p className="wa-hint">Tempoabstände der Belastungen bleiben erhalten. Feste Zeiten, Distanzen und Trinkpausen werden nicht verändert. Trainerhinweise vor Freigabe prüfen.</p>
-    {personal?.error&&<p className="wa-hint" role="status">{personal.error}</p>}
+    {personal?.error&&(paceMode==='own'||targetPace!==null)&&<p className="wa-hint" role="status">{personal.error}</p>}
    </>}
-   <button type="button" className="wa-library-select" disabled={disabled||busy||!displayed} onClick={reviewSelected}> {paceMode==='own'?'Eigene Pace':chosen.name} prüfen &amp; für {date.split('-').reverse().join('.')} übernehmen ›</button>
+   <button type="button" className="wa-library-select" disabled={disabled||busy||!displayed} onClick={reviewSelected}> {paceMode==='coach'?'Coach-Pace':paceMode==='own'?'Eigene Pace':chosen.name} prüfen &amp; für {date.split('-').reverse().join('.')} übernehmen ›</button>
    <p>Einlaufen: {detail.entry.workout.warmup.distanceMeters??'–'} m · {detail.entry.workout.warmup.notes}</p>
    <p>{chosen.notes}</p>
    <ol>{(displayed?.steps||[]).map((s,i)=><li key={i}>{s.kind==='run'?'Belastung':s.kind==='recovery'?(isDrinkBreak(s)?'Trinkpause':'Trabpause'):s.kind} · {s.distanceMeters===null?'':s.distanceMeters+' m'} {s.durationSeconds===null?'':s.durationSeconds+' s'} {s.paceSecondsPerKm===null?'':formatPace(s.paceSecondsPerKm)+'/km'}<small>{comments[i]}{s.notes?' · '+s.notes:''}</small></li>)}</ol>
