@@ -9,6 +9,7 @@ import {interpretLocalPhotoText} from '../lib/localPhotoWorkout'
 import {interpretSpatialTrainerPhoto,spatialPhotoReviewIssues} from '../lib/spatialTrainerPhoto'
 import {WorkoutReviewDialog} from './WorkoutReviewDialog'
 import {OrcPrivateLibrary} from './OrcPrivateLibrary'
+import type {CoachSnapshot} from '../lib/coachSnapshot'
 import {saveOrcPhotoSource} from '../lib/orcPhotoSource.mjs'
 import {withNumberedSplitNotes} from '../lib/workoutSplitNotes'
 import '../styles/workout-archive.css'
@@ -62,7 +63,8 @@ async function callArchive<T>(body?:Record<string,unknown>,page=0):Promise<T>{
  }
  return json as T
 }
-export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged}:{
+export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,coachSnapshot,coachPaceAllowed,today}:{
+ coachSnapshot?:CoachSnapshot|null;coachPaceAllowed?:boolean;today?:string;
  active:boolean;date:string;onPlanned:()=>void;onPlanAcknowledged:(date:string,id:string)=>void
 }){
  const [open,setOpen]=useState(true)
@@ -402,7 +404,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged}:{
    {libraryOpen&&<section className="wa-library-picker" aria-label="Training aus Bibliothek auswählen">
    <h3>Training auswählen · {date.split('-').reverse().join('.')}</h3>
    <p className="wa-hint">Wähle ein Original oder ein bereits geprüftes Training. Gruppe prüfen und direkt für diesen Kalendertag übernehmen.</p>
-   <OrcPrivateLibrary key={originalRevision} date={date} disabled={busy||localBusy||reviewOpen} onReview={reviewLibrarySource}
+   <OrcPrivateLibrary key={originalRevision} date={date} coachSnapshot={coachSnapshot} coachPaceAllowed={coachPaceAllowed} today={today} disabled={busy||localBusy||reviewOpen} onReview={reviewLibrarySource}
     entries={entries} loading={loading} hasMore={hasMore} onLoadMore={()=>void loadMore()}
     onSelectRecord={record=>viewRecord(record,record.workout.groups.some(g=>g.name==='Wolf')?'Wolf':record.workout.groups[0]?.name||'')}/> 
    </section>}
