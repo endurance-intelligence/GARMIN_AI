@@ -1,7 +1,7 @@
 export type LongTermWeek={
  index:number;start:string;end:string;
  phase:'base'|'build'|'specific'|'peak'|'taper'|'race'|'recovery'|'paused'
- phaseLabel:string;focus:string;key:string;
+ phaseLabel:string;focus:string;key:string;deload?:boolean;
  targetKm:{low:number;high:number}|null;longRunMinutes:number|null;
  kind:string;isCurrent:boolean;isRaceWeek:boolean;
  trainingMethod:'polarized';qualityOptions:number;polarization:string;
