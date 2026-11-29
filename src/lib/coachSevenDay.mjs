@@ -5,7 +5,7 @@ import {clubQualityWeek,applyClubQuality,proposeClubReplacement} from './clubQua
 import {proposeStandaloneQuality} from './qualityWorkout.mjs'
 import {qualityIntent,savedQualityIntent,protectQualitySlots} from './trainingIntent.mjs'
 import {applyTrainingRhythm} from './trainingRhythm.mjs'
-import {crossTrainingEvidence,buildGoalProfile,buildGoalSupplement,buildDailyTrainingAlternatives} from './goalTrainingFocus.mjs'
+import {crossTrainingEvidence,recentCrossSportLoad,buildGoalProfile,buildGoalSupplement,buildDailyTrainingAlternatives} from './goalTrainingFocus.mjs'
 import {latestWorkoutFeedback,evaluateWorkoutFeedback} from './postWorkoutFeedback.mjs'
 import {analyzeWorkoutFeedbackTrend} from './feedbackTrend.mjs'
 import {summarizeLastCompletedWeek} from './completedWeekReview.mjs'
@@ -171,11 +171,13 @@ export function buildSevenDayCoach(input){
  const last7=activities.filter(a=>String(a.start_time_local||'').slice(0,10)>=coachAddDays(today,-6)&&
    String(a.start_time_local||'').slice(0,10)<=today)
  const crossEvidence=crossTrainingEvidence({today,boards:input.boards})
- const hardCross=!!input.life?.trainingRhythm&&crossEvidence.rows.some(r=>r.date>=coachAddDays(today,-1)&&r.date<=today&&['rowing','strength'].includes(r.kind)&&r.rpe!==null&&r.rpe>=7)
+ const crossLoad=recentCrossSportLoad({today,evidence:crossEvidence})
+ const hardCross=!!crossLoad
+ const crossDay=day=>!!crossLoad&&day>=today&&day<=crossLoad.until
  const soccer7=last7.filter(a=>/soccer|football/i.test(String(a.sport_type||''))).length
  const mobility7=last7.filter(a=>/mobility|strength|pilates|weight/i.test(String(a.sport_type||''))).length
  const crossNote='Ergänzend in 7 Tagen: '+soccer7+' × Fußball, '+mobility7+
-  ' × Kraft/Mobility, '+(crossEvidence.rowingDays===null?'unbekannt':crossEvidence.rowingDays)+' Rudertage. Ohne Umrechnung in Laufkilometer.'
+  ' × Kraft/Mobility, '+(crossEvidence.rowingDays===null?'unbekannt':crossEvidence.rowingDays)+' Rudertage, '+(crossEvidence.cyclingDays===null?'unbekannt':crossEvidence.cyclingDays)+' Radtage. Ohne Umrechnung in Laufkilometer.'
  const flags=[
   training?'Garmin: '+quant(training.runKm7,' km Laufumfang in 7 Tagen')+'; Vorwoche '+quant(training.previousRunKm7,' km'):'Trainingsumfang nicht verfügbar',
   latest?'Erholung: letzter Messwert '+latest+(age>2?' (veraltet)':''):'Erholungsdaten fehlen',
@@ -189,7 +191,7 @@ export function buildSevenDayCoach(input){
   crossNote
  ]
  if(purposeCaution)flags.push('Trainingsziel verfehlt ('+purposeFeedback.latest.date+'): '+purposeFeedback.latest.reason+' Keine zusätzliche Intensität oder Umfangssteigerung erzwingen.')
- if(hardCross)flags.push('Intensives Rudern/Krafttraining in den letzten zwei Tagen: keine weitere harte Einheit erzwingen.')
+ if(hardCross)flags.push('Ergänzende Belastung: '+crossLoad.description+' ('+crossLoad.date+'). Keine zusätzliche Intensität oder Umfangssteigerung erzwingen.')
  if(activeRaceRecovery)flags.push(
   'Wettkampfnachbereitung: '+(autoRaceRecovery.status==='matched'?
    'Eindeutig passende Garmin-Aufzeichnung zugeordnet. ':
@@ -249,7 +251,7 @@ export function buildSevenDayCoach(input){
     'Von dir geblockter Tag. Keine Nachholeinheit geplant.'+
     (existing?' Achtung: Bereits geplanter Termin bleibt bestehen – im Kalender prüfen.':''))
   if(existing)return make(day,'existing',existing.title,null,
-   sustainedRecovery&&day>=today?longRecovery.summary+' Bestehenden Termin bewusst prüfen; keine automatische Änderung.':purposeDay(day)?'Der letzte lockere Auftrag war zu intensiv. Bestehenden Termin prüfen; keine automatische Änderung.':feedbackNextDay(day)&&feedbackCaution?
+   sustainedRecovery&&day>=today?longRecovery.summary+' Bestehenden Termin bewusst prüfen; keine automatische Änderung.':crossDay(day)?crossLoad.description+'. Bestehenden Termin bewusst prüfen; keine automatische Änderung.':purposeDay(day)?'Der letzte lockere Auftrag war zu intensiv. Bestehenden Termin prüfen; keine automatische Änderung.':feedbackNextDay(day)&&feedbackCaution?
     'Dein letztes Trainingsfeedback empfiehlt mehr Erholung. Den bestehenden Termin im Kalender prüfen; keine automatische Änderung.':
     'Bereits in GARMIN_AI geplant. Keine zweite Einheit erzeugen.',existing.sport||'running')
   if(done)return make(day,'completed','Bereits trainiert',null,'Absolvierte Garmin-/Stabi-Aktivität; keine zusätzliche Planung.')
@@ -370,7 +372,7 @@ export function buildSevenDayCoach(input){
   const option=options.find(o=>o.enabled&&o.weekday===weekday(day))
   const choice=option?choices.find(c=>c.training_date===day&&c.option_code===option.code)?.choice:null
   if(purposeDay(day)&&(untilRace===null||untilRace>10))return make(day,'recovery','Erholung nach zu intensivem Grundlagenlauf',null,'Der letzte lockere Auftrag war zu intensiv. '+purposeFeedback.latest.reason+' Keine zusätzlichen Intervalle oder Nachholeinheit. Bestehende Zusagen bleiben sichtbar.')
-  if(hardCross&&day>=today&&day<=coachAddDays(today,1)&&(untilRace===null||untilRace>10))return make(day,'recovery','Erholung nach Ergänzungstraining',null,'Zuletzt intensive Ruder- oder Krafteinheit (RPE ≥ 7). Zusätzliche Intensität vermeiden; keine Nachholeinheit.')
+  if(crossDay(day)&&(untilRace===null||untilRace>10))return make(day,'recovery','Erholung nach Ergänzungstraining',null,crossLoad.description+'. Zusätzliche Intensität vermeiden; keine Nachholeinheit. Mit neuen Erholungswerten erneut prüfen.')
   if(postIllness){
    if(option&&choice==='selected')return make(day,'option',option.title+' · nach Krankheit prüfen',null,
     'Bereits ausgewählter Termin: noch keine harte Belastung. Teilnahme und Intensität bewusst selbst prüfen.')
@@ -550,7 +552,7 @@ export function buildSevenDayCoach(input){
  if(adapted.impact.latest)flags.push('Letzte passende Coach-Einheit: '+
   adapted.impact.evidence+' '+adapted.impact.reason+' '+adapted.impact.message)
  const volume=analyzeAdaptiveVolume({today,history:fourWeekReview,goal,
-  ill,returning,postIllness,symptoms:!!input.symptoms,caution,feedbackCaution,
+  ill,returning,postIllness,symptoms:!!input.symptoms,caution:caution||hardCross,feedbackCaution,
   trendReducing,trendShortening,observationLimited,
   recentImpactEffect:adapted.impact.effect})
  // A completed race is not a mandate for further progression. Keep reductions and
@@ -590,7 +592,7 @@ export function buildSevenDayCoach(input){
  })
  const goalProfile=buildGoalProfile({today,goal:input.goal,route:input.goalRoute})
  const supplementInput={today,profile:goalProfile,days:polarized.days,boards:input.boards,equipment:input.life?.equipmentProfile,
-  protectedPhase:archivedLearning.caution||ill||returning||postIllness||!!input.symptoms||caution||feedbackCaution||trendReducing||trendShortening||observationLimited||allowWeekAdjustment||adapted.impact.effect==='shortened'||fourWeekReview.qualityCaution||typeCaution||(recentRaceOffset!==null&&recentRaceOffset>=-14&&recentRaceOffset<=0)||(raceOffset!==null&&raceOffset>=-14&&raceOffset<=10),qualityDay:polarized.qualityDay}
+  protectedPhase:archivedLearning.caution||hardCross||ill||returning||postIllness||!!input.symptoms||caution||feedbackCaution||trendReducing||trendShortening||observationLimited||allowWeekAdjustment||adapted.impact.effect==='shortened'||fourWeekReview.qualityCaution||typeCaution||(recentRaceOffset!==null&&recentRaceOffset>=-14&&recentRaceOffset<=0)||(raceOffset!==null&&raceOffset>=-14&&raceOffset<=10),qualityDay:polarized.qualityDay}
  const roadmap=buildLongTermCoachPlan({today,goal:input.goal,health,life:input.life,racePortfolio:input.racePortfolio,history:fourWeekReview,options})
  const raceDates=[raceDate,recoveryRaceDate,...history.map(g=>g.race_date)].filter(Boolean)
  const budgetFor=(weekDays,date)=>buildWeeklyBudget({today,start:coachMonday(date),days:weekDays,boards:input.boards,plans,roadmap:roadmap.weeks,protectedPhase:supplementInput.protectedPhase||hardCross,raceDates,rhythm:input.life?.trainingRhythm})
@@ -630,13 +632,14 @@ export function buildSevenDayCoach(input){
   trainingMethod:{id:'polarized',qualityDay:effectiveQualityDay,
    status:clubWeek?(standalone.date?'optional-hard':supplementInput.protectedPhase||hardCross?'protected':effectiveQualityDay?'optional-hard':'easy-first'):qualitySuppressed?'protected':standalone.date?'optional-hard':polarized.status,plannedEasy:polarized.easyCount,
    message:methodMessage},
-  attention:ill||returning||postIllness||!!input.symptoms||caution||feedbackCaution||trendReducing||trendShortening||allowWeekAdjustment||
+  attention:ill||returning||postIllness||!!input.symptoms||hardCross||caution||feedbackCaution||trendReducing||trendShortening||allowWeekAdjustment||
   adapted.impact.effect==='shortened'||fourWeekReview.qualityCaution||typeCaution||observationLimited,
   attentionText:ill||input.symptoms?'Krank-Modus aktiv: Trainingsvorschläge sind gesperrt, bis du deine Genesung meldest.':
    returning?'Wiedereinstieg aktiv: erste Läufe und deine Folgetag-Rückmeldungen haben Vorrang. Keine automatische Freigabe.':
    postIllness?'Nach dem Wiedereinstieg Belastung weiter schrittweise aufbauen; keine Nachholeinheiten.':
    sustainedRecovery?longRecovery.summary+' Keine neue Intensität oder Umfangssteigerung. '+(severeRecovery?'Anhaltende unerklärliche Veränderungen ärztlich abklären. ':'')+'Bestehende Termine bleiben erhalten.':
-   purposeCaution?'Der letzte lockere Auftrag war zu intensiv. Die nächsten Tage werden konservativ geplant, keine zusätzliche Intensität. Freigegebene Termine bitte prüfen.':
+   hardCross?crossLoad.description+'. Keine neue Intensität oder Umfangssteigerung. Bestehende Termine bitte prüfen.':
+    purposeCaution?'Der letzte lockere Auftrag war zu intensiv. Die nächsten Tage werden konservativ geplant, keine zusätzliche Intensität. Freigegebene Termine bitte prüfen.':
    feedbackCaution?(garminPerception.qualityCaution?
     'Garmin-Bewertungen zeigen zuletzt hohe Belastung oder schwaches Gefühl. '+
     'Weitere Intensität erst nach Erholung, keine zusätzliche Eingabe notwendig.':
