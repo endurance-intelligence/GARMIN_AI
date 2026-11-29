@@ -26,3 +26,10 @@ test('missing ratings, mismatched recovery, unclear publication, excessive effor
   {today:'2027-01-01'}
  ])assert.equal(recommendOrcPace({...input,...change}).pace,null)
 })
+
+test('matching FIT evidence does not authorize adaptation of hills, floats or variable repeats',()=>{
+ for(const notes of ['Bergintervalle','Float-Pause','7/8×1000 m','Wettkampfvariante']){
+  const unsafe={...group,steps:group.steps.map((step,i)=>i===1?{...step,notes}:step)}
+  assert.equal(recommendOrcPace({...input,group:unsafe}).pace,null,notes)
+ }
+})
