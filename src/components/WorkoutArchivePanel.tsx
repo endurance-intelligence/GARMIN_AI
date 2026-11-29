@@ -288,17 +288,17 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged}:{
   if(!editing||sourceKind!=='trainer_photo'||!photo||!imageHash||busy||localBusy)return
   const issues=spatialPhotoReviewIssues(editing)
   if(issues.length){setError('Noch unvollständige Trainingsgruppen: '+issues.join(' · '));return}
-  if(!window.confirm('Dieses vollständige ORC-Gruppentraining mit Originalbild und ohne persönliche Angaben in deiner Originalbibliothek speichern?'))return
+  if(!window.confirm('Dieses vollständige ORC-Gruppentraining samt Originalbild in BEIDEN Bibliotheken bereitstellen? Bitte bestätige, dass Foto und Trainingsangaben keine persönlichen Daten enthalten.'))return
   setBusy(true);setError('');setSuccess('')
   try{
-   await saveOrcPhotoSource({id:requestId.current,workout:editing,photo,expectedHash:imageHash},
+   await saveOrcPhotoSource({id:requestId.current,workout:editing,photo,expectedHash:imageHash,shareWithBoth:true},
     payload=>callArchive<{saved:boolean;id:string}>(payload))
    if(draftKey)try{sessionStorage.removeItem(draftKey);setSavedDraft(false)}catch{/* storage disabled */}
    originalPhoto.current=null
    setEditing(null);setReviewOpen(false);setOriginalRevision(n=>n+1)
    if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)
    localPhotoUrlRef.current=null;setLocalPhotoUrl(null)
-   setSuccess('ORC-Original gespeichert. Prüfung offen; noch nicht in die zweite Bibliothek gespiegelt.')
+   setSuccess('ORC-Original gespeichert. Für beide Bibliotheken freigegeben; Spiegelung ausstehend. Prüfung offen.')
   }catch(e){setError(e instanceof Error?e.message:'Original nicht gespeichert.')}
   finally{setBusy(false)}
  }

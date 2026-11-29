@@ -290,7 +290,7 @@ export function WorkoutReviewDialog(props:Props){
       {libraryPlan?'Ich habe diese Gruppe anhand des Originals geprüft.':'Ich habe die Trainerangaben und alle Gruppen geprüft.'}</label>
      <button type="button" className="wr-save" disabled={busy||localBusy||!approved}
       onClick={onSave}>{busy?'Speichern …':'Geprüfte Vorlage archivieren'}</button>
-     {onSaveOriginal&&<button type="button" disabled={busy||localBusy||!approved} onClick={onSaveOriginal}>ORC-Original mit Foto speichern</button>}
+     {onSaveOriginal&&<button type="button" disabled={busy||localBusy||!approved} onClick={onSaveOriginal}>ORC-Original für beide speichern</button>}
      {libraryPlan&&<button type="button" className="wr-save" disabled={busy||localBusy||!approved||!canPlan} onClick={onSaveAndPlan}>{busy?'Speichern …':'Für '+date.split('-').reverse().join('.')+' übernehmen'}</button>}
     </>}
     {preview&&<>
