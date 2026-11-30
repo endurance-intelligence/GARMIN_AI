@@ -117,7 +117,7 @@ test('calendar uses same target week throughout planning, optional club slots an
  assert.match(board,/is-coach\.is-race|is-race/)
  assert.match(board,/COACH RÄT AB/)
  assert.match(api,/\+13\*86400000/)
- assert.match(api,/coachWorkoutAllowed\(context,input\.kind,input\.date\)/)
+ assert.match(api,/coachWorkoutAllowed\(context,input\.kind,input\.date,!!raceReturnDate\)/)
 })
 
 test('accepted race-week rest and travel decisions preserve their original calendar content',()=>{

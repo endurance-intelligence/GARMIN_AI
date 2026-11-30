@@ -16,5 +16,5 @@ export declare function applyRecentCoachImpact<T extends {
  date:string;kind:string;minutes:number|null;approvable:boolean;
  decision?:string;title:string;reason:string
 }>(days:T[],impact:RecentCoachImpact,ctx:{
- today:string;raceDate?:string|null;ill?:boolean;returning?:boolean;postIllness?:boolean
+ today:string;raceDate?:string|null;ill?:boolean;returning?:boolean;postIllness?:boolean;protectedPhase?:boolean;otherAdjustment?:boolean
 }):{days:T[];impact:RecentCoachImpact}

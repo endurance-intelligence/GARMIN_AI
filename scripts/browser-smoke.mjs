@@ -316,6 +316,27 @@ try{
  assert.deepEqual(mondayFlow.writes,[])
  assert.deepEqual(mondayCoach.errors,[])
  await mondayCoach.ctx.close()
+ const postRaceSnapshot=structuredClone(snapshot)
+ const pastRace=coachAddDays(today,-9)
+ postRaceSnapshot.goal={goal:{race_date:pastRace,race_name:'Fixture completed race',distance_km:50}}
+ postRaceSnapshot.health.metrics=Array.from({length:30},(_,i)=>({metric_date:coachAddDays(today,i-29),hrv_ms:51,resting_heart_rate:43,sleep_seconds:28800}))
+ postRaceSnapshot.health.training={runKm7:15,previousRunKm7:50,truncated:false,historyStatus:'complete'}
+ postRaceSnapshot.boards=Array.from({length:5},(_,i)=>({start:coachAddDays(start,-7*i),activities:[],manual:[]}))
+ postRaceSnapshot.boards.find(b=>b.start<=pastRace&&coachAddDays(b.start,6)>=pastRace).activities.push({activity_id:'fixture-completed-race',start_time_local:pastRace+'T10:00:00',sport_type:'running',distance_m:50000,duration_s:21600,rpe_raw:90,feeling_raw:25})
+ const lastRun=coachAddDays(today,-1)
+ postRaceSnapshot.boards.find(b=>b.start<=lastRun&&coachAddDays(b.start,6)>=lastRun).activities.push({activity_id:'fixture-return-run',start_time_local:lastRun+'T10:00:00',sport_type:'running',distance_m:3000,duration_s:1200,rpe_raw:30,feeling_raw:75})
+ postRaceSnapshot.life.context.race_recovery_checks=[{raceDate:pastRace,raceName:'Fixture completed race',reportedOn:lastRun,fatigue:0,soreness:0,warning:false}]
+ const returnFlow={snapshot:postRaceSnapshot,plan:null,writes:[]}
+ const returnCoach=await context('owner',390,844,returnFlow)
+ await returnCoach.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
+ await returnCoach.page.getByText('Wiedereinstieg am Folgetag prüfen.',{exact:false}).waitFor()
+ await returnCoach.page.getByRole('button',{name:'Woche besprechen'}).click()
+ const returnDialog=returnCoach.page.getByRole('dialog',{name:'Dein Wochenstart'})
+ await returnDialog.getByText('Wie hast du den Wiedereinstieg am Folgetag vertragen?',{exact:false}).first().waitFor()
+ await returnDialog.getByRole('button',{name:'Wochenplanung schließen'}).click()
+ assert.deepEqual(returnFlow.writes,[],'postrace view never creates or publishes a workout')
+ assert.deepEqual(returnCoach.errors,[])
+ await returnCoach.ctx.close()
  const recommendation=buildSevenDayCoach(snapshot)
  const candidate=recommendation.days.find(d=>d.date<=coachAddDays(start,6)&&d.sport==='running'&&quickCoachAction(recommendation,d.date,today)==='draft')
  assert.ok(candidate,'fixture must offer a real draftable running recommendation')

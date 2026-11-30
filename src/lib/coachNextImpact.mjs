@@ -61,7 +61,7 @@ export function analyzeRecentCoachImpact({today,boards,plans}={}){
   reason,title,evidence,severe,fresh,daysOld}
 }
 export function applyRecentCoachImpact(days,impact,{today,raceDate,ill=false,
- returning=false,postIllness=false}={}){
+ returning=false,postIllness=false,protectedPhase=false,otherAdjustment=false}={}){
  const initial={...impact,effect:'none',appliedDate:null,previousMinutes:null,
   nextMinutes:null,message:''}
  if(!Array.isArray(days)||!impact||impact.status==='unavailable'||!today)
@@ -70,6 +70,7 @@ export function applyRecentCoachImpact(days,impact,{today,raceDate,ill=false,
   return {days,impact:{...initial,message:impact.status==='reduce'?
    'Die starke Abweichung liegt mehr als zwei Tage zurück. Keine neue kurzfristige Kürzung.':
    'Kein zusätzlicher Eingriff in die nächste Einheit.'}}
+ if(otherAdjustment||protectedPhase)return {days,impact:{...initial,effect:'protected',message:otherAdjustment?'Der Wochenrückblick hat bereits eine Korrektur vorgenommen. Keine zusätzliche Kürzung.':'Persönliche Regeneration oder kontrollierter Wiedereinstieg hat Vorrang.'}}
  const raceOffset=typeof raceDate==='string'&&Number.isFinite(dayMs(raceDate))?
   daysBetween(raceDate,today):null
  if(ill||returning||postIllness||(raceOffset!==null&&raceOffset>=-14&&raceOffset<=10))
