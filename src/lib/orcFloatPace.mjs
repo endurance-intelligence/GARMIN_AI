@@ -84,7 +84,7 @@ export function individualOrcFloatRangeGroup(entry,group,targetPace,offset){
   if(s.kind==='run')s.paceSecondsPerKm=targetPace
   else if(isOrcFloatStep(s)){
    s.paceSecondsPerKm=targetPace+offset
-   s.notes='Float-Bereich '+clock(targetPace+range.min)+'–'+clock(targetPace+range.max)+' min/km; gewählt '+clock(s.paceSecondsPerKm)+' min/km (+ '+offset+' s/km). Exportbereich.
+   s.notes='Float-Bereich '+clock(targetPace+range.min)+'–'+clock(targetPace+range.max)+' min/km; gewählt '+clock(s.paceSecondsPerKm)+' min/km (+ '+offset+' s/km). Exportbereich.'
   }
  }
  return {group:copy,error:null}
