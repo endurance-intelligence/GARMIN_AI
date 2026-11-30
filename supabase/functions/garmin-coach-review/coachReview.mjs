@@ -1,3 +1,4 @@
+import {orderedFitLaps} from '../../../src/lib/orderedFitSteps.mjs'
 /** GARMIN_AI v0.9.61: Evidence-based reviews for real Garmin activities. */
 const n = value => value === null || value === undefined || value === '' ? null : Number.isFinite(Number(value)) ? Number(value) : null
 const valid = value => Number.isFinite(value)
@@ -112,7 +113,7 @@ export function buildActivityCoach(activity,details={},goal=null) {
   })):[]
  const goalText=goalFinding(date,goal,type)
  return {activityId:String(activity.activity_id||activity.id),date,name:String(activity.activity_name||'Lauf').slice(0,130),
-  type,headline,positive,attention,goal:goalText,quality,facts,intervals,kilometers,
+  type,headline,positive,attention,goal:goalText,quality,facts,intervals,kilometers,orderedLaps:orderedFitLaps(details),
   averageHr:avgHr,
   kilometerHrs:type==='intervals'?[]:laps.filter(l=>n(l.distanceM)>=750&&n(l.avgSpeed)>0.8).map(l=>n(l.avgHr)).filter(h=>h!==null),
   short:[headline,positive,goalText].join(' ').slice(0,600),source:'Garmin FIT'}
