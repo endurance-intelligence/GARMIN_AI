@@ -115,10 +115,11 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  const jogAvailable=chosen?.steps.some(s=>s.kind==='recovery'&&!isDrinkBreak(s)&&!isOrcFloatStep(s)&&s.distanceMeters!==null&&s.durationSeconds===null)??false
  const evidence=fitEvidence?.snapshot===coachSnapshot&&fitEvidence?.today===today?fitEvidence:null
  const advice=!adaptationBlock&&paceMode==='coach'&&chosen&&coachSnapshot&&today&&coachPaceAllowed&&evidence&&!evidence.error?recommendOrcPace({group:chosen,anchorIndex:effectiveAnchor,today,qualityAllowed:true,boards:coachSnapshot.boards,plans:coachSnapshot.plans.entries,reviews:evidence.reviews}):null
- const targetPace=paceMode==='coach'?advice?.pace??null:paceMode==='own'?parsePace(ownPace):terrain?chosen?.steps[terrain.thresholdIndex]?.paceSecondsPerKm??null:null
+ const targetPace=paceMode==='coach'?advice?.pace??null:paceMode==='own'?parsePace(ownPace):terrain?chosen?.steps[terrain.thresholdIndex]?.paceSecondsPerKm??null:floatRange?chosen?.steps[0]?.paceSecondsPerKm??null:null
  const personal=paceMode!=='group'&&chosen?(paceMode==='own'&&floatRange&&detail?individualOrcFloatRangeGroup(detail.entry,chosen,targetPace,rangeOffset?Number(rangeOffset):null):paceMode==='own'&&exactFloat&&detail?individualOrcFloatGroup(detail.entry,chosen,targetPace,!!variant):adaptationBlock?{group:null,error:adaptationBlock}:jogPace.trim()&&parsePace(jogPace)===null?{group:null,error:'Bitte gültiges Trabtempo eingeben.'}:individualOrcGroup(chosen,effectiveAnchor,targetPace,parsePace(jogPace))):null
  const terrainCopy=terrain&&chosen&&detail&&paceMode!=='coach'?individualOrcTerrainGroup(detail.entry,chosen,targetPace,terrain.adjustment===0?0:terrainOffset===''?null:Number(terrainOffset)):null
- const displayed=terrain?terrainCopy?.group:paceMode!=='group'?personal?.group:chosen
+ const groupRangeCopy=paceMode==='group'&&floatRange&&detail&&chosen?individualOrcFloatRangeGroup(detail.entry,chosen,targetPace,rangeOffset===''?null:Number(rangeOffset)):null
+ const displayed=terrain?terrainCopy?.group:groupRangeCopy?groupRangeCopy.group:paceMode!=='group'?personal?.group:chosen
  const comments=numberedStepComments(displayed?.steps||[])
  function reviewSelected(){
   if(!detail||!displayed||disabled||busy||needsVariant)return
@@ -127,6 +128,10 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
   if(variant){
    workout.groups[group]=structuredClone(variant.group)
    sourceNotes+='\nAusgewählte Trainingsvariante: '+variant.label+'. Originalhinweise und Pausen vor Freigabe prüfen.'
+  }
+  if(groupRangeCopy){
+   workout.groups[group]=structuredClone(displayed)
+   sourceNotes+='\nFloat-Zielbereich laut Original; gewählter Zwischenwert für Split-Anzeige. Vollständigen Bereich exportieren.'
   }
   if(terrain){
    workout.groups[group]=structuredClone(displayed)
@@ -139,7 +144,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    if(paceMode==='own'&&exactFloat)sourceNotes+='\nFloat-Pace = Belastungs-Pace + '+floatOffset+' s/km. Manuell gegen Original prüfen.'
    sourceNotes+='\n'+label+' auf Basis der Gruppe '+chosen?.name+'. Trainerhinweise und Zeiten vor Freigabe prüfen.'+(paceMode==='coach'?' Vergleichbare FIT-Einheiten: '+(advice?.dates||[]).join(', ')+'.':' Keine automatische Empfehlung.')
   }
-  onReview(workout,detail.entry.sourceImageSha256,group,detail.entry.reviewRequired||!!variant||!!terrain||(paceMode==='own'&&manualFloat),sourceNotes,'data:'+detail.image_content_type+';base64,'+detail.image_base64)
+  onReview(workout,detail.entry.sourceImageSha256,group,detail.entry.reviewRequired||!!variant||!!terrain||!!groupRangeCopy||(paceMode==='own'&&manualFloat),sourceNotes,'data:'+detail.image_content_type+';base64,'+detail.image_base64)
  }
  return <section className="wa-orc-library" aria-label="Private ORC-Originalbibliothek">
   <div className="wa-list-header"><strong>Alle Trainings</strong><span>{sourcesReady&&!loading?items.length+' Vorlagen':'Lade …'}</span></div>
@@ -171,7 +176,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    </select></label>}
    {needsVariant&&<p className="wa-hint" role="status">Die Vorschau zeigt zunächst die gespeicherte Originalstruktur. Bitte die Wiederholungs- oder Pausenvariante ausdrücklich auswählen.</p>}
    {variant&&<p className="wa-hint">Ausgewählt: {variant.label}. Die Originalvorlage und der Prüfstatus bleiben unverändert.</p>}
-   <label>Tempo auswählen<select aria-label="Tempo auswählen" value={paceMode} onChange={e=>{setPaceMode(e.target.value==='coach'?'coach':e.target.value==='own'?'own':'group');setAnchorIndex(-1);setOwnPace('');setJogPace('');setRangeOffset('')}}>
+   <label>Tempo auswählen<select aria-label="Tempo auswählen" value={paceMode} onChange={e=>{setPaceMode(e.target.value==='coach'?'coach':e.target.value==='own'?'own':'group');setAnchorIndex(-1);setOwnPace('');setJogPace('');setRangeOffset('');setTerrainOffset('')}}>
     <option value="group">Originale Gruppen-Pace</option><option value="own" disabled={needsVariant||!!adaptationBlock&&!manualSpecial}>Eigene Pace</option><option value="coach" disabled={!!adaptationBlock}>Coach-Pace (persönlich)</option>
    </select></label>
    {adaptationBlock&&<p className="wa-hint" role="status">{terrain?'Bergauf nach Belastung statt flacher Pace. Schwellenabschnitt separat; Originalprüfung erforderlich.':manualFloat?'Eigene Float-Pace nach Originalvorgabe möglich. Coach-Automatik bleibt gesperrt; Originalprüfung erforderlich.':adaptationBlock}</p>}
@@ -180,6 +185,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
     {terrain.adjustment>0&&<label>Gelände / Vorermüdung<select aria-label="Gelände-Anpassung" value={terrainOffset} onChange={e=>setTerrainOffset(e.target.value)}><option value="">Bitte ausdrücklich wählen</option><option value="0">Kein Aufschlag</option><option value="5">+5 s/km laut Trainerhinweis</option></select></label>}
     {terrainCopy?.error&&<p role="status">{terrainCopy.error}</p>}
    </div>}
+   {paceMode==='group'&&floatRange&&<label>Float-Abstand zur Belastungs-Pace<select aria-label="Float-Abstand" value={rangeOffset} onChange={e=>setRangeOffset(e.target.value)}><option value="">Bitte ausdrücklich wählen</option>{Array.from({length:floatRange.max-floatRange.min+1},(_,i)=>floatRange.min+i).map(v=><option key={v} value={v}>+{v} s/km</option>)}</select><small>Zwischenwert für Split-Anzeige; der gesamte Trainer-Tempobereich wird exportiert.</small></label>}
    {!terrain&&paceMode!=='group'&&(!adaptationBlock||(paceMode==='own'&&manualFloat))&&<>
     <label>Referenzintervall<select aria-label="Referenzintervall" value={effectiveAnchor} onChange={e=>setAnchorIndex(Number(e.target.value))}>
      {anchors.length===0&&<option value={-1}>Keine eindeutige Pace vorhanden</option>}
@@ -190,7 +196,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
      <p>{!coachPaceAllowed?'Der Coach sieht für diesen Tag keinen ausreichend abgesicherten Qualitätsreiz.':fitLoading||!evidence?'Vergleichbare FIT-Intervalle werden geprüft …':evidence.error||advice?.reason||'Keine ausreichenden Daten.'}</p>
      {!!advice?.dates.length&&<small>Vergleichbare Einheiten: {advice.dates.map(d=>d.split('-').reverse().join('.')).join(', ')}</small>}
     </div>}
-    {floatRange&&<label>Float-Abstand zur Belastungs-Pace<select aria-label="Float-Abstand" value={rangeOffset} onChange={e=>setRangeOffset(e.target.value)}><option value="">Bitte ausdrücklich wählen</option>{Array.from({length:floatRange.max-floatRange.min+1},(_,i)=>floatRange.min+i).map(v=><option key={v} value={v}>+{v} s/km</option>)}</select><small>Vorgabe: +{floatRange.min} bis +{floatRange.max} s/km. Der Bereich bleibt in den Schritthinweisen erhalten.</small></label>}
+    {floatRange&&<label>Float-Abstand zur Belastungs-Pace<select aria-label="Float-Abstand" value={rangeOffset} onChange={e=>setRangeOffset(e.target.value)}><option value="">Bitte ausdrücklich wählen</option>{Array.from({length:floatRange.max-floatRange.min+1},(_,i)=>floatRange.min+i).map(v=><option key={v} value={v}>+{v} s/km</option>)}</select><small>Vorgabe: +{floatRange.min} bis +{floatRange.max} s/km. Zwischenwert für Split-Anzeige; der gesamte Trainer-Tempobereich wird exportiert.</small></label>}
     {exactFloat&&<p className="wa-hint">Float-Tempo: Belastungs-Pace + {floatOffset} s/km. Keine separate Trab-Pace.</p>}
     {jogAvailable&&!manualFloat&&<label>Eigene Trab-Pace (optional)<input value={jogPace} placeholder="Original beibehalten" onChange={e=>setJogPace(e.target.value)}/></label>}
     <p className="wa-hint">Tempoabstände der Belastungen bleiben erhalten. Feste Zeiten, Distanzen und Trinkpausen werden nicht verändert. Trainerhinweise vor Freigabe prüfen.</p>
