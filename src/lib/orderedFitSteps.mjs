@@ -67,12 +67,15 @@ export function compareOrderedSteps(snapshot,laps,activity){
    if(prev?.kind!=='run'||prev.distanceMeters!==400||prev.durationSeconds!==null||band.fast!==prev.paceSecondsPerKm+20)return none('Float-Tempobereich passt nicht zur vorherigen Belastung.')
   }
   const pace=finite(l.avgSpeed)&&l.avgSpeed>0?1000/l.avgSpeed:null
-  const measured=validPace(pace)?Math.round(pace):null
+  const timerPace=l.distanceM>0?l.movingS*1000/l.distanceM:null
+  const measured=validPace(pace)&&validPace(timerPace)&&Math.abs(pace-timerPace)<=Math.max(8,timerPace*.08)?Math.round(pace):null
   const flex=/\d{1,2}:\d{2}\s*(?:[-–—]|bis|\/)\s*\d{1,2}:\d{2}|individuell|nach gefühl|frei(?:es|e)? tempo|steigerung|progressiv|alternativ/i.test(strip(s.notes)+' '+String(snapshot.group.notes??''))
-  const judged=(r==='effort'||r==='float'||r==='jog'||r==='set')&&r!=='hill'&&band&&(!flex||band.explicit)&&measured!==null
+  const target=(r==='effort'||r==='float'||r==='jog'||r==='set')&&band&&(!flex||band.explicit)?band:null
+  const judged=target&&measured!==null
   const status=judged?(measured<band.fast?'fast':measured>band.slow?'slow':'near'):'reference-only'
   const terrain=r==='hill'&&finite(l.ascentM)&&finite(l.descentM)?{ascentM:l.ascentM,descentM:l.descentM}:null
-  rows.push({step:i+1,repeat:r==='effort'||r==='hill'?++repeat:null,role:r,mode,targetDistance:dist,targetDuration:seconds,actualDistance:l.distanceM,elapsedS:l.elapsedS,movingS:l.movingS,actualPace:measured,avgHr:val(l.avgHr,35,220),targetLow:judged?band.fast:null,targetHigh:judged?band.slow:null,status,terrain,
+  rows.push({step:i+1,repeat:r==='effort'||r==='hill'?++repeat:null,role:r,mode,targetDistance:dist,targetDuration:seconds,actualDistance:l.distanceM,elapsedS:l.elapsedS,movingS:l.movingS,actualPace:measured,avgHr:val(l.avgHr,35,220),targetLow:target?target.fast:null,targetHigh:target?target.slow:null,status,terrain,
+   hillReferenceS:r==='hill'?val(Number(/zielzeit (\d+) s/i.exec(strip(s.notes))?.[1]),10,1800):null,
    timeStatus:seconds!==null&&mode==='lap'?(closeTime(l.movingS,seconds)?'near':l.movingS<seconds?'shorter':'longer'):mode==='time'?'near':'reference-only'})
  }
  const workRows=rows.filter(x=>x.role==='effort'||x.role==='hill'),judged=workRows.filter(x=>x.status!=='reference-only')
