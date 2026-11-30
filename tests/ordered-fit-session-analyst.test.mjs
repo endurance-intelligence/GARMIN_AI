@@ -21,7 +21,7 @@ function fixture({workPace=300,floatPace=325,drinkTimer=40}={}){
  const parts=[
  ['warmup',1500,600,600,140],['active',400,workPace*.4,workPace*.4,165],
  ['recovery',400,floatPace*.4,floatPace*.4,150],['active',200,72,72,172,18,0],
- ['recovery',200,90,90,135,0,18],['rest',0,drinkTimer+50,drinkTimer,130],
+ ['recovery',200,90,90,135,0,18],['rest',0,drinkTimer,drinkTimer+50,130],
  ['recovery',200,120,120,126],['active',1000,workPace,workPace,169],
  ['cooldown',1000,480,480,130]]
  const fit_laps=parts.map(([intensity,distanceM,movingS,elapsedS,avgHr,totalAscentM,totalDescentM],i)=>{
@@ -39,7 +39,7 @@ function fixture({workPace=300,floatPace=325,drinkTimer=40}={}){
 }
 test('all steps, float range, separate elapsed/timer pause and hill context use measured FIT evidence',()=>{
  const f=fixture(),c=f.compare()
- assert.equal(c.status,'plausible')
+ assert.equal(c.status,'plausible',compareOrderedSteps(snapshot,f.orderedLaps,f.activity).reason)
  assert.equal(c.ordered.status,'plausible')
  assert.equal(c.ordered.workCount,3)
  assert.equal(c.ordered.pauseCount,4)
