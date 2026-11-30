@@ -39,3 +39,23 @@ export function coachRecoveryDuration(input={}){
  if(count<3||weeks<2)return null
  return {count,weeks,day2:observations.filter(o=>o.status==='day2').length,day3:observations.filter(o=>o.status==='day3').length,notByDay3:observations.filter(o=>o.status==='notByDay3').length}
 }
+
+/** A conservative personal observation can reserve a recovery day after a
+ * recorded hard run. Never infer readiness from approaching baseline values.
+ * Require repeated delayed responses and actual intervening-day coverage.
+ * A weak or missing signal does not change the existing plan. */
+export function personalRecoveryWindow(input={}){
+ const {today,boards,health}=input
+ const evidence=coachRecoveryDuration(input)
+ if(!evidence||evidence.notByDay3<2||evidence.notByDay3/evidence.count<.5)return null
+ const rows=Array.isArray(boards)?boards.flatMap(b=>Array.isArray(b?.activities)?b.activities:[]):[]
+ const pairs=recoveryResponsePairs(input)
+ const latest=pairs.filter(p=>p.rpe>=8&&p.hrvAfter<=p.hrvBefore*.85&&p.pulseAfter>=p.pulseBefore+5&&p.date>=shift(today,-3)).sort((a,b)=>b.date.localeCompare(a.date))[0]
+ if(!latest||rows.some(a=>dateOf(a.start_time_local)>latest.date)||!noRecordedActivity(boards,today))return null
+ for(let d=shift(latest.date,1);d<today;d=shift(d,1))if(!noRecordedActivity(boards,d))return null
+ const current=health.metrics.filter(m=>m.metric_date===today)
+ if(current.length!==1||!valid(current[0].hrv_ms,10,250)||!valid(current[0].resting_heart_rate,25,110))return null
+ if(current[0].hrv_ms>=latest.hrvBefore*.9&&current[0].resting_heart_rate<=latest.pulseBefore+3)return null
+ return {date:latest.date,until:shift(latest.date,3),count:evidence.count,delayed:evidence.notByDay3,
+  reason:'Bei '+evidence.notByDay3+' von '+evidence.count+' vergleichbaren harten Läufen waren HRV und Ruhepuls am dritten Folgetag noch nicht gemeinsam angenähert. Auch nach dem letzten harten Lauf ist die Annäherung noch nicht belegt. Heute Erholung, morgen neu prüfen; keine feste Sperrfrist.'}
+}
