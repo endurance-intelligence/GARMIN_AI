@@ -54,6 +54,7 @@ export function recentStructuredCandidates({today,boards,plans}={}){
   const selected=plans.filter(p=>p?.training_date===day(activity)&&p.sport==='running'&&['pending','confirmed'].includes(p.state))
   if(selected.length!==1||activities.filter(a=>day(a)===day(activity)).length!==1)return []
   const p=selected[0]
+  if(p.archive_snapshot?.sourceKind==='coach'&&low.has(p.archive_snapshot.coachKind))return []
   if(p.intervals_sync_status!=='confirmed'||p.intervals_event_id==null||!Number.isSafeInteger(p.revision)||p.revision!==p.intervals_published_revision||!Array.isArray(p.archive_snapshot?.group?.steps)||p.archive_snapshot.group.steps.filter(s=>s.kind==='run').length<2)return []
   return [{activity,planId:p.id,revision:p.revision}]
  }).slice(0,4)
