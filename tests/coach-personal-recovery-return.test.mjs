@@ -1,0 +1,124 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {buildSevenDayCoach,coachAddDays} from '../src/lib/coachSevenDay.mjs'
+import {analyzeAutoRaceRecovery,assessRaceReturn} from '../src/lib/raceRecoveryIntelligence.mjs'
+import {personalRecoveryWindow} from '../src/lib/coachRecoveryDuration.mjs'
+import {buildLongTermCoachPlan} from '../src/lib/coachLongTermPlan.mjs'
+import {applyRecentCoachImpact} from '../src/lib/coachNextImpact.mjs'
+import {coachRecoveryAdvice} from '../src/lib/coachRecoveryAdvice.mjs'
+const shift=coachAddDays
+const monday=d=>shift(d,-((new Date(d+'T12:00:00Z').getUTCDay()+6)%7))
+const base=today=>{
+ const boards=Array.from({length:5},(_,i)=>({start:shift(monday(today),-7*i),activities:[],manual:[]}))
+ return {today,boards,health:{metrics:Array.from({length:30},(_,i)=>({metric_date:shift(today,i-29),hrv_ms:50,resting_heart_rate:43,sleep_seconds:27000})),training:{historyStatus:'complete',truncated:false,runKm7:20,previousRunKm7:30}},options:{options:[],choices:[]},plans:{entries:[]},life:{context:{illness_state:'well',blocked_periods:[],run_reviews:[],day_decisions:[],race_recovery_checks:[],post_workout_feedback:[]},runs:[]}}
+}
+const addRun=(x,d,id,overrides={})=>x.boards.find(b=>b.start===monday(d)).activities.push({activity_id:id,start_time_local:d+'T10:00:00',sport_type:'running',duration_s:1200,distance_m:3000,rpe_raw:30,feeling_raw:75,...overrides})
+const raceDate='2026-10-10'
+const check=(x,date,extra={})=>x.life.context.race_recovery_checks.push({raceDate,reportedOn:date,fatigue:0,soreness:0,warning:false,...extra})
+const raceCase=(today='2026-10-19')=>{
+ const x=base(today)
+ x.goal={goal:{race_date:raceDate,race_name:'Synthetic event',distance_km:50}}
+ addRun(x,raceDate,'race',{duration_s:21600,distance_m:50000,rpe_raw:90,feeling_raw:25})
+ check(x,today)
+ return x
+}
+const returnState=x=>assessRaceReturn({...x,race:analyzeAutoRaceRecovery({...x,goal:x.goal.goal})})
+test('fresh positive recovery opens one short trial, not a calendar of unobserved follow-up workouts',()=>{
+ const x=raceCase(),state=returnState(x)
+ assert.equal(state.status,'first')
+ const plan=buildSevenDayCoach(x)
+ assert.equal(plan.days[0].kind,'return_easy')
+ assert.equal(plan.days[0].minutes,20)
+ assert.equal(plan.days.filter(d=>d.kind==='return_easy').length,1)
+ assert.equal(plan.days.some(d=>d.kind==='long'||d.kind==='intervals'),false)
+ assert.equal(plan.weeklyBudgets.find(w=>w.current).target,null)
+})
+test('each real trial requires its own next-day report and objective response; no duplicate progression',()=>{
+ const x=raceCase('2026-10-20')
+ addRun(x,'2026-10-17','trial-a')
+ check(x,'2026-10-18')
+ assert.equal(returnState(x).status,'next')
+ assert.equal(returnState(x).minutes,30)
+ addRun(x,'2026-10-19','trial-b',{duration_s:1800,distance_m:4500})
+ assert.equal(returnState(x).status,'rebuild')
+ assert.equal(returnState(x).count,2)
+ const missing=structuredClone(x)
+ missing.life.context.race_recovery_checks=missing.life.context.race_recovery_checks.filter(c=>c.reportedOn!=='2026-10-18')
+ assert.equal(returnState(missing).count,1)
+ const adverse=structuredClone(x)
+ adverse.life.context.post_workout_feedback=[{activityId:'trial-b',symptoms:'clear',rpe:8}]
+ assert.equal(returnState(adverse).minutes,null)
+ const bad=structuredClone(x)
+ bad.health.metrics.find(m=>m.metric_date==='2026-10-20').hrv_ms=25
+ assert.equal(returnState(bad).minutes,null)
+})
+test('missed next-day feedback permits only a repeat trial; ambiguous activity and stale data cannot count as success',()=>{
+ const x=raceCase('2026-10-20')
+ addRun(x,'2026-10-17','trial')
+ assert.equal(returnState(x).status,'retry')
+ assert.equal(returnState(x).minutes,20)
+ const ambiguous=structuredClone(x)
+ addRun(ambiguous,'2026-10-17','duplicate')
+ assert.equal(returnState(ambiguous).minutes,null)
+ const incomplete=structuredClone(x);incomplete.health.metrics.at(-1).sleep_seconds=null
+ assert.equal(returnState(incomplete).minutes,null)
+ const warning=structuredClone(x);warning.life.context.race_recovery_checks[0].warning=true
+ assert.equal(buildSevenDayCoach(warning).days[0].kind,'illness')
+})
+test('confirmed group and saved plans remain facts; a protected return never creates a second workout',()=>{
+ const x=raceCase()
+ x.options={options:[{enabled:true,weekday:1,code:'football',sport:'football',title:'Fixture Fußball'}],choices:[{training_date:x.today,option_code:'football',choice:'selected'}]}
+ const d=buildSevenDayCoach(x).days[0]
+ assert.equal(d.selectedGroup.advice,'skip')
+ assert.equal(d.approvable,false)
+ x.plans.entries=[{training_date:x.today,state:'pending',title:'Fixture Plan',archive_snapshot:{sourceKind:'coach',coachKind:'return_easy'}}]
+ const p=buildSevenDayCoach(x)
+ assert.equal(p.days[0].kind,'existing')
+ assert.equal(p.days[0].title,'Fixture Plan')
+ assert.ok(!p.days.some(d=>d.kind==='return_easy'))
+})
+test('past race and next goal use the same return protection in weekly and long-term plans',()=>{
+ const x=raceCase()
+ x.racePortfolio={others:[x.goal.goal]}
+ x.goal={goal:{race_date:'2027-03-15',race_name:'Next fixture',distance_km:30}}
+ const p=buildSevenDayCoach(x)
+ const roadmap=buildLongTermCoachPlan(x)
+ assert.equal(p.raceReturn.status,'first')
+ assert.equal(p.weeklyBudgets.find(w=>w.current).target,null)
+ assert.equal(roadmap.weeks[0].targetKm,null)
+ assert.equal(roadmap.weeks[0].qualityOptions,0)
+})
+test('personal evidence adds a bounded recovery day only while a similar actual hard run remains adverse',()=>{
+ const x=base('2026-10-31')
+ const date=n=>shift(x.today,-n)
+ for(const i of [7,14,21]){
+  addRun(x,date(i),'past-'+i,{duration_s:2400,rpe_raw:80})
+  for(const n of [1,2,3])Object.assign(x.health.metrics.find(m=>m.metric_date===date(i-n)),{hrv_ms:40,resting_heart_rate:49})
+ }
+ addRun(x,date(2),'recent',{duration_s:2400,rpe_raw:80})
+ for(const i of [1,0])Object.assign(x.health.metrics.find(m=>m.metric_date===date(i)),{hrv_ms:40,resting_heart_rate:49})
+ const personal=personalRecoveryWindow(x)
+ assert.equal(personal.delayed,3)
+ assert.equal(personal.until,date(-1))
+ const p=buildSevenDayCoach(x)
+ assert.equal(p.days[0].kind,'recovery')
+ assert.match(p.days[0].reason,/vergleichbaren harten Läufen/)
+ const recovered=structuredClone(x)
+ Object.assign(recovered.health.metrics.at(-1),{hrv_ms:50,resting_heart_rate:43})
+ assert.equal(personalRecoveryWindow(recovered),null)
+ const missing=structuredClone(x);missing.health.metrics=missing.health.metrics.filter(m=>m.metric_date!==date(0))
+ assert.equal(personalRecoveryWindow(missing),null)
+})
+test('a prior correction takes precedence over another next-impact adjustment',()=>{
+ const days=[{date:'2026-10-19',kind:'easy',minutes:40,approvable:true,title:'Fixture',reason:'Fixture'}]
+ const impact={status:'reduce',fresh:true,severe:true,evidence:'Fixture',reason:'Fixture'}
+ const result=applyRecentCoachImpact(days,impact,{today:days[0].date,otherAdjustment:true})
+ assert.deepEqual(result.days,days)
+ assert.equal(result.impact.effect,'protected')
+})
+test('health coach does not say the athlete chose rest when there is a race warning and confirmed attendance',()=>{
+ const x=raceCase();x.life.context.race_recovery_checks[0].warning=true
+ const plan=buildSevenDayCoach(x)
+ const advice=coachRecoveryAdvice({today:x.today,history:x.health.metrics,plan})
+ assert.equal(advice.level,'pause')
+})
