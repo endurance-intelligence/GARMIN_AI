@@ -30,7 +30,8 @@ export function coachWorkoutAllowed(context,kind,day,raceReturnVerified=false){
  if(state.illness_state==='sick')return false
  if(state.illness_state==='returning')return kind==='return_easy'&&!raceReturnVerified
  if(state.illness_state!=='well')return false
- if(kind==='return_easy')return raceReturnVerified===true
+ if(kind==='return_easy'&&raceReturnVerified===true)return true
+ if(kind==='return_easy')return false
  // The first 14 days following a declared return remain conservative.
  if(['long','intervals'].includes(kind)&&typeof state.return_started_on==='string'){
   const age=(Date.parse(day+'T12:00:00Z')-
