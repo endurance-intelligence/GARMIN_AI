@@ -6,6 +6,7 @@ import type {TrainerWorkout,ArchiveRecord} from '../lib/workoutLibrary'
 import {formatPace,parsePace} from '../lib/workoutLibrary'
 import {individualOrcGroup,orcAdaptationBlock} from '../lib/orcIndividualPace.mjs'
 import {exactOrcFloatOffset,individualOrcFloatGroup,isOrcFloatStep,orcFloatRange,individualOrcFloatRangeGroup} from '../lib/orcFloatPace.mjs'
+import {orcRecoveryVariants,orcTerrainReview,individualOrcTerrainGroup} from '../lib/orcRecoveryVariants.mjs'
 import {orcRepeatVariants} from '../lib/orcRepeatVariants.mjs'
 import {recommendOrcPace} from '../lib/orcCoachPace.mjs'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
@@ -30,6 +31,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  const [detail,setDetail]=useState<Detail|null>(null)
  const [group,setGroup]=useState(0)
  const [variantId,setVariantId]=useState('')
+ const [terrainOffset,setTerrainOffset]=useState('')
  const [paceMode,setPaceMode]=useState<'group'|'own'|'coach'>('group')
  const [anchorIndex,setAnchorIndex]=useState(-1)
  const [ownPace,setOwnPace]=useState('')
@@ -58,7 +60,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
   })().catch(e=>{if(current)setFitEvidence({snapshot,today:day,reviews:[],error:e instanceof Error?e.message:'FIT-Auswertung nicht verfügbar.'})}).finally(()=>{if(current)setFitLoading(false)})
   return()=>{current=false;controller.abort()}
  },[paceMode,coachSnapshot,coachPaceAllowed,today])
- function resetPace(){setPaceMode('group');setAnchorIndex(-1);setOwnPace('');setJogPace('');setRangeOffset('')}
+ function resetPace(){setPaceMode('group');setAnchorIndex(-1);setOwnPace('');setJogPace('');setRangeOffset('');setTerrainOffset('')}
  const [busy,setBusy]=useState(false)
  const [status,setStatus]=useState('')
  const [error,setError]=useState('')
@@ -97,7 +99,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  const items=unifiedLibraryItems(sources,entries)
  const current=detail?items.find(item=>item.source?.id===detail.entry.id):undefined
  const originalGroup=detail?.entry.workout.groups[group]
- const variants=detail&&originalGroup?orcRepeatVariants(detail.entry,originalGroup):[]
+ const variants=detail&&originalGroup?[...orcRepeatVariants(detail.entry,originalGroup),...orcRecoveryVariants(detail.entry,originalGroup)]:[]
  const variant=variants.find(v=>v.id===variantId)
  const needsVariant=variants.length>0&&!variant
  const chosen=variant?.group??originalGroup
@@ -106,14 +108,17 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  const exactFloat=floatOffset!==null
  const floatRange=detail&&chosen&&!needsVariant?orcFloatRange(detail.entry,chosen):null
  const manualFloat=exactFloat||!!floatRange
+ const terrain=detail&&chosen&&!needsVariant?orcTerrainReview(detail.entry,chosen):null
+ const manualSpecial=manualFloat||!!terrain
  const anchors=chosen?.steps.map((step,index)=>({step,index})).filter(({step})=>step.kind==='run'&&step.paceSecondsPerKm!==null)||[]
  const effectiveAnchor=anchors.some(a=>a.index===anchorIndex)?anchorIndex:(anchors[0]?.index??-1)
  const jogAvailable=chosen?.steps.some(s=>s.kind==='recovery'&&!isDrinkBreak(s)&&!isOrcFloatStep(s)&&s.distanceMeters!==null&&s.durationSeconds===null)??false
  const evidence=fitEvidence?.snapshot===coachSnapshot&&fitEvidence?.today===today?fitEvidence:null
  const advice=!adaptationBlock&&paceMode==='coach'&&chosen&&coachSnapshot&&today&&coachPaceAllowed&&evidence&&!evidence.error?recommendOrcPace({group:chosen,anchorIndex:effectiveAnchor,today,qualityAllowed:true,boards:coachSnapshot.boards,plans:coachSnapshot.plans.entries,reviews:evidence.reviews}):null
- const targetPace=paceMode==='coach'?advice?.pace??null:parsePace(ownPace)
+ const targetPace=paceMode==='coach'?advice?.pace??null:paceMode==='own'?parsePace(ownPace):terrain?chosen?.steps[terrain.thresholdIndex]?.paceSecondsPerKm??null:null
  const personal=paceMode!=='group'&&chosen?(paceMode==='own'&&floatRange&&detail?individualOrcFloatRangeGroup(detail.entry,chosen,targetPace,rangeOffset?Number(rangeOffset):null):paceMode==='own'&&exactFloat&&detail?individualOrcFloatGroup(detail.entry,chosen,targetPace,!!variant):adaptationBlock?{group:null,error:adaptationBlock}:jogPace.trim()&&parsePace(jogPace)===null?{group:null,error:'Bitte gültiges Trabtempo eingeben.'}:individualOrcGroup(chosen,effectiveAnchor,targetPace,parsePace(jogPace))):null
- const displayed=paceMode!=='group'?personal?.group:chosen
+ const terrainCopy=terrain&&chosen&&detail&&paceMode!=='coach'?individualOrcTerrainGroup(detail.entry,chosen,targetPace,terrain.adjustment===0?0:terrainOffset===''?null:Number(terrainOffset)):null
+ const displayed=terrain?terrainCopy?.group:paceMode!=='group'?personal?.group:chosen
  const comments=numberedStepComments(displayed?.steps||[])
  function reviewSelected(){
   if(!detail||!displayed||disabled||busy||needsVariant)return
@@ -121,16 +126,20 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
   let sourceNotes=detail.entry.sourceNotes
   if(variant){
    workout.groups[group]=structuredClone(variant.group)
-   sourceNotes+='\nAusgewählte Wiederholungsvariante: '+variant.label+'. Originalhinweise und Pausen vor Freigabe prüfen.'
+   sourceNotes+='\nAusgewählte Trainingsvariante: '+variant.label+'. Originalhinweise und Pausen vor Freigabe prüfen.'
   }
-  if(paceMode!=='group'){
+  if(terrain){
+   workout.groups[group]=structuredClone(displayed)
+   sourceNotes+='\nBergauf nach Belastung; originale Zielzeiten nur Richtwerte. Schwellenabschnitt '+formatPace(displayed.steps[terrain.thresholdIndex].paceSecondsPerKm)+' min/km. Geländeaufschlag '+(terrain.adjustment===0?0:Number(terrainOffset))+' s/km ausdrücklich gewählt. Original und örtlichen Rückweg prüfen.'
+  }
+  if(paceMode!=='group'&&!terrain){
    const label=paceMode==='coach'?'Coach-Pace':'Eigene Pace'
    workout.groups[group]={...structuredClone(displayed),name:label+' · '+formatPace(targetPace)}
    if(paceMode==='own'&&floatRange)sourceNotes+='\nFloat-Bereich +20–25 s/km; ausdrücklich gewählt +'+rangeOffset+' s/km. Manuell gegen Original prüfen.'
    if(paceMode==='own'&&exactFloat)sourceNotes+='\nFloat-Pace = Belastungs-Pace + '+floatOffset+' s/km. Manuell gegen Original prüfen.'
    sourceNotes+='\n'+label+' auf Basis der Gruppe '+chosen?.name+'. Trainerhinweise und Zeiten vor Freigabe prüfen.'+(paceMode==='coach'?' Vergleichbare FIT-Einheiten: '+(advice?.dates||[]).join(', ')+'.':' Keine automatische Empfehlung.')
   }
-  onReview(workout,detail.entry.sourceImageSha256,group,detail.entry.reviewRequired||!!variant||(paceMode==='own'&&manualFloat),sourceNotes,'data:'+detail.image_content_type+';base64,'+detail.image_base64)
+  onReview(workout,detail.entry.sourceImageSha256,group,detail.entry.reviewRequired||!!variant||!!terrain||(paceMode==='own'&&manualFloat),sourceNotes,'data:'+detail.image_content_type+';base64,'+detail.image_base64)
  }
  return <section className="wa-orc-library" aria-label="Private ORC-Originalbibliothek">
   <div className="wa-list-header"><strong>Alle Trainings</strong><span>{sourcesReady&&!loading?items.length+' Vorlagen':'Lade …'}</span></div>
@@ -157,16 +166,21 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    {showPhoto&&<img alt="Originale ORC-Trainingsgrafik" src={'data:'+detail.image_content_type+';base64,'+detail.image_base64}/>}
    <label>Gruppe<select aria-label="Trainingsgruppe" value={group} onChange={e=>{setGroup(Number(e.target.value));setVariantId('');resetPace()}}>{detail.entry.workout.groups.map((g,i)=><option key={i} value={i}>{g.name}</option>)}</select></label>
    {!!variants.length&&<label>Trainingsvariante<select aria-label="Trainingsvariante" value={variantId} onChange={e=>{setVariantId(e.target.value);resetPace()}}>
-    <option value="">Bitte Wiederholungsvariante auswählen</option>
+    <option value="">Bitte Trainingsvariante auswählen</option>
     {variants.map(v=><option key={v.id} value={v.id}>{v.label}</option>)}
    </select></label>}
-   {needsVariant&&<p className="wa-hint" role="status">Die Vorschau zeigt zunächst die gespeicherte Obergrenze. Bitte eine Variante ausdrücklich auswählen.</p>}
+   {needsVariant&&<p className="wa-hint" role="status">Die Vorschau zeigt zunächst die gespeicherte Originalstruktur. Bitte die Wiederholungs- oder Pausenvariante ausdrücklich auswählen.</p>}
    {variant&&<p className="wa-hint">Ausgewählt: {variant.label}. Die Originalvorlage und der Prüfstatus bleiben unverändert.</p>}
    <label>Tempo auswählen<select aria-label="Tempo auswählen" value={paceMode} onChange={e=>{setPaceMode(e.target.value==='coach'?'coach':e.target.value==='own'?'own':'group');setAnchorIndex(-1);setOwnPace('');setJogPace('');setRangeOffset('')}}>
-    <option value="group">Originale Gruppen-Pace</option><option value="own" disabled={needsVariant||!!adaptationBlock&&!manualFloat}>Eigene Pace</option><option value="coach" disabled={!!adaptationBlock}>Coach-Pace (persönlich)</option>
+    <option value="group">Originale Gruppen-Pace</option><option value="own" disabled={needsVariant||!!adaptationBlock&&!manualSpecial}>Eigene Pace</option><option value="coach" disabled={!!adaptationBlock}>Coach-Pace (persönlich)</option>
    </select></label>
-   {adaptationBlock&&<p className="wa-hint" role="status">{manualFloat?'Eigene Float-Pace nach Originalvorgabe möglich. Coach-Automatik bleibt gesperrt; Originalprüfung erforderlich.':adaptationBlock}</p>}
-   {paceMode!=='group'&&(!adaptationBlock||(paceMode==='own'&&manualFloat))&&<>
+   {adaptationBlock&&<p className="wa-hint" role="status">{terrain?'Bergauf nach Belastung statt flacher Pace. Schwellenabschnitt separat; Originalprüfung erforderlich.':manualFloat?'Eigene Float-Pace nach Originalvorgabe möglich. Coach-Automatik bleibt gesperrt; Originalprüfung erforderlich.':adaptationBlock}</p>}
+   {terrain&&<div className="wa-hint"><strong>Bergintervalle · {terrain.hillCount} Wiederholungen</strong><p>Die Berg-Zielzeit bleibt ein Richtwert. Bergauf nach Belastung laufen; bergab locker zurück. Nur der Schwellenabschnitt erhält ein Pace-Ziel.</p>
+    {paceMode==='own'&&<label>Eigene Schwellenpace (min/km)<input value={ownPace} placeholder="z. B. 5:30" onChange={e=>setOwnPace(e.target.value)}/></label>}
+    {terrain.adjustment>0&&<label>Gelände / Vorermüdung<select aria-label="Gelände-Anpassung" value={terrainOffset} onChange={e=>setTerrainOffset(e.target.value)}><option value="">Bitte ausdrücklich wählen</option><option value="0">Kein Aufschlag</option><option value="5">+5 s/km laut Trainerhinweis</option></select></label>}
+    {terrainCopy?.error&&<p role="status">{terrainCopy.error}</p>}
+   </div>}
+   {!terrain&&paceMode!=='group'&&(!adaptationBlock||(paceMode==='own'&&manualFloat))&&<>
     <label>Referenzintervall<select aria-label="Referenzintervall" value={effectiveAnchor} onChange={e=>setAnchorIndex(Number(e.target.value))}>
      {anchors.length===0&&<option value={-1}>Keine eindeutige Pace vorhanden</option>}
      {anchors.map(({step,index})=><option key={index} value={index}>{'L'+chosen.steps.slice(0,index+1).filter(s=>s.kind==='run').length+' · '+formatPace(step.paceSecondsPerKm)+' min/km'}</option>)}
@@ -185,7 +199,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    <button type="button" className="wa-library-select" disabled={disabled||busy||!displayed||needsVariant} onClick={reviewSelected}> {paceMode==='coach'?'Coach-Pace':paceMode==='own'?'Eigene Pace':chosen.name} prüfen &amp; für {date.split('-').reverse().join('.')} übernehmen ›</button>
    <p>Einlaufen: {detail.entry.workout.warmup.distanceMeters??'–'} m · {detail.entry.workout.warmup.notes}</p>
    <p>{chosen.notes}</p>
-   <ol>{(displayed?.steps||[]).map((s,i)=><li key={i}>{s.kind==='run'?'Belastung':s.kind==='recovery'?(isDrinkBreak(s)?'Trinkpause':isOrcFloatStep(s)?'Float-Pause':'Trabpause'):s.kind} · {s.distanceMeters===null?'':s.distanceMeters+' m'} {s.durationSeconds===null?'':s.durationSeconds+' s'} {s.paceSecondsPerKm===null?'':formatPace(s.paceSecondsPerKm)+'/km'}<small>{comments[i]}{s.notes?' · '+s.notes:''}</small></li>)}</ol>
+   <ol>{(displayed?.steps||[]).map((s,i)=><li key={i}>{s.kind==='run'?(/^Bergauf/.test(s.notes)?'Bergauf · nach Belastung':'Belastung'):s.kind==='recovery'?(isDrinkBreak(s)?'Trinkpause':isOrcFloatStep(s)?'Float-Pause':/Satzpause/.test(s.notes)?'Satzpause':/bergab/.test(s.notes)?'Bergab · locker':'Trabpause'):s.kind} · {s.distanceMeters===null?'':s.distanceMeters+' m'} {s.durationSeconds===null?'':s.durationSeconds+' s'} {s.paceSecondsPerKm===null?'':formatPace(s.paceSecondsPerKm)+'/km'}<small>{comments[i]}{s.notes?' · '+s.notes:''}</small></li>)}</ol>
    <p>Auslaufen: {detail.entry.workout.cooldown.notes}</p>
    <p>Die Auswahl wird als persönliche Version zur Prüfung übernommen. Alle Gruppen des Originals bleiben unverändert in der Bibliothek.</p>
    {!!current?.versions.length&&<details className="wa-zip-management"><summary>Bereits gespeicherte Versionen ({current.versions.length})</summary>
