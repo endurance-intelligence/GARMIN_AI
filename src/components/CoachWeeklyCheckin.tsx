@@ -5,11 +5,16 @@ import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garm
 import type {CoachSnapshot} from '../lib/coachSnapshot'
 import type {SevenDayPlan} from '../lib/coachSevenDay.mjs'
 import {Icon} from './Icon'
+import {collectActual,summarizeEntries} from '../lib/trainingHistory.mjs'
+import {TrainingRhythmSettings} from './TrainingRhythmSettings'
 
 export function CoachWeeklyCheckin({active,today,snapshot,plan,onCalendar}:{active:boolean;today:string;snapshot:CoachSnapshot;plan:SevenDayPlan;onCalendar:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null)
  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const start=mondayOf(today),review=plan.completedWeek
+ const lastBoard=review?snapshot.boards.find(b=>b.start===review.start):null
+ const lastActual=review?.status==='ready'&&lastBoard?summarizeEntries(collectActual(Array.isArray(lastBoard.activities)?lastBoard.activities:[],Array.isArray(lastBoard.manual)?lastBoard.manual:[],today),review.start,review.end):null
+ const sportLabels:Record<string,string>={running:'Laufen',rowing:'Rudern',strength:'Kraft / Stabi',cycling:'Rad',football:'Fußball',hiking:'Wandern / Gehen',other:'Sonstiges'}
  const budget=plan.weeklyBudgets?.find(w=>w.start===start)
  const monday=today===start
  const end=budget?.end??new Date(Date.parse(start+'T12:00:00Z')+6*86400000).toISOString().slice(0,10)
@@ -46,7 +51,7 @@ export function CoachWeeklyCheckin({active,today,snapshot,plan,onCalendar}:{acti
    <header className="co-dialog-head"><strong id="co-week-title">Dein Wochenstart</strong><button type="button" className="co-dialog-close" aria-label="Wochenplanung schließen" onClick={()=>dialog.current?.close()}>×</button></header>
    {open&&<>
     <section className="co-week-section"><small>LETZTE WOCHE</small><h3>Was haben wir gemacht?</h3>
-     {review?<><p>{review.summary}</p><p>{review.next}</p></>:<p>Der Wochenrückblick ist noch nicht verfügbar.</p>}
+     {review?<><p>{review.summary}</p>{lastActual&&<p>{lastActual.rows.filter(x=>x.count>0).map(x=>x.count+' × '+sportLabels[x.kind]).join(' · ')||'Keine erfassten Einheiten'}{lastActual.minutes!==null?' · '+lastActual.minutes+' Min. gesamt':''}</p>}<p>{review.next}</p></>:<p>Der Wochenrückblick ist noch nicht verfügbar.</p>}
     </section>
     <section className="co-week-section"><small>DIESE WOCHE</small><h3>{budget?.phaseLabel||'Aktueller Plan'}</h3>
      {budget&&<p>{budget.target?'Laufziel: '+km(budget.target.low)+' – '+km(budget.target.high)+'. ':''}{budget.focus}</p>}
@@ -58,6 +63,7 @@ export function CoachWeeklyCheckin({active,today,snapshot,plan,onCalendar}:{acti
      {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
     </section>}
     <WeeklyTrainingOptions active={active&&open} weekStart={start} compact coachDays={plan.days}/>
+    <TrainingRhythmSettings active={active&&open} onSaved={()=>{}}/>
     <button type="button" className="co-weight-action" onClick={()=>{dialog.current?.close();onCalendar()}}>Zum Kalender</button>
    </>}
   </dialog>
