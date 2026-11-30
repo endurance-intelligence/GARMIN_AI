@@ -1,3 +1,4 @@
+import {recentStructuredFeedback} from './recentPurposeFeedback.mjs'
 import {isOrcTrack} from './clubQuality.mjs'
 import {trainingWeekBaseline,weekStart as coachMonday} from './weeklyTraining.mjs'
 import {analyzeWorkoutFeedbackTrend} from './feedbackTrend.mjs'
@@ -40,7 +41,7 @@ const brief={
  paused:'Gesundheit und Verfügbarkeit haben Vorrang.'
 }
 const startOfWeek=day=>coachMonday(day)
-export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,history,options=[],boards}){
+export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,history,options=[],boards,plans}){
  if(!validDate(today))throw Error('Ungültiges Coach-Datum')
  const clubSlots=Array.isArray(options)?options.filter(isOrcTrack).length:0
  const target=goal?.goal||null
@@ -55,7 +56,8 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
  const past=[target,...(Array.isArray(racePortfolio?.others)?racePortfolio.others:[])].filter(g=>validDate(g?.race_date)&&g.race_date<today&&Number(g.distance_km)>0).sort((a,b)=>b.race_date.localeCompare(a.race_date))[0]
  const returnState=assessRaceReturn({today,race:analyzeAutoRaceRecovery({today,goal:past,boards,health,life}),boards,health,life})
  const personal=personalRecoveryWindow({today,boards,health})
- const currentProtection=returnState.active||!!personal
+ const structured=recentStructuredFeedback({today,boards,plans,evidence:life?.purposeEvidence}).find(f=>f.caution)
+ const currentProtection=returnState.active||!!personal||!!structured
  // Two rolling weeks can include the race itself, not a sustainable training base.
  const rollingBase=!recentRecovery&&number(training?.runKm7,5,180)&&
   !training?.truncated&&training.historyStatus==='complete'?
@@ -81,6 +83,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
  const notes=[]
  if(returnState.active)notes.push(returnState.reason+' Konkrete Wiedereinstiegs-Einheit und Folgetag prüfen; kein Wochenkilometerziel erzwingen.')
  if(personal)notes.push(personal.reason)
+ if(structured)notes.push(structured.reason+' '+structured.tip)
  if(adaptive)notes.push(adaptiveReason+' Entlastung für die nächsten sieben Tage vorziehen und mit neuen Daten täglich prüfen. Kein Nachholen; spätere Wochen bleiben vorläufig.')
 
  if(recentRecovery)notes.push(recentRecovery.message+' Wochenumfang neu berechnen, sobald die Rennbelastung nicht mehr in den letzten zwei Laufwochen steckt.')
@@ -139,7 +142,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
    phase==='taper'?'Entlasten statt Kilometer sammeln':
    'Erholen und Körpergefühl überprüfen'
   if(protectedRecovery){focus=recentRecovery.message;key='Regeneration vor neuem Aufbau'}
-  if(currentProtection&&i===0&&!raceWeek){focus=returnState.active?returnState.reason:personal.reason;key='Erholung und Wiedereinstieg anhand echter Rückmeldungen'}
+  if(currentProtection&&i===0&&!raceWeek){focus=returnState.active?returnState.reason:personal?personal.reason:structured.reason;key='Erholung und Wiedereinstieg anhand echter Rückmeldungen'}
   if(ultra&&phase==='specific')
    focus='Zeit auf den Beinen, Lauf-/Gehstrategie und Verpflegung kontrolliert testen.'
   if(ultra&&phase==='peak')focus='Keine neuen Extremumfänge. Bestehende lange Einheiten gut erholen.'
