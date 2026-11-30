@@ -95,6 +95,7 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  if(day?.decision==='declined'&&!day.selectedGroup)return result('rest','Heute bleibt frei.','Du hast den Coach-Vorschlag abgelehnt.','Nichts nachholen.')
  if(completed||day?.kind==='completed')return result('rest','Für heute genug getan.',why('Dein Training ist bereits erledigt.',1),'Trinken, essen, erholen. Keine Extra-Einheit.')
  if(longTerm.severeLow)return result('caution','Anhaltend ungewöhnlich niedrige HRV.','Deine HRV ist seit vielen Tagen deutlich niedriger als früher. Das würde ich nicht einfach als normal abhaken.','Keine harte oder lange Einheit. Lass die Ursache abklären.')
+ if(day?.kind==='illness')return result('pause','Heute geht Gesundheit vor.',day.reason||'Der Tagesplan sieht wegen gemeldeter Beschwerden keine Belastung vor.','Keine zusätzliche Belastung. Bei anhaltenden oder ungewöhnlichen Beschwerden medizinisch abklären.')
  if(day?.selectedGroup?.advice==='skip')return result('caution',day.selectedGroup.title+' steht an – heute lieber auslassen.',why(raceRest?'Du bist noch in der Wettkampferholung.':'Du hast zugesagt, aber ich rate aktuell von der Teilnahme ab.'),'Deine Zusage ist keine Trainingsfreigabe. Keine intensive Belastung.')
  if(!fresh||comparable<2||!currentPlan||!day)return result('limited','Mir fehlen noch Daten.',!fresh?'Für heute habe ich noch keine aktuellen Morgenwerte.':comparable<2?'Ich kenne deinen Normalbereich noch nicht gut genug.':'Ich kenne deinen heutigen Trainingsplan gerade nicht.','Nichts erzwingen. Erst die Daten prüfen und auf dein Gefühl hören.')
  const mainCount=Number(lowSleep||shortSleep||sleepQuality.disrupted)+Number(lowHrv)+Number(highPulse)
@@ -102,7 +103,7 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  const strong=combined||longTerm.persistentLow||poorFeedback||raceCaution||exhausted||day.selectedGroup?.advice==='skip'
  const protectedDay=['recovery','mobility','gym','illness','blocked','return_easy','rest'].includes(day.kind)||day.qualityBlocked||day.selectedGroup?.advice==='easy'||returning
  if(['recovery','rest','mobility'].includes(day.kind)&&!day.selectedGroup){
-  const explanation=raceRest?'Du bist noch in der Erholung nach dem Wettkampf. '+why('Gib deinem Körper die Zeit, die er braucht.',1):why('Heute steht Erholung auf dem Plan.')+otherValues
+  const explanation=currentPlan.personalRecovery&&today<=currentPlan.personalRecovery.until?currentPlan.personalRecovery.reason:currentPlan.raceReturn?.active&&raceRest?currentPlan.raceReturn.reason:raceRest?'Du bist noch in der Erholung nach dem Wettkampf. '+why('Gib deinem Körper die Zeit, die er braucht.',1):why('Heute steht Erholung auf dem Plan.')+otherValues
   return result('rest','Heute nicht auf Biegen und Brechen.',explanation,'Kein Zusatztraining. Nur locker bewegen, wenn es zum Plan passt und du dich gut fühlst.')
  }
  if(strong)return result('caution','Heute lieber auf die Bremse treten.',why(returning?'Du bist noch im Wiedereinstieg.':raceCaution?'Nach dem Wettkampf brauchst du noch Erholung.':'Heute spricht einiges für weniger Belastung.'),'Keine Intervalle oder lange Einheit erzwingen. Wenn der Plan es zulässt und du dich wirklich gut und beschwerdefrei fühlst, nur locker. Bei ungewöhnlicher Anstrengung abbrechen.')
