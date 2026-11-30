@@ -19,7 +19,7 @@ export function CoachLongTermPlan({today,snapshot}:{
  today:string;snapshot:CoachSnapshot
 }){
  const plan=buildLongTermCoachPlan({
-  today,goal:snapshot.goal,health:snapshot.health,life:snapshot.life,racePortfolio:snapshot.racePortfolio,options:Array.isArray(snapshot.options.options)?snapshot.options.options:[],history:analyzeCoachFourWeeks({today,boards:snapshot.boards,plans:snapshot.plans,life:snapshot.life})
+  today,boards:snapshot.boards,goal:snapshot.goal,health:snapshot.health,life:snapshot.life,racePortfolio:snapshot.racePortfolio,options:Array.isArray(snapshot.options.options)?snapshot.options.options:[],history:analyzeCoachFourWeeks({today,boards:snapshot.boards,plans:snapshot.plans,life:snapshot.life})
  })
  const identity=JSON.stringify([plan.raceName,plan.raceDate,plan.hasGoal])
  const [selection,setSelection]=useState<{identity:string;start:string}|null>(null)
