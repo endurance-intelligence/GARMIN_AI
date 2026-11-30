@@ -44,7 +44,7 @@ const none=reason=>({status:'unavailable',reason,rows:[],workCount:0,judged:0,fa
 export function compareOrderedSteps(snapshot,laps,activity){
  if(!Array.isArray(laps)||!Array.isArray(snapshot?.group?.steps))return none('Vollständige Original-FIT-Runden fehlen.')
  const steps=[{kind:'warmup',...snapshot.warmup},...snapshot.group.steps,{kind:'cooldown',...snapshot.cooldown}]
- if(steps.length!==laps.length||steps.length>50)return none('FIT-Rundenanzahl passt nicht eindeutig zu allen Trainingsschritten (inkl. Ein-/Auslaufen). Keine Pausen automatisch zuordnen.')
+ if(steps.some(s=>!s||typeof s!=='object'||Array.isArray(s))||steps.length!==laps.length||steps.length>50)return none('FIT-Rundenanzahl passt nicht eindeutig zu allen Trainingsschritten (inkl. Ein-/Auslaufen). Keine Pausen automatisch zuordnen.')
  if(laps.some((l,i)=>!l||l.index!==i+1||!finite(l.distanceM)||l.distanceM<0||!finite(l.elapsedS)||l.elapsedS<=0||!finite(l.movingS)||l.movingS<0||l.movingS>l.elapsedS+2||!finite(l.start)||!finite(l.end)||l.end<=l.start||Math.abs((l.end-l.start)/1000-l.elapsedS)>5||i>0&&(l.start<laps[i-1].end-2000||l.start>laps[i-1].end+5000)))return none('FIT-Zeitfolge nicht eindeutig.')
  const total=laps.reduce((s,l)=>s+l.distanceM,0)
  if(!finite(activity?.distanceM)||activity.distanceM<=0||!distanceMatches(total,activity.distanceM))return none('FIT-Gesamtdistanz deckt die Aktivität nicht eindeutig ab.')
