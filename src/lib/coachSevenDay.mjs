@@ -570,7 +570,7 @@ export function buildSevenDayCoach(input){
     'kein bestehender Kalendertermin und keine Garmin-Daten wurden geändert.'}
  })
  const weekAdjusted=items.some(d=>d.title.startsWith('Wochenrückblick · '))
- const adapted=applyRecentCoachImpact(items,recentImpact,{today,raceDate,ill,returning,postIllness,protectedPhase:returnProtected,otherAdjustment:weekAdjusted||purposeCaution})
+ const adapted=applyRecentCoachImpact(items,recentImpact,{today,raceDate,ill,returning,postIllness,protectedPhase:returnProtected||purposeCaution,otherAdjustment:weekAdjusted})
  if(adapted.impact.latest)flags.push('Letzte passende Coach-Einheit: '+
   adapted.impact.evidence+' '+adapted.impact.reason+' '+adapted.impact.message)
  const volume=analyzeAdaptiveVolume({today,history:fourWeekReview,goal,
