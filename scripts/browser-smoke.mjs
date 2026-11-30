@@ -69,6 +69,9 @@ async function context(mode,width,height,flow=null){
     return send(200,{...flow.cycle,saved:true})
    }
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
+   if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
+   if(flow.sessionFixture&&name==='garmin-coach-review'&&req.method()==='GET')return send(200,{source:'fixture',week:{},reviews:[flow.sessionFixture.review]})
+
    if(flow.library&&name==='garmin-workout-archive'){
     if(req.method()==='GET')return send(200,{entries:flow.savedArchive?[flow.savedArchive]:[],hasMore:false,nextPage:null,visionConfigured:false})
     if(body?.action==='orc_sources'){const source=flow.librarySource??librarySource;return send(200,{sources:[{id:source.id,title:source.workout.title,source_number:source.number,review_required:flow.reviewRequired!==false}]})}
@@ -270,6 +273,32 @@ try{
  assert.equal(await weekDialog.count(),0)
  assert.deepEqual(morning.errors,[])
  await morning.ctx.close()
+ const fitDay=coachAddDays(today,-1)
+ const fitParts=[['warmup',1000,360,360],['active',400,120,120],['recovery',400,130,130],['active',200,70,70],['recovery',200,90,90],['rest',0,40,90],['recovery',200,120,120],['active',1000,300,300],['cooldown',1000,420,420]]
+ let fitClock=Date.parse(fitDay+'T18:00:00Z')
+ const orderedLaps=fitParts.map(([intensity,distanceM,movingS,elapsedS],i)=>{
+  const start=fitClock;fitClock+=elapsedS*1000
+  return {index:i+1,intensity,distanceM,movingS,elapsedS,start,end:fitClock,avgSpeed:distanceM/movingS,avgHr:145,ascentM:i===3?18:null,descentM:i===3?0:null}
+ })
+ const fitActivity={id:'fixture-ordered',date:fitDay+' 19:00:00',sport:'track_running',name:'Fixture Berg und Float',distanceM:fitParts.reduce((s,p)=>s+p[1],0),durationS:fitParts.reduce((s,p)=>s+p[2],0),avgHr:145,rpeRaw:40,detailStatus:'complete',hrSamples:0,laps:9}
+ const runFit=(distanceMeters,paceSecondsPerKm,notes='')=>({kind:'run',endMode:'distance',distanceMeters,durationSeconds:null,paceSecondsPerKm,notes})
+ const pauseFit=(distanceMeters,notes,extra={})=>({kind:'recovery',endMode:'lap',distanceMeters,durationSeconds:null,paceSecondsPerKm:null,notes,...extra})
+ const fitPlan={id:'fixture-fit-plan',title:'Fixture Intervallplan',training_date:fitDay,sport:'running',state:'confirmed',revision:4,intervals_published_revision:4,intervals_sync_status:'confirmed',intervals_event_id:17,archive_snapshot:{startTime:'19:00',warmup:{},cooldown:{},group:{name:'Fixture',notes:'',steps:[
+  runFit(400,300),pauseFit(400,'Float-Bereich 5:20–5:25 min/km; gewählt 5:23 min/km (+ 23 s/km). Exportbereich.',{paceSecondsPerKm:323}),runFit(200,null,'Bergauf, Zielzeit 60 s'),pauseFit(200,'Locker bergab zum Start'),pauseFit(null,'Trinkpause',{durationSeconds:60}),pauseFit(200,'Satzpause'),runFit(1000,300,'Schwelle')]}}}
+ const fitFlow={snapshot,plan:fitPlan,writes:[],sessionFixture:{activity:fitActivity,detail:{activity:fitActivity,details:{status:'complete',hrSampleCount:0,lapCount:9,samples:[],fetchedAt:null}},review:{activityId:fitActivity.id,type:'intervals',quality:'fit-intervals',orderedLaps,intervals:[],positive:'Fixture',attention:'Fixture',goal:'Fixture'}}}
+ const fitBrowser=await context('owner',390,844,fitFlow)
+ const stepDetails=fitBrowser.page.locator('.lsa-ordered-steps')
+ await stepDetails.locator('summary').waitFor()
+ await stepDetails.locator('summary').click()
+ for(const label of ['Float-Pause','Bergauf · nach Belastung','Trabpause','Trinkpause','Serienpause'])await stepDetails.getByText(label,{exact:false}).first().waitFor()
+ assert.equal(await stepDetails.locator('.lsa-target-row').count(),9)
+ await stepDetails.getByText('5:20–5:25 min/km',{exact:true}).waitFor()
+ await stepDetails.getByText('0:40 / 1:30 Min.',{exact:true}).waitFor()
+ await stepDetails.getByText('Aufstieg 18 m · Abstieg 0 m',{exact:true}).waitFor()
+ assert.deepEqual(fitFlow.writes,[])
+ assert.deepEqual(fitBrowser.errors,[])
+ assert.ok(await fitBrowser.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'full FIT detail is usable on mobile')
+ await fitBrowser.ctx.close()
  const cycleSnapshot=structuredClone(snapshot)
  cycleSnapshot.health.metrics.at(-1).hrv_ms=null
  cycleSnapshot.health.metrics.at(-1).synced_at=today+'T06:25:00Z'
