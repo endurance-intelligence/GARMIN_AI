@@ -30,6 +30,7 @@ export type SevenDayPlan={
  completedWeek?:import('./completedWeekReview.mjs').CompletedWeekReview
  fourWeekReview?:import('./coachFourWeeks.mjs').CoachFourWeeks
  adaptiveVolume?:import('./coachAdaptiveVolume.mjs').AdaptiveVolume
+ raceReturn?:import('./raceRecoveryIntelligence.mjs').RaceReturn;personalRecovery?:import('./coachRecoveryDuration.mjs').PersonalRecoveryWindow|null;
  autoRaceRecovery?:import('./raceRecoveryIntelligence.mjs').AutoRaceRecovery
  trainingMethod?:{id:'polarized';qualityDay:string|null;status:string;plannedEasy:number;message:string}
 }

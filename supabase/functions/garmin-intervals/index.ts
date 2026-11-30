@@ -7,7 +7,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {buildIntervalsEvent,validateStoredIntervalsWorkout} from '../_shared/intervals-workout.mjs'
 import {archiveSnapshotMeters} from '../../../src/lib/clubQuality.mjs'
-import {qualityStillAllowed} from '../_shared/quality-guard.ts'
+import {qualityStillAllowed,currentRaceReturnCandidate} from '../_shared/quality-guard.ts'
 import {coachWorkoutAllowed,coachWorkoutDuration} from '../_shared/coach-structured-workout.mjs'
 import {confirmedAbsentOnDate} from '../_shared/intervals-cleanup-reconcile.mjs'
 
@@ -232,8 +232,12 @@ Deno.serve(async req=>{
    const {data:context,error:contextError}=await db.from('garmin_coach_context')
      .select('illness_state,return_started_on,blocked_periods')
      .eq('user_id',user.id).maybeSingle()
-   if(contextError||!coachWorkoutAllowed(context,
-     plan.archive_snapshot.coachKind,plan.training_date))
+   if(contextError)return reply(503,{error:'Coach-Kontext nicht verfügbar'},h)
+   const source=plan.archive_snapshot
+   const raceVerified=source.coachKind==='return_easy'&&typeof source.raceReturnDate==='string'&&!!await currentRaceReturnCandidate(db,user.id,plan.training_date,(coachWorkoutDuration(source)??0)/60,plan.id,source.raceReturnDate)
+   if(source.raceReturnDate&&!raceVerified)return reply(409,{error:'Wiedereinstiegsversand aktuell nicht möglich. Coach und Erholung prüfen.'},h)
+   if(!coachWorkoutAllowed(context,
+     source.coachKind,plan.training_date,raceVerified))
     return reply(409,{error:'Coach-Workout wegen Krankheit, Wiedereinstieg oder Urlaub aktuell gesperrt'},h)
    if(plan.archive_snapshot.coachKind==='intervals'&&!await qualityStillAllowed(db,user.id,plan.training_date,plan.id,plan.archive_snapshot))return reply(409,{error:'Qualitätsversand aktuell nicht möglich. Coach-Empfehlung prüfen.'},h)
   }

@@ -5,8 +5,8 @@
  */
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {buildArchiveQualitySnapshot} from '../../../src/lib/clubQuality.mjs'
-import {currentQualityCandidate,qualityStillAllowed} from '../_shared/quality-guard.ts'
-import {buildCoachStructuredSnapshot,coachWorkoutAllowed} from '../_shared/coach-structured-workout.mjs'
+import {currentQualityCandidate,qualityStillAllowed,currentRaceReturnCandidate} from '../_shared/quality-guard.ts'
+import {buildCoachStructuredSnapshot,coachWorkoutAllowed,coachWorkoutDuration} from '../_shared/coach-structured-workout.mjs'
 import {validCalendarMove} from '../../../src/lib/calendarMove.mjs'
 
 const project='https://eurgupsebxypjqvyizci.supabase.co'
@@ -92,7 +92,17 @@ Deno.serve(async req=>{
     const {data:context,error:contextError}=await db.from('garmin_coach_context')
       .select('illness_state,return_started_on,blocked_periods')
       .eq('user_id',user.id).maybeSingle()
-    if(contextError||!coachWorkoutAllowed(context,input.kind,input.date))
+    if(contextError)return response(503,{error:'Coach-Kontext nicht verfügbar'},h)
+    let raceReturnDate:string|null=null
+    if(input.kind==='return_easy'&&context?.illness_state!=='returning'){
+      const prior=await db.from('garmin_training_plan').select('id,training_date,archive_snapshot').eq('client_request_id',input.clientRequestId).maybeSingle()
+      if(prior.error)return response(503,{error:'Coach calendar lookup unavailable'},h)
+      if(prior.data&&(prior.data.training_date!==input.date||!prior.data.archive_snapshot?.raceReturnDate))return response(409,{error:'Entwurf passt nicht zum aktuellen Wettkampf-Wiedereinstieg.'},h)
+      raceReturnDate=await currentRaceReturnCandidate(db,user.id,input.date,input.minutes,prior.data?.id,prior.data?.archive_snapshot?.raceReturnDate)
+      if(!raceReturnDate)return response(409,{error:'Wiedereinstieg noch nicht bestätigt. Coach und aktuelle Erholung prüfen.'},h)
+      snapshot=buildCoachStructuredSnapshot(input,raceReturnDate)
+    }
+    if(!coachWorkoutAllowed(context,input.kind,input.date,!!raceReturnDate))
       return response(409,{error:'Training aktuell wegen Krankheit, Wiedereinstieg oder Verfügbarkeit nicht freigabefähig'},h)
     if(fromArchive){
       const candidate=await currentQualityCandidate(db,user.id,input.date)
@@ -120,6 +130,7 @@ Deno.serve(async req=>{
       const wasCoach=existing.archive_snapshot?.sourceKind==='coach'
       const compatible=wasCoach&&existing.training_date===row.training_date&&existing.title===row.title&&existing.archive_snapshot?.coachKind===input.kind&&
        existing.archive_snapshot?.startTime===input.startTime&&
+       (existing.archive_snapshot?.raceReturnDate??null)===(row.archive_snapshot.raceReturnDate??null)&&
        (fromArchive?existing.archive_snapshot?.templateId===input.archiveTemplateId&&existing.archive_snapshot?.group?.name===input.archiveGroup:existing.archive_snapshot?.qualitySource!=='archive'&&existing.archive_snapshot?.group?.steps?.[0]?.durationSeconds===row.archive_snapshot.group.steps[0].durationSeconds)
       if(!same&&!compatible)return response(409,{error:'Request ID already used for a different workout'},h)
       return response(200,{saved:true,created:false,id:existing.id,
@@ -201,7 +212,9 @@ Deno.serve(async req=>{
       return response(409,{error:'Der Zieltag ist wegen Krankheit oder Verfügbarkeit gesperrt.'},h)
     const source=current.archive_snapshot
     if(source?.sourceKind==='coach'){
-      if(!coachWorkoutAllowed(c,source.coachKind,target))return response(409,{error:'Das Training passt nicht zum aktuellen Wiedereinstieg oder zur Verfügbarkeit.'},h)
+      const raceVerified=source.coachKind==='return_easy'&&typeof source.raceReturnDate==='string'&&!!await currentRaceReturnCandidate(db,user.id,target,(coachWorkoutDuration(source)??0)/60,current.id,source.raceReturnDate)
+      if(source.raceReturnDate&&!raceVerified)return response(409,{error:'Wiedereinstieg passt nicht mehr zum Zieltag. Coach prüfen.'},h)
+      if(!coachWorkoutAllowed(c,source.coachKind,target,raceVerified))return response(409,{error:'Das Training passt nicht zum aktuellen Wiedereinstieg oder zur Verfügbarkeit.'},h)
       if(source.coachKind==='intervals'&&!await qualityStillAllowed(db,user.id,target,current.id,source))
         return response(409,{error:'Diese Qualitätseinheit passt nicht zum Zieltag. Bitte Coach-Empfehlung prüfen.'},h)
     }
@@ -228,7 +241,10 @@ Deno.serve(async req=>{
         const {data:context,error:contextError}=await db.from('garmin_coach_context')
           .select('illness_state,return_started_on,blocked_periods')
           .eq('user_id',user.id).maybeSingle()
-        if(contextError||!coachWorkoutAllowed(context,source.coachKind,current.training_date))
+        if(contextError)return response(503,{error:'Coach-Kontext nicht verfügbar'},h)
+        const raceVerified=source.coachKind==='return_easy'&&typeof source.raceReturnDate==='string'&&!!await currentRaceReturnCandidate(db,user.id,current.training_date,(coachWorkoutDuration(source)??0)/60,input.id,source.raceReturnDate)
+        if(source.raceReturnDate&&!raceVerified)return response(409,{error:'Wiedereinstiegsfreigabe aktuell nicht möglich. Coach prüfen.'},h)
+        if(!coachWorkoutAllowed(context,source.coachKind,current.training_date,raceVerified))
           return response(409,{error:'Coach-Freigabe wegen aktueller Erkrankung oder Sperrtag gestoppt'},h)
         if(source.coachKind==='intervals'&&!await qualityStillAllowed(db,user.id,current.training_date,input.id,source))return response(409,{error:'Qualitätsfreigabe aktuell nicht möglich. Coach-Empfehlung prüfen.'},h)
       }

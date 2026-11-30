@@ -2,6 +2,7 @@ import {createClient} from 'npm:@supabase/supabase-js@2'
 import {readArchiveCoachInput} from './coach-archive-reader.ts'
 import {buildSevenDayCoach} from '../../../src/lib/coachSevenDay.mjs'
 import {buildArchiveQualitySnapshot} from '../../../src/lib/clubQuality.mjs'
+import {raceReturnCandidateDate} from '../../../src/lib/raceRecoveryIntelligence.mjs'
 import {QUALITY_SESSION} from '../../../src/lib/qualityWorkout.mjs'
 /** Fresh canonical decision at each write gate, with the exact saved
  * workout temporarily omitted only for re-evaluation. Never writes plans. */
@@ -30,4 +31,23 @@ export async function qualityStillAllowed(db:ReturnType<typeof createClient>,use
  if(!expected||expected.qualitySource!=='archive')return false
  const canonical=buildArchiveQualitySnapshot(d.qualityArchive,expected.startTime)
  return !!canonical&&stable(canonical)===stable(expected)
+}
+
+/** A race return may use the existing return_easy workout type, but only
+ * after a fresh owner-scoped canonical plan confirms the exact date/duration.
+ * Old illness-return drafts are never silently reinterpreted as race returns. */
+export async function currentRaceReturnCandidate(db:ReturnType<typeof createClient>,userId:string,date:string,minutes:unknown,excludeId?:string,expectedRaceDate?:string){
+ try{
+  if(typeof minutes!=='number'||![20,25,30].includes(minutes))return null
+  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date())
+  const part=(name:string)=>parts.find(p=>p.type===name)?.value||''
+  const today=[part('year'),part('month'),part('day')].join('-')
+  if(date<today)return null
+  const input=await readArchiveCoachInput(db,userId,today)
+  if(input.life.context.illness_state!=='well')return null
+  const entries=input.plans.entries.filter(p=>p.id!==excludeId)
+  if(entries.some(p=>p.training_date===date&&p.state!=='cancelled'))return null
+  const plan=buildSevenDayCoach({...input,today,plans:{...input.plans,entries}})
+  return raceReturnCandidateDate(plan,date,minutes,expectedRaceDate)
+ }catch{return null}
 }
