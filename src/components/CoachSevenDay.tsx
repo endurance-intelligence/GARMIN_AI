@@ -277,7 +277,7 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
    plan.autoRaceRecovery.daysSince>=0&&plan.autoRaceRecovery.daysSince<=21&&
    <details className="c7-settings">
     <summary>Optional: persönliches Erholungs-Barometer ergänzen</summary>
-    <CoachPostRaceBarometer goal={snapshot.goal} life={snapshot.life}
+    <CoachPostRaceBarometer goal={plan.autoRaceRecovery?.raceDate?{goal:{race_date:plan.autoRaceRecovery.raceDate,race_name:plan.autoRaceRecovery.raceName}}:snapshot.goal} life={snapshot.life}
      busy={contextBusy||saving!==null} onSave={updateLife}/>
    </details>}
   {snapshot&&<details className="c7-settings" id="c7-life-settings">
