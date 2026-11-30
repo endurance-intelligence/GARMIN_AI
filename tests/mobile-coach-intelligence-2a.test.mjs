@@ -30,7 +30,7 @@ test('quality is surfaced exactly from the daily decision including contraindica
  }
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
  assert.match(read('src/components/CoachDailyBrief.tsx'),/<TrainingQualityMark intent=\{brief.qualityIntent\} blocked=\{brief.qualityBlocked\} today\/>/)
- assert.match(read('src/lib/coachSevenDay.mjs'),/\['rowing','cycling','mobility'\].includes\(original.kind\)/)
+ assert.match(read('src/lib/coachSevenDay.mjs'),/\['rowing','cycling','mobility','gym'\].includes\(original.kind\)/)
  assert.match(read('src/lib/coachSevenDay.mjs'),/replacementImpact\(budgetFor\(rhythmDays,a.date\),a.date\)/)
  assert.match(read('src/components/CoachSevenDay.tsx'),/choice.kind==='strength'\?'strength'/)
  assert.match(read('src/components/CoachSevenDay.tsx'),/JSON.stringify\(next\)!==JSON.stringify\(choice\)/)
