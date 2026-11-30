@@ -140,7 +140,7 @@ export function buildSevenDayCoach(input){
    .sort((a,b)=>b.race_date.localeCompare(a.race_date)):[]
  const historicGoal=history[0]||null
  // A previously recorded finish stays relevant even after the next goal is selected.
- const recoveryRaceDate=raceDate&&raceDate<=today?raceDate:
+ const recoveryRaceDate=raceDate&&raceDate<=today&&(!historicGoal||raceDate>=historicGoal.race_date)?raceDate:
   historicGoal?.race_date||lastRaceCheck?.raceDate||raceDate
  const recoveryGoal=recoveryRaceDate===raceDate?goal:
   history.find(x=>x.race_date===recoveryRaceDate)||null
@@ -154,7 +154,7 @@ export function buildSevenDayCoach(input){
  const autoRaceRecovery=analyzeAutoRaceRecovery({
   today,goal:recoveryGoal||goal,boards:input.boards,health,life:input.life
  })
- const raceReturn=assessRaceReturn({today,race:autoRaceRecovery,boards:input.boards,health,life:input.life})
+ let raceReturn=assessRaceReturn({today,race:autoRaceRecovery,boards:input.boards,health,life:input.life})
  const personalRecovery=personalRecoveryWindow({today,boards:input.boards,health})
  const returnProtected=raceReturn.active||!!personalRecovery
  const activeRaceRecovery=autoRaceRecovery.raceDate===recoveryRaceDate&&
@@ -177,6 +177,8 @@ export function buildSevenDayCoach(input){
  const crossEvidence=crossTrainingEvidence({today,boards:input.boards})
  const crossLoad=recentCrossSportLoad({today,evidence:crossEvidence})
  const hardCross=!!crossLoad
+ if(raceReturn.active&&raceReturn.minutes!==null&&(ill||returning||postIllness||input.symptoms||caution||feedbackCaution||trendReducing||trendShortening||observationLimited||hardCross||personalRecovery))
+  raceReturn={...raceReturn,status:'observe',minutes:null,reason:'Deine bisherige Rückmeldung ist erfasst, aber aktuelle Belastungs- oder Erholungssignale haben Vorrang. Keine Steigerung; den nächsten offenen Tag mit neuen Daten prüfen.'}
  const crossDay=day=>!!crossLoad&&day>=today&&day<=crossLoad.until
  const soccer7=last7.filter(a=>/soccer|football/i.test(String(a.sport_type||''))).length
  const mobility7=last7.filter(a=>/mobility|strength|pilates|weight/i.test(String(a.sport_type||''))).length
@@ -197,7 +199,7 @@ export function buildSevenDayCoach(input){
  if(purposeCaution)flags.push('Trainingsziel verfehlt ('+purposeFeedback.latest.date+'): '+purposeFeedback.latest.reason+' Keine zusätzliche Intensität oder Umfangssteigerung erzwingen.')
  if(hardCross)flags.push('Ergänzende Belastung: '+crossLoad.description+' ('+crossLoad.date+'). Keine zusätzliche Intensität oder Umfangssteigerung erzwingen.')
  if(personalRecovery)flags.push('Persönliche Regeneration: '+personalRecovery.reason)
- if(raceReturn.active)flags.push('Wiedereinstieg: '+raceReturn.reason)
+ if(raceReturn.active||raceReturn.status==='routine')flags.push('Wiedereinstieg: '+raceReturn.reason)
  if(activeRaceRecovery)flags.push(
   'Wettkampfnachbereitung: '+(autoRaceRecovery.status==='matched'?
    'Eindeutig passende Garmin-Aufzeichnung zugeordnet. ':
