@@ -114,6 +114,7 @@ export function buildSevenDayCoach(input){
  const workoutAssessment=workoutFeedback?evaluateWorkoutFeedback(workoutFeedback):null
  const purposeFeedback=recentPurposeFeedback({today,boards:input.boards,plans:input.plans?.entries,evidence:input.life?.purposeEvidence})
  const purposeCaution=purposeFeedback.active
+ const structuredCaution=purposeFeedback.findings.some(f=>f.kind==='intervals')
  const purposeForDay=day=>purposeFeedback.findings.find(f=>day>=today&&day>f.date&&day<=f.until)
  const purposeDay=day=>!!purposeForDay(day)
  const feedbackCaution=workoutAssessment?.avoidHard===true||garminPerception.qualityCaution||purposeCaution
@@ -170,7 +171,7 @@ export function buildSevenDayCoach(input){
   plans:input.plans?.entries})
  const fourWeekReview=analyzeCoachFourWeeks({today,boards:input.boards,
   plans:input.plans,life:input.life})
- const allowWeekAdjustment=completedWeek.adjustment==='shorten'&&!purposeCaution&&!returnProtected&&!ill&&!returning&&!postIllness&&
+ const allowWeekAdjustment=completedWeek.adjustment==='shorten'&&!structuredCaution&&!returnProtected&&!ill&&!returning&&!postIllness&&
   !caution&&!input.symptoms&&!feedbackCaution&&!trendReducing&&!trendShortening&&
   (raceOffset===null||raceOffset>10)
  const last7=activities.filter(a=>String(a.start_time_local||'').slice(0,10)>=coachAddDays(today,-6)&&
@@ -570,7 +571,7 @@ export function buildSevenDayCoach(input){
     'kein bestehender Kalendertermin und keine Garmin-Daten wurden geändert.'}
  })
  const weekAdjusted=items.some(d=>d.title.startsWith('Wochenrückblick · '))
- const adapted=applyRecentCoachImpact(items,recentImpact,{today,raceDate,ill,returning,postIllness,protectedPhase:returnProtected||purposeCaution,otherAdjustment:weekAdjusted})
+ const adapted=applyRecentCoachImpact(items,recentImpact,{today,raceDate,ill,returning,postIllness,protectedPhase:returnProtected||structuredCaution,otherAdjustment:weekAdjusted})
  if(adapted.impact.latest)flags.push('Letzte passende Coach-Einheit: '+
   adapted.impact.evidence+' '+adapted.impact.reason+' '+adapted.impact.message)
  const volume=analyzeAdaptiveVolume({today,history:fourWeekReview,goal,
@@ -584,7 +585,7 @@ export function buildSevenDayCoach(input){
  const effectiveVolume=trainingGoalMode.mode!=='race'&&raceDate&&guardedVolume.status==='progress'?
   {...volume,status:'maintain',title:'Trainingsniveau beibehalten',changeMinutes:0,
    reason:trainingGoalMode.mode==='maintenance'?'Fit halten · '+trainingGoalMode.weeklyKm+' km/Woche als Richtwert. Keine automatische Umfangssteigerung.':'Wettkampf vorbei. Erst neues Ziel oder Trainingsniveau wählen.'}:guardedVolume
- const volumeStep=returnProtected||purposeCaution||weekAdjusted||adapted.impact.effect==='shortened'?{days:adapted.days,appliedDate:null}:applyAdaptiveVolume(adapted.days,effectiveVolume,{today})
+ const volumeStep=returnProtected||structuredCaution||weekAdjusted||adapted.impact.effect==='shortened'?{days:adapted.days,appliedDate:null}:applyAdaptiveVolume(adapted.days,effectiveVolume,{today})
  if(volumeStep.appliedDate)flags.push('Adaptive Umfangssteuerung ('+
   volumeStep.appliedDate+'): '+volume.reason)
  // A workout-type signal can only refine an open suggestion in normal
