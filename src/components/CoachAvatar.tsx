@@ -10,9 +10,9 @@ const expressions={
  reflective:{label:'Nachdenklich',accent:'#c6b6ec',brow:'M42 58q7 -5 14 0 M73 55l14 3',eyes:'M46 67h9 M75 67h9',mouth:'M57 86Q65 80 73 85'},
  celebrate:{label:'Stark umgesetzt',accent:'#d4f78b',brow:'M42 57q7 -5 14 0 M73 57q7 -5 14 0',eyes:'M45 67q5 -8 10 0 M74 67q5 -8 10 0',mouth:'M53 79Q65 99 77 79Z'}
 }
-export function CoachAvatar({mood='neutral',small=false}:{mood?:CoachMood;small?:boolean}){
+export function CoachAvatar({mood='neutral',small=false,health=false}:{mood?:CoachMood;small?:boolean;health?:boolean}){
  const id=useId().replace(/:/g,''),e=expressions[mood]
- return <div className={'coach-avatar mood-'+mood+(small?' is-small':'')} role="img" aria-label={'Coach · '+e.label}>
+ return <div className={'coach-avatar mood-'+mood+(small?' is-small':'')} role="img" aria-label={(health?'Health Coach':'Coach')+' · '+e.label}>
   <svg viewBox="0 0 130 140" aria-hidden="true">
    <defs><linearGradient id={id+'bg'} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#23374a"/><stop offset="1" stopColor="#101b2a"/></linearGradient><linearGradient id={id+'shirt'} x1="0" y1="0" x2="1" y2="1"><stop stopColor="#324f57"/><stop offset="1" stopColor="#17282e"/></linearGradient><clipPath id={id+'clip'}><rect x="1" y="1" width="128" height="138" rx="24"/></clipPath></defs>
    <g clipPath={'url(#'+id+'clip)'}><rect width="130" height="140" fill={'url(#'+id+'bg)'}/>
@@ -30,6 +30,7 @@ export function CoachAvatar({mood='neutral',small=false}:{mood?:CoachMood;small?
     <path d={e.eyes} fill="none" stroke="#263039" strokeWidth="3.4" strokeLinecap="round"/>
     <path d="M64 67l-3 8 5 1" stroke="#a86f56" strokeWidth="1.8" fill="none" strokeLinecap="round"/>
     <path d={e.mouth} fill={(mood==='celebrate'||mood==='friendly')?'#fff7ed':'none'} stroke="#683e35" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"/>
+    {health&&<g><path d="M14 140Q14 111 45 104l20 25 20-25q31 7 31 36Z" fill="#e8eef2" stroke="#8497a6" strokeWidth="1.5"/><path d="M45 104l-8 13 14 5-4 9 18 9-10-23m30-13 8 13-14 5 4 9-18 9 10-23" fill="#cbd5df" stroke="#8497a6" strokeWidth="1.5"/><path d="M45 108v10q0 11 9 11t9-11v-8" fill="none" stroke="#40586e" strokeWidth="2.5"/><circle cx="54" cy="129" r="3" fill="#40586e"/></g>}
     <path d="M83 125h12m-6 -6v12" stroke={e.accent} strokeWidth="2" strokeLinecap="round"/><path d="M17 138l21 -10M92 131l21 7" stroke={e.accent} opacity=".45" strokeWidth="2"/>
    </g><rect x="1" y="1" width="128" height="138" rx="24" fill="none" stroke={e.accent} strokeOpacity=".65" strokeWidth="2"/>
   </svg>{!small&&<span>{e.label}</span>}
