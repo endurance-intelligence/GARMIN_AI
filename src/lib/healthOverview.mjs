@@ -23,3 +23,20 @@ export function weightHistory(rows,today){
  for(const r of rows){const kg=r?.weight_kg;if(validDate(r?.weigh_date)&&r.weigh_date<=today&&r.weigh_date>=shiftDay(today,-27)&&numeric(kg,30,300)&&!unique.has(r.weigh_date))unique.set(r.weigh_date,kg)}
  return [...unique].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,value])=>({date,value}))
 }
+
+/** Report presence for the expected calendar day, separately from last row
+ * synchronization. synced_at is NOT a per-field Garmin measurement timestamp. */
+export function healthFreshness(rows,today){
+ if(!validDate(today)||!Array.isArray(rows))return null
+ const metrics=healthOverview(rows,today)
+ const details=metrics.map(m=>{
+  const expected=['stress_avg','body_battery_max'].includes(m.key)?shiftDay(today,-1):today
+  const matching=rows.filter(r=>r?.metric_date===expected)
+  const [lo,hi]=fields[m.key]
+  const present=matching.length===1&&numeric(matching[0][m.key],lo,hi)
+  const latest=m.points.filter(p=>p.date<expected&&rows.filter(r=>r?.metric_date===p.date).length===1).at(-1)?.date??null
+  return {key:m.key,expected,status:present?'current':matching.length>1?'ambiguous':latest?'older':'missing',latestDate:present?expected:latest}
+ })
+ const synced=rows.filter(r=>validDate(r?.metric_date)&&r.metric_date<=today&&typeof r.synced_at==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(r.synced_at)&&Number.isFinite(Date.parse(r.synced_at))).map(r=>r.synced_at).sort((a,b)=>Date.parse(b)-Date.parse(a))[0]??null
+ return {lastRowSync:synced,available:details.filter(x=>x.status==='current').length,total:details.length,details}
+}

@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import {createPortal} from 'react-dom'
 import {Icon} from '../components/Icon'
 import {CoachRecoveryResponseCard} from '../components/CoachRecoveryResponseCard'
+import {ManualCycleCard} from '../components/ManualCycleCard'
 import {HealthCoachContextCard} from '../components/HealthCoachContextCard'
 import {WeighReminder} from '../components/WeighReminder'
 import {SyncCenter} from '../components/SyncCenter'
@@ -126,6 +127,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision}: {
   weather={<CoachTodayWeather active={active} snapshot={sharedSnapshot!} plan={dailyPlan!} onReport={setWeatherAnswer}/>}/>}
 
 
+ <ManualCycleCard active={active&&!snapshotLoading&&!snapshotError} coach onHealth={()=>onGo('health')}/>
  <HealthCoachContextCard active={active&&!snapshotLoading&&!snapshotError} today={coachToday} health={sharedSnapshot?.health.metrics} onHealth={()=>onGo('health')}/>
  <CoachRecoveryResponseCard active={active&&!snapshotLoading&&!snapshotError} today={coachToday} boards={sharedSnapshot?.boards} health={sharedSnapshot?.health} onHealth={()=>onGo('health')}/>
  {dailyPlan?.archivedLearning&&!snapshotLoading&&!snapshotError&&showArchivedLearning(dailyPlan.archivedLearning,sharedSnapshot?.health.metrics,sharedSnapshot?.boards,coachToday)&&<ArchivedWeekLearningCard review={dailyPlan.archivedLearning}/>}

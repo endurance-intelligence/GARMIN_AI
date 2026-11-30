@@ -5,6 +5,7 @@ const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
 import {createGarminPersonalClient,GarminPersonalDeferred} from '../_shared/garmin-personal-client.mjs'
 import {normalizeAthleteProfile,cycleAvailability,profileFieldAvailability} from '../../../src/lib/athleteProfile.mjs'
 import {emptyHealthPreferences,normalizeHealthPreferences,explicitGarminProfile,weighReminderDue} from '../../../src/lib/healthPreferences.mjs'
+import {normalizeCycleStarts,manualCycleContext} from '../../../src/lib/manualCycle.mjs'
 const healthDay=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
 function key(kind:'public'|'secret'){
  try{const value=JSON.parse(Deno.env.get(kind==='public'?'SUPABASE_PUBLISHABLE_KEYS':'SUPABASE_SECRET_KEYS')||'{}');if(typeof value.default==='string'&&value.default)return value.default}catch{/* legacy */}
@@ -27,6 +28,52 @@ Deno.serve(async req=>{
   if(!user.email_confirmed_at||user.email?.trim().toLowerCase()!==owner)return reply(403,{error:'Zugriff nicht erlaubt'})
   const db=createClient(project,key('secret'),{auth:{persistSession:false,autoRefreshToken:false}})
   const todayHealth=healthDay()
+  // A separate personal opt-in. The existing Garmin capability flag does not
+  // authorize manual storage. No cycle fields in normal profile/health responses.
+  if(new URL(req.url).searchParams.get('cycle')==='1'){
+   const readCycle=async()=>{
+    const {data,error}=await db.from('garmin_manual_cycle').select('starts,revision').eq('user_id',user.id).maybeSingle()
+    if(error)throw Error('cycle_read')
+    if(!data)return {enabled:false,date:todayHealth,starts:[],revision:null,context:null,contextAvailable:true}
+    const starts=normalizeCycleStarts(data.starts,todayHealth)
+    if(!starts)throw Error('cycle_invalid')
+    const initial=manualCycleContext({today:todayHealth,starts})
+    if(initial.intervalCount<3)return {enabled:true,date:todayHealth,starts,revision:data.revision,context:initial,contextAvailable:true}
+    const from=new Date(Date.parse(todayHealth+'T12:00:00Z')-365*86400000).toISOString().slice(0,10)
+    // Only the authenticated owner's isolated project; read minimum fields.
+    const [health,weights]=await Promise.all([
+     db.from('garmin_daily_metrics').select('metric_date,hrv_ms,resting_heart_rate,stress_avg').gte('metric_date',from).lt('metric_date',todayHealth).order('metric_date').limit(366),
+     db.from('garmin_weight_outbox').select('weigh_date,weight_kg').gte('weigh_date',from).lt('weigh_date',todayHealth).order('weigh_date').limit(366)
+    ])
+    const context=manualCycleContext({today:todayHealth,starts,health:health.error?[]:health.data,weights:weights.error?[]:weights.data})
+    return {enabled:true,date:todayHealth,starts,revision:data.revision,context,contextAvailable:!health.error&&!weights.error}
+   }
+   if(req.method==='GET')return reply(200,await readCycle())
+   const raw=await req.text()
+   if(raw.length>4000)return reply(413,{error:'Anfrage zu groß'})
+   let input;try{input=JSON.parse(raw)}catch{return reply(422,{error:'Ungültiges JSON'})}
+   if(!input||input.confirm!==true)return reply(422,{error:'Bestätigung erforderlich'})
+   if(input.action==='enable_manual_cycle'){
+    if(input.consent!==true)return reply(422,{error:'Persönliche Einwilligung erforderlich'})
+    const {error}=await db.from('garmin_manual_cycle').insert({user_id:user.id,starts:[]})
+    if(error)return reply(error.code==='23505'?409:503,{error:'Aktivierung nicht bestätigt. Bitte neu laden.'})
+    return reply(200,{saved:true,...await readCycle()})
+   }
+   if(input.action==='delete_manual_cycle'){
+    const {error}=await db.from('garmin_manual_cycle').delete().eq('user_id',user.id)
+    if(error)return reply(503,{error:'Löschen nicht bestätigt'})
+    return reply(200,{saved:true,...await readCycle()})
+   }
+   if(input.action==='save_manual_cycle'){
+    const starts=normalizeCycleStarts(input.starts,todayHealth)
+    if(!starts||typeof input.revision!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.revision))return reply(422,{error:'Zyklusdaten ungültig'})
+    const {data,error}=await db.from('garmin_manual_cycle').update({starts,revision:crypto.randomUUID(),updated_at:new Date().toISOString()}).eq('user_id',user.id).eq('revision',input.revision).select('revision').maybeSingle()
+    if(error)return reply(503,{error:'Speichern nicht bestätigt'})
+    if(!data)return reply(409,{error:'Einwilligung oder Datenstand geändert. Bitte neu laden.'})
+    return reply(200,{saved:true,...await readCycle()})
+   }
+   return reply(422,{error:'Ungültige Aktion'})
+  }
   const readHealth=async()=>{
    const {data:row,error}=await db.from('garmin_health_preferences').select('height_cm,birth_year,adult_confirmed,weigh_reminder,dismissed_date').eq('user_id',user.id).maybeSingle()
    if(error)throw Error('health_preferences_read')
