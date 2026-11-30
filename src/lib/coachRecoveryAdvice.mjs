@@ -94,14 +94,14 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  if(blocked||day?.kind==='blocked')return result('pause','Heute ist keine Belastung vorgesehen.',day?.selectedGroup?'Deine Zusage für '+day.selectedGroup.title+' bleibt sichtbar. Deine gemeldete Verfügbarkeit hat aber Vorrang.':'Du hast heute keine Trainingszeit eingeplant.','Nichts nachholen.')
  if(day?.decision==='declined'&&!day.selectedGroup)return result('rest','Heute bleibt frei.','Du hast den Coach-Vorschlag abgelehnt.','Nichts nachholen.')
  if(completed||day?.kind==='completed')return result('rest','Für heute genug getan.',why('Dein Training ist bereits erledigt.',1),'Trinken, essen, erholen. Keine Extra-Einheit.')
- if(day?.selectedGroup?.advice==='skip')return result('caution',day.selectedGroup.title+' steht an – heute lieber auslassen.',why(raceRest?'Du bist noch in der Wettkampferholung.':'Du hast zugesagt, aber ich rate aktuell von der Teilnahme ab.'),'Deine Zusage ist keine Trainingsfreigabe. Keine intensive Belastung.')
  if(longTerm.severeLow)return result('caution','Anhaltend ungewöhnlich niedrige HRV.','Deine HRV ist seit vielen Tagen deutlich niedriger als früher. Das würde ich nicht einfach als normal abhaken.','Keine harte oder lange Einheit. Lass die Ursache abklären.')
+ if(day?.selectedGroup?.advice==='skip')return result('caution',day.selectedGroup.title+' steht an – heute lieber auslassen.',why(raceRest?'Du bist noch in der Wettkampferholung.':'Du hast zugesagt, aber ich rate aktuell von der Teilnahme ab.'),'Deine Zusage ist keine Trainingsfreigabe. Keine intensive Belastung.')
  if(!fresh||comparable<2||!currentPlan||!day)return result('limited','Mir fehlen noch Daten.',!fresh?'Für heute habe ich noch keine aktuellen Morgenwerte.':comparable<2?'Ich kenne deinen Normalbereich noch nicht gut genug.':'Ich kenne deinen heutigen Trainingsplan gerade nicht.','Nichts erzwingen. Erst die Daten prüfen und auf dein Gefühl hören.')
  const mainCount=Number(lowSleep||shortSleep||sleepQuality.disrupted)+Number(lowHrv)+Number(highPulse)
  const combined=mainCount>=2||(mainCount>=1&&(persistent||weekHrv||weekPulse||weekSleep||((elevatedStress||lowBattery)&&!lowHrv)||rising||risingMinutes||hardFeedback))
  const strong=combined||longTerm.persistentLow||poorFeedback||raceCaution||exhausted||day.selectedGroup?.advice==='skip'
  const protectedDay=['recovery','mobility','illness','blocked','return_easy','rest'].includes(day.kind)||day.qualityBlocked||day.selectedGroup?.advice==='easy'||returning
- if(['recovery','rest','mobility'].includes(day.kind)||day.selectedGroup?.advice==='skip'){
+ if(['recovery','rest','mobility'].includes(day.kind)&&!day.selectedGroup){
   const explanation=raceRest?'Du bist noch in der Erholung nach dem Wettkampf. '+why('Gib deinem Körper die Zeit, die er braucht.',1):why('Heute steht Erholung auf dem Plan.')+otherValues
   return result('rest','Heute nicht auf Biegen und Brechen.',explanation,'Kein Zusatztraining. Nur locker bewegen, wenn es zum Plan passt und du dich gut fühlst.')
  }
