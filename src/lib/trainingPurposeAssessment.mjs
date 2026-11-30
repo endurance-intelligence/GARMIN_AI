@@ -49,7 +49,7 @@ export function assessTrainingPurpose({activity,match,review,samples=[],zoneRefe
  const planned=match?.status==='matched'?match.plan:null
  const kind=String(planned?.coachKind||'')
  const matchingReview=review?.activityId===activity?.id?review:null
- const isInterval=qualityKinds.has(kind)||matchingReview?.type==='intervals'||
+ const isInterval=intervalComparison?.status==='plausible'||qualityKinds.has(kind)||matchingReview?.type==='intervals'||
   /intervall|interval|bahn|track|wiederholung/i.test(String(activity?.name||''))||
   activity?.sport==='track_running'
  if(lowKinds.has(kind)){
@@ -70,6 +70,16 @@ export function assessTrainingPurpose({activity,match,review,samples=[],zoneRefe
   return result(kind,'Lockeres Trainingsziel gezielt prüfen.', 'review',exposure?'Die gemessene HF-Verteilung und dein Empfinden gemeinsam einordnen. Ein exakt historisches HF-Ziel ist nicht gespeichert.':'Für eine belastbare Intensitätsprüfung fehlen ausreichend zeitlich zuordenbare HF-Daten oder persönliche Zonengrenzen.','Nicht schneller laufen, nur um ein Tempo zu erreichen. Die nächste Einheit nach geplantem Zweck und Erholung gestalten.',evidence)
  }
  if(isInterval){
+  const ordered=intervalComparison?.status==='plausible'&&intervalComparison.ordered?.status==='plausible'?intervalComparison.ordered:null
+  const target=intervalTargetVerdict(intervalComparison)
+  if(ordered&&target){
+   const work=ordered.rows.filter(x=>x.role==='effort'||x.role==='hill')
+   const evidence=[{label:'Trainingsschwerpunkt',value:'Belastungsintervalle',detail:'Ein-/Auslaufen und Erholung separat bewertet.'},
+    {label:'Belastungsabschnitte',value:String(work.length),detail:fmt(work.reduce((sum,l)=>sum+l.actualDistance,0))+' m tatsächliche Belastungsdistanz.'},
+    {label:'Soll-Ist · '+intervalComparison.group,value:intervalComparison.near+'/'+intervalComparison.judged,detail:intervalComparison.judged?'Bewertbare Abschnitte im veröffentlichten Zielbereich.':'Keine festen Pace-Ziele ableiten.'},
+    {label:'Pausen',value:String(ordered.pauseCount),detail:'Zuordnung zur geplanten Rolle; verstrichene und Timerzeit getrennt. Trinken selbst nicht nachweisbar.'}]
+   return result('intervals',target.headline,target.mode,target.text,target.next,evidence)
+  }
   const laps=matchingReview?.quality==='fit-intervals'&&Array.isArray(matchingReview.intervals)?matchingReview.intervals.filter(l=>finite(l?.distanceM)&&l.distanceM>=200&&finite(l.paceSeconds)&&l.paceSeconds>0):[]
   const evidence=[{label:'Trainingsschwerpunkt',value:'Belastungsintervalle',detail:'Ein-/Auslaufen und Erholung werden nicht als Belastungswiederholungen bewertet.'}]
   if(laps.length<2)return result('intervals','Intervalle stehen im Fokus.', 'review','Die Belastungsabschnitte sind noch nicht eindeutig auswertbar. Gesamtpace und Gesamt-HF sind keine Intervallnote.','Belastungsabschnitte abwarten bzw. prüfen. Keine Trainingssteigerung aus unvollständigen Daten ableiten.',evidence)
@@ -77,7 +87,6 @@ export function assessTrainingPurpose({activity,match,review,samples=[],zoneRefe
   const times=laps.every(l=>finite(l.durationS)&&l.durationS>0)?laps.reduce((sum,l)=>sum+l.durationS,0):null
   evidence.push({label:'Erkannte Belastungen',value:String(laps.length),detail:fmt(distance)+' m Belastungsdistanz; ohne Trabpausen und Ein-/Auslaufen.'})
   if(times!==null)evidence.push({label:'Pace der Belastungen',value:clock(times*1000/distance)+'/km',detail:'Distanzgewichteter Wert nur der erkannten Belastungen, keine Gesamtlaufpace.'})
-  const target=intervalTargetVerdict(intervalComparison)
   if(target){
    evidence.push({label:'Soll-Ist · '+intervalComparison.group,value:intervalComparison.near+'/'+intervalComparison.judged,detail:intervalComparison.judged?'Bewertbare Abschnitte nahe am Richtwert. '+intervalComparison.reason:'Keine eindeutig bewertbaren festen Zielpaces.'})
    return result('intervals',target.headline,target.mode,target.text,target.next,evidence)

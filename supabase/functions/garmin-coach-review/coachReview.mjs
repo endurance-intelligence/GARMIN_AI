@@ -1,3 +1,4 @@
+import {orderedFitLaps} from '../../../src/lib/orderedFitSteps.mjs'
 /** GARMIN_AI v0.9.61: Evidence-based reviews for real Garmin activities. */
 const n = value => value === null || value === undefined || value === '' ? null : Number.isFinite(Number(value)) ? Number(value) : null
 const valid = value => Number.isFinite(value)
@@ -53,8 +54,11 @@ export function buildActivityCoach(activity,details={},goal=null) {
   const lastChange=100*(last-first)/first
   const trend=lastChange<=-3?'zum Ende schneller':lastChange>=3?'zum Ende langsamer':'ohne deutlichen Tempoabfall'
   const even=spread<=4?'konstante Wiederholungen':spread<=8?'gewisse Tempounterschiede':'deutliche Pace-Unterschiede'
-  headline=spread<=4?'Intervalle sauber eingeteilt.':spread<=8?'Intervalle mit Tempovariation.':'Tempoeinteilung ausbaufähig.'
-  positive=`${efforts.length} Belastungsabschnitte: ${even}, ${trend}. Erste/letzte Pace ${pace(first)} / ${pace(last)} min/km.`
+  const mixedDistance=Math.max(...efforts.map(l=>n(l.distanceM)))/Math.min(...efforts.map(l=>n(l.distanceM)))>1.1
+  const terrain=Array.isArray(details.fit_terrain)?details.fit_terrain:[]
+  const hillContext=/berg|hill|anstieg/i.test(String(activity.activity_name||''))||terrain.some(x=>x?.terrain==='uphill'||x?.terrain==='downhill')||efforts.some(x=>n(x.totalAscentM)>=8)
+  headline=mixedDistance||hillContext?'Belastungsabschnitte im Kontext der jeweiligen Vorgabe.':spread<=4?'Intervalle sauber eingeteilt.':spread<=8?'Intervalle mit Tempovariation.':'Tempoeinteilung ausbaufähig.'
+  positive=mixedDistance||hillContext?`${efforts.length} Belastungsabschnitte mit unterschiedlichen Distanzen oder Gelände. Erste/letzte Pace ${pace(first)} / ${pace(last)} min/km; kein pauschales Qualitätsurteil.`:`${efforts.length} Belastungsabschnitte: ${even}, ${trend}. Erste/letzte Pace ${pace(first)} / ${pace(last)} min/km.`
   const hf1=n(efforts[0].avgHr), hf2=n(efforts.at(-1).avgHr)
   attention=hf1!==null&&hf2!==null?`HF der Belastungsabschnitte: Ø ${Math.round(hf1)} → ${Math.round(hf2)} bpm. ${hf2-hf1>=7?'Anstieg im Verlauf; bei Intervallen erwartbar, aber die Belastung war nicht trivial.':'Kein ausgeprägter Anstieg zwischen erster und letzter Wiederholung.'}`:
    'HF je Wiederholung fehlt; Pace bleibt unabhängig davon beurteilbar.'
@@ -112,7 +116,7 @@ export function buildActivityCoach(activity,details={},goal=null) {
   })):[]
  const goalText=goalFinding(date,goal,type)
  return {activityId:String(activity.activity_id||activity.id),date,name:String(activity.activity_name||'Lauf').slice(0,130),
-  type,headline,positive,attention,goal:goalText,quality,facts,intervals,kilometers,
+  type,headline,positive,attention,goal:goalText,quality,facts,intervals,kilometers,orderedLaps:orderedFitLaps(details),
   averageHr:avgHr,
   kilometerHrs:type==='intervals'?[]:laps.filter(l=>n(l.distanceM)>=750&&n(l.avgSpeed)>0.8).map(l=>n(l.avgHr)).filter(h=>h!==null),
   short:[headline,positive,goalText].join(' ').slice(0,600),source:'Garmin FIT'}

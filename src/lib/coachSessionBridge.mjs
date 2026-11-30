@@ -14,10 +14,10 @@ const dateOf=s=>typeof s==='string'?s.slice(0,10):''
 const title=a=>typeof a.activity_name==='string'&&a.activity_name.trim()?
  a.activity_name.trim().slice(0,120):'Garmin-Lauf'
 
-export function buildCoachSessionBridge({boards,plans,today,limit=4}={}){
- if(!validDay(today)||!Array.isArray(boards)||!Array.isArray(plans)||
+export function collectSessionActivities({boards,today}={}){
+ if(!validDay(today)||!Array.isArray(boards)||
   boards.some(b=>!b||!Array.isArray(b.activities)))
-  return {status:'unavailable',items:[],totalRuns:null,matchedCount:null}
+  return null
  const byId=new Map()
  for(const board of boards){
   for(const a of board.activities){
@@ -41,8 +41,15 @@ export function buildCoachSessionBridge({boards,plans,today,limit=4}={}){
   sport:String(a.sport_type)==='trail_running'?'running':String(a.sport_type),
   durationS:validNumber(a.duration_s)?a.duration_s:null,
   distanceM:validNumber(a.distance_m)?a.distance_m:null,
-  avgHr:validNumber(a.average_heart_rate)?a.average_heart_rate:null
+  avgHr:validNumber(a.average_heart_rate)?a.average_heart_rate:null,
+  rpeRaw:a.rpe_raw,feelingRaw:a.feeling_raw
  }))
+ return {source,activities}
+}
+export function buildCoachSessionBridge({boards,plans,today,limit=4}={}){
+ const collected=collectSessionActivities({boards,today})
+ if(!collected||!Array.isArray(plans))return {status:'unavailable',items:[],totalRuns:null,matchedCount:null}
+ const {source,activities}=collected
  const prepared=source.map((row,i)=>{
   const activity=activities[i]
   const match=assessPlanActual(activity,activities,plans)

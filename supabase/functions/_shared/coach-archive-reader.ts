@@ -4,11 +4,12 @@ import {coachMonday,coachAddDays} from '../../../src/lib/coachSevenDay.mjs'
 import {exactGoalRoute} from '../../../src/lib/goalTrainingFocus.mjs'
 import {normalizeEquipmentProfile} from '../../../src/lib/equipmentProfile.mjs'
 import {normalizeRhythm} from '../../../src/lib/trainingRhythm.mjs'
-import {recentEasyCandidates,priorGarminUpper,compactPurposeExposure} from '../../../src/lib/recentPurposeFeedback.mjs'
+import {recentEasyCandidates,priorGarminUpper,compactPurposeExposure,recentStructuredCandidates} from '../../../src/lib/recentPurposeFeedback.mjs'
 
 type DB=ReturnType<typeof createClient>
 const metricFields='metric_date,hrv_ms,resting_heart_rate,sleep_seconds,stress_avg,body_battery_max,synced_at'
 const activityFields='activity_id,activity_name,start_time_local,sport_type,distance_m,duration_s,average_heart_rate,rpe_raw'
+import {orderedFitLaps} from '../../../src/lib/orderedFitSteps.mjs'
 const planFields='id,training_date,title,session_type,sport,garmin_workout_id,notes,state,revision,approved_at,confirmed_at,garmin_remote_id,intervals_event_id,intervals_published_revision,intervals_sync_status,intervals_export_version,archive_workout_id,archive_group,archive_snapshot,created_at,updated_at'
 const goalFields='race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,updated_at,maintenance_weekly_km'
 const contextFields='user_id,illness_state,illness_started_on,illness_expected_end_on,illness_kind,return_started_on,blocked_periods,run_reviews,day_decisions,race_recovery_checks,race_activity_links,post_workout_feedback,updated_at'
@@ -67,7 +68,7 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  // Read only recent, plausibly matched easy runs from existing local Garmin
  // records. No remote Garmin requests, no profile/record payload in response.
  // Optional evidence failures must never turn a missing measurement into a warning.
- const purposeEvidence=await (async()=>{
+ const easyPurposeEvidence=await (async()=>{
   const candidates=recentEasyCandidates({today,boards,plans:entries}).slice(0,4)
   if(!candidates.length)return []
   const {data:profiles,error}=await db.from('garmin_hr_profile_snapshots').select('observed_at,profile').order('observed_at',{ascending:false}).limit(12)
@@ -90,6 +91,17 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
   }))
   return evidence.filter(Boolean)
  })().catch(()=>[])
+ // Reuse already imported FIT laps for recent published structured workouts.
+ // Optional evidence failures must not produce a negative grade or block reads.
+ const structuredEvidence=await Promise.all(recentStructuredCandidates({today,boards,plans:entries}).map(async({activity,planId,revision}:any)=>{
+  try{
+   const {data,error}=await db.from('garmin_activity_details').select('fit_status,fit_laps,fit_quality').eq('activity_id',activity.id).maybeSingle()
+   if(error||!data)return null
+   const orderedLaps=orderedFitLaps(data)
+   return orderedLaps?{source:'fit-published-steps',activityId:activity.id,planId,revision,orderedLaps}:null
+  }catch{return null}
+ })).then(a=>a.filter(Boolean)).catch(()=>[])
+ const purposeEvidence=[...easyPurposeEvidence,...structuredEvidence]
  if(training.truncated)throw Error('Incomplete training evidence')
  return {health:{metrics,training},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
 }

@@ -1,3 +1,5 @@
+import {collectSessionActivities} from './coachSessionBridge.mjs'
+import {compareIntervalTargets,intervalTargetVerdict} from './intervalTargetComparison.mjs'
 import {assessPlanActual} from './planActual.mjs'
 import {normalizeGarminRpe} from './garminPerception.mjs'
 import {assessTrainingPurpose,measuredHrExposure} from './trainingPurposeAssessment.mjs'
@@ -42,6 +44,44 @@ export function compactPurposeExposure(activity,samples,upperBpm){
  if(!exposure||exposure.validSeconds/activity.durationS<.70||exposure.validSeconds/activity.durationS>1.25)return null
  return {activityId:activity.id,source:'garmin-historical',...exposure}
 }
+/** Select only recent unique published structured workouts. The full ordered
+ * comparison below is the final linkage gate; no new fitness scoring. */
+export function recentStructuredCandidates({today,boards,plans}={}){
+ const collected=collectSessionActivities({today,boards})
+ if(!collected||!Array.isArray(plans))return []
+ const {activities}=collected
+ return activities.filter(a=>day(a)>=shift(today,-2)&&day(a)<=today).flatMap(activity=>{
+  const selected=plans.filter(p=>p?.training_date===day(activity)&&p.sport==='running'&&['pending','confirmed'].includes(p.state))
+  if(selected.length!==1||activities.filter(a=>day(a)===day(activity)).length!==1)return []
+  const p=selected[0]
+  if(p.archive_snapshot?.sourceKind==='coach'&&low.has(p.archive_snapshot.coachKind))return []
+  if(p.intervals_sync_status!=='confirmed'||p.intervals_event_id==null||!Number.isSafeInteger(p.revision)||p.revision!==p.intervals_published_revision||!Array.isArray(p.archive_snapshot?.group?.steps)||p.archive_snapshot.group.steps.filter(s=>s.kind==='run').length<2)return []
+  return [{activity,planId:p.id,revision:p.revision}]
+ }).slice(0,4)
+}
+/** Reuse the same comparison on the current approved revision and activity.
+ * Only repeated fast work intervals (not slower or unknown pace) support an
+ * extra intensity warning. All other supported findings remain technique tips. */
+export function recentStructuredFeedback({today,boards,plans,evidence}={}){
+ const candidates=recentStructuredCandidates({today,boards,plans})
+ const activities=collectSessionActivities({today,boards})?.activities??[]
+ const findings=[]
+ for(const {activity,planId,revision} of candidates){
+  const matches=Array.isArray(evidence)?evidence.filter(x=>x?.source==='fit-published-steps'&&x.activityId===activity.id&&x.planId===planId&&x.revision===revision):[]
+  if(matches.length!==1||!Array.isArray(matches[0].orderedLaps))continue
+  const comparison=compareIntervalTargets({activity,activities,plans,review:{activityId:activity.id,orderedLaps:matches[0].orderedLaps}})
+  const ordered=comparison.ordered
+  if(comparison.status!=='plausible'||ordered?.status!=='plausible')continue
+  const verdict=intervalTargetVerdict(comparison)
+  const repeatedFast=ordered.judged>=2&&ordered.fast>=Math.max(2,Math.ceil(ordered.judged*.4))
+  const pauseFast=ordered.rows.filter(x=>['float','jog','set'].includes(x.role)&&x.status==='fast').length
+  const highRpe=normalizeGarminRpe(activity.rpeRaw)>=7
+  const caution=repeatedFast||pauseFast>=2&&highRpe
+  const reason=repeatedFast?ordered.fast+' von '+ordered.judged+' bewertbaren Belastungen schneller als der veröffentlichte Zielbereich. Weitere Intensität erst nach Erholung prüfen.':pauseFast>=2&&highRpe?'Mehrere Pausen schneller als vorgegeben, zusammen mit hoher Garmin-Eigenbewertung. Erholung vor neuer Intensität prüfen.':verdict.text
+  findings.push({activityId:activity.id,date:day(activity),kind:'intervals',reason,until:shift(day(activity),2),objective:caution,caution,tip:verdict.next,workCount:ordered.workCount,pauseCount:ordered.pauseCount})
+ }
+ return findings.sort((a,b)=>b.date.localeCompare(a.date))
+}
 export function recentPurposeFeedback({today,boards,plans,evidence}={}){
  const rows=recentEasyCandidates({today,boards,plans})
  const findings=rows.flatMap(({activity,match})=>{
@@ -49,5 +89,7 @@ export function recentPurposeFeedback({today,boards,plans,evidence}={}){
   const assessed=assessTrainingPurpose({activity,match,rpe:normalizeGarminRpe(activity.rpeRaw),hrExposure:x||null})
   return assessed?.mode==='caution'?[{activityId:activity.id,date:day(activity),kind:assessed.kind,reason:assessed.recommendation,until:shift(day(activity),2),objective:!!x&&x.aboveShare>=40&&x.aboveSeconds>=600}]:[]
  })
- return {active:findings.length>0,findings,latest:findings[0]||null}
+ const structured=recentStructuredFeedback({today,boards,plans,evidence})
+ const merged=[...findings,...structured.filter(f=>f.caution)].sort((a,b)=>b.date.localeCompare(a.date))
+ return {active:merged.length>0,findings:merged,latest:merged[0]||null,structured}
 }
