@@ -7,7 +7,8 @@ export function normalizeRhythm(value){
  for(const key of ['rowing','strength']){
   const p=value[key]
   if(!p||!Array.isArray(p.days)||p.days.some(d=>!Number.isInteger(d)||d<1||d>7)||new Set(p.days).size!==p.days.length||![15,20,30,45,60].includes(p.minutes))return null
-  out[key]={days:[...p.days].sort((a,b)=>a-b),minutes:p.minutes}
+  if(key==='strength'&&p.mode!==undefined&&!['home','gym'].includes(p.mode))return null
+  out[key]={days:[...p.days].sort((a,b)=>a-b),minutes:p.minutes,...(key==='strength'&&p.mode==='gym'?{mode:'gym'}:{})}
  }
  return out
 }
@@ -28,11 +29,12 @@ export function applyTrainingRhythm(days,rhythm,{today,protectedPhase=false,qual
  const config=normalizeRhythm(rhythm)
  if(!config)return days
  const available=equipment?.available
+ const gym=config.strength.mode==='gym'
  return days.map(day=>{
   if(day.date<today)return day
   const wanted=['rowing','strength'].filter(k=>config[k].days.includes(dayNumber(day.date)))
   if(!wanted.length)return day
-  const entries=wanted.map(kind=>({kind,title:label[kind],minutes:config[kind].minutes,status:'paused',reason:'Regeneration und aktuelle Coach-Empfehlung haben Vorrang.'}))
+  const entries=wanted.map(kind=>({kind,title:kind==='strength'&&gym?'Fitnessstudio · Krafttraining':label[kind],minutes:config[kind].minutes,status:'paused',reason:'Regeneration und aktuelle Coach-Empfehlung haben Vorrang.'}))
   for(const e of entries){
    if(evidence.some(r=>r.date===day.date&&(r.kind===e.kind||(e.kind==='strength'&&r.kind==='mobility')))){
     e.status='done';e.reason='Absolvierte Einheit erkannt.'
@@ -50,12 +52,12 @@ export function applyTrainingRhythm(days,rhythm,{today,protectedPhase=false,qual
   if(day.kind==='mobility'&&/Rumpfstabi|nach dem Wettkampf/.test(day.title))return annotate()
   const nextDemanding=days.some(d=>d.date===plus(day.date,1)&&(d.kind==='long'||d.kind==='race'||d.kind==='existing'||d.intensityIntent==='hard-option'||!!d.selectedGroup))||
    options.some(o=>o.enabled&&o.weekday===dayNumber(plus(day.date,1))&&/track|intervall|football|fußball/i.test(o.title||'')&&!choices.some(c=>c.option_code===o.code&&c.training_date===plus(day.date,1)&&c.choice==='skipped'))
-  const candidate=open.find(e=>!Array.isArray(available)||available.includes(e.kind==='rowing'?'rowing':'bodyweight'))
+  const candidate=open.find(e=>e.kind==='strength'&&gym||!Array.isArray(available)||available.includes(e.kind==='rowing'?'rowing':'bodyweight'))
   if(!candidate){for(const e of open)e.reason='Benötigte Ausrüstung nicht im Profil bestätigt.';return annotate()}
   const minutes=Math.min(candidate.minutes,nextDemanding?20:30,day.kind==='easy'&&day.minutes?day.minutes:60)
   candidate.status='suggested';candidate.reason=minutes<candidate.minutes?'Verkürzt, damit die weitere Wochenbelastung passt.':'Wunschtag berücksichtigt.'
   for(const e of open.filter(x=>x!==candidate))e.reason='Nur eine Einheit an diesem Tag vorgeschlagen.'
-  const rowing=candidate.kind==='rowing'
-  return {...day,rhythm:entries,kind:rowing?'rowing':'mobility',sport:rowing?'other':'strength',approvable:true,minutes,title:label[candidate.kind]+' · '+minutes+' Min.',reason:(rowing?'Lockeres Rudern im Sprechtempo, ohne Widerstandsspitzen. Aerober Reiz statt zusätzlicher Laufkilometer.':'Leichte bis moderate Rumpf- und Hüftstabilität, Beweglichkeit; keine Ausbelastung oder schweren Beinübungen.')+' '+(nextDemanding?'Vor dem nächsten potenziell intensiven Termin besonders leicht bleiben. ':'')+'Nur dieser Vorschlag, keine zusätzliche Einheit und kein Nachholen.',intensityIntent:rowing?'low':undefined}
+  const rowing=candidate.kind==='rowing',gymSession=!rowing&&gym
+  return {...day,rhythm:entries,kind:rowing?'rowing':gymSession?'gym':'mobility',sport:rowing?'other':'strength',approvable:true,minutes,title:candidate.title+' · '+minutes+' Min.',reason:(rowing?'Lockeres Rudern im Sprechtempo, ohne Widerstandsspitzen. Aerober Reiz statt zusätzlicher Laufkilometer.':gymSession?'Moderates Krafttraining im Studio; Technik und kontrollierte Wiederholungen, nicht bis zum Muskelversagen. Keine schwere Beinbelastung vor intensiven Lauftagen.':'Leichte bis moderate Rumpf- und Hüftstabilität, Beweglichkeit; keine Ausbelastung oder schweren Beinübungen.')+' '+(nextDemanding?'Vor dem nächsten potenziell intensiven Termin besonders leicht bleiben. ':'')+'Nur dieser Vorschlag, keine zusätzliche Einheit und kein Nachholen.',intensityIntent:rowing?'low':undefined}
  })
 }
