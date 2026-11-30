@@ -1,0 +1,5 @@
+export type OrderedFitLap={index:number;intensity:string;distanceM:number;elapsedS:number;movingS:number;start:number;end:number;avgHr:number|null;avgSpeed:number|null;ascentM:number|null;descentM:number|null}
+export type OrderedStepRow={step:number;repeat:number|null;role:'warmup'|'cooldown'|'drill'|'effort'|'hill'|'jog'|'drink'|'set'|'float';mode:'lap'|'time'|'distance';targetDistance:number|null;targetDuration:number|null;actualDistance:number;elapsedS:number;movingS:number;actualPace:number|null;avgHr:number|null;targetLow:number|null;targetHigh:number|null;status:'near'|'fast'|'slow'|'reference-only';terrain:{ascentM:number;descentM:number}|null;timeStatus:'near'|'shorter'|'longer'|'reference-only'}
+export type OrderedStepComparison={status:'plausible'|'unavailable';reason:string;rows:OrderedStepRow[];workCount:number;judged:number;fast:number;slow:number;near:number;pauseCount:number}
+export function orderedFitLaps(details:unknown):OrderedFitLap[]|null
+export function compareOrderedSteps(snapshot:unknown,laps:unknown,activity:unknown):OrderedStepComparison
