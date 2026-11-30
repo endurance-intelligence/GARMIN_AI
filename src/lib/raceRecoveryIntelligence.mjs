@@ -136,3 +136,54 @@ export function analyzeAutoRaceRecovery({today,goal,boards=[],health={},life={}}
    status==='ambiguous'?'Mehrere unterschiedliche Garmin-Läufe passen; keine automatische Zuordnung.':
     'Noch keine eindeutig passende Garmin-Aufzeichnung. Eine spätere Synchronisierung ist möglich.'}
 }
+
+/** A return is a sequence of observed, tolerated sessions, not elapsed days.
+ * Use existing race check-ins and Garmin ratings; no extra duplicate rating.
+ * Never infer a completed workout from a date or missing sync. */
+export function assessRaceReturn({today,race,boards,health,life}={}){
+ const blank={status:'inactive',active:false,count:0,latestDate:null,reason:'',minutes:null}
+ if(!isDate(today)||race?.status!=='matched'||!isDate(race.raceDate)||!Number.isInteger(race.daysSince)||race.daysSince<3||race.daysSince>21)return blank
+ const rows=Array.isArray(boards)?boards:[]
+ const start=race.raceDate, minDays=(race.actualKm>=42||race.actualMinutes>=240)?6:3
+ if(race.daysSince<minDays)return blank
+ const check=race.check
+ const metrics=Array.isArray(health?.metrics)?health.metrics:[]
+ const current=metrics.filter(m=>m.metric_date===today)
+ const currentComplete=current.length===1&&[['hrv_ms',10,250],['resting_heart_rate',25,110],['sleep_seconds',10800,57600]].every(([k,min,max])=>numeric(current[0][k])&&current[0][k]>=min&&current[0][k]<=max)
+ const freshCheck=check&&isDate(check.reportedOn)&&check.reportedOn>=shift(today,-1)&&check.reportedOn<=today&&check.warning===false&&numeric(check.fatigue)&&numeric(check.soreness)&&Math.min(check.fatigue,check.soreness)>=0&&Math.max(check.fatigue,check.soreness)<=2
+ const fullHistory=health?.training?.historyStatus==='complete'&&health.training.truncated===false
+ const records=rows.flatMap(b=>Array.isArray(b?.activities)?b.activities:[]).filter(a=>String(a?.start_time_local||'').slice(0,10)>start&&String(a?.start_time_local||'').slice(0,10)<=today)
+ const running=records.filter(a=>['running','track_running','treadmill_running','trail_running','ultra_run'].includes(a.sport_type)).sort((a,b)=>String(a.start_time_local).localeCompare(String(b.start_time_local)))
+ const latest=running.at(-1),latestDate=latest?String(latest.start_time_local).slice(0,10):null
+ const result=(status,reason,count=0,minutes=null)=>({status,active:true,count,latestDate,reason,minutes})
+ if(!freshCheck||!currentComplete||!fullHistory||race.healthEvidence!==3||race.recoveryCaution)
+  return result('observe','Für den Wiedereinstieg brauchen wir eine aktuelle beschwerdefreie Rückmeldung, vollständige aktuelle Morgenwerte und eine eindeutige Erholungslage. Keine Intensität oder Kilometer nachholen.')
+ if(!latest)return result('first','Du fühlst dich wieder fit und die verfügbaren aktuellen Werte sprechen nicht dagegen. Eine kurze lockere Testeinheit ist möglich; am Folgetag Verträglichkeit und Werte prüfen.',0,20)
+ if(latestDate===today)return result('follow-up','Heute bereits gelaufen. Erst morgen mit neuen Werten und deiner Rückmeldung neu bewerten.')
+ if(!isDate(latestDate)||check.reportedOn<=latestDate)return result('follow-up','Wie hast du den Wiedereinstieg am Folgetag vertragen? Bitte den vorhandenen Erholungs-Check aktualisieren. Garmin-RPE wird automatisch übernommen.')
+ const feedback=Array.isArray(life?.context?.post_workout_feedback)?life.context.post_workout_feedback:[]
+ // Require distinct, short, explicitly easy-rated runs on separate dates.
+ // A same-day or intervening sport load makes the isolated response uncertain.
+ const manual=rows.flatMap(b=>Array.isArray(b?.manual)?b.manual:[])
+ const dayOf=a=>String(a?.start_time_local||a?.session_date||'').slice(0,10)
+ const validRun=a=>typeof a.activity_id!=='undefined'&&String(a.activity_id).trim()&&numeric(a.duration_s)&&a.duration_s>=600&&a.duration_s<=2400&&numeric(a.rpe_raw)&&a.rpe_raw>=10&&a.rpe_raw<=40&&[50,75,100].includes(a.feeling_raw)
+ const checks=Array.isArray(life?.context?.race_recovery_checks)?life.context.race_recovery_checks:[]
+ const isolated=a=>{
+  const d=dayOf(a)
+  return records.filter(x=>dayOf(x)===d).length===1&&!manual.some(x=>dayOf(x)===d)&&running.filter(x=>String(x.activity_id)===String(a.activity_id)).length===1
+ }
+ const follow=(a)=>checks.some(c=>c.raceDate===start&&c.reportedOn>dayOf(a)&&c.reportedOn<=today&&c.warning===false&&numeric(c.fatigue)&&numeric(c.soreness)&&Math.min(c.fatigue,c.soreness)>=0&&Math.max(c.fatigue,c.soreness)<=2)
+ const adverse=a=>feedback.some(x=>String(x.activityId)===String(a.activity_id)&&(x.symptoms==='clear'||x.symptoms==='light'||x.rpe>=7||['heavy','destroyed'].includes(x.legs)))
+ if(!validRun(latest)||!isolated(latest)||adverse(latest)||records.some(x=>dayOf(x)>latestDate)||manual.some(x=>dayOf(x)>latestDate&&dayOf(x)<=today))
+  return result('observe','Der letzte Wiedereinstieg ist noch nicht eindeutig als kurze, gut verträgliche Einheit belegt. Keine Belastungssteigerung; vorhandene Garmin-Bewertung und Körpergefühl prüfen.')
+ let count=0
+ for(let i=running.length-1;i>=0;i--){
+  const a=running[i]
+  if(!validRun(a)||!isolated(a)||!follow(a)||adverse(a))break
+  if(i<running.length-1&&dayOf(running[i+1])<=shift(dayOf(a),1))break
+  count++
+ }
+ if(!count)return result('follow-up','Bitte die Verträglichkeit am Folgetag einschätzen; keine zusätzliche Garmin-Bewertung nötig.')
+ if(count>=2)return result('rebuild','Zwei getrennte kurze Läufe wurden gut vertragen und die aktuellen Erholungswerte sind unauffällig. Die gewohnte lockere Routine schrittweise wieder aufnehmen; noch keine harte Einheit oder volle Umfangswoche erzwingen.',count,35)
+ return result('next','Der erste kurze Lauf wurde gut vertragen. Nächsten lockeren Lauf vorsichtig verlängern und die Reaktion erneut am Folgetag prüfen.',count,30)
+}
