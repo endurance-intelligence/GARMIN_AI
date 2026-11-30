@@ -9,7 +9,7 @@ const plans={
  long:{min:35,max:150,label:'Langer ruhiger Lauf'},
  return_easy:{min:10,max:30,label:'Wiedereinstieg locker'}
 }
-export function coachWorkoutAllowed(context,kind,day){
+export function coachWorkoutAllowed(context,kind,day,raceReturnVerified=false){
  // The owner-only Coach Context API represents a newly configured athlete
  // without a database row as "well" with no blocked dates. PostgreSQL
  // maybeSingle() returns null for exactly that case. Preserve the same
@@ -28,9 +28,9 @@ export function coachWorkoutAllowed(context,kind,day){
  if(blocks.some(b=>typeof b?.start==='string'&&typeof b?.end==='string'&&
   day>=b.start&&day<=b.end))return false
  if(state.illness_state==='sick')return false
- if(state.illness_state==='returning')return kind==='return_easy'
+ if(state.illness_state==='returning')return kind==='return_easy'&&!raceReturnVerified
  if(state.illness_state!=='well')return false
- if(kind==='return_easy')return false
+ if(kind==='return_easy')return raceReturnVerified===true
  // The first 14 days following a declared return remain conservative.
  if(['long','intervals'].includes(kind)&&typeof state.return_started_on==='string'){
   const age=(Date.parse(day+'T12:00:00Z')-
@@ -39,7 +39,7 @@ export function coachWorkoutAllowed(context,kind,day){
  }
  return true
 }
-export function buildCoachStructuredSnapshot(input){
+export function buildCoachStructuredSnapshot(input,raceReturnDate=null){
  const kind=input?.kind,rule=plans[kind]
  if(!rule||!Number.isSafeInteger(input.minutes)||
   input.minutes<rule.min||input.minutes>rule.max||
@@ -58,6 +58,7 @@ export function buildCoachStructuredSnapshot(input){
    endMode:'time',intensity:kind==='run'?(quality?'interval':'active'):null})
  return {
   schemaVersion:1,sourceKind:'coach',coachKind:kind,
+  ...(kind==='return_easy'&&typeof raceReturnDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(raceReturnDate)?{raceReturnDate}:{}),
   title:input.title.trim(),coachName:'GARMIN_AI Coach',
   // Optional private context for retrospective display only; not used for
   // authorization, workout steps, or external workout descriptions.
