@@ -50,6 +50,25 @@ async function context(mode,width,height,flow=null){
   if(flow){
    const name=u.pathname.split('/').at(-1)
    const body=req.method()==='POST'?req.postDataJSON():null
+   if(name==='garmin-athlete-profile'&&u.searchParams.get('cycle')==='1'){
+    const empty={enabled:false,date:flow.snapshot.today,starts:[],revision:null,context:null,contextAvailable:true}
+    if(req.method()==='GET')return send(200,flow.cycle??empty)
+    assert.equal(body.confirm,true)
+    if(body.action==='enable_manual_cycle'){
+     assert.equal(body.consent,true)
+     flow.writes.push('cycle-enable')
+     flow.cycle={...empty,enabled:true,revision:'00000000-0000-4000-8000-000000000100',context:{status:'empty',lastStart:null,daysSince:null,intervalCount:0,typical:null,observations:[]}}
+    }else if(body.action==='save_manual_cycle'){
+     assert.equal(body.revision,flow.cycle.revision)
+     assert.equal(flow.cycle.enabled,true)
+     flow.writes.push('cycle-save')
+     flow.cycle={...flow.cycle,starts:body.starts,revision:'00000000-0000-4000-8000-000000000101',context:{status:'learning',lastStart:body.starts.at(-1),daysSince:0,intervalCount:0,typical:null,observations:[]}}
+    }else if(body.action==='delete_manual_cycle'){
+     flow.writes.push('cycle-delete');flow.cycle=empty
+    }else throw Error('unexpected cycle action')
+    return send(200,{...flow.cycle,saved:true})
+   }
+   if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
    if(flow.library&&name==='garmin-workout-archive'){
     if(req.method()==='GET')return send(200,{entries:flow.savedArchive?[flow.savedArchive]:[],hasMore:false,nextPage:null,visionConfigured:false})
     if(body?.action==='orc_sources'){const source=flow.librarySource??librarySource;return send(200,{sources:[{id:source.id,title:source.workout.title,source_number:source.number,review_required:flow.reviewRequired!==false}]})}
@@ -251,6 +270,39 @@ try{
  assert.equal(await weekDialog.count(),0)
  assert.deepEqual(morning.errors,[])
  await morning.ctx.close()
+ const cycleSnapshot=structuredClone(snapshot)
+ cycleSnapshot.health.metrics.at(-1).hrv_ms=null
+ cycleSnapshot.health.metrics.at(-1).synced_at=today+'T06:25:00Z'
+ const cycleFlow={snapshot:cycleSnapshot,plan:null,writes:[]}
+ const cycleBrowser=await context('owner',390,844,cycleFlow)
+ const cycleNav=cycleBrowser.page.locator('.footmobile')
+ await cycleNav.getByRole('button',{name:'Mehr',exact:true}).click()
+ await cycleBrowser.page.getByRole('button',{name:/Gesundheit/}).first().click()
+ // A named article has the article role, not region, in Chromium.
+ const manualCard=cycleBrowser.page.locator('.manual-cycle-card')
+ const enable=manualCard.getByRole('button',{name:'Zykluserfassung aktivieren'})
+ await enable.waitFor()
+ assert.ok(await enable.isDisabled(),'separate consent required')
+ assert.deepEqual(cycleFlow.writes,[])
+ await manualCard.getByRole('checkbox').check()
+ await enable.click()
+ const saveStart=manualCard.getByRole('button',{name:'Beginn speichern'})
+ await saveStart.waitFor()
+ await manualCard.getByLabel('Erster Blutungstag',{exact:true}).fill(today)
+ await saveStart.click()
+ await manualCard.getByText('Gespeicherte Starttage (1/24)').waitFor()
+ const freshness=cycleBrowser.page.locator('.health-dashboard .health-freshness')
+ await freshness.getByText('4/5 erwartete Messwerte vorhanden · Datenlücken').waitFor()
+ await freshness.locator('summary').click()
+ await freshness.getByText(/Letzter gespeicherter Datensatz aktualisiert/).waitFor()
+ await freshness.getByText(/Fehlt am erwarteten Tag · letzter Wert/).waitFor()
+ await manualCard.getByRole('button',{name:'Zykluserfassung deaktivieren'}).click()
+ await manualCard.getByRole('button',{name:'Deaktivieren und Daten löschen'}).click()
+ await enable.waitFor()
+ assert.ok(await enable.isDisabled())
+ assert.deepEqual(cycleFlow.writes,['cycle-enable','cycle-save','cycle-delete'])
+ assert.deepEqual(cycleBrowser.errors,[])
+ await cycleBrowser.ctx.close()
  const mondaySnapshot=structuredClone(snapshot)
  mondaySnapshot.today=start
  mondaySnapshot.health.metrics=mondaySnapshot.health.metrics.filter(x=>x.metric_date<=start)
