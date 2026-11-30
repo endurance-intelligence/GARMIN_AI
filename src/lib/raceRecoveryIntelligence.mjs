@@ -172,7 +172,18 @@ export function assessRaceReturn({today,race,boards,health,life}={}){
   const d=dayOf(a)
   return records.filter(x=>dayOf(x)===d).length===1&&!manual.some(x=>dayOf(x)===d)&&running.filter(x=>String(x.activity_id)===String(a.activity_id)).length===1
  }
- const follow=(a)=>checks.some(c=>c.raceDate===start&&c.reportedOn>dayOf(a)&&c.reportedOn<=today&&c.warning===false&&numeric(c.fatigue)&&numeric(c.soreness)&&Math.min(c.fatigue,c.soreness)>=0&&Math.max(c.fatigue,c.soreness)<=2)
+ const follow=a=>{
+  const d=dayOf(a),next=shift(d,1)
+  // A later generic check-in cannot retroactively validate multiple sessions.
+  const nextChecks=checks.filter(c=>c.raceDate===start&&c.reportedOn===next)
+  const nextMetrics=metrics.filter(m=>m.metric_date===next),before=metrics.filter(m=>m.metric_date===d)
+  const noOther= !records.some(x=>dayOf(x)===next)&&!manual.some(x=>dayOf(x)===next)
+  if(nextChecks.length!==1||before.length!==1||nextMetrics.length!==1||!noOther)return false
+  const c=nextChecks[0],x=before[0],y=nextMetrics[0]
+  return c.warning===false&&numeric(c.fatigue)&&numeric(c.soreness)&&Math.min(c.fatigue,c.soreness)>=0&&Math.max(c.fatigue,c.soreness)<=2&&
+   [x,y].every(m=>numeric(m.hrv_ms)&&m.hrv_ms>=10&&m.hrv_ms<=250&&numeric(m.resting_heart_rate)&&m.resting_heart_rate>=25&&m.resting_heart_rate<=110&&numeric(m.sleep_seconds)&&m.sleep_seconds>=10800&&m.sleep_seconds<=57600)&&
+   y.hrv_ms>=x.hrv_ms*.8&&y.resting_heart_rate<x.resting_heart_rate+7&&y.sleep_seconds>x.sleep_seconds-3600
+ }
  const adverse=a=>feedback.some(x=>String(x.activityId)===String(a.activity_id)&&(x.symptoms==='clear'||x.symptoms==='light'||x.rpe>=7||['heavy','destroyed'].includes(x.legs)))
  if(!validRun(latest)||!isolated(latest)||adverse(latest)||records.some(x=>dayOf(x)>latestDate)||manual.some(x=>dayOf(x)>latestDate&&dayOf(x)<=today))
   return result('observe','Der letzte Wiedereinstieg ist noch nicht eindeutig als kurze, gut verträgliche Einheit belegt. Keine Belastungssteigerung; vorhandene Garmin-Bewertung und Körpergefühl prüfen.')
@@ -183,7 +194,7 @@ export function assessRaceReturn({today,race,boards,health,life}={}){
   if(i<running.length-1&&dayOf(running[i+1])<=shift(dayOf(a),1))break
   count++
  }
- if(!count)return result('follow-up','Bitte die Verträglichkeit am Folgetag einschätzen; keine zusätzliche Garmin-Bewertung nötig.')
+ if(!count)return result('follow-up','Die Verträglichkeit am Folgetag ist noch nicht ausreichend belegt. Vorhandenen Erholungs-Check und aktuelle Werte prüfen; keine zusätzliche Garmin-Bewertung nötig. Keine Steigerung aus einer unvollständigen Messreihe.')
  if(count>=2)return result('rebuild','Zwei getrennte kurze Läufe wurden gut vertragen und die aktuellen Erholungswerte sind unauffällig. Die gewohnte lockere Routine schrittweise wieder aufnehmen; noch keine harte Einheit oder volle Umfangswoche erzwingen.',count,35)
  return result('next','Der erste kurze Lauf wurde gut vertragen. Nächsten lockeren Lauf vorsichtig verlängern und die Reaktion erneut am Folgetag prüfen.',count,30)
 }
