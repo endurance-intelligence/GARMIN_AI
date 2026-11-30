@@ -1,6 +1,7 @@
 import {useMemo} from 'react'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
 import {buildCoachSessionBridge} from '../lib/coachSessionBridge.mjs'
+import {recentStructuredFeedback} from '../lib/recentPurposeFeedback.mjs'
 import {recoveryResponsePairs} from '../lib/coachRecoveryResponse.mjs'
 import {Icon} from './Icon'
 import '../styles/coach-session-bridge.css'
@@ -21,6 +22,7 @@ export function CoachSessionBridge({snapshot,today,onOpenSession}:{
  const overview=useMemo(()=>buildCoachSessionBridge({
   boards:snapshot.boards,plans:snapshot.plans.entries,today,limit:4
  }),[snapshot,today])
+ const structured=useMemo(()=>new Map(recentStructuredFeedback({today,boards:snapshot.boards,plans:snapshot.plans.entries,evidence:snapshot.life.purposeEvidence}).map(f=>[f.activityId,f])),[snapshot,today])
  const recovery=useMemo(()=>new Map(recoveryResponsePairs({today,boards:snapshot.boards,health:snapshot.health}).map(p=>[p.activityId,p])),[snapshot,today])
  if(overview.status==='unavailable')return <section className="csb-root" aria-label="Coach und Session Daten">
   <p className="csb-info">Garmin-Einheiten oder Trainingsplan nicht vollständig verfügbar.
@@ -40,10 +42,11 @@ export function CoachSessionBridge({snapshot,today,onOpenSession}:{
    const matched=item.match.status==='matched'&&item.match.plan
    const plan=matched?item.match.plan:null
    const pair=recovery.get(item.id)
+   const fit=structured.get(item.id)
    return <article className="csb-item" key={item.id}>
     <div className="csb-top">
      <span>{labelDate(item.date)} · {time(item.date)} Uhr</span>
-     <span className={matched?'csb-tag is-matched':'csb-tag'}>{matchLabel(item.match.status)}</span>
+     <span className={matched||fit?'csb-tag is-matched':'csb-tag'}>{fit?'FIT-Sollfolge plausibel':matchLabel(item.match.status)}</span>
     </div>
     <strong className="csb-title">{item.title}</strong>
     <div className="csb-stats">
@@ -52,7 +55,7 @@ export function CoachSessionBridge({snapshot,today,onOpenSession}:{
      {item.rpe!==null&&<span>Garmin-RPE {item.rpe}/10</span>}
      {item.feeling&&<span>Gefühl: {item.feeling}</span>}
     </div>
-    {plan?<p className="csb-plan">
+    {fit?<div className="csb-plan"><strong>{fit.workCount} Belastungen · {fit.pauseCount} Pausen</strong><p>{fit.reason}</p><small>Nächste Empfehlung: {fit.tip}</small></div>:plan?<p className="csb-plan">
      <strong>{plan.title}</strong> · {plan.plannedMinutes} Min. geplant
      {plan.actualMinutes!==null?' / '+plan.actualMinutes+' Min. gemessen':''}.
      {' '}Nur zeitlich plausibel – kein Beweis gleicher Intervalle oder Intensität.
@@ -69,6 +72,6 @@ export function CoachSessionBridge({snapshot,today,onOpenSession}:{
   })}</div>}
   <p className="csb-foot">Nur echte Garmin-Einheiten aus dem geladenen Kalenderzeitraum.
    Keine automatische Trainingsbewertung, Planänderung oder zusätzliche RPE-Eingabe.
-   Eine Zuordnung erfordert einen freigegebenen, zeitbasierten Coach-Plan mit passender Startzeit.</p>
+   Zeitbasierter Coach-Plan oder bestätigte veröffentlichte FIT-Sollfolge mit plausibler Startzeit; keine automatische Trainingsfreigabe.</p>
  </section>
 }
