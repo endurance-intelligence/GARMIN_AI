@@ -3,7 +3,7 @@ const validPace=p=>Number.isSafeInteger(p)&&p>=120&&p<=900
 export const isOrcFloatStep=s=>s?.kind==='recovery'&&/\b(?:float(?:s|ing)?|aktive\s+(?:pause|erholung)|zügige\s+(?:pause|erholung))\b/i.test(s.notes||'')
 const clean=s=>String(s??'').trim().replace(/[–—]/g,'-').replace(/\s+/g,' ')
 // Only source contracts already reviewed against original metadata are supported.
-// Range targets (e.g. 20–25 seconds), timed recovery, terrain, and ambiguous
+// Range targets handled separately below; timed recovery, terrain, and ambiguous
 // pauses remain manual and are not collapsed to a scalar.
 export function exactOrcFloatOffset(entry,group,variantSelected=false){
  const n=entry?.number,expected=n===20?25:n===22?30:null
@@ -84,7 +84,7 @@ export function individualOrcFloatRangeGroup(entry,group,targetPace,offset){
   if(s.kind==='run')s.paceSecondsPerKm=targetPace
   else if(isOrcFloatStep(s)){
    s.paceSecondsPerKm=targetPace+offset
-   s.notes='Float-Bereich '+clock(targetPace+range.min)+'–'+clock(targetPace+range.max)+' min/km; gewählt '+clock(s.paceSecondsPerKm)+' min/km (+ '+offset+' s/km).'
+   s.notes='Float-Bereich '+clock(targetPace+range.min)+'–'+clock(targetPace+range.max)+' min/km; gewählt '+clock(s.paceSecondsPerKm)+' min/km (+ '+offset+' s/km). Exportbereich.
   }
  }
  return {group:copy,error:null}
