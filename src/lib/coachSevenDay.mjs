@@ -170,7 +170,7 @@ export function buildSevenDayCoach(input){
   plans:input.plans?.entries})
  const fourWeekReview=analyzeCoachFourWeeks({today,boards:input.boards,
   plans:input.plans,life:input.life})
- const allowWeekAdjustment=completedWeek.adjustment==='shorten'&&!returnProtected&&!ill&&!returning&&!postIllness&&
+ const allowWeekAdjustment=completedWeek.adjustment==='shorten'&&!purposeCaution&&!returnProtected&&!ill&&!returning&&!postIllness&&
   !caution&&!input.symptoms&&!feedbackCaution&&!trendReducing&&!trendShortening&&
   (raceOffset===null||raceOffset>10)
  const last7=activities.filter(a=>String(a.start_time_local||'').slice(0,10)>=coachAddDays(today,-6)&&
