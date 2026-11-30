@@ -68,7 +68,7 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  // Read only recent, plausibly matched easy runs from existing local Garmin
  // records. No remote Garmin requests, no profile/record payload in response.
  // Optional evidence failures must never turn a missing measurement into a warning.
- const purposeEvidence=await (async()=>{
+ const easyPurposeEvidence=await (async()=>{
   const candidates=recentEasyCandidates({today,boards,plans:entries}).slice(0,4)
   if(!candidates.length)return []
   const {data:profiles,error}=await db.from('garmin_hr_profile_snapshots').select('observed_at,profile').order('observed_at',{ascending:false}).limit(12)
@@ -101,6 +101,7 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
    return orderedLaps?{source:'fit-published-steps',activityId:activity.id,planId,revision,orderedLaps}:null
   }catch{return null}
  })).then(a=>a.filter(Boolean)).catch(()=>[])
+ const purposeEvidence=[...easyPurposeEvidence,...structuredEvidence]
  if(training.truncated)throw Error('Incomplete training evidence')
- return {health:{metrics,training},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence:[...purposeEvidence,...structuredEvidence]},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
+ return {health:{metrics,training},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
 }
