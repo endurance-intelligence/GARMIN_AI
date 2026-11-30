@@ -466,6 +466,59 @@ try{
  assert.deepEqual(rangeFlow.writes,[])
  assert.deepEqual(range.errors,[])
  await range.ctx.close()
+ const terrainSource=structuredClone(librarySource)
+ terrainSource.number=27
+ terrainSource.individualRule={hill:'effort_not_flat_pace',anchor:'threshold',offsetSecondsPerKm:0,terrainAdjustment:5}
+ terrainSource.sourceNotes='Original nur vier Gruppen; angegebene Schwellenpace bei Profil/Vorermüdung ca. +5 s/km anpassen.'
+ terrainSource.workout.title='Hill Fixture'
+ terrainSource.workout.groups=[{name:'Wolf',notes:'',steps:[...Array.from({length:9},()=>[
+  {kind:'run',distanceMeters:200,durationSeconds:null,paceSecondsPerKm:300,notes:'Bergauf, Zielzeit 60 s'},
+  {kind:'recovery',distanceMeters:200,durationSeconds:null,paceSecondsPerKm:null,notes:'Locker bergab zum Start'}]).flat(),
+  {kind:'run',distanceMeters:2500,durationSeconds:null,paceSecondsPerKm:330,notes:'Schwelle'}]}]
+ const terrainFlow={...libraryFlow,plan:null,writes:[],savedArchive:null,librarySource:terrainSource}
+ const hill=await context('owner',390,844,terrainFlow)
+ await hill.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
+ await hill.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
+ await hill.page.getByRole('button',{name:'Aus Bibliothek auswählen',exact:false}).click()
+ await hill.page.locator('.wa-orc-list').getByRole('button',{name:/Hill Fixture.*Prüfung offen/}).click()
+ const hillTake=hill.page.getByRole('button',{name:/Wolf prüfen & für/})
+ assert.ok(await hillTake.isDisabled(),'terrain choice explicit')
+ await hill.page.getByLabel('Gelände-Anpassung',{exact:true}).selectOption('5')
+ assert.ok(await hillTake.isEnabled())
+ assert.equal(await hill.page.locator('.wa-orc-detail ol li').filter({hasText:'Bergauf · nach Belastung'}).count(),9)
+ assert.equal(await hill.page.locator('.wa-orc-detail ol li').filter({hasText:'Bergauf · nach Belastung'}).filter({hasText:'/km'}).count(),0)
+ assert.equal(await hill.page.locator('.wa-orc-detail ol li').filter({hasText:'5:35/km'}).count(),1)
+ await hillTake.click()
+ await hill.page.getByRole('dialog',{name:'Trainertraining prüfen'}).getByText('Prüfung offen: Bitte die Angaben dieser Gruppe mit dem Originalbild vergleichen.').waitFor()
+ assert.deepEqual(terrainFlow.writes,[])
+ assert.deepEqual(hill.errors,[])
+ await hill.ctx.close()
+ const pauseSource=structuredClone(librarySource)
+ pauseSource.number=24
+ pauseSource.individualRule={anchor:'threshold',offsetSecondsPerKm:-10,fastOffsetFromThreshold:-40}
+ pauseSource.sourceNotes='Text nennt 200 m Trab nach jedem Intervall und 200 m Satzpause; ob zusätzlich oder ersetzend nicht eindeutig. Hier ersetzend; vor Export prüfen.'
+ pauseSource.workout.title='Pause Fixture'
+ const prun=(distanceMeters,paceSecondsPerKm)=>({kind:'run',distanceMeters,durationSeconds:null,paceSecondsPerKm,notes:''})
+ const prest=(notes='Locker traben')=>({kind:'recovery',distanceMeters:200,durationSeconds:null,paceSecondsPerKm:null,notes})
+ pauseSource.workout.groups=[{name:'Tiger',notes:'',steps:Array.from({length:3},(_,i)=>[
+  prun(400,310),prest(),prun(400,310),prest(),prun(400,310),prest(),prun(200,280),prest(),prun(200,280),
+  ...(i===2?[]:[prest('Satzpause: sehr langsam traben oder gehen')])]).flat()}]
+ const pauseFlow={...libraryFlow,plan:null,writes:[],savedArchive:null,librarySource:pauseSource}
+ const pause=await context('owner',390,844,pauseFlow)
+ await pause.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
+ await pause.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
+ await pause.page.getByRole('button',{name:'Aus Bibliothek auswählen',exact:false}).click()
+ await pause.page.locator('.wa-orc-list').getByRole('button',{name:/Pause Fixture.*Prüfung offen/}).click()
+ const pauseTake=pause.page.getByRole('button',{name:/Tiger prüfen & für/})
+ assert.ok(await pauseTake.isDisabled())
+ await pause.page.getByLabel('Trainingsvariante',{exact:true}).selectOption('set-add')
+ assert.equal(await pause.page.locator('.wa-orc-detail ol li').count(),31)
+ assert.ok(await pauseTake.isEnabled())
+ await pauseTake.click()
+ await pause.page.getByRole('dialog',{name:'Trainertraining prüfen'}).getByText('Prüfung offen: Bitte die Angaben dieser Gruppe mit dem Originalbild vergleichen.').waitFor()
+ assert.deepEqual(pauseFlow.writes,[])
+ assert.deepEqual(pause.errors,[])
+ await pause.ctx.close()
  console.log('Library browser workflow passed: original selection, review, chosen group, save then calendar draft, no remote publish.')
 
  console.log('Browser smoke passed: anonymous, denied, isolated owner navigation, three viewports, manual session selection.')

@@ -14,12 +14,25 @@ const timeToken=(seconds)=>{
  const mins=Math.floor(seconds/60),secs=seconds%60
  return (mins?mins+'m':'')+(secs?secs+'s':'')||'10s'
 }
-const paceTarget=(p)=>{
- if(p===null||p===undefined)return ''
+// A deliberately new marker preserves the serializer for previously published
+// snapshots. Only a canonical, internally consistent 5 s/km float band can
+// override the standard +/-10 tolerance; arbitrary notes are never grammar.
+function paceBounds(s){
+ const p=s.paceSecondsPerKm
+ const notes=String(s.notes??'')
+ if(notes.includes('Exportbereich.')){
+  const raw=notes.replace(/^T[1-9]\d?: (?:\d{1,3}:[0-5]\d|Zeit offen) · /,'')
+  const m=/^Float-Bereich (\d{1,2}):([0-5]\d)–(\d{1,2}):([0-5]\d) min\/km; gewählt (\d{1,2}):([0-5]\d) min\/km \(\+ (2[0-5]) s\/km\)\. Exportbereich\.$/.exec(raw)
+  if(!m||s.kind!=='recovery'||s.distanceMeters!==400||s.durationSeconds!==null||!integer(p,120,900))throw Error('Invalid explicit float range')
+  const fast=Number(m[1])*60+Number(m[2]),slow=Number(m[3])*60+Number(m[4]),selected=Number(m[5])*60+Number(m[6]),offset=Number(m[7])
+  if(!integer(fast,120,900)||!integer(slow,120,900)||slow-fast!==5||selected!==p||selected!==fast+offset-20)throw Error('Invalid explicit float range')
+  return {fast,slow,explicit:true}
+ }
+ if(p===null||p===undefined)return null
  if(!integer(p,120,900))throw Error('Invalid running pace')
- const fast=Math.max(120,p-10),slow=Math.min(900,p+10)
- return paceText(fast)+'-'+paceText(slow)+'/km Pace'
+ return {fast:Math.max(120,p-10),slow:Math.min(900,p+10),explicit:false}
 }
+const paceTarget=b=>b?paceText(b.fast)+'-'+paceText(b.slow)+'/km Pace':''
 const defaultSeconds=(s)=>{
  if(s.durationSeconds!==null&&s.durationSeconds!==undefined){
   if(!integer(s.durationSeconds,10,10800))throw Error('Invalid prescribed duration')
@@ -64,12 +77,13 @@ function render(s){
   s.kind==='warmup'?'EINLAUFEN':s.kind==='cooldown'?'AUSLAUFEN':'DRILLS'
  const label=dist===null?title:title+' '+dist+'er'
  const duration=mode==='distance'?dist+'mtr':timeToken(defaultSeconds(s))
- const target=paceTarget(s.paceSecondsPerKm)
+ const bounds=paceBounds(s)
+ const target=paceTarget(bounds)
  const prompt=numberedPrompt(s)
  const stepLabel=prompt?'('+prompt+')':clean(label)
  const line='- '+(mode==='lap'?'Press lap ':'')+[stepLabel,duration,target,'intensity='+intensity].filter(Boolean).join(' ')
  return {line,mode,dist,prompt,durationSeconds:mode==='time'?s.durationSeconds:null,
-  paceSecondsPerKm:s.paceSecondsPerKm??null}
+  paceSecondsPerKm:s.paceSecondsPerKm??null,paceBounds:bounds}
 }
 export function buildIntervalsWorkout(snapshot,title){
  if(!snapshot||typeof snapshot!=='object'||!snapshot.group||
@@ -80,6 +94,10 @@ export function buildIntervalsWorkout(snapshot,title){
  if(source.length>MAX_STEPS)throw Error('Garmin supports at most 50 workout steps')
  if(!source.some(s=>s.kind==='run'))throw Error('Workout contains no running steps')
  const mapped=source.map(render)
+ for(let i=0;i<mapped.length;i++)if(mapped[i].paceBounds?.explicit){
+  const previous=source[i-1]
+  if(previous?.kind!=='run'||previous.distanceMeters!==400||previous.durationSeconds!==null||!integer(previous.paceSecondsPerKm,120,900)||mapped[i].paceBounds.fast!==previous.paceSecondsPerKm+20)throw Error('Explicit float range does not match preceding effort')
+ }
  const description=[
   'Einlaufen',
   mapped[0].line,'',
@@ -159,8 +177,8 @@ export function validateStoredIntervalsWorkout(found,snapshot,event){
   if(spec.paceSecondsPerKm!==null){
    const pace=step.pace
    if(!pace||!Number.isFinite(Number(pace.start))||!Number.isFinite(Number(pace.end))||
-      String(pace.units||'')!=='secs/km'||Math.abs(Number(pace.start)-(spec.paceSecondsPerKm-10))>2||
-      Math.abs(Number(pace.end)-(spec.paceSecondsPerKm+10))>2)
+      String(pace.units||'')!=='secs/km'||Math.abs(Number(pace.start)-spec.paceBounds.fast)>(spec.paceBounds.explicit?0:2)||
+      Math.abs(Number(pace.end)-spec.paceBounds.slow)>(spec.paceBounds.explicit?0:2))
     return {ok:false,reason:'Pace target lost at step '+(i+1)}
   }
  }
