@@ -82,7 +82,7 @@ test('Only authenticated owner may create structured drafts; approvals and remot
  assert.match(planSvc,/auth\.auth\.getUser\(match\[1\]\)/)
  assert.match(planSvc,/user\.email_confirmed_at/)
  assert.match(planSvc,/input\.action==='create_coach_workout'/)
- assert.match(planSvc,/coachWorkoutAllowed\(context,input\.kind,input\.date\)/)
+ assert.match(planSvc,/coachWorkoutAllowed\(context,input\.kind,input\.date,!!raceReturnDate\)/)
  assert.match(planSvc,/state:'draft',archive_group:snapshot\.group\.name,archive_snapshot:snapshot/)
  assert.match(planSvc,/if\(approving\)/)
  assert.match(bridge,/not\('archive_snapshot','is',null\)/)
