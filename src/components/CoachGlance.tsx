@@ -176,7 +176,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
       <span className="co-data-day">{health?'Stand '+shortDay(health.metric_date):'Noch keine Daten'}</span>
     </div>
     <div className="co-recovery-insight">
-      <CoachAvatar mood={guidance.level==='pause'?'firm':guidance.level==='caution'?'focused':guidance.level==='balanced'?'friendly':'supportive'}/>
+      <CoachAvatar health mood={guidance.level==='pause'||guidance.level==='caution'?'focused':guidance.level==='balanced'?'friendly':'supportive'}/>
       <div className="co-recovery-coach-copy">
         <span className="co-eyebrow">DEIN COACH · MEINE EINSCHÄTZUNG</span>
         <div className={'co-recovery-reading co-recovery-guidance '+guidance.level}>

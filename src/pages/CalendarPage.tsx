@@ -262,7 +262,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     title:day.title,sessionType:'event',
     sport:day.kind==='mobility'?'strength':day.sport,
     notes:'Coach Intelligence · '+day.minutes+
-     ' Minuten. Nur Kalendereintrag, kein strukturiertes Lauftraining.'+(['mobility','rowing'].includes(day.kind)?' '+boundedCoachReason(day.reason):'')
+     ' Minuten. Nur Kalendereintrag, kein strukturiertes Lauftraining.'+(['mobility','gym','rowing'].includes(day.kind)?' '+boundedCoachReason(day.reason):'')
    }
    const result=await ownerPost<{saved:boolean;id:string;revision:number;state:string}>(
     session,'garmin-training-plan',payload)
@@ -597,7 +597,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
      {coachPreview.approvable&&!coachPreview.decision&&<small className="hc-move-hint">Zum Verschieben den Vorschlag zuerst als Entwurf übernehmen.</small>}
      {coachPreview.qualityArchive&&<span className="hc-coach-minutes">{(coachPreview.qualityArchive.totalMeters/1000).toLocaleString('de-DE')} km · Archiv · {coachPreview.qualityArchive.group}</span>}
      {coachPreview.minutes!==null&&!coachPreview.selectedGroup&&<span className="hc-coach-minutes">
-      {coachPreview.minutes} Minuten · {coachPreview.kind==='mobility'?'Stabi/Mobility':coachPreview.kind==='rowing'?'Rudern · locker':coachPreview.kind==='intervals'?'4 × 2 Min. kontrolliert · Trabpausen':
+      {coachPreview.minutes} Minuten · {coachPreview.kind==='gym'?'Fitnessstudio · Krafttraining':coachPreview.kind==='mobility'?'Stabi/Mobility':coachPreview.kind==='rowing'?'Rudern · locker':coachPreview.kind==='intervals'?'4 × 2 Min. kontrolliert · Trabpausen':
        'Sprechtempo · ohne Pace- oder HF-Zwang'}
      </span>}
      {coachPreview.approvable&&coachPreview.kind!=='intervals'&&!alternative&&selected>=today&&!canReviewSelected&&

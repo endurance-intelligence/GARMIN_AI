@@ -2,14 +2,17 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
-test('today hero and actual recovery before weekly actions, questions are on demand',()=>{
+test('compact weekly check-in before today, detailed reasons and questions on demand',()=>{
  const p=read('src/pages/CoachPage.tsx'),g=read('src/components/CoachGlance.tsx'),b=read('src/components/CoachDailyBrief.tsx')
  assert.match(p,/compactToday=\{!!dailyBrief&&!snapshotLoading&&!snapshotError\}/)
  assert.match(g,/<details className="co-today co-today-details" open=\{compactToday\?undefined:true\}/)
  assert.match(p,/id="coach-ask"/)
  assert.ok(p.indexOf('<CoachGlance')<p.indexOf('<AskCoachCard'))
  assert.doesNotMatch(p,/<CoachSevenDay/)
- assert.match(b,/open=\{cautious\|\|brief.label==='TEILNAHME BESTÄTIGT'\?true:undefined\}/)
+ assert.match(b,/<details className="cdb-reason cdb-reason-detail">/)
+ assert.doesNotMatch(b,/<details className="cdb-reason cdb-reason-detail"[^>]*\bopen=/)
+ assert.ok(p.indexOf('<CoachWeeklyCheckin')>=0&&p.indexOf('<CoachWeeklyCheckin')<p.indexOf('<CoachDailyBrief'))
+ assert.match(b,/brief.reason/)
  assert.match(b,/brief\.dataNote/)
  assert.match(b,/brief\.symptomNote/)
  assert.match(b,/brief\.minutes!==null&&brief.label!=='TEILNAHME BESTÄTIGT'/)

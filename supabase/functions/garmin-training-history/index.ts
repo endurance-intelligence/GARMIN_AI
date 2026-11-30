@@ -45,11 +45,12 @@ function snapshotValid(s:unknown,today:string){
 }
 function normalizeRhythm(value:unknown){
  if(!object(value))return null
- const result:Record<string,{days:number[];minutes:number}>={}
+ const result:Record<string,{days:number[];minutes:number;mode?:'gym'}>={}
  for(const kind of ['rowing','strength']){
   const p=value[kind]
   if(!object(p)||!Array.isArray(p.days)||p.days.some(d=>typeof d!=='number'||!Number.isInteger(d)||d<1||d>7)||new Set(p.days).size!==p.days.length||typeof p.minutes!=='number'||![15,20,30,45,60].includes(p.minutes))return null
-  result[kind]={days:[...p.days].sort((a,b)=>a-b),minutes:p.minutes}
+  if(kind==='strength'&&p.mode!==undefined&&p.mode!=='home'&&p.mode!=='gym')return null
+  result[kind]={days:[...p.days].sort((a,b)=>a-b),minutes:p.minutes,...(kind==='strength'&&p.mode==='gym'?{mode:'gym' as const}:{})}
  }
  return result
 }

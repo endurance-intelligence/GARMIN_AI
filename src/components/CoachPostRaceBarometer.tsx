@@ -45,6 +45,7 @@ export function CoachPostRaceBarometer({goal,life,busy,onSave}:Props){
   </div>
   <p className="prb-intro">Dieser zusätzliche Check ist freiwillig. Der Coach übernimmt Garmin-RPE und -Gefühl bereits automatisch.
    Keine pauschale Kalendersperre und kein automatisch erfundener Readiness-Score.</p>
+  <div className="prb-quick"><button type="button" disabled={busy} onClick={()=>{setFatigue(0);setSoreness(0);setWarning(false)}}>Ich bin wieder fit und beschwerdefrei (0/10)</button><p>Wenn du noch müde bist oder Beschwerden hast, gib die tatsächlichen Werte unten an.</p></div>
   <div className="prb-sliders">
    <label><span><strong>Gesamte Erschöpfung</strong><b>{fatigue===null?'–':fatigue}/10</b></span>
     <input type="range" min="0" max="10" step="1" value={fatigue??5} disabled={busy}

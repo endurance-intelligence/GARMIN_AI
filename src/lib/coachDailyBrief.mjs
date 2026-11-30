@@ -36,6 +36,7 @@ const messages={
   'Keine zweite Einheit nachholen; auf Erholung achten.'],
  race:['WETTKAMPFTAG','Heute zählt der Wettkampf.',
   'Keine zusätzliche Trainingseinheit planen.'],
+ gym:['KRAFTTRAINING · FITNESSSTUDIO','Heute kontrolliert Kraft aufbauen.','Trainingsvorschlag und Tagesform prüfen; keine zusätzliche harte Einheit.'],
  mobility:['STABI & MOBILITY','Heute zählt Stabilität.',
   'Vorschlag und Tagesform prüfen; keine zusätzliche harte Einheit.']
 }

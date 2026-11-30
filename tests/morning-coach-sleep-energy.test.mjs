@@ -44,7 +44,7 @@ test('all three read and ingestion contracts preserve auth and private fields',(
   assert.match(s,/\.map\(publicRecoveryRow\)/)
  }
  const ui=read('src/components/CoachGlance.tsx')
- assert.match(ui,/<CoachAvatar mood=/)
+ assert.match(ui,/<CoachAvatar health mood=/)
  assert.match(ui,/<RecoverySleepDetails/)
  assert.match(ui,/Gestern · abgeschlossener Tag/)
 })

@@ -619,7 +619,7 @@ export function buildSevenDayCoach(input){
  const alternatives=unfilteredAlternatives.flatMap(a=>{
   const original=rhythmDays.find(d=>d.date===a.date)
   // Non-running replacements do not remove any forecast running kilometers.
-  if(original&&['rowing','cycling','mobility'].includes(original.kind))return [a]
+  if(original&&['rowing','cycling','mobility','gym'].includes(original.kind))return [a]
   const impact=replacementImpact(budgetFor(rhythmDays,a.date),a.date)
   return impact.allowed?[{...a,reason:a.reason+' '+impact.reason}]:[]
  })
