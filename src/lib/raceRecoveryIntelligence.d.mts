@@ -15,5 +15,5 @@ export declare function analyzeAutoRaceRecovery(input:{
  boards?:any[];health?:any;life?:any
 }):AutoRaceRecovery
 
-export type RaceReturn={status:'inactive'|'observe'|'first'|'follow-up'|'next'|'rebuild';active:boolean;count:number;latestDate:string|null;reason:string;minutes:number|null}
+export type RaceReturn={status:'inactive'|'observe'|'first'|'follow-up'|'next'|'rebuild'|'retry'|'routine';active:boolean;count:number;latestDate:string|null;reason:string;minutes:number|null}
 export function assessRaceReturn(input:{today:string;race?:AutoRaceRecovery;boards?:unknown;health?:unknown;life?:unknown}):RaceReturn
