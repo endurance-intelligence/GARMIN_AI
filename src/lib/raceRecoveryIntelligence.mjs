@@ -204,6 +204,6 @@ export function assessRaceReturn({today,race,boards,health,life}={}){
  if(!count&&mayRepeat)return repeat()
  if(!count)return result('follow-up','Die Verträglichkeit am Folgetag ist noch nicht ausreichend belegt. Vorhandenen Erholungs-Check und aktuelle Werte prüfen; keine zusätzliche Garmin-Bewertung nötig. Keine Steigerung aus einer unvollständigen Messreihe.')
  if(count>=2&&race.daysSince>14&&validRun(latest)&&latest.duration_s>=1500)return {...result('routine','Mindestens zwei getrennte lockere Läufe und die jeweilige Folgetagsreaktion sind belegt. Wieder in die gewohnte Trainingsroutine hineinfinden; aktuelle Warnsignale und vorhandene Belastungsgrenzen haben weiterhin Vorrang.',count),active:false}
- if(count>=2)return result('rebuild','Zwei getrennte kurze Läufe wurden gut vertragen und die aktuellen Erholungswerte sind unauffällig. Die gewohnte lockere Routine schrittweise wieder aufnehmen; noch keine harte Einheit oder volle Umfangswoche erzwingen.',count,35)
- return result('next','Der erste kurze Lauf wurde gut vertragen. Nächsten lockeren Lauf vorsichtig verlängern und die Reaktion erneut am Folgetag prüfen.',count,30)
+ if(count>=2)return result('rebuild','Zwei getrennte kurze Läufe wurden gut vertragen und die aktuellen Erholungswerte sind unauffällig. Die gewohnte lockere Routine schrittweise wieder aufnehmen; noch keine harte Einheit oder volle Umfangswoche erzwingen.',count,30)
+ return result('next','Der erste kurze Lauf wurde gut vertragen. Nächsten lockeren Lauf vorsichtig verlängern und die Reaktion erneut am Folgetag prüfen.',count,25)
 }
