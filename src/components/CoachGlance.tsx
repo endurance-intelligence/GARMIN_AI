@@ -12,6 +12,7 @@ import {coachRecoveryAdvice} from '../lib/coachRecoveryAdvice.mjs'
 import type {SevenDayPlan} from '../lib/coachSevenDay.mjs'
 import {CoachAvatar} from './CoachAvatar'
 import {RecoverySleepDetails} from './RecoverySleepDetails'
+import {HealthFreshness} from './HealthFreshness'
 import {RecoveryStatusMark} from './RecoveryStatusMark'
 import {recoveryStatus,sleepScoreStatus} from '../lib/recoveryStatus.mjs'
 import {analyzeLongTermRecovery} from '../lib/longTermRecovery.mjs'
@@ -175,6 +176,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
       </div>
       <span className="co-data-day">{health?'Stand '+shortDay(health.metric_date):'Noch keine Daten'}</span>
     </div>
+    {view?.healthOk&&<HealthFreshness rows={view.healthHistory} today={date}/>}
     <div className="co-recovery-insight">
       <CoachAvatar health mood={guidance.level==='pause'||guidance.level==='caution'?'focused':guidance.level==='balanced'?'friendly':'supportive'}/>
       <div className="co-recovery-coach-copy">
