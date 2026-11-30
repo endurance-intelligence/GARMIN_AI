@@ -63,6 +63,17 @@ async function historicalGroupWeather(activity:SessionResponse['activity'],list:
  return {felt:Math.round(felt),temperature:Math.round(temperature),location:o.location_label,hour}
 }
 const intervalPace=(n:number|null)=>n===null?'–':Math.floor(Math.round(n)/60)+':'+String(Math.round(n)%60).padStart(2,'0')
+const stepNames={effort:'Belastung',hill:'Bergauf · nach Belastung',jog:'Trabpause',drink:'Trinkpause',set:'Serienpause',float:'Float-Pause',warmup:'Einlaufen',cooldown:'Auslaufen',drill:'Lauf-ABC'} as const
+function OrderedStepDetails({comparison:c}:{comparison:NonNullable<Extract<IntervalTargetComparison,{status:'plausible'}>['ordered']>}){
+ if(c.status!=='plausible')return <p className="lsa-metric-note">Pausen nicht einzeln zuordenbar: {c.reason}</p>
+ return <details className="lsa-ordered-steps"><summary>Alle {c.rows.length} Schritte · {c.pauseCount} Pausen separat</summary>
+  <div className="lsa-target-rows">{c.rows.map(row=><div className="lsa-target-row" key={row.step}>
+   <div><strong>{row.step}. {stepNames[row.role]}</strong><small>{row.targetDistance!==null?'Soll '+row.targetDistance+' m · ':''}Ist {Math.round(row.actualDistance)} m{row.targetDuration!==null?' · Soll '+intervalPace(row.targetDuration)+' Min.':''}</small></div>
+   <div><small>Timer / verstrichen</small><strong>{intervalPace(row.movingS)} / {intervalPace(row.elapsedS)} Min.</strong><small>{row.timeStatus==='shorter'?'Kürzer als Zeitvorgabe':row.timeStatus==='longer'?'Länger als Zeitvorgabe':row.timeStatus==='near'?'Zeitvorgabe passend':'Keine bewertete Zeitvorgabe'}</small></div>
+   <div><small>{row.targetLow!==null&&row.targetHigh!==null?intervalPace(row.targetLow)+'–'+intervalPace(row.targetHigh)+' min/km':'Pace ohne feste Bewertung'}</small><strong>{row.actualPace===null?'–':intervalPace(row.actualPace)+' /km'}</strong><small>{row.status==='near'?'Im Zielbereich':row.status==='fast'?'Schneller als Zielbereich':row.status==='slow'?'Langsamer als Zielbereich':'Nur Kontext'} · {row.avgHr===null?'HF –':Math.round(row.avgHr)+' bpm'}</small>{row.terrain&&<small>Aufstieg {Math.round(row.terrain.ascentM)} m · Abstieg {Math.round(row.terrain.descentM)} m</small>}</div>
+  </div>)}</div><small>Timerzeit ist keine nachgewiesene Bewegungszeit. Die Pausenrolle stammt aus dem Plan, nicht aus beobachtetem Trinkverhalten. Bergauf sind HF und gemessene Höhenmeter Kontext, kein automatisch bestimmter Intensitätsbereich.</small>
+ </details>
+}
 function IntervalTargetReview({comparison:c}:{comparison:IntervalTargetComparison}){
  if(c.status!=='plausible')return <div className="lsa-interval-targets"><div className="cr-label">SOLL / IST · INTERVALLE</div><p>{c.reason}</p>{c.expected!==null&&<small>{c.observed} erkannte Belastungen · {c.expected} geplant. Kein Beweis für ausgelassene Wiederholungen.</small>}</div>
  const labels={near:'Nah am Soll',fast:'Schneller',slow:'Langsamer','reference-only':'Richtwert'} as const
@@ -70,11 +81,12 @@ function IntervalTargetReview({comparison:c}:{comparison:IntervalTargetCompariso
   <div className="cr-label">SOLL / IST · {c.group}</div><h4>{c.observed} / {c.expected} Belastungen</h4>
   <p>{c.planTitle}</p>
   <div className="lsa-target-rows">{c.rows.map(row=><div className="lsa-target-row" key={row.repeat}>
-   <div><strong>L{row.repeat} · {row.targetDistance} m</strong><small>Ist {Math.round(row.actualDistance)} m · {intervalPace(row.actualDuration)} min</small></div>
-   <div><small>Soll / Ist (min/km)</small><strong>{intervalPace(row.targetPace)} / {intervalPace(row.actualPace)}</strong></div>
+   <div><strong>L{row.repeat} · {row.targetDistance===null?'nach Zeit':row.targetDistance+' m'}</strong><small>Ist {Math.round(row.actualDistance)} m · {intervalPace(row.actualDuration)} min</small></div>
+   <div><small>Soll / Ist (min/km)</small><strong>{row.targetLow!=null&&row.targetHigh!=null?intervalPace(row.targetLow)+'–'+intervalPace(row.targetHigh):intervalPace(row.targetPace)} / {intervalPace(row.actualPace)}</strong></div>
    <div><span className={'lsa-target-status '+row.status}>{labels[row.status]}</span><small>{row.avgHr===null?'HF –':Math.round(row.avgHr)+' bpm'}</small></div>
   </div>)}</div>
-  <small>{c.reason} Vergleichsband ±3 %, mindestens 3 s/km. Ein-/Auslaufen sowie Trab-/Trinkpausen nicht in der Intervallnote.</small>
+  <small>{c.reason} {c.ordered?.status==='plausible'?'Veröffentlichte Zielbereiche; Bergabschnitte ohne flache Pace-Note.':'Vergleichsband ±3 %, mindestens 3 s/km. Ein-/Auslaufen sowie Trab-/Trinkpausen nicht in der Intervallnote.'}</small>
+  {c.ordered&&<OrderedStepDetails comparison={c.ordered}/>}
  </section>
 }
 
