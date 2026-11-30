@@ -2,6 +2,7 @@ import {createClient} from 'npm:@supabase/supabase-js@2'
 import {readArchiveCoachInput} from './coach-archive-reader.ts'
 import {buildSevenDayCoach} from '../../../src/lib/coachSevenDay.mjs'
 import {buildArchiveQualitySnapshot} from '../../../src/lib/clubQuality.mjs'
+import {raceReturnCandidateDate} from '../../../src/lib/raceRecoveryIntelligence.mjs'
 import {QUALITY_SESSION} from '../../../src/lib/qualityWorkout.mjs'
 /** Fresh canonical decision at each write gate, with the exact saved
  * workout temporarily omitted only for re-evaluation. Never writes plans. */
@@ -47,9 +48,6 @@ export async function currentRaceReturnCandidate(db:ReturnType<typeof createClie
   const entries=input.plans.entries.filter(p=>p.id!==excludeId)
   if(entries.some(p=>p.training_date===date&&p.state!=='cancelled'))return null
   const plan=buildSevenDayCoach({...input,today,plans:{...input.plans,entries}})
-  const d=plan.days.find(x=>x.date===date)
-  const raceDate=plan.autoRaceRecovery?.raceDate
-  return plan.raceReturn?.active&&plan.raceReturn.minutes===minutes&&typeof raceDate==='string'&&(!expectedRaceDate||expectedRaceDate===raceDate)&&
-   d?.kind==='return_easy'&&d.minutes===minutes&&d.approvable&&!d.decision&&!d.selectedGroup?raceDate:null
+  return raceReturnCandidateDate(plan,date,minutes,expectedRaceDate)
  }catch{return null}
 }
