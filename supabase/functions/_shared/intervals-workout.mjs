@@ -94,6 +94,10 @@ export function buildIntervalsWorkout(snapshot,title){
  if(source.length>MAX_STEPS)throw Error('Garmin supports at most 50 workout steps')
  if(!source.some(s=>s.kind==='run'))throw Error('Workout contains no running steps')
  const mapped=source.map(render)
+ for(let i=0;i<mapped.length;i++)if(mapped[i].paceBounds?.explicit){
+  const previous=source[i-1]
+  if(previous?.kind!=='run'||previous.distanceMeters!==400||previous.durationSeconds!==null||!integer(previous.paceSecondsPerKm,120,900)||mapped[i].paceBounds.fast!==previous.paceSecondsPerKm+20)throw Error('Explicit float range does not match preceding effort')
+ }
  const description=[
   'Einlaufen',
   mapped[0].line,'',
