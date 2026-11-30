@@ -10,6 +10,7 @@ import {TrainingRhythmSettings} from './TrainingRhythmSettings'
 
 export function CoachWeeklyCheckin({active,today,snapshot,plan,onCalendar}:{active:boolean;today:string;snapshot:CoachSnapshot;plan:SevenDayPlan;onCalendar:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null)
+ const promptedWeek=useRef('')
  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('')
  const start=mondayOf(today),review=plan.completedWeek
  const lastBoard=review?snapshot.boards.find(b=>b.start===review.start):null
@@ -26,6 +27,13 @@ export function CoachWeeklyCheckin({active,today,snapshot,plan,onCalendar}:{acti
  const raceActive=!!race&&race.daysSince!==null&&race.daysSince>=0&&race.daysSince<=21
  useEffect(()=>{if(!active){dialog.current?.close();setOpen(false)}},[active])
  function show(){if(dialog.current&&!dialog.current.open){setOpen(true);setError('');setNotice('');dialog.current.showModal()}}
+ useEffect(()=>{
+  if(!active||!monday||(!pending&&(!raceActive||plan.checkedRecently))||promptedWeek.current===start)return
+  const key='garmin-ai-weekly-prompt:'+garminSupabaseUrl+':'+start
+  promptedWeek.current=start
+  try{if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,'1')}catch{}
+  show()
+ },[active,monday,pending,raceActive,plan.checkedRecently,start])
  async function saveCheck(action:{action:string;[key:string]:string|number|boolean|null}){
   if(!garminSupabase||busy)return
   setBusy(true);setError('');setNotice('')
@@ -59,7 +67,7 @@ export function CoachWeeklyCheckin({active,today,snapshot,plan,onCalendar}:{acti
      <p>Vorschläge, keine automatische Trainingsfreigabe.</p>
     </section>
     {raceActive&&<section className="co-week-section"><h3>Wie fühlst du dich nach dem Wettkampf?</h3><p>Schon wieder fit oder noch Beschwerden? Deine Rückmeldung zählt neben den aktuellen Garmin-Werten. Bei einem Wiedereinstieg prüft der Coach die Erholung erneut.</p>
-     <CoachPostRaceBarometer goal={snapshot.goal} life={snapshot.life} busy={busy} onSave={saveCheck}/>
+     <CoachPostRaceBarometer goal={race?.raceDate?{goal:{race_date:race.raceDate,race_name:race.raceName}}:snapshot.goal} life={snapshot.life} busy={busy} onSave={saveCheck}/>
      {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
     </section>}
     <WeeklyTrainingOptions active={active&&open} weekStart={start} compact coachDays={plan.days}/>
