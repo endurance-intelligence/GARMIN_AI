@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {buildSevenDayCoach,coachAddDays} from '../src/lib/coachSevenDay.mjs'
-import {analyzeAutoRaceRecovery,assessRaceReturn} from '../src/lib/raceRecoveryIntelligence.mjs'
+import {analyzeAutoRaceRecovery,assessRaceReturn,raceReturnCandidateDate} from '../src/lib/raceRecoveryIntelligence.mjs'
 import {personalRecoveryWindow} from '../src/lib/coachRecoveryDuration.mjs'
 import {buildLongTermCoachPlan} from '../src/lib/coachLongTermPlan.mjs'
 import {applyRecentCoachImpact} from '../src/lib/coachNextImpact.mjs'
 import {coachRecoveryAdvice} from '../src/lib/coachRecoveryAdvice.mjs'
+import {buildCoachStructuredSnapshot,coachWorkoutAllowed,coachWorkoutDuration} from '../supabase/functions/_shared/coach-structured-workout.mjs'
+import {readFileSync} from 'node:fs'
 const shift=coachAddDays
 const monday=d=>shift(d,-((new Date(d+'T12:00:00Z').getUTCDay()+6)%7))
 const base=today=>{
@@ -121,4 +123,31 @@ test('health coach does not say the athlete chose rest when there is a race warn
  const plan=buildSevenDayCoach(x)
  const advice=coachRecoveryAdvice({today:x.today,history:x.health.metrics,plan})
  assert.equal(advice.level,'pause')
+})
+
+test('server candidate is exact and race authorization is separate from illness return and browser input',()=>{
+ const x=raceCase(),p=buildSevenDayCoach(x)
+ const rd=raceReturnCandidateDate(p,x.today,20)
+ assert.equal(rd,raceDate)
+ assert.equal(raceReturnCandidateDate(p,x.today,25),null)
+ assert.equal(raceReturnCandidateDate(p,x.today,20,'2026-10-11'),null)
+ assert.equal(raceReturnCandidateDate(p,shift(x.today,1),20),null)
+ const context=x.life.context
+ assert.equal(coachWorkoutAllowed(context,'return_easy',x.today),false)
+ assert.equal(coachWorkoutAllowed(context,'return_easy',x.today,true),true)
+ assert.equal(coachWorkoutAllowed({...context,illness_state:'sick'},'return_easy',x.today,true),false)
+ assert.equal(coachWorkoutAllowed({...context,illness_state:'returning'},'return_easy',x.today),true)
+ assert.equal(coachWorkoutAllowed({...context,illness_state:'returning'},'return_easy',x.today,true),false)
+ const input={kind:'return_easy',minutes:20,title:'Fixture',startTime:'18:00',raceReturnDate:'2026-01-01'}
+ assert.equal(buildCoachStructuredSnapshot(input).raceReturnDate,undefined)
+ const approved=buildCoachStructuredSnapshot(input,rd)
+ assert.equal(approved.raceReturnDate,raceDate)
+ assert.equal(coachWorkoutDuration(approved),1200)
+ const guard=readFileSync(new URL('../supabase/functions/_shared/quality-guard.ts',import.meta.url),'utf8')
+ const api=readFileSync(new URL('../supabase/functions/garmin-training-plan/index.ts',import.meta.url),'utf8')
+ const publish=readFileSync(new URL('../supabase/functions/garmin-intervals/index.ts',import.meta.url),'utf8')
+ assert.match(guard,/raceReturnCandidateDate\(plan,date,minutes,expectedRaceDate\)/)
+ assert.equal((api.match(/await currentRaceReturnCandidate\(/g)||[]).length,3)
+ assert.match(publish,/await currentRaceReturnCandidate\(db,user.id,plan.training_date/)
+ assert.match(publish,/plan.state!=='pending'\|\|!plan.approved_at/)
 })
