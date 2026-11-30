@@ -207,3 +207,11 @@ export function assessRaceReturn({today,race,boards,health,life}={}){
  if(count>=2)return result('rebuild','Zwei getrennte kurze Läufe wurden gut vertragen und die aktuellen Erholungswerte sind unauffällig. Die gewohnte lockere Routine schrittweise wieder aufnehmen; noch keine harte Einheit oder volle Umfangswoche erzwingen.',count,30)
  return result('next','Der erste kurze Lauf wurde gut vertragen. Nächsten lockeren Lauf vorsichtig verlängern und die Reaktion erneut am Folgetag prüfen.',count,25)
 }
+
+/** Exact canonical candidate, shared by server draft/approval/export gates. */
+export function raceReturnCandidateDate(plan,date,minutes,expectedRaceDate){
+ if(!isDate(date)||![20,25,30].includes(minutes)||!plan?.raceReturn?.active||plan.raceReturn.minutes!==minutes)return null
+ const raceDate=plan.autoRaceRecovery?.raceDate
+ const day=plan.days?.find(d=>d.date===date)
+ return isDate(raceDate)&&(!expectedRaceDate||expectedRaceDate===raceDate)&&day?.kind==='return_easy'&&day.minutes===minutes&&day.approvable===true&&!day.decision&&!day.selectedGroup?raceDate:null
+}
