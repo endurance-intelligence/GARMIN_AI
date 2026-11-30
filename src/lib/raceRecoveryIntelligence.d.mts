@@ -17,3 +17,5 @@ export declare function analyzeAutoRaceRecovery(input:{
 
 export type RaceReturn={status:'inactive'|'observe'|'first'|'follow-up'|'next'|'rebuild'|'retry'|'routine';active:boolean;count:number;latestDate:string|null;reason:string;minutes:number|null}
 export function assessRaceReturn(input:{today:string;race?:AutoRaceRecovery;boards?:unknown;health?:unknown;life?:unknown}):RaceReturn
+
+export function raceReturnCandidateDate(plan:unknown,date:string,minutes:unknown,expectedRaceDate?:string):string|null
