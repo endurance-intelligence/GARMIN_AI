@@ -80,9 +80,17 @@ export function analyzeAutoRaceRecovery({today,goal,boards=[],health={},life={}}
   healthEvidence++
   if(bad(recent[field],normal))signals.push(label)
  }
- if(outcome.garminRpe!==null&&outcome.garminRpe>=8)
+ // Race-day effort is historical evidence, not today's symptom report.
+ // Keep it visible as a recorded rating, but after the first week it alone
+ // must not veto a carefully monitored easy return with fresh positive evidence.
+ const freshCheck=validCheck&&validCheck.reportedOn>=shift(today,-1)&&validCheck.warning===false&&
+  numeric(validCheck.fatigue)&&validCheck.fatigue>=0&&validCheck.fatigue<=2&&
+  numeric(validCheck.soreness)&&validCheck.soreness>=0&&validCheck.soreness<=2
+ const currentEvidence=definitions.every(([field,min,max])=>metrics.some(x=>x?.metric_date===today&&numeric(x[field])&&x[field]>=min&&x[field]<=max))
+ const historicalOnly=daysSince>=7&&freshCheck&&currentEvidence&&healthEvidence===3&&signals.length===0&&['unique','confirmed'].includes(outcome.matchStatus)
+ if(!historicalOnly&&outcome.garminRpe!==null&&outcome.garminRpe>=8)
   signals.push('Wettkampf in Garmin als sehr anstrengend bewertet')
- if(outcome.garminFeeling!==null&&outcome.garminFeeling<=25)
+ if(!historicalOnly&&outcome.garminFeeling!==null&&outcome.garminFeeling<=25)
   signals.push('Garmin-Gefühl nach dem Wettkampf schwach')
  if(validCheck?.warning)
   signals.push('Du hast ungewöhnliche Warnzeichen gemeldet')
@@ -104,6 +112,7 @@ export function analyzeAutoRaceRecovery({today,goal,boards=[],health={},life={}}
   next='Allmählich zur gewohnten Routine zurückkehren, wenn die Erholung passt. '+
    'Keine versäumten Kilometer nachholen; Intensität erst später gezielt planen.'
  }
+ if(historicalOnly)next='Deine aktuelle Rückmeldung und die verfügbaren Erholungswerte sprechen dafür, einen lockeren Wiedereinstieg zu prüfen. Die hohe Belastung am Renntag bleibt berücksichtigt. Rückmeldung und Werte am Folgetag erneut prüfen; keine sofortige Freigabe für intensive Einheiten.'
  if(recoveryCaution)next='Die vorhandenen Garmin-/Erholungsangaben sprechen für mehr Ruhe. '+
   'Keine Intensität und keine Umfangssteigerung. Bei ungewöhnlichen Symptomen medizinisch abklären.'
  const status=['unique','confirmed'].includes(outcome.matchStatus)?'matched':
