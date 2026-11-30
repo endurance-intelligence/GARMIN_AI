@@ -151,13 +151,16 @@ export function assessRaceReturn({today,race,boards,health,life}={}){
  const current=metrics.filter(m=>m.metric_date===today)
  const currentComplete=current.length===1&&[['hrv_ms',10,250],['resting_heart_rate',25,110],['sleep_seconds',10800,57600]].every(([k,min,max])=>numeric(current[0][k])&&current[0][k]>=min&&current[0][k]<=max)
  const freshCheck=check&&isDate(check.reportedOn)&&check.reportedOn>=shift(today,-1)&&check.reportedOn<=today&&check.warning===false&&numeric(check.fatigue)&&numeric(check.soreness)&&Math.min(check.fatigue,check.soreness)>=0&&Math.max(check.fatigue,check.soreness)<=2
- const fullHistory=health?.training?.historyStatus==='complete'&&health.training.truncated===false
+ const monday=d=>shift(d,-((new Date(d+'T12:00:00Z').getUTCDay()+6)%7))
+ const covers=d=>rows.filter(b=>b?.start===monday(d)&&Array.isArray(b.activities)&&Array.isArray(b.manual)).length===1
+ const fullHistory=health?.training?.historyStatus==='complete'&&health.training.truncated===false&&
+  Array.from({length:race.daysSince},(_,i)=>shift(start,i+1)).every(covers)
  const records=rows.flatMap(b=>Array.isArray(b?.activities)?b.activities:[]).filter(a=>String(a?.start_time_local||'').slice(0,10)>start&&String(a?.start_time_local||'').slice(0,10)<=today)
  const running=records.filter(a=>['running','track_running','treadmill_running','trail_running','ultra_run'].includes(a.sport_type)).sort((a,b)=>String(a.start_time_local).localeCompare(String(b.start_time_local)))
  const latest=running.at(-1),latestDate=latest?String(latest.start_time_local).slice(0,10):null
  const result=(status,reason,count=0,minutes=null)=>({status,active:true,count,latestDate,reason,minutes})
  if(!freshCheck||!currentComplete||!fullHistory||race.healthEvidence!==3||race.recoveryCaution)
-  return result('observe','Für den Wiedereinstieg brauchen wir eine aktuelle beschwerdefreie Rückmeldung, vollständige aktuelle Morgenwerte und eine eindeutige Erholungslage. Keine Intensität oder Kilometer nachholen.')
+  return result('observe','Der Erholungs-Check ist freiwillig. Für eine neue Laufeinheit nach dem Rennen brauchen wir eine aktuelle beschwerdefreie Rückmeldung, vollständige Garmin-Morgenwerte und eine eindeutige Erholungslage. Keine Intensität oder Kilometer nachholen.')
  if(!latest)return result('first','Du fühlst dich wieder fit und die verfügbaren aktuellen Werte sprechen nicht dagegen. Eine kurze lockere Testeinheit ist möglich; am Folgetag Verträglichkeit und Werte prüfen.',0,20)
  if(latestDate===today)return result('follow-up','Heute bereits gelaufen. Erst morgen mit neuen Werten und deiner Rückmeldung neu bewerten.')
  if(!isDate(latestDate)||check.reportedOn<=latestDate)return result('follow-up','Wie hast du den Wiedereinstieg am Folgetag vertragen? Bitte den vorhandenen Erholungs-Check aktualisieren. Garmin-RPE wird automatisch übernommen.')
@@ -166,7 +169,8 @@ export function assessRaceReturn({today,race,boards,health,life}={}){
  // A same-day or intervening sport load makes the isolated response uncertain.
  const manual=rows.flatMap(b=>Array.isArray(b?.manual)?b.manual:[])
  const dayOf=a=>String(a?.start_time_local||a?.session_date||'').slice(0,10)
- const validRun=a=>typeof a.activity_id!=='undefined'&&String(a.activity_id).trim()&&numeric(a.duration_s)&&a.duration_s>=600&&a.duration_s<=2400&&numeric(a.rpe_raw)&&a.rpe_raw>=10&&a.rpe_raw<=40&&[50,75,100].includes(a.feeling_raw)
+ const shortRun=a=>['string','number'].includes(typeof a.activity_id)&&String(a.activity_id).trim()&&dayOf(a)>=shift(start,minDays)&&numeric(a.duration_s)&&a.duration_s>=600&&a.duration_s<=2400
+ const validRun=a=>shortRun(a)&&[10,20,30,40].includes(a.rpe_raw)&&[50,75,100].includes(a.feeling_raw)
  const checks=Array.isArray(life?.context?.race_recovery_checks)?life.context.race_recovery_checks:[]
  const isolated=a=>{
   const d=dayOf(a)
@@ -185,8 +189,11 @@ export function assessRaceReturn({today,race,boards,health,life}={}){
    y.hrv_ms>=x.hrv_ms*.8&&y.resting_heart_rate<x.resting_heart_rate+7&&y.sleep_seconds>x.sleep_seconds-3600
  }
  const adverse=a=>feedback.some(x=>String(x.activityId)===String(a.activity_id)&&(x.symptoms==='clear'||x.symptoms==='light'||x.rpe>=7||['heavy','destroyed'].includes(x.legs)))
- if(!validRun(latest)||!isolated(latest)||adverse(latest)||records.some(x=>dayOf(x)>latestDate)||manual.some(x=>dayOf(x)>latestDate&&dayOf(x)<=today))
-  return result('observe','Der letzte Wiedereinstieg ist noch nicht eindeutig als kurze, gut verträgliche Einheit belegt. Keine Belastungssteigerung; vorhandene Garmin-Bewertung und Körpergefühl prüfen.')
+ const otherLoad=records.some(x=>dayOf(x)>latestDate)||manual.some(x=>dayOf(x)>latestDate&&dayOf(x)<=today)
+ const mayRepeat=shortRun(latest)&&isolated(latest)&&!adverse(latest)&&!(numeric(latest.rpe_raw)&&latest.rpe_raw>=70)&&![0,25].includes(latest.feeling_raw)&&today>shift(latestDate,1)
+ const repeat=()=>result('retry','Die vorige Testeinheit ist noch nicht vollständig auswertbar. Bei aktueller Beschwerdefreiheit und guten Erholungswerten lieber eine kurze lockere Einheit wiederholen, nicht steigern; am Folgetag erneut prüfen.',0,20)
+ if(!validRun(latest)||!isolated(latest)||adverse(latest)||otherLoad)
+  return mayRepeat?repeat():result('observe','Der letzte Wiedereinstieg ist noch nicht eindeutig als kurze, gut verträgliche Einheit belegt. Keine Belastungssteigerung; vorhandene Garmin-Bewertung und Körpergefühl prüfen.')
  let count=0
  for(let i=running.length-1;i>=0;i--){
   const a=running[i]
@@ -194,7 +201,9 @@ export function assessRaceReturn({today,race,boards,health,life}={}){
   if(i<running.length-1&&dayOf(running[i+1])<=shift(dayOf(a),1))break
   count++
  }
+ if(!count&&mayRepeat)return repeat()
  if(!count)return result('follow-up','Die Verträglichkeit am Folgetag ist noch nicht ausreichend belegt. Vorhandenen Erholungs-Check und aktuelle Werte prüfen; keine zusätzliche Garmin-Bewertung nötig. Keine Steigerung aus einer unvollständigen Messreihe.')
+ if(count>=2&&race.daysSince>14&&validRun(latest)&&latest.duration_s>=1500)return {...result('routine','Mindestens zwei getrennte lockere Läufe und die jeweilige Folgetagsreaktion sind belegt. Wieder in die gewohnte Trainingsroutine hineinfinden; aktuelle Warnsignale und vorhandene Belastungsgrenzen haben weiterhin Vorrang.',count),active:false}
  if(count>=2)return result('rebuild','Zwei getrennte kurze Läufe wurden gut vertragen und die aktuellen Erholungswerte sind unauffällig. Die gewohnte lockere Routine schrittweise wieder aufnehmen; noch keine harte Einheit oder volle Umfangswoche erzwingen.',count,35)
  return result('next','Der erste kurze Lauf wurde gut vertragen. Nächsten lockeren Lauf vorsichtig verlängern und die Reaktion erneut am Folgetag prüfen.',count,30)
 }
