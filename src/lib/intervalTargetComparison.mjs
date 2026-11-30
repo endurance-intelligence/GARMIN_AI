@@ -1,3 +1,4 @@
+import {compareOrderedSteps} from './orderedFitSteps.mjs'
 /** Conservative read-only comparison with a published workout snapshot.
  * Ordered distance evidence is a plausible correspondence, not a Garmin workout ID.
  * Never shift, interpolate or manufacture missing repetitions.
@@ -32,6 +33,23 @@ export function compareIntervalTargets({activity,activities,plans,review}={}){
  if(intended===null||actual===null||Math.abs(intended-actual)>90)return off('Startzeit passt nicht eindeutig zum veröffentlichten Training.')
  const steps=snap.group?.steps
  if(!Array.isArray(steps)||steps.length>48)return off('Trainingsschritte fehlen oder überschreiten die exportierbare Struktur.')
+ // New complete original FIT evidence takes precedence over the historical
+ // effort-only comparison. Missing or ambiguous pauses are never used as
+ // successful execution evidence for the next recommendation.
+ const ordered=review?.activityId===activity.id?compareOrderedSteps(snap,review.orderedLaps,activity):null
+ if(ordered?.status==='plausible'&&ordered.workCount>=2){
+  const rows=ordered.rows.filter(x=>x.role==='effort'||x.role==='hill').map(x=>({
+   repeat:x.repeat,targetDistance:x.targetDistance,actualDistance:x.actualDistance,
+   targetPace:x.targetLow===null?null:Math.round((x.targetLow+x.targetHigh)/2),targetLow:x.targetLow,targetHigh:x.targetHigh,
+   actualPace:x.actualPace,actualDuration:x.movingS,avgHr:x.avgHr,
+   delta:x.targetLow===null||x.actualPace===null?null:x.actualPace-Math.round((x.targetLow+x.targetHigh)/2),
+   tolerance:null,status:x.status
+  }))
+  const comparable=rows.filter(x=>x.delta!==null&&x.targetPace!==null)
+  const first=comparable[0],last=comparable.at(-1)
+  const fade=comparable.length>=3&&first.status==='fast'&&last.status==='slow'&&(last.delta/last.targetPace-first.delta/first.targetPace)>=.06
+  return {status:'plausible',reason:ordered.reason,group:String(snap.group.name||''),planTitle:String(plan.title||''),expected:ordered.workCount,observed:ordered.workCount,rows,near:ordered.near,fast:ordered.fast,slow:ordered.slow,judged:ordered.judged,fade,ordered}
+ }
  const efforts=steps.filter(s=>s?.kind==='run')
  if(efforts.length<2||efforts.length>=24||efforts.some(s=>!finite(s.distanceMeters)||s.distanceMeters<200||s.distanceMeters>50000))return off('Keine vollständig vergleichbare distanzbasierte Intervallvorgabe.')
  if(review?.activityId!==activity.id||review.type!=='intervals'||review.quality!=='fit-intervals'||!Array.isArray(review.intervals))return off('Eindeutige FIT-Belastungsabschnitte fehlen.')
@@ -41,7 +59,7 @@ export function compareIntervalTargets({activity,activities,plans,review}={}){
  if(laps.some((l,i)=>l.repeat!==i+1||!finite(l.distanceM)||!distanceMatches(l.distanceM,efforts[i].distanceMeters)||!finite(l.paceSeconds)||l.paceSeconds<120||l.paceSeconds>1200||!finite(l.durationS)||l.durationS<=0))return {...off('Reihenfolge, Distanz oder Messwerte stimmen nicht ausreichend überein. Keine automatische Zuordnung.'),...base}
  const rows=efforts.map((s,i)=>{
   const l=laps[i],target=paceValid(s.paceSecondsPerKm)?s.paceSecondsPerKm:null
-  const uncertain=flexible.test([snap.group.notes,s.notes].filter(Boolean).join(' '))
+  const uncertain=flexible.test([snap.group.notes,s.notes].filter(Boolean).join(' '))||/bergauf|bergintervalle/i.test(String(s.notes??''))
   const delta=target===null?null:Math.round(l.paceSeconds-target)
   // A transparent comparison band, not an invented trainer-prescribed tolerance.
   const tolerance=target===null?null:Math.max(3,Math.round(target*.03))
@@ -53,7 +71,7 @@ export function compareIntervalTargets({activity,activities,plans,review}={}){
  const comparable=judged.filter(r=>r.targetPace!==null)
  const first=comparable[0],last=comparable.at(-1)
  const fade=comparable.length>=3&&first.status==='fast'&&last.status==='slow'&&(last.delta/last.targetPace-first.delta/first.targetPace)>=.06
- return {status:'plausible',reason:'Ein freigegebenes veröffentlichtes Training, ein Lauf im Zeitfenster und passende Anzahl, Reihenfolge und Distanz der FIT-Belastungen. Kein direkter Garmin-Workout-ID-Nachweis.',...base,rows,near,fast,slow,judged:judged.length,fade}
+ return {status:'plausible',reason:'Ein freigegebenes veröffentlichtes Training, ein Lauf im Zeitfenster und passende Anzahl, Reihenfolge und Distanz der FIT-Belastungen. Kein direkter Garmin-Workout-ID-Nachweis.',...base,rows,near,fast,slow,judged:judged.length,fade,ordered}
 }
 export function intervalTargetVerdict(comparison){
  if(comparison?.status!=='plausible')return null
@@ -61,8 +79,10 @@ export function intervalTargetVerdict(comparison){
  const count=rows.length
  const summary=count+' / '+comparison.expected+' Belastungen nach Anzahl und Distanz passend. '
  const caution=fade||fast+slow>=Math.max(2,Math.ceil(judged*.4))
- const exact=judged===count&&near===count
+ const pauses=comparison.ordered?.status==='plausible'?comparison.ordered.rows.filter(x=>['jog','drink','set','float'].includes(x.role)):[]
+ const pauseDeviation=pauses.some(x=>x.status==='fast'||x.status==='slow'||x.timeStatus==='shorter'||x.timeStatus==='longer')
+ const exact=judged===count&&near===count&&!pauseDeviation
  const headline=fade?'Zu schnell begonnen, hinten Tempo verloren.':caution?'Zieltempo häufiger verfehlt.':exact?'Belastungsintervalle nah an der Vorgabe.':'Intervalle einzeln an der Vorgabe geprüft.'
- const text=summary+(judged?near+' nahe am gespeicherten Richtwert, '+fast+' schneller, '+slow+' langsamer. ':'Keine eindeutige feste Pace-Vorgabe für eine Benotung. ')+(judged<count?'Für '+(count-judged)+' Abschnitte nur Richtwerte, keine Tempo-Note. ':'')+(fade?'Die Abweichung zum jeweiligen Zieltempo nahm zum Ende deutlich zu. ':'')+'Vergleichsband ±3 %, mindestens 3 s/km; kein vorgegebenes Trainer-Toleranzband. Trab-/Trinkpausen nicht einzeln verifiziert.'
- return {headline,text,mode:caution?'caution':exact?'positive':'review',next:caution?'Beim nächsten Intervalltraining die jeweilige Vorgabe von Beginn an treffen. Erholung prüfen, bevor du weitere Intensität ergänzt.':exact?'Tempoeinteilung beibehalten. Die nächste Qualitätseinheit erst nach Prüfung von Erholung und Belastungsgefühl festlegen.':'Abweichungen und Trainerhinweise prüfen. Keine automatische Steigerung aus Richtwerten ableiten.'}
+ const text=summary+(judged?near+' nahe am gespeicherten Richtwert, '+fast+' schneller, '+slow+' langsamer. ':'Keine eindeutige feste Pace-Vorgabe für eine Benotung. ')+(judged<count?'Für '+(count-judged)+' Abschnitte nur Richtwerte, keine Tempo-Note. ':'')+(fade?'Die Abweichung zum jeweiligen Zieltempo nahm zum Ende deutlich zu. ':'')+(comparison.ordered?.status==='plausible'?'Veröffentlichte Pace-Zielbereiche; Bergauf-Abschnitte nur nach Belastung einordnen. '+pauses.length+' Pausenschritte separat zugeordnet. '+(pauseDeviation?'Pausenabweichungen separat prüfen. ':''):'Vergleichsband ±3 %, mindestens 3 s/km; kein vorgegebenes Trainer-Toleranzband. Trab-/Trinkpausen nicht einzeln verifiziert.')
+ return {headline,text,mode:caution?'caution':exact?'positive':'review',next:caution?'Beim nächsten Intervalltraining die jeweilige Vorgabe von Beginn an treffen. Erholung prüfen, bevor du weitere Intensität ergänzt.':exact?'Tempoeinteilung beibehalten. Die nächste Qualitätseinheit erst nach Prüfung von Erholung und Belastungsgefühl festlegen.':(pauseDeviation?'Pausenvorgaben und Erholung bei der nächsten Einheit bewusst einhalten; keine Intensität nachholen.':'Abweichungen und Trainerhinweise prüfen. Keine automatische Steigerung aus Richtwerten ableiten.')}
 }
