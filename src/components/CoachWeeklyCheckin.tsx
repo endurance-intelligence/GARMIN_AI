@@ -24,6 +24,8 @@ export function CoachWeeklyCheckin({active,today,snapshot,plan,onCalendar}:{acti
  const remaining=options.filter(o=>o.enabled&&Number.isInteger(o.weekday)&&o.weekday>=1&&o.weekday<=7).map(o=>({o,date:new Date(Date.parse(start+'T12:00:00Z')+(o.weekday-1)*86400000).toISOString().slice(0,10)})).filter(x=>x.date>=today)
  const pending=remaining.filter(({o,date})=>!choices.some(c=>c.option_code===o.code&&c.training_date===date&&['selected','skipped'].includes(c.choice))).length
  const race=plan.autoRaceRecovery
+ const raceReturn=plan.raceReturn
+ const followup=raceReturn?.active&&raceReturn.status==='follow-up'
  const raceActive=!!race&&race.daysSince!==null&&race.daysSince>=0&&race.daysSince<=21
  useEffect(()=>{if(!active){dialog.current?.close();setOpen(false)}},[active])
  function show(){if(dialog.current&&!dialog.current.open){setOpen(true);setError('');setNotice('');dialog.current.showModal()}}
@@ -52,7 +54,7 @@ export function CoachWeeklyCheckin({active,today,snapshot,plan,onCalendar}:{acti
   <div className="co-week-check-copy"><small>DEINE WOCHE · {start.slice(8,10)}.{start.slice(5,7)}. – {end.slice(8,10)}.{end.slice(5,7)}.</small>
    <strong>{monday?'Montags-Check-in':'Deine Wochenplanung'}</strong>
    <span>{review?.status==='ready'?'Letzte Woche: '+review.runCount+' Läufe · '+km(review.distanceKm):'Letzte Woche: Rückblick '+(review?'noch unvollständig':'nicht verfügbar')}{budget?' · '+budget.phaseLabel:''}</span>
-   <span>{pending?pending+' Fixtermin'+(pending===1?'':'e')+' noch offen.':remaining.length?'Fixtermine entschieden.':'Keine offenen zukünftigen Fixtermine.'}{raceActive&&!plan.checkedRecently?' · Wettkampferholung einschätzen.':''}</span>
+   <span>{pending?pending+' Fixtermin'+(pending===1?'':'e')+' noch offen.':remaining.length?'Fixtermine entschieden.':'Keine offenen zukünftigen Fixtermine.'}{followup?' · Wiedereinstieg am Folgetag prüfen.':raceActive&&!plan.checkedRecently?' · Wettkampferholung einschätzen.':''}</span>
   </div>
   <button type="button" className="co-weight-action" onClick={show} aria-haspopup="dialog"><Icon name="calendar-days"/> Woche besprechen</button>
   <dialog ref={dialog} className="hc-group-dialog co-week-dialog" aria-labelledby="co-week-title" onClose={()=>setOpen(false)}>
@@ -67,6 +69,7 @@ export function CoachWeeklyCheckin({active,today,snapshot,plan,onCalendar}:{acti
      <p>Vorschläge, keine automatische Trainingsfreigabe.</p>
     </section>
     {raceActive&&<section className="co-week-section"><h3>Wie fühlst du dich nach dem Wettkampf?</h3><p>Schon wieder fit oder noch Beschwerden? Deine Rückmeldung zählt neben den aktuellen Garmin-Werten. Bei einem Wiedereinstieg prüft der Coach die Erholung erneut.</p>
+     {raceReturn?.active&&<p role="status">{raceReturn.reason}</p>}
      <CoachPostRaceBarometer goal={race?.raceDate?{goal:{race_date:race.raceDate,race_name:race.raceName}}:snapshot.goal} life={snapshot.life} busy={busy} onSave={saveCheck}/>
      {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
     </section>}
