@@ -21,7 +21,7 @@ export function orderedFitLaps(details){
   return {index:i+1,intensity:intensity(l.intensity),distanceM,elapsedS,movingS,start,end,
    avgHr:val(l.avgHr,35,220),avgSpeed:val(l.avgSpeed,0,25),ascentM:val(l.totalAscentM,0,50000),descentM:val(l.totalDescentM,0,50000)}
  })
- if(rows.some(x=>!x)||rows.some((x,i)=>i>0&&(x.start<rows[i-1].end-2||x.start>rows[i-1].end+5)))return null
+ if(rows.some(x=>!x)||rows.some((x,i)=>i>0&&(x.start<rows[i-1].end-2000||x.start>rows[i-1].end+5000)))return null
  // Only a continuous, complete ordered lap sequence is accepted. No gap filling.
  return rows
 }
@@ -45,7 +45,7 @@ export function compareOrderedSteps(snapshot,laps,activity){
  if(!Array.isArray(laps)||!Array.isArray(snapshot?.group?.steps))return none('Vollständige Original-FIT-Runden fehlen.')
  const steps=[{kind:'warmup',...snapshot.warmup},...snapshot.group.steps,{kind:'cooldown',...snapshot.cooldown}]
  if(steps.length!==laps.length||steps.length>50)return none('FIT-Rundenanzahl passt nicht eindeutig zu allen Trainingsschritten (inkl. Ein-/Auslaufen). Keine Pausen automatisch zuordnen.')
- if(laps.some((l,i)=>!l||l.index!==i+1||!finite(l.distanceM)||l.distanceM<0||!finite(l.elapsedS)||l.elapsedS<=0||!finite(l.movingS)||l.movingS<0||l.movingS>l.elapsedS+2||!finite(l.start)||!finite(l.end)||l.end<=l.start||Math.abs((l.end-l.start)/1000-l.elapsedS)>5||i>0&&(l.start<laps[i-1].end-2||l.start>laps[i-1].end+5)))return none('FIT-Zeitfolge nicht eindeutig.')
+ if(laps.some((l,i)=>!l||l.index!==i+1||!finite(l.distanceM)||l.distanceM<0||!finite(l.elapsedS)||l.elapsedS<=0||!finite(l.movingS)||l.movingS<0||l.movingS>l.elapsedS+2||!finite(l.start)||!finite(l.end)||l.end<=l.start||Math.abs((l.end-l.start)/1000-l.elapsedS)>5||i>0&&(l.start<laps[i-1].end-2000||l.start>laps[i-1].end+5000)))return none('FIT-Zeitfolge nicht eindeutig.')
  const total=laps.reduce((s,l)=>s+l.distanceM,0)
  if(!finite(activity?.distanceM)||activity.distanceM<=0||!distanceMatches(total,activity.distanceM))return none('FIT-Gesamtdistanz deckt die Aktivität nicht eindeutig ab.')
  const timer=laps.reduce((s,l)=>s+l.movingS,0),elapsed=laps.at(-1).end/1000-laps[0].start/1000
@@ -69,7 +69,7 @@ export function compareOrderedSteps(snapshot,laps,activity){
   const pace=finite(l.avgSpeed)&&l.avgSpeed>0?1000/l.avgSpeed:null
   const measured=validPace(pace)?Math.round(pace):null
   const flex=/\d{1,2}:\d{2}\s*(?:[-–—]|bis|\/)\s*\d{1,2}:\d{2}|individuell|nach gefühl|frei(?:es|e)? tempo|steigerung|progressiv|alternativ/i.test(strip(s.notes)+' '+String(snapshot.group.notes??''))
-  const judged=(r==='effort'||r==='float')&&r!=='hill'&&band&&(!flex||band.explicit)&&measured!==null
+  const judged=(r==='effort'||r==='float'||r==='jog'||r==='set')&&r!=='hill'&&band&&(!flex||band.explicit)&&measured!==null
   const status=judged?(measured<band.fast?'fast':measured>band.slow?'slow':'near'):'reference-only'
   const terrain=r==='hill'&&finite(l.ascentM)&&finite(l.descentM)?{ascentM:l.ascentM,descentM:l.descentM}:null
   rows.push({step:i+1,repeat:r==='effort'||r==='hill'?++repeat:null,role:r,mode,targetDistance:dist,targetDuration:seconds,actualDistance:l.distanceM,elapsedS:l.elapsedS,movingS:l.movingS,actualPace:measured,avgHr:val(l.avgHr,35,220),targetLow:judged?band.fast:null,targetHigh:judged?band.slow:null,status,terrain,
