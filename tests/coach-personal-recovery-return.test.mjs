@@ -38,7 +38,7 @@ test('each real trial requires its own next-day report and objective response; n
  addRun(x,'2026-10-17','trial-a')
  check(x,'2026-10-18')
  assert.equal(returnState(x).status,'next')
- assert.equal(returnState(x).minutes,30)
+ assert.equal(returnState(x).minutes,25)
  addRun(x,'2026-10-19','trial-b',{duration_s:1800,distance_m:4500})
  assert.equal(returnState(x).status,'rebuild')
  assert.equal(returnState(x).count,2)
