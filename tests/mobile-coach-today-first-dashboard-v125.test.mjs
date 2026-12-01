@@ -113,8 +113,11 @@ test('homepage puts one coaching decision before past goal and Garmin/calendar d
  assert.ok(page.indexOf('<CoachDailyBrief brief={dailyBrief}')>
   page.indexOf('return ('))
  assert.doesNotMatch(page,/<CoachGoalPanel/)
+ assert.ok(page.indexOf('<CoachGlance active={active}')<
+  page.indexOf('<CoachDailyBrief brief={dailyBrief}'))
  assert.ok(page.indexOf('<CoachDailyBrief brief={dailyBrief}')<
-  page.indexOf('<CoachGlance active={active}'))
+  page.indexOf('aria-label="Ausblick auf morgen"'))
+ assert.match(page,/recoveryOnly compactToday=/)
  assert.match(read('src/components/CurrentCoachSnapshot.tsx'),/buildSevenDayCoach\(\{/)
  assert.match(page,/useCurrentCoachSnapshot\(\)/)
  assert.match(page,/buildCoachDailyBrief\(\{today:coachToday,plan:dailyPlan/)
@@ -123,7 +126,9 @@ test('homepage puts one coaching decision before past goal and Garmin/calendar d
  assert.match(page,/setHealthOpenToken\(n=>n\+1\)/)
  assert.match(healthDialog,/if\(active&&openToken>0\)setOpen\(true\)/)
  assert.match(brief,/Ausführliche Coach-Entscheidung|brief\.actionLabel/)
- assert.match(brief,/Beschwerden \/ Pause melden/)
+ assert.match(page,/<CoachHealthStatus active=\{active\}/)
+ assert.doesNotMatch(page,/onReportSymptoms=\{/)
+ assert.match(brief,/onReportSymptoms&&<button/)
  assert.match(page,/I fall\. I rise\. I show up\. I improve\./)
  assert.doesNotMatch(brief,/I fall\. I rise\. I show up\. I improve\./)
  assert.match(goalPanel,/goalIsPast\?'LETZTER WETTKAMPF/)
