@@ -78,7 +78,7 @@ export function analyzeAutoRaceRecovery({today,goal,boards=[],health={},life={}}
   if(baseline.length<7||!recent)continue
   const normal=median(baseline)
   healthEvidence++
-  if(bad(recent[field],normal))signals.push(label)
+  if(bad(recent[field],normal))signals.push(label+' (Messung '+recent.metric_date+': '+Math.round(recent[field]/(field==='sleep_seconds'?60:1))+' statt '+Math.round(normal/(field==='sleep_seconds'?60:1))+(field==='sleep_seconds'?' Min.':field==='hrv_ms'?' ms':' bpm')+')')
  }
  // Race-day effort is historical evidence, not today's symptom report.
  // Keep it visible as a recorded rating, but after the first week it alone
@@ -159,8 +159,19 @@ export function assessRaceReturn({today,race,boards,health,life}={}){
  const running=records.filter(a=>['running','track_running','treadmill_running','trail_running','ultra_run'].includes(a.sport_type)).sort((a,b)=>String(a.start_time_local).localeCompare(String(b.start_time_local)))
  const latest=running.at(-1),latestDate=latest?String(latest.start_time_local).slice(0,10):null
  const result=(status,reason,count=0,minutes=null)=>({status,active:true,count,latestDate,reason,minutes})
- if(!freshCheck||!currentComplete||!fullHistory||race.healthEvidence!==3||race.recoveryCaution)
-  return result('observe','Der Erholungs-Check ist freiwillig. Für eine neue Laufeinheit nach dem Rennen brauchen wir eine aktuelle beschwerdefreie Rückmeldung, vollständige Garmin-Morgenwerte und eine eindeutige Erholungslage. Keine Intensität oder Kilometer nachholen.')
+ if(!freshCheck||!currentComplete||!fullHistory||race.healthEvidence!==3||race.recoveryCaution){
+  const reasons=[]
+  if(freshCheck)reasons.push('Deine aktuelle Rückmeldung ist positiv: Müdigkeit und Muskelbeschwerden liegen bei höchstens 2/10, keine gemeldeten Warnzeichen.')
+  else if(check?.warning)reasons.push('Du hast Warnzeichen gemeldet; diese haben Vorrang.')
+  else if(!check||!isDate(check.reportedOn)||check.reportedOn<shift(today,-1))reasons.push('Eine aktuelle freiwillige Erholungseinschätzung fehlt.')
+  else reasons.push('Deine aktuelle Selbsteinschätzung erfüllt die Voraussetzungen für den lockeren Wiedereinstieg noch nicht.')
+  const missing=[['hrv_ms',10,250,'HRV'],['resting_heart_rate',25,110,'Ruhepuls'],['sleep_seconds',10800,57600,'Schlaf']].filter(([k,min,max])=>current.length!==1||!numeric(current[0][k])||current[0][k]<min||current[0][k]>max).map(x=>x[3])
+  if(!currentComplete)reasons.push('Für heute fehlen eindeutige Morgenwerte: '+missing.join(', ')+'.')
+  if(!fullHistory)reasons.push('Der Aktivitätsverlauf seit dem Wettkampf ist nicht vollständig bestätigt.')
+  if(race.healthEvidence!==3)reasons.push('Der Vergleich mit den Werten vor dem Wettkampf ist noch unvollständig.')
+  if(race.recoveryCaution)reasons.push(...race.signals.map(s=>s+'.'))
+  return result('observe',reasons.join(' ')+' Mit neuen Daten oder einer aktualisierten Rückmeldung erneut prüfen. Keine Intensität oder Kilometer nachholen.')
+ }
  if(!latest)return result('first','Du fühlst dich wieder fit und die verfügbaren aktuellen Werte sprechen nicht dagegen. Eine kurze lockere Testeinheit ist möglich; am Folgetag Verträglichkeit und Werte prüfen.',0,20)
  if(latestDate===today)return result('follow-up','Heute bereits gelaufen. Erst morgen mit neuen Werten und deiner Rückmeldung neu bewerten.')
  if(!isDate(latestDate)||check.reportedOn<=latestDate)return result('follow-up','Wie hast du den Wiedereinstieg am Folgetag vertragen? Bitte den vorhandenen Erholungs-Check aktualisieren. Garmin-RPE wird automatisch übernommen.')
