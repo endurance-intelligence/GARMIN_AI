@@ -44,3 +44,5 @@
 
 .coach-avatar .p10-original-portrait{position:relative;overflow:hidden;border:1px solid;border-radius:16px;background:#213b52;box-shadow:0 6px 14px #0003}.coach-avatar .p10-original-portrait img{position:absolute;display:block;max-width:none;max-height:none;object-fit:contain;pointer-events:none}.coach-avatar.is-small .p10-original-portrait{border-radius:8px}.coach-avatar>span{font-size:10px;line-height:1.3}
 .p10-context-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin:12px 0}.p10-context-strip>div{background:#142434;border:1px solid #2b4154;border-radius:12px;padding:12px;display:grid;gap:6px;min-width:0}.p10-context-strip strong{font-size:18px;line-height:1.25}.p10-context-strip small{color:#adc0d3;font-size:12px}.p10-context-strip .p10-context-source{font-size:11px}
+
+.p10-short-reason{font-size:13px;line-height:1.55;color:#b9c9d4;max-width:60ch;margin:6px 0}.p10-context-strip:empty{display:none}
