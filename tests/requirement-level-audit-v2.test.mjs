@@ -57,3 +57,17 @@ test('AUDIT P6: one activity cannot complete two overlapping recurring options',
  const completed=options.filter(o=>completedWeeklyOption(o,date,[activity]))
  assert.ok(completed.length<=1,'Same activity claims two different commitments')
 })
+
+test('AUDIT P4: effort fallback must use exported pace bounds rather than grading inside-band pace as slow',async()=>{
+ const {compareIntervalTargets}=await import('../src/lib/intervalTargetComparison.mjs')
+ const {paceBounds}=await import('../src/lib/workoutPaceBounds.mjs')
+ const effort={kind:'run',distanceMeters:400,durationSeconds:null,paceSecondsPerKm:275,notes:'',endMode:'distance'}
+ const activity={id:'synthetic-fit',sport:'running',date:date+'T19:00:00',distanceM:2000,durationS:800}
+ const plan={id:'synthetic-plan',training_date:date,sport:'running',state:'confirmed',revision:1,intervals_sync_status:'confirmed',intervals_published_revision:1,intervals_event_id:1,archive_snapshot:{startTime:'19:00',group:{name:'Synthetic',notes:'',steps:[effort,{kind:'recovery',distanceMeters:200,durationSeconds:null,paceSecondsPerKm:null,notes:''},effort]}}}
+ const review={activityId:activity.id,type:'intervals',quality:'fit-intervals',intervals:[1,2].map(repeat=>({repeat,distanceM:400,paceSeconds:284,durationS:113.6,avgHr:150}))}
+ const band=paceBounds(effort)
+ assert.ok(284>=band.fast&&284<=band.slow)
+ const result=compareIntervalTargets({activity,activities:[activity],plans:[plan],review})
+ assert.equal(result.status,'plausible')
+ assert.equal(result.near,2,'Within approved export band must not be graded as too slow')
+})
