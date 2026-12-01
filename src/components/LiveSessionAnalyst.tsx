@@ -36,6 +36,7 @@ type SessionResponse = {
 const runTypes: Record<string,string> = { running: 'Lauf', track_running: 'Bahn', treadmill_running: 'Laufband', ultra_run: 'Ultra' }
 
 type HistoricalWeather={felt:number;temperature:number;location:string;hour:string}
+type MatchedContext={activityDate:string|null;elevationGainM:number|null;weatherTemperatureC:number|null;weatherWindMps:number|null}
 type WeatherSlot={code:string;weekday:number;start_time:string;sport?:string;enabled?:boolean;location_label:string;location_lat:number;location_lon:number}
 async function historicalGroupWeather(activity:SessionResponse['activity'],list:Activity[],session:Session,signal:AbortSignal):Promise<HistoricalWeather|null>{
  if(!activity.name||!/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(activity.date)||/treadmill/i.test(activity.sport))return null
@@ -95,6 +96,20 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
  const [felt,setFelt]=useState('')
  const [weather,setWeather]=useState<HistoricalWeather|null>(null)
  const [weatherPending,setWeatherPending]=useState(true)
+ const [matchedContext,setMatchedContext]=useState<MatchedContext|null>(null)
+ const [matchedPending,setMatchedPending]=useState(true)
+ useEffect(()=>{
+  if(!active)return
+  const controller=new AbortController();let mounted=true
+  setMatchedContext(null);setMatchedPending(true)
+  void fetch(garminSupabaseUrl+'/functions/v1/garmin-intervals-insights?id='+encodeURIComponent(activity.id),{signal:controller.signal,cache:'no-store',headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey}}).then(async response=>{
+   if(!response.ok)return
+   const result=await response.json()
+   const c=result.activity?.context
+   if(mounted&&result.activity?.matched===true&&c?.activityDate===activity.date.slice(0,10))setMatchedContext(c)
+  }).catch(()=>{}).finally(()=>{if(mounted)setMatchedPending(false)})
+  return ()=>{mounted=false;controller.abort()}
+ },[active,activity.id,activity.date,session.access_token])
  useEffect(()=>{let mounted=true;const controller=new AbortController();setWeather(null);setWeatherPending(true)
   const timeout=setTimeout(()=>controller.abort(),12000)
   void historicalGroupWeather(activity,list,session,controller.signal).then(w=>{if(mounted&&!controller.signal.aborted)setWeather(w)}).catch(()=>{}).finally(()=>{clearTimeout(timeout);if(mounted)setWeatherPending(false)})
@@ -107,14 +122,20 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
   <div className="lsa-coach-hero"><div className="lsa-coach-copy"><div className="cr-label">DEIN COACH · TRAININGSBEWERTUNG</div><span className="lsa-coach-mode">{context.modeLabel}</span><h3>{context.verdict}</h3>{context.recommendation&&<p>{context.recommendation}</p>}<small>Einordnung der verfügbaren Daten, keine medizinische Trainingsfreigabe.</small></div><CoachAvatar mood={context.mood}/></div>
   {context.purpose?.kind==='intervals'&&<IntervalTargetReview comparison={intervalComparison}/>}
   <div className="lsa-evidence-head"><div><div className="cr-label">BEWERTUNGSGRUNDLAGEN</div><h4>Was meine Bewertung beeinflusst</h4></div><Icon name="layout-dashboard"/></div>
-  <div className="lsa-evidence-grid">{context.cards.map(f=><div className={'lsa-evidence-card tone-'+f.tone} key={f.key}>
+  <div className="p10-context-strip" aria-label="Strecke und historisches Trainingswetter">
+   {typeof matchedContext?.elevationGainM==='number'&&Number.isFinite(matchedContext.elevationGainM)&&<div><small>Höhenmeter</small><strong>{Math.round(matchedContext.elevationGainM)} m</strong><small>Intervals.icu · zugeordnet</small></div>}
+   {typeof matchedContext?.weatherTemperatureC==='number'&&Number.isFinite(matchedContext.weatherTemperatureC)&&<div><small>Historische Temperatur</small><strong>{matchedContext.weatherTemperatureC.toLocaleString('de-DE')} °C</strong><small>Intervals.icu · zugeordnet</small></div>}
+   {typeof matchedContext?.weatherWindMps==='number'&&Number.isFinite(matchedContext.weatherWindMps)&&<div><small>Historischer Wind</small><strong>{Math.round(matchedContext.weatherWindMps*3.6)} km/h</strong><small>Intervals.icu · zugeordnet</small></div>}
+  </div>
+  <div className="lsa-evidence-grid">{context.cards.filter(f=>f.key!=='weather'||f.value!=='–').filter(f=>f.key!=='terrain'||f.value!=='–').map(f=><div className={'lsa-evidence-card tone-'+f.tone} key={f.key}>
    <div className="lsa-evidence-label"><Icon name={f.icon}/><span>{f.label}</span></div>
    <div className="lsa-evidence-value">{f.value} <small>{f.unit}</small></div>
    <strong>{f.key==='hr'&&zoneSummary?zoneSummary.lowShare.toLocaleString('de-DE',{maximumFractionDigits:1})+' % in Intervals Z1 + Z2':f.status}</strong>
    <p>{f.key==='hr'&&zoneSummary?'Anteil von '+zoneSummary.valid.toLocaleString('de-DE')+' gültigen HF-Messpunkten nach den aktuell verfügbaren Intervals-Grenzen. Kein Nachweis für LT1 oder vollständige Erholung.':f.detail}</p>
   </div>)}</div>
   <div className="lsa-evidence-pace"><Icon name="activity"/><span>{context.purpose?.kind==='intervals'?'Gesamtpace · nur Kontext':'Durchschnittspace'}</span><strong>{context.paceText} {context.paceText!=='–'?'min/km':''}</strong></div>
-  {weatherPending?<small>Historisches Trainingswetter wird geprüft …</small>:!weather&&<label className="lsa-picker">Gefühlte Temperatur beim Lauf (optional, eigene Angabe, nur für diese Ansicht)<input type="number" min={-80} max={65} step="1" value={felt} placeholder="z. B. -6" onChange={e=>setFelt(e.target.value)}/></label>}
+  {weatherPending||matchedPending?<small>Historische Kontextdaten werden geprüft …</small>:!weather&&matchedContext?.weatherTemperatureC==null&&<small>Historisches Wetter nicht verfügbar.</small>}
+  {!weather&&<details className="p10-data-details"><summary>Gefühlte Temperatur ergänzen (optional)</summary><label className="lsa-picker">Eigene Angabe · nur für diese Ansicht<input type="number" min={-80} max={65} step="1" value={felt} placeholder="z. B. -6" onChange={e=>setFelt(e.target.value)}/></label></details>}
   <details className="lsa-coach-evidence"><summary>FIT-Abschnitte und Hauptziel · ergänzende Messdaten</summary><CoachEvidenceSummary active={active} mode="training" activityId={activity.id} embedded onReview={setPurposeReview}/></details>
   <div className="lsa-next-step"><Icon name="arrow-up-right"/><div><div className="cr-label">DEIN NÄCHSTER SCHRITT</div><h4>{context.mode==='caution'?'Regeneration und Belastung bewusst steuern':'So geht es weiter'}</h4><p>{context.next}</p></div></div>
  </article>
