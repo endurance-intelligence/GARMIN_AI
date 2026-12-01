@@ -185,7 +185,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
           <strong>{guidance.title}</strong>
           <p className="co-recovery-lead">{guidance.advice}</p>
           <div className="co-recovery-next"><span className="co-eyebrow">DEIN NÄCHSTER SCHRITT</span><p>{guidance.tip}</p></div>
-          <details className="co-recovery-why"><summary>Warum? Werte und Tagesplan</summary><p>{recoveryNarrative(comparison)}</p><p className="co-recovery-plan">{guidance.planText}</p>{guidance.evidence&&<p>{guidance.evidence}</p>}</details>
+          <details className="co-recovery-why"><summary>Was deine Werte sagen · Tagesplan</summary><p>{recoveryNarrative(comparison)}</p><p className="co-recovery-plan">{guidance.planText}</p>{guidance.evidence&&<p>{guidance.evidence}</p>}</details>
         </div>
       </div>
     </div>
