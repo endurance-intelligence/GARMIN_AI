@@ -21,9 +21,9 @@ export function qualityPresentation(intent){
  return null
 }
 export function plannedSupplementDays({days=[],plans=[],start,end,today,occupied=new Set()}){
- const result={rowing:new Set(),strength:new Set()}
+ const result={rowing:new Set(),strength:new Set(),cycling:new Set()}
  const inWeek=d=>typeof d==='string'&&d>=start&&d<=end
- const kind=(sport,title)=>/rowing/i.test(sport)||sport==='other'&&/rudern|rowing/i.test(title)?'rowing':/strength|mobility/i.test(sport)?'strength':null
+ const kind=(sport,title)=>/rowing/i.test(sport)||sport==='other'&&/rudern|rowing/i.test(title)?'rowing':/strength|mobility/i.test(sport)?'strength':/cycling|bik/i.test(sport)?'cycling':null
  const saved=plans.filter(p=>inWeek(p.training_date)&&['draft','pending','confirmed'].includes(p.state))
  for(const p of saved){
   const k=kind(p.sport,p.title)
@@ -32,10 +32,10 @@ export function plannedSupplementDays({days=[],plans=[],start,end,today,occupied
  for(const d of days){
   if(!inWeek(d.date)||d.date<today||occupied.has(d.date)||d.decision==='declined'||d.selectedGroup||saved.some(p=>p.training_date===d.date))continue
   if(!d.approvable&&d.decision!=='accepted')continue
-  const k=d.kind==='rowing'?'rowing':['mobility','gym'].includes(d.kind)?'strength':null
+  const k=d.kind==='rowing'?'rowing':['mobility','gym'].includes(d.kind)?'strength':d.kind==='cycling'?'cycling':null
   if(k)result[k].add(d.date)
  }
- return {rowingTarget:result.rowing.size||null,strengthTarget:result.strength.size||null}
+ return {rowingTarget:result.rowing.size||null,strengthTarget:result.strength.size||null,cyclingTarget:result.cycling.size||null}
 }
 
 /** Existing explicit quality intent occupies the ISO-week slot even if a draft
