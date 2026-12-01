@@ -5,6 +5,7 @@ import {join} from 'node:path'
 import {instanceStoragePrefix,PRIMARY_URL} from './validate-public-config.mjs'
 import {buildCoachStructuredSnapshot,coachWorkoutAllowed} from '../supabase/functions/_shared/coach-structured-workout.mjs'
 import {buildSevenDayCoach,coachAddDays} from '../src/lib/coachSevenDay.mjs'
+import {recoveryAdviceForSnapshot} from '../src/lib/coachRecoveryAdvice.mjs'
 import {quickCoachAction} from '../src/lib/calendarQuickAccept.mjs'
 import {buildIntervalsEvent,buildIntervalsWorkout,validateStoredIntervalsWorkout} from '../supabase/functions/_shared/intervals-workout.mjs'
 import {assessPlanActual} from '../src/lib/planActual.mjs'
@@ -272,14 +273,16 @@ try{
  assert.equal(await panel.locator('.co-metric-reference').count(),1,'one shared personal comparison below the tiles')
  assert.ok(await panel.getByText('Smileys: Vergleich mit deinen eigenen Werten der vorherigen 14 Tage. Kein allgemeiner Gesundheitswert.',{exact:true}).isVisible(),'personal 14-day reference is visible')
  assert.equal(await morning.page.locator('.cav-root').count(),0,'no premature weekly learning card')
- const avatar=await panel.locator('.co-recovery-insight .coach-avatar').boundingBox()
+ const avatar=await morning.page.locator('.cdb-root .coach-avatar').boundingBox()
  assert.ok(avatar&&avatar.width>=80,'morning coach avatar full size')
  assert.ok(await morning.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'morning mobile layout has no horizontal overflow')
  assert.equal(await morning.page.locator('.cdb-reason').getAttribute('open'),null)
- assert.equal(await panel.locator('.coach-avatar.role-health').count(),1,'health coach shares the comic identity')
+ assert.equal(await panel.locator('.co-recovery-insight').count(),0,'no duplicate Coach verdict in metrics')
  await morning.page.locator('.cdb-root .coach-avatar').waitFor()
- assert.ok(await morning.page.locator('.cdb-root .coach-avatar svg[data-coach-portrait][data-reference-comic="single-leg-balance"]').isVisible())
- assert.equal(await morning.page.locator('.cdb-root .coach-avatar svg image').count(),0,'no exercise crop in coach portrait')
+ const portrait=morning.page.locator('.cdb-root .coach-avatar [data-original-comic] img')
+ await portrait.waitFor()
+ assert.ok(await portrait.evaluate(img=>img.complete&&img.naturalWidth>0),'approved original image loaded')
+ assert.equal(await morning.page.locator('.cdb-root .coach-avatar svg').count(),0,'no reconstructed face')
  await morning.page.locator('.cdb-reason summary').click()
  assert.notEqual(await morning.page.locator('.cdb-reason').getAttribute('open'),null,'full decision evidence remains available')
  await morning.page.locator('.cdb-reason summary').click()
@@ -300,9 +303,12 @@ try{
  for(let i=0;i<60&&morningFlow.snapshotReads===readsBeforeIdle;i++)await morning.page.waitForTimeout(100)
  assert.equal(morningFlow.snapshotReads,readsBeforeIdle+1,'real Coach change still reloads')
  await morning.page.locator('.co-home.active .cdb-root').waitFor()
- const recoveryTitle=await panel.locator('.co-recovery-guidance > strong').innerText()
- const recoveryAdvice=await panel.locator('.co-recovery-lead').innerText()
- await morning.page.locator('.footmobile').getByRole('button',{name:'Mehr',exact:true}).click()
+ const canonicalPlan=buildSevenDayCoach({today,health:snapshot.health,boards:snapshot.boards,options:snapshot.options,plans:snapshot.plans,goal:snapshot.goal,life:snapshot.life,racePortfolio:snapshot.racePortfolio,goalRoute:snapshot.goalRoute})
+ const canonical=recoveryAdviceForSnapshot(snapshot,canonicalPlan,today)
+ assert.ok(canonical)
+ const recoveryTitle=canonical.title
+ const recoveryAdvice=canonical.advice
+ await morning.page.locator('.footmobile').getByRole('button',{name:'Analyse',exact:true}).click()
  await morning.page.getByRole('button',{name:/Health/}).first().click()
  const healthSummary=morning.page.locator('.page.active .health-recovery-evidence')
  await healthSummary.waitFor()
@@ -321,7 +327,9 @@ try{
  await morning.page.keyboard.press('Escape')
  assert.equal(await askDialog.count(),0,'Escape dismisses the coach modal')
  assert.ok(await morning.page.getByRole('button',{name:'Coach fragen',exact:true}).evaluate(el=>document.activeElement===el),'focus returns to the opener')
- await morning.page.getByRole('region',{name:'Ausblick auf morgen'}).waitFor()
+ const tomorrowCard=morning.page.getByRole('region',{name:'Ausblick auf morgen'})
+ await tomorrowCard.waitFor()
+ assert.equal(await tomorrowCard.locator('p').count(),0,'tomorrow is a compact agenda, not a planner essay')
  await morning.page.getByRole('button',{name:'Woche besprechen'}).click()
  const weekDialog=morning.page.getByRole('dialog',{name:'Dein Wochenstart'})
  await weekDialog.getByText('Was haben wir gemacht?').waitFor()
@@ -344,6 +352,10 @@ try{
   runFit(400,300),pauseFit(400,'Float-Bereich 5:20–5:25 min/km; gewählt 5:23 min/km (+ 23 s/km). Exportbereich.',{paceSecondsPerKm:323}),runFit(200,null,'Bergauf, Zielzeit 60 s'),pauseFit(200,'Locker bergab zum Start'),pauseFit(null,'Trinkpause',{durationSeconds:60}),pauseFit(200,'Satzpause'),runFit(1000,300,'Schwelle')]}}}
  const fitFlow={snapshot,plan:fitPlan,writes:[],sessionFixture:{activity:fitActivity,detail:{activity:fitActivity,details:{status:'complete',hrSampleCount:0,lapCount:9,samples:[],fetchedAt:null}},review:{activityId:fitActivity.id,type:'intervals',quality:'fit-intervals',orderedLaps,intervals:[],positive:'Fixture',attention:'Fixture',goal:'Fixture'}}}
  const fitBrowser=await context('owner',390,844,fitFlow)
+ const advanced=fitBrowser.page.locator('.lsa-intensity-toggle')
+ await advanced.waitFor()
+ assert.equal(await advanced.getAttribute('aria-expanded'),'false','advanced analysis is opt-in')
+ assert.equal(await fitBrowser.page.locator('.sv-wrap').count(),0)
  const stepDetails=fitBrowser.page.locator('.lsa-ordered-steps')
  await stepDetails.locator('summary').waitFor()
  await stepDetails.locator('summary').click()
@@ -362,7 +374,7 @@ try{
  const cycleFlow={snapshot:cycleSnapshot,plan:null,writes:[]}
  const cycleBrowser=await context('owner',390,844,cycleFlow)
  const cycleNav=cycleBrowser.page.locator('.footmobile')
- await cycleNav.getByRole('button',{name:'Mehr',exact:true}).click()
+ await cycleNav.getByRole('button',{name:'Analyse',exact:true}).click()
  await cycleBrowser.page.getByRole('button',{name:/Health/}).first().click()
  // A named article has the article role, not region, in Chromium.
  const manualCard=cycleBrowser.page.locator('.manual-cycle-card')
