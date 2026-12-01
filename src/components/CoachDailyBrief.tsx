@@ -26,6 +26,7 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
     <span className="cdb-label">{brief.label}</span>
     <h2>{brief.title}</h2>
     <p className="cdb-guidance">{brief.guidance}</p>
+    {brief.shortReason&&<p className="p10-short-reason">{brief.shortReason}</p>}
    </div>
    {brief.minutes!==null&&brief.label!=='TEILNAHME BESTÄTIGT'&&<div className="cdb-hero-duration"><strong>{brief.minutes}<em> min</em></strong><small>VORGESCHLAGENE DAUER</small></div>}
   </div>
