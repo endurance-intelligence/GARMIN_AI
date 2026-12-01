@@ -4,6 +4,7 @@
  * or merely any run earlier the same day.
  * Garmin timestamps are stored as local wall-clock times (Europe/Berlin).
  */
+import {sportGroup} from './trainingHistory.mjs'
 export type EvidenceActivity={start_time_local:string;sport_type:string;duration_s:number|null}
 export type WeeklySlot={code:string;weekday:number;start_time:string;sport?:string}
 function dayOf(timestamp:string){return timestamp.slice(0,10)}
@@ -24,14 +25,13 @@ export function completedWeeklyOption(
  if(planned===null)return null
  const candidates=activities.filter(activity=>{
   if(dayOf(activity.start_time_local)!==date||activityMinutes(activity)<20)return false
-  const sport=activity.sport_type.toLowerCase()
-  const isFootball=option.code==='football-mon'
-  if(isFootball?sport!=='soccer'&&sport!=='football':
-    !/running|run|treadmill|trail_running/.test(sport))return false
+  const sport=sportGroup(activity.sport_type)
+  const expected=option.code==='football-mon'?'football':option.sport?sportGroup(option.sport):/^orc-/.test(option.code)?'running':null
+  if(!expected||expected==='other'||sport!==expected)return false
   const actual=clockMinutes(activity.start_time_local.slice(11).trim())
   // Time evidence required; no claim based on a same-day morning run.
   if(actual===null)return false
   return Math.abs(actual-planned)<=105
  })
- return candidates[0]??null
+ return candidates.length===1?candidates[0]:null
 }

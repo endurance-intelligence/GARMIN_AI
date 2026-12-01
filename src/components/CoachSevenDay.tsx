@@ -131,6 +131,10 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
   try{
    const {data:{session}}=await garminSupabase.auth.getSession()
    if(!session)throw Error('Bitte erneut anmelden.')
+   const fresh=await loadCoachSnapshot(session,today,undefined,snapshotWeek,4)
+   const current=buildSevenDayCoach({today,startDate:reviewStart,health:fresh.health,boards:fresh.boards,options:fresh.options,plans:fresh.plans,goal:fresh.goal,life:fresh.life,racePortfolio:fresh.racePortfolio,goalRoute:fresh.goalRoute})
+   const candidate=current.days.find(d=>d.date===day.date)
+   if(!candidate||JSON.stringify(candidate)!==JSON.stringify(day)||fresh.plans.entries.some(p=>p.training_date===day.date&&p.state!=='cancelled')){setSnapshot(fresh);setReview(null);throw Error('Die Trainingslage hat sich geändert. Bitte die aktuelle Empfehlung erneut prüfen.')}
    const requestId=ids.current[day.date]||(ids.current[day.date]=crypto.randomUUID())
    const structured=day.sport==='running'&&
     ['easy','long','return_easy','intervals'].includes(day.kind)&&(Number.isSafeInteger(day.minutes)||!!day.qualityArchive)

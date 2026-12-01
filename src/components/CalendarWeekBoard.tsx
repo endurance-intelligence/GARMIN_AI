@@ -10,6 +10,7 @@ import type {CoachDay} from '../lib/coachSevenDay.mjs'
 import type {QuickCoachAction,QuickDecisionChoice} from '../lib/calendarQuickAccept.mjs'
 import {TrainingQualityMark} from './TrainingQualityMark'
 import {savedQualityIntent} from '../lib/trainingIntent.mjs'
+import {reconcileActualRows,sportGroup} from '../lib/trainingHistory.mjs'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
 
 export type CalendarActivity={activity_id:string;activity_name:string|null;start_time_local:string;
@@ -78,20 +79,20 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,co
  const visibleData=data?.start===start?data:null
  useEffect(()=>{onActivities?.(visibleData?{start:visibleData.start,activities:visibleData.activities}:null)},[visibleData,onActivities])
  const days=useMemo(()=>Array.from({length:7},(_,i)=>plusDay(start,i)),[start])
+ const actualRows=useMemo(()=>reconcileActualRows(visibleData?.activities||[],visibleData?.manual||[],today),[visibleData,today])
  const stats=useMemo(()=>{
-  const activeRows=(visibleData?.activities||[]).filter(a=>minutes(a.duration_s)>0)
+  const activeRows=actualRows.activities.filter(a=>minutes(a.duration_s)>0)
   const duration=activeRows.reduce((a,b)=>a+minutes(b.duration_s),0)
-   +(visibleData?.manual||[]).reduce((a,b)=>a+(b.duration_minutes||0),0)
-  const runningDistance=activeRows.filter(a=>sportKind(a.sport_type)==='run')
+   +actualRows.manual.reduce((a,b)=>a+(b.duration_minutes||0),0)
+  const runningDistance=activeRows.filter(a=>sportGroup(a.sport_type)==='running')
    .reduce((a,b)=>a+(Number(b.distance_m)||0),0)/1000
-  return {duration,runningDistance,count:activeRows.length+(visibleData?.manual||[]).length}
- },[visibleData])
+  return {duration,runningDistance,count:actualRows.activities.length+actualRows.manual.length}
+ },[actualRows])
  const shortDay=(day:string)=>new Intl.DateTimeFormat('de-DE',{weekday:'short',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'))
  const dayLabel=(day:string)=>day.slice(8,10)+'.'+day.slice(5,7)+'.'
  const calendarDays=days.map((day,index)=>{
-  const acts=(visibleData?.activities||[]).filter(x=>x.start_time_local?.slice(0,10)===day)
-  const manual=(visibleData?.manual||[]).filter(x=>x.session_date===day)
-    .filter(x=>!acts.some(a=>x.kind==='rowing'&&sportKind(a.sport_type)==='rowing'))
+  const acts=actualRows.activities.filter(x=>x.start_time_local?.slice(0,10)===day)
+  const manual=actualRows.manual.filter(x=>x.session_date===day)
   const local=plans.filter(p=>p.training_date===day&&p.state!=='cancelled')
   const candidate=coachDays.find(x=>x.date===day)
   // The recorded race takes precedence over the regular Saturday club slot.

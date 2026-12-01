@@ -2,6 +2,7 @@
  * Forecasts are conditional estimates, never a prescription or a catch-up target. */
 import {archiveSnapshotMeters} from './clubQuality.mjs'
 import {plannedSupplementDays,savedQualityIntent} from './trainingIntent.mjs'
+import {collectActual} from './trainingHistory.mjs'
 import {normalizeGarminRpe} from './garminPerception.mjs'
 const RUN=new Set(['running','track_running','treadmill_running','ultra_run','trail_running','virtual_running'])
 const finite=x=>typeof x==='number'&&Number.isFinite(x)
@@ -79,14 +80,15 @@ export function buildWeeklyBudget({today,start,days=[],boards=[],plans=[],roadma
  const unknown=unknownQuality+savedRuns.length-savedKnown.length+proposedParts.filter(p=>p.km===null).length+unknownGroup+missingDays
  const forecast=exactActual===null?null:down(exactActual+approvedKm+draftKm+suggestedKm)
  const manual=source?.manual||[],weekActivities=(source?.activities||[]).filter(a=>dayOf(a)>=start&&dayOf(a)<=end&&dayOf(a)<=today)
- const distinctDays=kind=>new Set([...weekActivities.filter(a=>kind==='rowing'?/rowing/i.test(a.sport_type):/strength|weight|mobility|pilates|yoga/i.test(a.sport_type)).map(dayOf),...manual.filter(a=>a.session_date>=start&&a.session_date<=end&&a.session_date<=today&&(kind==='rowing'?a.kind==='rowing':/strength|mobility/i.test(a.kind))).map(a=>a.session_date)]).size
+ const actualEntries=collectActual(weekActivities,manual,today).filter(a=>a.date>=start&&a.date<=end)
+ const distinctDays=kind=>new Set(actualEntries.filter(a=>a.kind===kind).map(a=>a.date)).size
  const phase=protectedPhase?(week?.phase==='recovery'||week?.phase==='race'||week?.phase==='taper'?week.phase:'paused'):week?.phase||'unknown'
  const labels={paused:'Erholung / Belastung prüfen',recovery:'Regeneration',race:'Rennwoche',taper:'Tapering',unknown:'Planungsbasis fehlt'}
  return {start,end,current,phase,phaseLabel:labels[phase]||(/Entlastungswoche/.test(week?.key||'')?'Entlastungswoche':week?.phaseLabel)||'Planungsbasis fehlt',target,actualKm,approvedKm,draftKm,suggestedKm,forecastKm:forecast,unknown,paceSeconds:pace,proposedParts,
   gapKm:target&&forecast!==null?round(Math.max(0,target.low-forecast)):null,
   longRunMinutes:target?week?.longRunMinutes??null:null,longestActualMinutes:source&&actual.every(a=>finite(a.duration_s)&&a.duration_s>=0)?Math.round(Math.max(0,...actual.map(a=>a.duration_s))/60):null,
   qualityOptions:target?week?.qualityOptions??0:0,
-  rowingDays:source?distinctDays('rowing'):null,strengthDays:source?distinctDays('strength'):null,
+  rowingDays:source?distinctDays('rowing'):null,strengthDays:source?distinctDays('strength'):null,cyclingDays:source?distinctDays('cycling'):null,
   ...plannedSupplementDays({days,plans,start,end,today,occupied}),
   qualityPlanned:new Set(plans.filter(p=>p.training_date>=start&&p.training_date<=end&&savedQualityIntent(p)==='planned').map(p=>p.training_date).concat(days.filter(d=>d.date>=start&&d.date<=end&&d.qualityIntent==='planned').map(d=>d.date))).size,
   qualityCandidates:new Set(plans.filter(p=>p.training_date>=start&&p.training_date<=end&&savedQualityIntent(p)==='candidate').map(p=>p.training_date).concat(days.filter(d=>d.date>=start&&d.date<=end&&d.qualityIntent==='candidate'&&!d.qualityBlocked).map(d=>d.date))).size,

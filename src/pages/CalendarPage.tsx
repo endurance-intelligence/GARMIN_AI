@@ -14,6 +14,9 @@ import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
 import {quickCoachAction,quickDecisionAvailable} from '../lib/calendarQuickAccept.mjs'
 import type {QuickDecisionChoice} from '../lib/calendarQuickAccept.mjs'
 import type {CoachContextPayload} from '../components/CoachLifeContext'
+import {CalendarMonthBoard} from '../components/CalendarMonthBoard'
+import {calendarWeekOffset} from '../lib/calendarMonth.mjs'
+import {saveTrainingWeek} from '../lib/trainingHistoryApi'
 import {CalendarWeekBoard} from '../components/CalendarWeekBoard'
 import type {CalendarActivity} from '../components/CalendarWeekBoard'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
@@ -95,6 +98,8 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const [selected,setSelected]=useState(today)
  const [weekActivities,setWeekActivities]=useState<{start:string;activities:CalendarActivity[]}|null>(null)
  const [week,setWeek]=useState(0)
+ const [calendarView,setCalendarView]=useState<'week'|'month'>('week')
+ const [visibleMonth,setVisibleMonth]=useState(today.slice(0,7))
  const [plans,setPlans]=useState<Plan[]>([])
  const [intervalsConnected,setIntervalsConnected]=useState(false)
  const [eligiblePlanIds,setEligiblePlanIds]=useState<string[]>([])
@@ -177,9 +182,9 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   if(!/^\d{4}-\d{2}-\d{2}$/.test(focus.date))return
   const targetWeek=Math.round((Date.parse(monday(focus.date)+'T12:00:00Z')-
    Date.parse(monday(today)+'T12:00:00Z'))/(7*86400000))
-  if(!Number.isFinite(targetWeek)||targetWeek< -1||targetWeek>6)return
+  if(!Number.isFinite(targetWeek)||targetWeek< -25||targetWeek>6)return
   lastFocusToken.current=focus.token
-  setWeek(targetWeek);setSelected(focus.date);setCoachReview(null)
+  setWeek(targetWeek);setSelected(focus.date);setVisibleMonth(focus.date.slice(0,7));setCoachReview(null)
  },[active,focus,today])
  useEffect(()=>{
   if(!active||!garminSupabase)return
@@ -241,11 +246,11 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   try{
    const {data:{session}}=await garminSupabase.auth.getSession()
    if(!session)throw Error('Bitte anmelden.')
-   if(quick){
+   {
     const fresh=await loadCoachSnapshot(session,today,undefined,start,4)
     const next=buildSevenDayCoach({today,startDate:planStart,health:fresh.health,boards:fresh.boards,options:fresh.options,plans:fresh.plans,goal:fresh.goal,life:fresh.life,racePortfolio:fresh.racePortfolio,goalRoute:fresh.goalRoute})
     const current=next.days.find(d=>d.date===day.date)
-    if(!current||JSON.stringify(current)!==JSON.stringify(day)||quickCoachAction(next,day.date,today)!=='draft'||fresh.plans.entries.some(p=>p.training_date===day.date&&p.state!=='cancelled')){setRefresh(n=>n+1);throw Error('Coach-Empfehlung hat sich geändert. Bitte den aktualisierten Tag prüfen.')}
+    if(!current||JSON.stringify(current)!==JSON.stringify(day)||(quick&&quickCoachAction(next,day.date,today)!=='draft')||fresh.plans.entries.some(p=>p.training_date===day.date&&p.state!=='cancelled')){setRefresh(n=>n+1);throw Error('Coach-Empfehlung hat sich geändert. Bitte den aktualisierten Tag prüfen.')}
    }
    const chosenTime=quick?'18:00':coachStartTime
    const structured=day.sport==='running'&&
@@ -330,10 +335,24 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
    const result=await ownerPost<{saved:boolean;id:string;revision:number;state:string;training_date:string}>(session,'garmin-training-plan',{action:'move',id:plan.id,revision:plan.revision,date:target})
    if(!result.saved||result.id!==plan.id||result.training_date!==target||result.state!=='draft'||result.revision!==plan.revision+1)throw Error('Verschieben nicht bestätigt. Bitte aktualisieren.')
    setPlans(old=>old.map(p=>p.id===plan.id?{...p,training_date:target,state:result.state,revision:result.revision}:p))
-   setMoveArmed(null);setWeek(Math.round((Date.parse(monday(target)+'T12:00:00Z')-Date.parse(monday(today)+'T12:00:00Z'))/(7*86400000)));setSelected(target);setCoachReview(null)
+   setMoveArmed(null);setWeek(Math.round((Date.parse(monday(target)+'T12:00:00Z')-Date.parse(monday(today)+'T12:00:00Z'))/(7*86400000)));setSelected(target);setVisibleMonth(target.slice(0,7));setCoachReview(null)
    setCoachSnapshot(null);setCoachLoading(true);setRefresh(n=>n+1)
    setNotice('Training verschoben: '+longDate(target)+'. Gleiche Einheit, neue Freigabe erforderlich. Coach aktualisiert.')
    window.dispatchEvent(new Event('garmin-ai-coach-changed'))
+   // Moving out of the current week must not leave the archived current plan
+   // stale just because the user is now viewing a different week.
+   if(monday(plan.training_date)===monday(today)&&monday(target)!==monday(today)){
+    try{
+     const fresh=await loadCoachSnapshot(session,today,undefined,monday(today),4)
+     const revised=buildSevenDayCoach({today,startDate:today,health:fresh.health,boards:fresh.boards,options:fresh.options,plans:fresh.plans,goal:fresh.goal,life:fresh.life,racePortfolio:fresh.racePortfolio,goalRoute:fresh.goalRoute})
+     const budget=revised.weeklyBudgets?.find(b=>b.start===monday(today))
+     if(!budget)throw Error('Wochenbilanz fehlt')
+     const snapshot=makePlanSnapshot({budget,days:revised.days,plans:fresh.plans.entries,options:fresh.options.options,choices:fresh.options.choices,today,goalName:revised.goalProfile?.name??null})
+     if(!snapshot)throw Error('Wochenstand fehlt')
+     await saveTrainingWeek(snapshot,crypto.randomUUID())
+     window.dispatchEvent(new Event('garmin-ai-training-history-changed'))
+    }catch{setNotice('Training verschoben. Aktualisierung des Wochenarchivs nicht bestätigt; aktuelle Woche erneut öffnen.')}
+   }
   }catch(e){setMoveError(e instanceof Error?e.message:'Verschieben fehlgeschlagen.')}
   finally{moveLock.current=false;setMoving(false);setActing(null)}
  }
@@ -493,8 +512,13 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   }catch(e){setError(e instanceof Error?e.message:'Bereinigung fehlgeschlagen.')}
   finally{setActing(null)}
  }
+ function selectMonthDay(day:string){
+  const offset=calendarWeekOffset(day,today)
+  if(offset===null||offset< -25||offset>6)return
+  setWeek(offset);setVisibleMonth(day.slice(0,7));selectCalendarDay(day)
+ }
  function changeWeek(delta:number){
-  const next=Math.max(-1,Math.min(6,week+delta))
+  const next=Math.max(-25,Math.min(6,week+delta))
   setWeek(next)
   setSelected(next===0?today:moveDay(monday(today),next*7));setCoachReview(null)
   setNotice('')
@@ -539,9 +563,9 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   <button type="button" className="hc-refresh" onClick={()=>onGo('settings')}><Icon name="settings"/> Trainingsrhythmus in Einstellungen</button>
   <div className="hc-weekpanel">
    <div className="hc-toolbar">
-    <div><small>DEIN TRAININGSKALENDER</small><h2>Wochenansicht</h2></div>
-    <div className="hc-weekactions">
-     <button type="button" aria-label="Vorherige Woche" onClick={()=>changeWeek(-1)} disabled={week<=-1}>‹</button>
+    <div><small>DEIN TRAININGSKALENDER</small><h2>{calendarView==='week'?'Wochenansicht':'Monatsansicht'}</h2><div className="cmb-switch" role="group" aria-label="Kalenderansicht"><button type="button" aria-pressed={calendarView==='week'} onClick={()=>setCalendarView('week')}>Woche</button><button type="button" aria-pressed={calendarView==='month'} onClick={()=>{setVisibleMonth(selected.slice(0,7));setCalendarView('month')}}>Monat</button></div></div>
+    <div className="hc-weekactions" hidden={calendarView==='month'}>
+     <button type="button" aria-label="Vorherige Woche" onClick={()=>changeWeek(-1)} disabled={week<=-25}>‹</button>
      <button type="button" aria-label="Zur aktuellen Woche" onClick={()=>{setWeek(0);setSelected(today);setCoachReview(null)}}>Heute</button>
      <button type="button" aria-label="Nächste Woche" onClick={()=>changeWeek(1)} disabled={week>=6}>›</button>
     </div>
@@ -552,9 +576,10 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     <span><i className="hc-key-coach"/> Coach · Vorschlag</span>
     <span><i className="hc-key-option"/> ORC · optional</span>
    </div>
-   <CalendarWeekBoard active={active} start={start} selected={selected}
+   {calendarView==='month'&&<CalendarMonthBoard active={active} month={visibleMonth} selected={selected} today={today} plans={plans} coachDays={coachPlan?.days||[]} refreshKey={refresh} onMonth={setVisibleMonth} onSelect={selectMonthDay}/>}
+   <div hidden={calendarView==='month'}><CalendarWeekBoard active={active} start={start} selected={selected}
     today={today} onSelect={selectCalendarDay}
-    onActivities={setWeekActivities} plans={plans} coachDays={coachPlan?.days||[]} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/>
+    onActivities={setWeekActivities} plans={plans} coachDays={coachPlan?.days||[]} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/></div>
    <div className="hc-day-content" ref={dayDetail}>
     <div className="hc-day-heading">
      <div><span>AUSGEWÄHLTER TAG</span><h3>{longDate(selected)}</h3></div>

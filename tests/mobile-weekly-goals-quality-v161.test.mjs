@@ -19,10 +19,10 @@ test('planned supplement days count saved records and open suggestions once, not
  {...rest,date:'2026-11-28',kind:'mobility',sport:'strength',decision:'declined'},
  {...rest,date:'2026-11-29',kind:'rowing',sport:'other',approvable:true}
  ],plans:[{training_date:today,sport:'other',title:'Rudern · 30 Min.',state:'confirmed'},{training_date:today,sport:'other',title:'Rudern · 30 Min.',state:'draft'},{training_date:'2026-11-29',sport:'strength',title:'Stabi',state:'cancelled'}],occupied:new Set(['2026-11-29'])})
- assert.deepEqual(p,{rowingTarget:1,strengthTarget:1})
+ assert.deepEqual(p,{rowingTarget:1,strengthTarget:1,cyclingTarget:null})
 })
 test('actual unscheduled cross training remains in actuals but does not create a target',()=>{
- const b=buildWeeklyBudget({today,start,boards:[{...board,activities:[{activity_id:'r',start_time_local:'2026-11-25T09:00:00',sport_type:'indoor_rowing',distance_m:5000,duration_s:1800}],manual:[{session_date:'2026-11-24',kind:'strength',duration_minutes:20}]}]})
+ const b=buildWeeklyBudget({today,start,boards:[{...board,activities:[{activity_id:'r',start_time_local:'2026-11-25T09:00:00',sport_type:'indoor_rowing',distance_m:5000,duration_s:1800}],manual:[{id:'manual-strength',session_date:'2026-11-24',kind:'strength',duration_minutes:20}]}]})
  assert.equal(b.rowingDays,1);assert.equal(b.strengthDays,1)
  assert.equal(b.rowingTarget,null);assert.equal(b.strengthTarget,null)
 })
