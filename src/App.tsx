@@ -13,7 +13,7 @@ import {GoalsPage} from './pages/GoalsPage'
 import {GearPage} from './pages/GearPage'
 import {SettingsPage} from './pages/SettingsPage'
 import {HealthPage} from './pages/HealthPage'
-import {StrengthPage} from './pages/StrengthPage'
+import {TrainingLibraryPage} from './pages/TrainingLibraryPage'
 import type {Page} from './navigation'
 import './styles/horizon.css'
 import './styles/mobile-first.css'
@@ -28,13 +28,14 @@ const navigation: {id:Page; name:string; icon:string; mobile:string}[] = [
   {id:'goals',name:'Goals',icon:'target',mobile:'Goals'},
   {id:'calendar',name:'Kalender',icon:'calendar-days',mobile:'Kalender'},
   {id:'training',name:'Analyse',icon:'activity',mobile:'Analyse'},
-  {id:'race',name:'Race Prep',icon:'flag',mobile:'Race'},
+  {id:'strength',name:'Bibliothek',icon:'dumbbell',mobile:'Bibliothek'},
   {id:'more',name:'Mehr',icon:'more-horizontal',mobile:'Mehr'}
 ]
 const navActive=(page:Page,id:Page)=>page===id||
-  (id==='more'&&(page==='gear'||page==='settings'||page==='strength'||page==='health'))
+  (id==='more'&&(page==='gear'||page==='settings'||page==='health'))||(id==='goals'&&page==='race')
 
 function App() {
+  const [libraryFocus,setLibraryFocus]=useState<{date:string;token:number}|null>(null)
   const [calendarFocus,setCalendarFocus]=useState<{date:string;token:number}|null>(null)
   const [coachFocus,setCoachFocus]=useState<{date:string;token:number}|null>(null)
   const [raceWeatherFocus,setRaceWeatherFocus]=useState(0)
@@ -52,6 +53,7 @@ function App() {
     try{sessionStorage.setItem('garmin-ai:last-page:v1',next)}catch{}
     window.scrollTo({top:0,behavior:'instant'})
   }
+  function openLibrary(date:string){setLibraryFocus(prev=>({date,token:(prev?.token||0)+1}));go('strength')}
   function openCoach(date?:string){
     if(date&&/^\d{4}-\d{2}-\d{2}$/.test(date))
       setCoachFocus(prev=>({date,token:(prev?.token||0)+1}))
@@ -84,14 +86,15 @@ function App() {
       <div className="profile"><div className="avatar">DK</div><div><b>Personal workspace</b><span>Single athlete · Privat</span></div></div>
     </aside>
     <main className="main"><div className="main-in">
-      <header className="topbar"><div className="crumbs"><span>WORKSPACE</span><span className="slash">/</span><strong>{(page==='gear'?'Equipment':page==='settings'?'Einstellungen':page==='strength'?'Stabi Studio':page==='health'?'Gesundheit':navigation.find(n=>n.id===page)?.name)}</strong></div><div className="top-actions"><div className="mobile-brand" style={{display:'none'}}><div className="brand-logo"><Icon name="activity"/></div>GARMIN_AI</div><span className="date">GARMIN_AI / DEIN TRAINING</span><span className="pill"><span className="pulse"/> DATEN LIVE · FREIGABE DURCH DICH</span><AppVersion/></div></header>
-      {['gear','settings','strength'].includes(page)&&<button type="button" className="workspace-back" onClick={()=>go('more')}><Icon name="chevron-left"/> Zurück zu Mehr</button>}
+      <header className="topbar"><div className="crumbs"><span>WORKSPACE</span><span className="slash">/</span><strong>{(page==='gear'?'Equipment':page==='settings'?'Einstellungen':page==='race'?'Race Prep':page==='strength'?'Bibliothek':page==='health'?'Gesundheit':navigation.find(n=>n.id===page)?.name)}</strong></div><div className="top-actions"><div className="mobile-brand" style={{display:'none'}}><div className="brand-logo"><Icon name="activity"/></div>GARMIN_AI</div><span className="date">GARMIN_AI / DEIN TRAINING</span><span className="pill"><span className="pulse"/> DATEN LIVE · FREIGABE DURCH DICH</span><AppVersion/></div></header>
+      {['gear','settings'].includes(page)&&<button type="button" className="workspace-back" onClick={()=>go('more')}><Icon name="chevron-left"/> Zurück zu Mehr</button>}
       <CoachPage active={page==='home'} onGo={go} onOpenCalendar={openCalendar} onOpenDecision={openCoach}/>
-      <CalendarPage active={page==='calendar'} focus={calendarFocus} decisionFocus={coachFocus} onOpenCoach={openCoach} onGo={go} onOpenSession={openSession}/>
+      <CalendarPage active={page==='calendar'} focus={calendarFocus} decisionFocus={coachFocus} onOpenCoach={openCoach} onOpenLibrary={openLibrary} onGo={go} onOpenSession={openSession}/>
       <GoalsPage active={page==='goals'} onGo={go} onOpenRaceWeather={openRaceWeather}/>
       <TrainingPage active={page==='training'} onGo={go} focus={sessionFocus} onOpenSession={openSession} onOpenCalendar={openCalendar}/>
-      <StrengthPage active={page==='strength'}/>
+      <TrainingLibraryPage active={page==='strength'} focus={libraryFocus} onCalendar={openCalendar}/>
       {import.meta.env.DEV && <LiveGarminActivities active={page==='training'}/>}
+      {page==='race'&&<button type="button" className="workspace-back" onClick={()=>go('goals')}><Icon name="chevron-left"/> Zurück zu Goals</button>}
       <RacePage active={page==='race'} onGo={go} focusWeatherToken={raceWeatherFocus}/>
       <GearPage active={page==='gear'} onGo={go}/>
       <SettingsPage active={page==='settings'} onGo={go}/>
