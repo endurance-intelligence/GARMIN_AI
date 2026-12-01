@@ -13,6 +13,7 @@ export type CoachDay={
 }
 export type SevenDayPlan={
  today:string;days:CoachDay[];signals:string[];flags:string[];
+ recoveryEvidence?:{version:1;date:string;latestDay:string|null;missingMorning:string[];limited:boolean;objective:{key:string;date:string;text:string}[]};
  attention:boolean;attentionText:string;basedOnActual:boolean;source:string;raceDate:string|null;
  archivedLearning?:{status:string;title:string;summary:string;completeWeeks:number;targetWeeks:number;overloadWeeks:number;caution:boolean;appliedDate:string|null;weeks:{start:string;end:string;status:string;originalKm:number|null;plannedKm:number|null;actualKm:number|null;deltaKm:number|null;targetHigh:number|null;targetDeltaKm:number|null;rated:number;strained:number;overload:boolean}[]};
  weeklyAllocation?:{date:string;from:number;to:number;reason:string}[];

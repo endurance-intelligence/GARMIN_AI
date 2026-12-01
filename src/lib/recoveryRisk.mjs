@@ -25,13 +25,21 @@ function flags(report){
  * No diagnosis/readiness score; missing data restricts quality, never mandates mileage. */
 export function recoveryRisk({today,history=[],training=null}={}){
  if(!dateOK(today))throw Error('Invalid recovery date')
- const rows=[...new Map((Array.isArray(history)?history:[]).filter(r=>dateOK(r?.metric_date)&&r.metric_date<=today).map(r=>[r.metric_date,r])).values()].sort((a,b)=>a.metric_date.localeCompare(b.metric_date))
+ const unique=new Map()
+ for(const row of Array.isArray(history)?history:[]){
+  if(!dateOK(row?.metric_date)||row.metric_date>today)continue
+  unique.set(row.metric_date,unique.has(row.metric_date)?null:row)
+ }
+ const rows=[...unique.values()].filter(Boolean).sort((a,b)=>a.metric_date.localeCompare(b.metric_date))
  const latest=rows.filter(r=>bounds.some(([key,min,max])=>valid(r[key],min,max))).at(-1)
  const report=latest?measure(rows,latest.metric_date):[]
  const [sleep,hrv,pulse]=report
  const comparable=report.filter(r=>finite(r.difference)).length,fresh=latest?.metric_date===today
- const [lowSleep,lowHrv,highPulse]=flags(report)
- const shortSleep=finite(sleep?.latest)&&sleep.latest<21600
+ // Historical measurements may inform trends, not a purported current-day flag.
+ const historicalFlags=flags(report)
+ const [lowSleep,lowHrv,highPulse]=fresh?historicalFlags:[false,false,false]
+ const shortSleep=fresh&&finite(sleep?.latest)&&sleep.latest<21600
+ const missingMorning=bounds.filter(([key,min,max])=>!rows.some(r=>r.metric_date===today&&valid(r[key],min,max))).map(([key])=>key)
  const stress=completedDaySignal(rows,today,'stress_avg'),battery=completedDaySignal(rows,today,'body_battery_max')
  const sleepQuality=sleepDetailEvidence(rows,today)
  const elevatedStress=finite(stress?.delta)&&stress.delta>=10,lowBattery=finite(battery?.delta)&&battery.delta<=-15
@@ -47,5 +55,22 @@ export function recoveryRisk({today,history=[],training=null}={}){
  const longTerm=analyzeLongTermRecovery(rows,today)
  const mainCount=Number(lowSleep||shortSleep||sleepQuality.disrupted)+Number(lowHrv)+Number(highPulse)
  const restrict=!!(mainCount||persistent||weekHrv||weekPulse||weekSleep||elevatedStress||lowBattery||rising||risingMinutes||longTerm.persistentLow||longTerm.severeLow)
- return {rows,latest,sleep,hrv,pulse,comparable,fresh,lowSleep,lowHrv,highPulse,shortSleep,stress,battery,sleepQuality,elevatedStress,lowBattery,persistent,weekHrv,weekPulse,weekSleep,rising,risingMinutes,longTerm,mainCount,restrict,limited:!fresh||comparable<2}
+ const format=(value,unit)=>Math.round(value)+unit
+ const measured=(key,label,row,unit,scale=1)=>({key,label,date:latest.metric_date,current:format(row.latest/scale,unit),reference:format(row.median/scale,unit),text:label+' am '+latest.metric_date+': '+format(row.latest/scale,unit)+' statt '+format(row.median/scale,unit)+' im persönlichen 14-Tage-Vergleich.'})
+ const evidence=[]
+ if(lowSleep)evidence.push(measured('sleep','Schlaf',sleep,' Min.',60))
+ if(shortSleep&&!lowSleep)evidence.push({key:'short-sleep',date:today,text:'Heute '+format(sleep.latest/60,' Min.')+' Schlaf; weniger als sechs Stunden.'})
+ if(lowHrv)evidence.push(measured('hrv','HRV',hrv,' ms'))
+ if(highPulse)evidence.push(measured('pulse','Ruhepuls',pulse,' bpm'))
+ if(sleepQuality.disrupted)evidence.push({key:'sleep-quality',date:today,text:sleepQuality.text||'Heutige Schlafqualität weicht vom persönlichen Vergleich ab.'})
+ if(persistent)evidence.push({key:'persistent',date:today,text:'Mindestens ein Erholungssignal war an zwei der letzten drei Tage auffällig.'})
+ if(weekHrv)evidence.push({key:'week-hrv',date:latest.metric_date,text:'HRV im Sieben-Tage-Vergleich: '+format(trend.hrv.current,' ms')+' statt '+format(trend.hrv.previous,' ms')+'.'})
+ if(weekPulse)evidence.push({key:'week-pulse',date:latest.metric_date,text:'Ruhepuls im Sieben-Tage-Vergleich: '+format(trend.rhr.current,' bpm')+' statt '+format(trend.rhr.previous,' bpm')+'.'})
+ if(weekSleep)evidence.push({key:'week-sleep',date:latest.metric_date,text:'Schlaf im Sieben-Tage-Vergleich: '+format(trend.sleep.current/60,' Min.')+' statt '+format(trend.sleep.previous/60,' Min.')+'.'})
+ if(elevatedStress)evidence.push({key:'stress',date:stress.date,text:'Tagesstress am '+stress.date+': '+format(stress.value,'/100')+' statt '+format(stress.base,'/100')+'.'})
+ if(lowBattery)evidence.push({key:'battery',date:battery.date,text:'Body-Battery-Maximum am '+battery.date+': '+format(battery.value,'/100')+' statt '+format(battery.base,'/100')+'.'})
+ if(rising)evidence.push({key:'run-volume',date:today,text:'Laufumfang letzte sieben Tage: '+format(training.runKm7,' km')+' statt '+format(training.previousRunKm7,' km')+'.'})
+ if(risingMinutes)evidence.push({key:'training-time',date:today,text:'Trainingszeit letzte sieben Tage: '+format(training.minutes7,' Min.')+' statt '+format(training.previousMinutes7,' Min.')+'.'})
+ if(longTerm.persistentLow||longTerm.severeLow)evidence.push({key:'long-hrv',date:today,text:longTerm.summary})
+ return {rows,latest,sleep,hrv,pulse,comparable,fresh,missingMorning,evidence,historicalFlags,lowSleep,lowHrv,highPulse,shortSleep,stress,battery,sleepQuality,elevatedStress,lowBattery,persistent,weekHrv,weekPulse,weekSleep,rising,risingMinutes,longTerm,mainCount,restrict,limited:!fresh||comparable<2||missingMorning.length>0}
 }

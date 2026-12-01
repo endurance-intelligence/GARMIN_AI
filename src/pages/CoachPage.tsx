@@ -18,6 +18,7 @@ import {CoachWeeklyCheckin} from '../components/CoachWeeklyCheckin'
 import {CoachDailyBrief} from '../components/CoachDailyBrief'
 import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
 import {AskCoachCard} from '../components/AskCoachCard'
+import {coachAddDays} from '../lib/coachSevenDay.mjs'
 import {coachMood} from '../lib/coachPersonality.mjs'
 import {buildCoachDailyBrief} from '../lib/coachDailyBrief.mjs'
 import {useCurrentCoachSnapshot} from '../components/CurrentCoachSnapshot'
@@ -25,10 +26,13 @@ import '../styles/coach-glance.css'
 import '../styles/coach-roadmap.css'
 import type {Page} from '../navigation'
 
-export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision}: {
- active:boolean;onGo:(page:Page)=>void;onOpenCalendar:(date?:string)=>void;onOpenDecision:(date:string)=>void
+export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSession}: {
+ active:boolean;onGo:(page:Page)=>void;onOpenCalendar:(date?:string)=>void;onOpenDecision:(date:string)=>void;onOpenSession:(id:string)=>void
 }) {
   const [weightOpen,setWeightOpen]=useState(false)
+  const [askOpen,setAskOpen]=useState(false)
+  const askDialog=useRef<HTMLDialogElement|null>(null)
+  const askTrigger=useRef<HTMLButtonElement|null>(null)
   const [healthOpenToken,setHealthOpenToken]=useState(0)
   const [savedWeight,setSavedWeight]=useState<number|null>(null)
   const [savedWeightDelivery,setSavedWeightDelivery]=useState<'not_published'|'confirmed'|'needs_review'>('not_published')
@@ -40,7 +44,30 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision}: {
    buildCoachDailyBrief({today:coachToday,plan:dailyPlan,health:sharedSnapshot.health}):null,
    [dailyPlan,sharedSnapshot,coachToday])
   const openCoachDecision=()=>onOpenDecision(coachToday)
-  const openAskCoach=()=>{const el=document.getElementById('coach-ask');el?.scrollIntoView({behavior:'smooth',block:'start'});el?.querySelector<HTMLButtonElement>('.ask-questions button')?.focus({preventScroll:true})}
+  const openAskCoach=()=>setAskOpen(true)
+  const closeAskCoach=()=>{askDialog.current?.close();setAskOpen(false)}
+  useEffect(()=>{
+    if(!active||!askOpen){if(!active)setAskOpen(false);return}
+    const dialog=askDialog.current
+    if(dialog&&!dialog.open)dialog.showModal()
+    return ()=>{if(dialog?.open)dialog.close()}
+  },[active,askOpen])
+  const tomorrow=coachAddDays(coachToday,1)
+  const nextDay=dailyPlan?.days.find(day=>day.date===tomorrow)
+  const completedRuns=useMemo(()=>{
+    const unique=new Map<string,string>()
+    for(const board of sharedSnapshot?.boards??[]){
+      if(!Array.isArray(board.activities))continue
+      for(const row of board.activities){
+        if(!row||typeof row!=='object'||String(row.start_time_local??'').slice(0,10)!==coachToday||
+           !/run|jog|trail|treadmill/i.test(String(row.sport_type??'')))continue
+        const raw=row.activity_id
+        const id=typeof raw==='string'||typeof raw==='number'?String(raw).trim():''
+        if(id)unique.set(id,String(row.activity_name||row.sport_type||'Lauf'))
+      }
+    }
+    return [...unique.entries()]
+  },[sharedSnapshot,coachToday])
   const openProgressHistory=()=>{onGo('training');window.dispatchEvent(new Event('garmin-ai-open-training-development'))}
   const closeRef=useRef<HTMLButtonElement|null>(null)
   useEffect(()=>{
@@ -69,7 +96,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision}: {
   </div>
   <div className="co-header-actions">
    <CoachHeaderWeather active={active}/>
-   <button type="button" className="co-ask-action" disabled={!dailyPlan||snapshotLoading||snapshotError} onClick={openAskCoach}><Icon name="message-circle"/> Coach fragen</button>
+   <button type="button" className="co-ask-action" ref={askTrigger} aria-haspopup="dialog" disabled={!dailyPlan||snapshotLoading||snapshotError} onClick={openAskCoach}><Icon name="message-circle"/> Coach fragen</button>
    <CoachHealthStatus active={active} openToken={healthOpenToken} life={sharedSnapshot?.life}
     onChanged={()=>window.dispatchEvent(new Event('garmin-ai-coach-changed'))}/>
    <button type="button" className="co-weight-action" aria-haspopup="dialog"
@@ -86,11 +113,24 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision}: {
   
  </p>}
  {sharedSnapshot&&dailyPlan&&!snapshotError&&<CoachWeeklyCheckin active={active} today={coachToday} snapshot={sharedSnapshot} plan={dailyPlan} onCalendar={()=>onOpenCalendar()}/>}
+ {(!snapshotLoading||sharedSnapshot||snapshotError)&&
+  <CoachGlance active={active} onCalendar={()=>onOpenCalendar()} sharedSnapshot={snapshotError?null:sharedSnapshot} dailyPlan={snapshotLoading||snapshotError?null:dailyPlan} recoveryOnly compactToday={!!dailyBrief&&!snapshotLoading&&!snapshotError}>
+   <span/>
+  </CoachGlance>}
  {dailyBrief&&!snapshotLoading&&!snapshotError&&<CoachDailyBrief brief={dailyBrief}
   mood={coachMood(dailyPlan,coachToday)} onDecision={openCoachDecision} supplement={trainingAlternativeForDate(dailyPlan,coachToday)||(dailyPlan?.supplement?.suggestion?.date===coachToday&&dailyPlan.supplement.suggestion.mode==='existing-slot'?dailyPlan.supplement.suggestion:null)}
-  onReportSymptoms={()=>setHealthOpenToken(n=>n+1)}
   weather={<CoachTodayWeather active={active} snapshot={sharedSnapshot!} plan={dailyPlan!} onReport={setWeatherAnswer}/>}/>}
 
+ {dailyBrief&&!snapshotLoading&&!snapshotError&&completedRuns.length>0&&<section className="co-daily-followup" aria-label="Absolvierte Laufeinheiten">
+  <span className="co-eyebrow">TRAINING ERLEDIGT</span><h2>Lass uns deine Einheit analysieren.</h2>
+  {completedRuns.map(([id,name])=><button type="button" className="secondary" key={id} onClick={()=>onOpenSession(id)}>{name} analysieren <Icon name="arrow-up-right"/></button>)}
+ </section>}
+ {nextDay&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup" aria-label="Ausblick auf morgen">
+  <span className="co-eyebrow">MORGEN · {tomorrow.slice(8,10)}.{tomorrow.slice(5,7)}.</span><h2>{nextDay.title}</h2>
+  <p>{nextDay.minutes?nextDay.minutes+' Min. · ':''}{nextDay.reason}</p>
+  <p>Vorschau aus deinem aktuellen Plan. Nach neuen Daten und absolvierten Einheiten wird erneut bewertet.</p>
+  <button type="button" className="secondary" onClick={()=>onOpenCalendar(tomorrow)}>Im Kalender ansehen</button>
+ </section>}
 
  <ManualCycleCard active={active&&!snapshotLoading&&!snapshotError} coach onHealth={()=>onGo('health')}/>
  <HealthCoachContextCard active={active&&!snapshotLoading&&!snapshotError} today={coachToday} health={sharedSnapshot?.health.metrics} onHealth={()=>onGo('health')}/>
@@ -101,16 +141,15 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision}: {
   Lade deine Garmin-, Kalender- und Coach-Daten gemeinsam …</p>}
  {snapshotError&&<p className="co-data-note" role="status">
   Gemeinsamer Coach-Snapshot nicht vollständig erreichbar. Die einzelnen Bereiche prüfen ihre Daten separat.</p>}
- {(!snapshotLoading||sharedSnapshot||snapshotError)&&
-  <CoachGlance active={active} onCalendar={()=>onOpenCalendar()} sharedSnapshot={snapshotError?null:sharedSnapshot} dailyPlan={snapshotLoading||snapshotError?null:dailyPlan} recoveryOnly compactToday={!!dailyBrief&&!snapshotLoading&&!snapshotError}>
-   <span/>
-  </CoachGlance>}
- <div id="coach-ask" className="co-chat-space">
- {sharedSnapshot&&dailyPlan&&!snapshotLoading&&!snapshotError&&<AskCoachCard
-  active={active} today={coachToday} snapshot={sharedSnapshot} plan={dailyPlan} weather={weatherAnswer}
-  onDecision={openCoachDecision} onProgress={openProgressHistory}
-  onGoals={()=>onGo('goals')} onSymptoms={()=>setHealthOpenToken(n=>n+1)}/>}
- </div>
+ {askOpen&&active&&createPortal(<dialog id="coach-ask" ref={askDialog} className="co-dialog co-ask-dialog"
+  aria-label="Coach fragen" onClose={()=>{setAskOpen(false);askTrigger.current?.focus()}}
+  onClick={event=>{if(event.target===event.currentTarget)closeAskCoach()}}>
+   <div className="co-dialog-head"><strong>Coach fragen</strong><button type="button" autoFocus className="co-dialog-close" aria-label="Coach-Fragen schließen" onClick={closeAskCoach}>×</button></div>
+   {sharedSnapshot&&dailyPlan&&!snapshotLoading&&!snapshotError?<AskCoachCard
+    active={active} today={coachToday} snapshot={sharedSnapshot} plan={dailyPlan} weather={weatherAnswer}
+    onDecision={()=>{closeAskCoach();openCoachDecision()}} onProgress={()=>{closeAskCoach();openProgressHistory()}}
+    onGoals={()=>{closeAskCoach();onGo('goals')}} onSymptoms={()=>{closeAskCoach();setHealthOpenToken(n=>n+1)}}/>:<p role="status">Die Coach-Daten werden aktualisiert. Bitte erneut versuchen.</p>}
+ </dialog>,document.body)}
  {weightOpen&&createPortal(<div className="co-dialog-backdrop"
    onPointerDown={event=>{if(event.currentTarget===event.target)setWeightOpen(false)}}>
    <div className="co-dialog" role="dialog" aria-modal="true" aria-label="Gewicht speichern">

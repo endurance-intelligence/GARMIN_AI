@@ -47,6 +47,21 @@ export function matchOneGarminActivity(garmin,remote){
  })
  return matches.length===1?matches[0]:null
 }
+// Only supplemental values already returned for this uniquely matched activity.
+// Missing, nonnumeric or implausible fields are unknown, never zero-filled.
+export function supplementalActivityContext(raw,match){
+ const field=(key,min,max)=>{
+  const v=raw?.[key]??match?.[key]
+  return typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max?rounded(v):null
+ }
+ const day=isoDay(match?.start_date_local)
+ return {activityDate:/^\d{4}-\d{2}-\d{2}$/.test(day)?day:null,
+  elevationGainM:field('total_elevation_gain',0,20000),
+  movingSeconds:field('moving_time',1,604800),
+  elapsedSeconds:field('elapsed_time',1,604800),
+  weatherTemperatureC:field('average_weather_temp',-70,65),
+  weatherWindMps:field('average_wind_speed',0,100)}
+}
 export function activityEvidence(match,detail){
  if(!match)return null
  const raw=detail&&typeof detail==='object'?detail:match
@@ -58,6 +73,7 @@ export function activityEvidence(match,detail){
  return {matched:true,load:safeLoad,intensity:inRange(intensity,0,5)?rounded(intensity):null,
   decoupling:inRange(decoupling,-80,80)?rounded(decoupling):null,
   hrZoneSeconds:timeZones.length&&timeZones.every(v=>v!==null&&v>=0)?timeZones:[],
+  context:supplementalActivityContext(raw,match),
   source:'Intervals.icu · eindeutig zu Garmin zugeordnet'}
 }
 export function coachIntervalsNote(result,mode){

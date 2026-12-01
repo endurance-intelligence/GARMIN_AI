@@ -5,3 +5,10 @@
 .health-sleep-summary{max-width:680px;margin:12px 0 20px}
 
 .health-freshness{margin:10px 0;padding:10px 12px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:12px;font-size:.88rem}.health-freshness summary{cursor:pointer;font-weight:600}.health-freshness ul,.manual-cycle-card ul,.cycle-summary ul{padding-left:1.2rem}.manual-cycle-card h3 small{font-weight:400;opacity:.7}.cycle-summary{font-size:.9rem}.manual-cycle-card li button{margin-left:8px}.manual-cycle-card fieldset{min-width:0}
+
+/* P9: consistent full-width health sections and responsive metric cards. */
+.health-dashboard .health-section{min-width:0;margin:20px 0;padding:clamp(12px,2vw,24px);border:1px solid var(--line,rgba(127,127,127,.25));border-radius:16px}
+.health-dashboard .health-section>h2{margin:0 0 10px}.health-dashboard .health-coach-evidence>strong{display:block;font-size:1.15rem}.health-dashboard .health-coach-evidence>details{margin:10px 0}.health-dashboard .health-coach-evidence>button{margin-top:12px}.health-dashboard .health-profile-settings{margin-top:16px}.health-dashboard .health-profile-settings>summary{cursor:pointer;font-weight:600;padding:10px 0}.health-dashboard .health-profile-card,.health-dashboard .health-sleep-summary,.health-dashboard .sync-center.sync-center-weight{max-width:none;width:100%;box-sizing:border-box}.health-dashboard .health-history-chart{max-width:none}.health-dashboard .health-metric-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr))}.health-dashboard .health-metric-grid article{overflow-wrap:anywhere}.health-dashboard .health-profile-card{margin-bottom:0}.health-dashboard .manual-cycle-card{max-width:none;box-sizing:border-box}
+@media(max-width:600px){.health-dashboard .health-section{margin:12px 0;padding:12px}.health-dashboard .health-metric-grid{grid-template-columns:minmax(0,1fr);gap:10px}}
+
+.health-dashboard .health-recovery-evidence>strong{display:block;font-size:1.15rem}.health-dashboard .health-recovery-evidence>details{margin:10px 0}.health-dashboard .health-recovery-evidence>button{margin-top:12px}

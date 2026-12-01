@@ -1,7 +1,12 @@
 import {CoachAvatar} from './CoachAvatar'
 import type {RecoveryAdvice} from '../lib/coachRecoveryAdvice.mjs'
 import '../styles/coach-glance.css'
-export function CoachRecoverySummary({guidance,narrative,onDetails}:{guidance:RecoveryAdvice;narrative?:string;onDetails?:()=>void}){
+export function CoachRecoverySummary({guidance,narrative,onDetails,compact=false}:{guidance:RecoveryAdvice;narrative?:string;onDetails?:()=>void;compact?:boolean}){
+ if(compact)return <div className="health-recovery-evidence" aria-label="Gemeinsame Coach-Einschätzung">
+  <strong>{guidance.title}</strong>{guidance.evidence&&<p>{guidance.evidence}</p>}
+  <details><summary>Grundlage der Einschätzung</summary><p>{guidance.advice}</p><p>{guidance.planText}</p></details>
+  {onDetails&&<button type="button" className="secondary" onClick={onDetails}>Zum Morgencheck</button>}
+ </div>
  return <div className="co-recovery-insight" aria-label="Gemeinsame Coach-Einschätzung">
   <CoachAvatar health mood={guidance.level==='pause'||guidance.level==='caution'?'focused':guidance.level==='balanced'?'friendly':'supportive'}/>
   <div className="co-recovery-coach-copy">

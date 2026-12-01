@@ -16,7 +16,8 @@ type Zones={hrZones:number[];paceZones:number[];lthr:number|null;thresholdPace:n
 type LoadComparison={available:boolean;reason?:string;load?:number;median?:number;ratio?:number;
  category?:'higher'|'lower'|'usual';count?:number;weekCount?:number;windowDays?:number}
 type CoachFinding={label:string;category:'higher'|'lower'|'usual';text:string;daysToRace?:number|null}
-type Extra={connected:boolean;zones:Zones|null;activity:{load:number|null;hrZoneSeconds:number[]}|null;
+type SupplementalContext={activityDate:string|null;elevationGainM:number|null;movingSeconds:number|null;elapsedSeconds:number|null;weatherTemperatureC:number|null;weatherWindMps:number|null}
+type Extra={connected:boolean;zones:Zones|null;activity:{load:number|null;hrZoneSeconds:number[];context?:SupplementalContext}|null;
  loadContext?:{activity:LoadComparison|null;activityFinding:CoachFinding|null;historyAvailable:boolean}}
 export type SessionZoneSummary={activityId:string;lowShare:number;valid:number;reference:PurposeZoneReference|null}
 const decimal=(n:number)=>n.toLocaleString('de-DE',{maximumFractionDigits:1})
@@ -78,6 +79,15 @@ export function SessionVisualInsights({active,activityId,samples,activityDate,av
  const hasOpenPaceZone=zones?.paceZones?.some(x=>x>=250)||false
  const trainingLoad=typeof extra?.activity?.load==='number'&&Number.isFinite(extra.activity.load)&&extra.activity.load>=0?
   extra.activity.load:null
+ const supplemental=extra?.activity?.context
+ const supplementalRows:[string,number|null|undefined,string][]=[
+  ['Höhenmeter',supplemental?.elevationGainM,'m'],
+  ['Bewegungszeit',supplemental?.movingSeconds==null?null:supplemental.movingSeconds/60,'min'],
+  ['Gesamtzeit',supplemental?.elapsedSeconds==null?null:supplemental.elapsedSeconds/60,'min'],
+  ['Historische Temperatur',supplemental?.weatherTemperatureC,'°C'],
+  ['Historischer Wind',supplemental?.weatherWindMps==null?null:supplemental.weatherWindMps*3.6,'km/h']
+ ]
+ const knownSupplemental=supplementalRows.filter(row=>typeof row[1]==='number'&&Number.isFinite(row[1]))
  const comparison=extra?.loadContext?.activity
  const finding=extra?.loadContext?.activityFinding
  const personalLoad=comparison?.available===true&&typeof comparison.median==='number'&&
@@ -128,6 +138,12 @@ export function SessionVisualInsights({active,activityId,samples,activityDate,av
    </p>}
   {!loading&&!availability.coach&&!availability.intervals&&
    <p className="sv-state">Detailgrafiken sind momentan nicht abrufbar. Das Coach-Fazit oben bleibt davon unabhängig.</p>}
+  {knownSupplemental.length>0&&<article className="sv-panel" aria-label="Historischer Intervals-Zusatzkontext">
+   <h4>Ergänzende Strecken- und Wetterdaten</h4>
+   <p className="sv-note">Intervals.icu · eindeutig zu diesem Lauf zugeordnet{supplemental?.activityDate?' · '+supplemental.activityDate:''}. Historische Zusatzdaten, keine aktuelle Vorhersage. Garmin bleibt Primärquelle.</p>
+   <dl>{knownSupplemental.map(([label,value,unit])=><div key={label}><dt>{label}</dt><dd>{decimal(value!)} {unit}</dd></div>)}</dl>
+   <p className="sv-note">Nicht verfügbare Werte werden nicht geschätzt. Die Belastung wird nicht doppelt gezählt.</p>
+  </article>}
   {splits.length>0&&<article className="sv-panel">
    <div className="sv-heading">
     <div><span className="sv-eyebrow">GARMIN FIT / ABSCHNITTE</span>

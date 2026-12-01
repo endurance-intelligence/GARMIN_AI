@@ -38,7 +38,12 @@ test('progress, goal and memory handle missing evidence honestly',()=>{
 })
 test('embedded only in valid shared snapshot, no new network or storage',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
- assert.match(read('src/pages/CoachPage.tsx'),/sharedSnapshot&&dailyPlan&&!snapshotLoading&&!snapshotError&&<AskCoachCard/)
+ const page=read('src/pages/CoachPage.tsx')
+ assert.match(page,/sharedSnapshot&&dailyPlan&&!snapshotLoading&&!snapshotError\?<AskCoachCard/)
+ assert.equal([...page.matchAll(/<AskCoachCard\b/g)].length,1)
+ assert.match(page,/askOpen&&active&&createPortal\(<dialog id="coach-ask"/)
+ assert.match(page,/dialog\.showModal\(\)/)
+ assert.match(page,/onClose=\{\(\)=>\{setAskOpen\(false\);askTrigger\.current\?\.focus\(\)\}\}/)
  for(const p of ['src/lib/askCoach.mjs','src/components/AskCoachCard.tsx'])
   assert.doesNotMatch(read(p),/fetch\(|localStorage|\.insert\(|\.upsert\(/)
 })

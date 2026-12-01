@@ -14,11 +14,16 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  const hardFeedback=recentFeedback&&feedback.qualityCaution===true
  const race=currentPlan?.autoRaceRecovery
  const raceCaution=!!race&&race.recoveryCaution===true
- const exhausted=finite(currentPlan?.reportedExhaustion)&&currentPlan.reportedExhaustion>=7
+ const exhausted=!!currentPlan?.checkedRecently&&finite(currentPlan?.reportedExhaustion)&&currentPlan.reportedExhaustion>=7
  const blocked=!!context?.blocked_periods?.some(b=>b.start<=today&&b.end>=today)
  const sick=context?.illness_state==='sick'||currentPlan?.ill||day?.kind==='illness'
  const returning=context?.illness_state==='returning'||currentPlan?.returning||day?.kind==='return_easy'
- const reasons=[]
+ const reasons=(currentPlan?.recoveryEvidence?.date===today?currentPlan.recoveryEvidence.objective:risk.evidence).map(e=>e.text)
+ const missing=(currentPlan?.recoveryEvidence?.date===today?currentPlan.recoveryEvidence.missingMorning:risk.missingMorning).map(k=>({hrv_ms:'HRV',sleep_seconds:'Schlaf',resting_heart_rate:'Ruhepuls'})[k]||k)
+ const missingText=missing.length?'Für heute fehlen '+missing.join(', ')+'.'+(latest?.metric_date?' Letzter Morgenwert: '+latest.metric_date+'.':''):''
+ if(missingText)reasons.push(missingText)
+ if(currentPlan?.checkedRecently&&finite(currentPlan.reportedExhaustion)&&currentPlan.reportedExhaustion<4&&!race?.check?.warning)reasons.push('Dein Erholungs-Check ist positiv ('+currentPlan.reportedExhaustion+'/10).')
+ if(currentPlan?.raceReturn?.active&&currentPlan.raceReturn.reason)reasons.push(currentPlan.raceReturn.reason)
  if(longTerm.summary)reasons.push(longTerm.summary)
  if(sleepQuality.text)reasons.push(sleepQuality.text)
  if(lowSleep)reasons.push(fmt(Math.abs(sleep.difference)/60)+' Minuten weniger Schlaf als üblich.')
@@ -35,7 +40,7 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  if(rising)reasons.push('Der jüngste Sieben-Tage-Laufumfang ist gegenüber den sieben Tagen davor deutlich gestiegen.')
  if(poorFeedback||hardFeedback)reasons.push('Deine jüngsten Garmin-Bewertungen zeigen hohe Anstrengung oder schwaches Gefühl.')
  if(raceCaution||exhausted)reasons.push('Die aktuelle Wettkampf-/Erholungsphase erfordert zusätzliche Rücksicht.')
- const evidence=reasons.join(' ')
+ const evidence=[...new Set(reasons)].join(' ')
  // Speak in short, grounded sentences. Never forward internal planner prose.
  const plain=[]
  if(fresh){
@@ -63,8 +68,11 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  if(day?.decision==='declined'&&!day.selectedGroup)return result('rest','Heute bleibt frei.','Du hast den Coach-Vorschlag abgelehnt.','Nichts nachholen.')
  if(completed||day?.kind==='completed')return result('rest','Für heute genug getan.',why('Dein Training ist bereits erledigt.',1),'Trinken, essen, erholen. Keine Extra-Einheit.')
  if(longTerm.severeLow)return result('caution','Anhaltend ungewöhnlich niedrige HRV.','Deine HRV ist seit vielen Tagen deutlich niedriger als früher. Das würde ich nicht einfach als normal abhaken.','Keine harte oder lange Einheit. Lass die Ursache abklären.')
- if(day?.selectedGroup?.advice==='skip')return result('caution',day.selectedGroup.title+' steht an – heute lieber auslassen.',why(raceRest?'Du bist noch in der Wettkampferholung.':'Du hast zugesagt, aber ich rate aktuell von der Teilnahme ab.'),'Deine Zusage ist keine Trainingsfreigabe. Keine intensive Belastung.')
- if(!fresh||comparable<2||!currentPlan||!day)return result('limited','Mir fehlen noch Daten.',!fresh?'Für heute habe ich noch keine aktuellen Morgenwerte.':comparable<2?'Ich kenne deinen Normalbereich noch nicht gut genug.':'Ich kenne deinen heutigen Trainingsplan gerade nicht.','Nichts erzwingen. Erst die Daten prüfen und auf dein Gefühl hören.')
+ if(day?.selectedGroup?.advice==='skip'){
+  const cause=currentPlan.personalRecovery?.reason||currentPlan.raceReturn?.active&&currentPlan.raceReturn.reason||missingText||plain.join(' ')||currentPlan.attentionText||day.reason||'Der bestätigte Gruppentermin widerspricht der aktuellen vorsichtigen Tagesempfehlung.'
+  return result('caution',day.selectedGroup.title+' steht an – heute lieber auslassen.',cause,'Deine Zusage bleibt bestehen, ist aber keine Trainingsfreigabe. Keine intensive Belastung; mit neuen Daten oder morgen erneut prüfen.')
+ }
+ if(risk.limited||!currentPlan||!day)return result('limited','Mir fehlen noch Daten.',missingText||(!fresh?'Für heute habe ich noch keine aktuellen Morgenwerte.':comparable<2?'Ich kenne deinen Normalbereich noch nicht gut genug.':'Ich kenne deinen heutigen Trainingsplan gerade nicht.'),'Nichts erzwingen. Erst die Daten prüfen und auf dein Gefühl hören.')
  const combined=mainCount>=2||(mainCount>=1&&(persistent||weekHrv||weekPulse||weekSleep||((elevatedStress||lowBattery)&&!lowHrv)||rising||risingMinutes||hardFeedback))
  const strong=combined||longTerm.persistentLow||poorFeedback||raceCaution||exhausted||day.selectedGroup?.advice==='skip'
  const protectedDay=['recovery','mobility','gym','illness','blocked','return_easy','rest'].includes(day.kind)||day.qualityBlocked||day.selectedGroup?.advice==='easy'||returning
