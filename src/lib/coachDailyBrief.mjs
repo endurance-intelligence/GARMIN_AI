@@ -14,7 +14,7 @@ const tidy=(s,max=450)=>typeof s==='string'?s.replace(/[\u0000-\u001F\u007F]/g,'
 
 const messages={
  illness:['TRAININGSPAUSE','Beschwerden haben Vorrang.',
-  'Heute pausieren. Beschwerden bei Bedarf aktualisieren.'],
+  'Pause beibehalten. Heute nicht trainieren; Beschwerden bei Bedarf aktualisieren.'],
  blocked:['NICHT VERFÜGBAR','Deine Verfügbarkeit hat Vorrang.',
   'Kein Training nachholen. Prüfe deinen Kalender nur bei Bedarf.'],
  recovery:['REGENERATION','Erholung ist heute der Trainingsplan.',
