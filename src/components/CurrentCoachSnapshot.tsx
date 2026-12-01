@@ -17,7 +17,10 @@ export function CurrentCoachSnapshot({active,children}:{active:boolean;children:
  useEffect(()=>{
   const update=()=>{setToday(berlinToday());setRevision(n=>n+1)}
   const visibility=()=>{if(document.visibilityState==='visible')update()}
-  const events=['garmin-ai-weekly-choice-changed','garmin-ai-coach-changed','garmin-ai-training-history-changed']
+  // The automatic current-week archive is a derived output of this snapshot.
+  // Its save notification refreshes the history view only; listening here
+  // would unmount the archive and trigger another save on every reload.
+  const events=['garmin-ai-weekly-choice-changed','garmin-ai-coach-changed']
   for(const name of events)window.addEventListener(name,update)
   document.addEventListener('visibilitychange',visibility)
   return ()=>{for(const name of events)window.removeEventListener(name,update);document.removeEventListener('visibilitychange',visibility)}
