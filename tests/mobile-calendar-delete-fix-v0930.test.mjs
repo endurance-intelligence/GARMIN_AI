@@ -16,7 +16,7 @@ test('expired ORC/football options disappear from board, past participation rema
  assert.match(options,/rows\.filter\(row=>!selectedDate\|\|row\.date===selectedDate\)/)
  assert.match(options,/!old&&!completed&&!loading/)
  assert.match(options,/date<today\)return/)
- assert.match(board,/completedWeeklyOption\(x,day,acts\)/)
+ assert.match(board,/completedWeeklyOption\(x,day,acts,options\)/)
 })
 test('failed remote delete never strands user in the GARMIN_AI calendar',()=>{
  assert.match(remote,/input\.action==='delete_published'\|\|input\.action==='cleanup_published'/)
