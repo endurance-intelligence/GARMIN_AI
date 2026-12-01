@@ -144,8 +144,8 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
  async function localImageSelected(file:File|null){
   if(!file)return
   if(!['image/jpeg','image/png','image/webp'].includes(file.type)||
-    file.size<1000||file.size>8_000_000){
-   setError('Bitte JPG, PNG oder WebP unter 8 MB auswählen.')
+    file.size<1000||file.size>2_450_000){
+   setError('Bitte JPG, PNG oder WebP bis 2,45 MB auswählen, damit das Original unverändert gespeichert werden kann.')
    return
   }
   if(!canStartNew())return
@@ -388,8 +388,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    </div>
    {localBusy&&<p className="wa-ocr-progress" role="status">{ocrProgress}</p>}
    <p className="wa-hint">Kostenlose Texterkennung auf deinem Gerät – ohne API-Guthaben.
-    Nur geprüfte Trainingsdaten und der Bild-Fingerabdruck werden im privaten
-    Archiv gespeichert. Die benötigte OCR-Software wird beim ersten Import geladen.</p>
+    Nur nach deiner ausdrücklichen Freigabe wird das vollständige Originalbild mit den geprüften Trainingsdaten in beiden privaten Bibliotheken gespeichert. Die benötigte OCR-Software wird beim ersten Import geladen.</p>
    {configured&&<details className="wa-paid-alternative">
     <summary>Optional: externe KI-Bildanalyse (kostenpflichtige API)</summary>
     <p>Diese Option sendet das Bild an OpenAI und benötigt verfügbares API-Guthaben.</p>
