@@ -5,7 +5,7 @@
 import {QUALITY_SESSION} from '../../../src/lib/qualityWorkout.mjs'
 const plans={
  intervals:{min:QUALITY_SESSION.minutes,max:QUALITY_SESSION.minutes,label:'Kontrollierte Intervalle'},
- easy:{min:20,max:60,label:'Locker'},
+ easy:{min:15,max:60,label:'Locker'},
  long:{min:35,max:150,label:'Langer ruhiger Lauf'},
  return_easy:{min:10,max:30,label:'Wiedereinstieg locker'}
 }

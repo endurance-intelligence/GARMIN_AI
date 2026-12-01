@@ -1,3 +1,4 @@
+import {planningAthleteProfile,athleteAllowsSport,athleteRunDays,athleteSessionCap,athleteQualityAllowed,applyAthleteLimits,applyAthleteCrossPreferences} from './athleteProfile.mjs'
 import {analyzeArchivedWeeks,applyArchivedWeekLearning} from './archivedWeekLearning.mjs'
 import {buildLongTermCoachPlan} from './coachLongTermPlan.mjs'
 import {buildWeeklyBudget,replacementImpact,protectRhythmReplacements,allocateWeeklyRunning} from './weeklyTraining.mjs'
@@ -52,6 +53,8 @@ const checkSignal=(metrics,metric,min,max,latestDay)=>{
 }
 export function buildSevenDayCoach(input){
  const today=input.today
+ const athlete=planningAthleteProfile(input.life?.athleteProfile)
+ const runDays=athleteRunDays(athlete,today,input.boards||[])
  // Coach preview defaults to the next seven days. Calendar may explicitly
  // request another visible ISO week without changing today's health baseline.
  const windowStart=input.startDate||today
@@ -478,10 +481,10 @@ export function buildSevenDayCoach(input){
    return make(day,'easy','Optionaler Ersatzlauf · 30 Min. locker',30,
     option.title+' wurde abgesagt oder ausgelassen. Wenn du an diesem Tag tatsächlich Zeit hast, sind 30 Minuten locker eine mögliche Alternative. Keine verlorenen Kilometer nachholen, kein Ersatzintervall und kein zusätzlicher Termin ohne deine Freigabe.')
   }
-  if(weekday(day)===7&&valid(nowKm)&&nowKm>=25)
+  if(runDays.includes(weekday(day))&&weekday(day)===7&&valid(nowKm)&&nowKm>=25)
    return make(day,'long','Langer lockerer Lauf · 60–75 Min.',65,
     'Ausdauerreiz bei stabilem Verlauf; nur wenn du dich gut fühlst, keine Nachholung versäumter Kilometer.')
-  if([2,4,7].includes(weekday(day)))
+  if(runDays.includes(weekday(day)))
    return make(day,'easy','Lockerer Lauf · 35–50 Min.',40,
     'Aerober Grundlagenreiz; Sprechtest und Herzfrequenz wichtiger als Pace.')
   if(weekday(day)===5&&!input.life?.trainingRhythm)return make(day,'mobility','Stabi / Mobility · 20 Min.',20,
@@ -571,10 +574,12 @@ export function buildSevenDayCoach(input){
     'kein bestehender Kalendertermin und keine Garmin-Daten wurden geändert.'}
  })
  const weekAdjusted=items.some(d=>d.title.startsWith('Wochenrückblick · '))
- const adapted=applyRecentCoachImpact(items,recentImpact,{today,raceDate,ill,returning,postIllness,protectedPhase:returnProtected||structuredCaution,otherAdjustment:weekAdjusted})
+ const athleteContext={today,boards:input.boards,plans,options,choices}
+ const initialPersonalDays=applyAthleteLimits(items,athlete,athleteContext)
+ const adapted=applyRecentCoachImpact(initialPersonalDays,recentImpact,{today,raceDate,ill,returning,postIllness,protectedPhase:returnProtected||structuredCaution,otherAdjustment:weekAdjusted})
  if(adapted.impact.latest)flags.push('Letzte passende Coach-Einheit: '+
   adapted.impact.evidence+' '+adapted.impact.reason+' '+adapted.impact.message)
- const volume=analyzeAdaptiveVolume({today,history:fourWeekReview,goal,
+ const volume=analyzeAdaptiveVolume({today,history:fourWeekReview,goal,athlete,
   ill,returning,postIllness,symptoms:!!input.symptoms,caution:caution||hardCross||returnProtected,feedbackCaution,
   trendReducing,trendShortening,observationLimited,
   recentImpactEffect:weekAdjusted?'shortened':adapted.impact.effect})
@@ -582,9 +587,10 @@ export function buildSevenDayCoach(input){
  // all race/health guards, but never add volume while waiting for a new goal or holding fitness.
  const archivedLearning=analyzeArchivedWeeks({today,boards:input.boards,revisions:input.life?.weekRevisions})
  const guardedVolume=archivedLearning.caution&&volume.status==='progress'?{...volume,status:'maintain',changeMinutes:0,title:'Wochenhistorie: Umfang halten',reason:archivedLearning.summary}:volume
- const effectiveVolume=trainingGoalMode.mode!=='race'&&raceDate&&guardedVolume.status==='progress'?
+ const profileMaintain=athlete&&athlete.goal==='fitness'&&trainingGoalMode.mode!=='race'
+ const effectiveVolume=(profileMaintain||trainingGoalMode.mode!=='race'&&raceDate)&&guardedVolume.status==='progress'?
   {...volume,status:'maintain',title:'Trainingsniveau beibehalten',changeMinutes:0,
-   reason:trainingGoalMode.mode==='maintenance'?'Fit halten · '+trainingGoalMode.weeklyKm+' km/Woche als Richtwert. Keine automatische Umfangssteigerung.':'Wettkampf vorbei. Erst neues Ziel oder Trainingsniveau wählen.'}:guardedVolume
+   reason:profileMaintain?'Dein Ziel ist Fitness erhalten. Keine automatische Umfangssteigerung.':trainingGoalMode.mode==='maintenance'?'Fit halten · '+trainingGoalMode.weeklyKm+' km/Woche als Richtwert. Keine automatische Umfangssteigerung.':'Wettkampf vorbei. Erst neues Ziel oder Trainingsniveau wählen.'}:guardedVolume
  const volumeStep=returnProtected||structuredCaution||weekAdjusted||adapted.impact.effect==='shortened'?{days:adapted.days,appliedDate:null}:applyAdaptiveVolume(adapted.days,effectiveVolume,{today})
  if(volumeStep.appliedDate)flags.push('Adaptive Umfangssteuerung ('+
   volumeStep.appliedDate+'): '+volume.reason)
@@ -606,10 +612,11 @@ export function buildSevenDayCoach(input){
  else if(typeCaution)flags.push('Coach-Lernschleife: Wiederholt hohe Belastung bei geplanten lockeren oder langen Läufen; keine zusätzliche Umfangssteigerung.')
  const learned=applyArchivedWeekLearning(toleranceStep.days,archivedLearning,{today,protectedPhase:returnProtected||ill||returning||postIllness||!!input.symptoms||caution||feedbackCaution||trendReducing||trendShortening||observationLimited||hardCross||(raceOffset!==null&&raceOffset>=-14&&raceOffset<=21)||(recentRaceOffset!==null&&recentRaceOffset>=-14&&recentRaceOffset<=0),otherAdjustment:allowWeekAdjustment||adapted.impact.effect==='shortened'||!!volumeStep.appliedDate||!!toleranceStep.appliedDate})
  if(archivedLearning.caution)flags.push(archivedLearning.summary+(learned.appliedDate?' Nächster offener Lauf am '+learned.appliedDate+' um fünf Minuten verkürzt.':''))
- const polarized=applyPolarizedGuidance(learned.days,{
+ const personalDays=applyAthleteLimits(learned.days,athlete,athleteContext)
+ const polarized=applyPolarizedGuidance(personalDays,{
   today,raceDate,ill,returning,postIllness,caution,
   feedbackCaution,trendReducing,observationLimited,
-  qualityLocked:archivedLearning.caution||garminPerception.qualityCaution||fourWeekReview.qualityCaution||typeCaution||hardCross||returnProtected||
+  qualityLocked:archivedLearning.caution||garminPerception.qualityCaution||fourWeekReview.qualityCaution||typeCaution||hardCross||returnProtected||!athleteQualityAllowed(athlete)||
    (recentRaceOffset!==null&&recentRaceOffset>=-14&&recentRaceOffset<0),
   boards:input.boards,feedback:life.post_workout_feedback
  })
@@ -620,16 +627,21 @@ export function buildSevenDayCoach(input){
  const raceDates=[raceDate,recoveryRaceDate,...history.map(g=>g.race_date)].filter(Boolean)
  const budgetFor=(weekDays,date)=>buildWeeklyBudget({today,start:coachMonday(date),days:weekDays,boards:input.boards,plans,roadmap:roadmap.weeks,protectedPhase:supplementInput.protectedPhase||hardCross,raceDates,rhythm:input.life?.trainingRhythm})
  const rhythmProposed=applyTrainingRhythm(polarized.days,input.life?.trainingRhythm,{today,protectedPhase:supplementInput.protectedPhase||hardCross,qualityDay:polarized.qualityDay,evidence:crossEvidence.rows,equipment:input.life?.equipmentProfile,options,choices})
- const rhythmAdjusted=protectRhythmReplacements(polarized.days,rhythmProposed,budgetFor)
- const allocation=allocateWeeklyRunning(rhythmAdjusted,budgetFor,{today,protectedPhase:supplementInput.protectedPhase||hardCross,volumeStatus:effectiveVolume.status,alreadyAdjusted:weekAdjusted||adapted.impact.effect==='shortened'||!!volumeStep.appliedDate||!!toleranceStep.appliedDate||!!learned.appliedDate})
+ const rhythmProtected=protectRhythmReplacements(polarized.days,rhythmProposed,budgetFor)
+ const crossProposed=applyAthleteCrossPreferences(rhythmProtected,athlete,{today,protectedPhase:supplementInput.protectedPhase||hardCross,equipment:input.life?.equipmentProfile,rhythm:input.life?.trainingRhythm,evidence:crossEvidence.rows,qualityDay:polarized.qualityDay})
+ const rhythmAdjusted=applyAthleteLimits(crossProposed,athlete,athleteContext)
+ const allocation=allocateWeeklyRunning(rhythmAdjusted,budgetFor,{today,protectedPhase:supplementInput.protectedPhase||hardCross,volumeStatus:effectiveVolume.status,maxMinutes:athlete?athleteSessionCap(athlete):60,alreadyAdjusted:weekAdjusted||adapted.impact.effect==='shortened'||!!volumeStep.appliedDate||!!toleranceStep.appliedDate||!!learned.appliedDate})
  const clubWeeks=[...new Set([coachMonday(today),...allocation.days.map(d=>coachMonday(d.date))])].map(start=>clubQualityWeek({today,start,options,choices,days:allocation.days,boards:input.boards,plans})).filter(Boolean)
  const clubWeek=clubWeeks.find(w=>w.start===coachMonday(today))
  const standalone=clubWeek?proposeClubReplacement(allocation.days,{today,week:clubWeek,boards:input.boards,plans,archive:input.life?.workoutArchive,roadmap:roadmap.weeks,budget:budgetFor(allocation.days,today),protectedPhase:supplementInput.protectedPhase||hardCross||!!volumeStep.appliedDate||!!toleranceStep.appliedDate||allocation.changes.length>0,volumeStatus:effectiveVolume.status}):proposeStandaloneQuality(allocation.days,{today,boards:input.boards,plans,roadmap:roadmap.weeks,budget:budgetFor(allocation.days,today),polarized,protectedPhase:supplementInput.protectedPhase||hardCross||!!volumeStep.appliedDate||!!toleranceStep.appliedDate||allocation.changes.length>0,volumeStatus:effectiveVolume.status})
- const candidateDate=standalone.date||polarized.qualityDay
- const qualityDays=clubWeek?applyClubQuality(standalone.days,{today,weeks:clubWeeks,roadmap:roadmap.weeks,protectedPhase:supplementInput.protectedPhase||hardCross,boards:input.boards}):protectQualitySlots(standalone.days,plans,roadmap.weeks,{today,qualityDay:candidateDate})
+ const finalPersonalDays=applyAthleteLimits(standalone.days,athlete,athleteContext)
+ const proposedQualityDate=standalone.date||polarized.qualityDay
+ const candidateDate=!athlete||finalPersonalDays.some(d=>d.date===proposedQualityDate&&d.kind!=='recovery')?proposedQualityDate:null
+ const actualStandaloneDate=athlete?(finalPersonalDays.some(d=>d.date===standalone.date&&d.kind==='intervals')?standalone.date:null):standalone.date
+ const qualityDays=clubWeek?applyClubQuality(finalPersonalDays,{today,weeks:clubWeeks,roadmap:roadmap.weeks,protectedPhase:supplementInput.protectedPhase||hardCross,boards:input.boards}):protectQualitySlots(finalPersonalDays,plans,roadmap.weeks,{today,qualityDay:candidateDate})
  const qualitySuppressed=qualityDays.some(d=>d.date===candidateDate&&d.qualitySlotBlocked)
- const effectiveQualityDay=clubWeek?(standalone.date||qualityDays.find(d=>d.date>=today&&d.clubQualitySlot&&d.qualityIntent&&!d.qualityBlocked)?.date||null):qualitySuppressed?null:candidateDate
- const methodMessage=clubWeek?(standalone.date?'Beide ORC-Track-Termine entfallen: Ersatzqualität zur Freigabe.':clubWeek.bothSkipped?'Beide ORC-Track-Termine entfallen. Aktuell kein sicherer Ersatzslot belegt.':'ORC Track Dienstag und Samstag als reguläre Qualitätsreize berücksichtigen; keine zusätzlichen Intervalle bei offenen oder bestätigten Terminen.'):qualitySuppressed?'Kein weiterer harter Reiz: vorhandene Qualitätseinheit oder Wochenphase hat Vorrang.':standalone.date?'Kontrollierte Einzelintervalle statt eines lockeren Laufs; Freigabe erforderlich.':polarized.message
+ const effectiveQualityDay=clubWeek?(actualStandaloneDate||qualityDays.find(d=>d.date>=today&&d.clubQualitySlot&&d.qualityIntent&&!d.qualityBlocked)?.date||null):qualitySuppressed?null:candidateDate
+ const methodMessage=clubWeek?(actualStandaloneDate?'Beide ORC-Track-Termine entfallen: Ersatzqualität zur Freigabe.':clubWeek.bothSkipped?'Beide ORC-Track-Termine entfallen. Aktuell kein sicherer Ersatzslot belegt.':'ORC Track Dienstag und Samstag als reguläre Qualitätsreize berücksichtigen; keine zusätzlichen Intervalle bei offenen oder bestätigten Terminen.'):qualitySuppressed?'Kein weiterer harter Reiz: vorhandene Qualitätseinheit oder Wochenphase hat Vorrang.':actualStandaloneDate?'Kontrollierte Einzelintervalle statt eines lockeren Laufs; Freigabe erforderlich.':polarized.message
  flags.push('Trainingsmethode: polarisiert (überwiegend locker; harte Reize gezielt, keine starre Quote). '+methodMessage)
  const rhythmDays=qualityDays.map(day=>{
   if(day.date<today||day.clubQualitySlot)return day
@@ -638,7 +650,7 @@ export function buildSevenDayCoach(input){
   return intent?{...day,qualityIntent:intent,qualityBlocked:day.kind==='existing'&&(supplementInput.protectedPhase||hardCross||polarized.status==='protected'||polarized.status==='recover')}:day
  })
  const weeklyBudgets=[...new Set([coachMonday(today),...rhythmDays.map(d=>coachMonday(d.date))])].map(start=>{const b=budgetFor(rhythmDays,start),w=clubWeeks.find(x=>x.start===start);if(!b||!w)return b;const active=d=>d>=today&&d>=w.start&&d<=w.end&&!w.actualDates.includes(d);const planned=new Set([...plans.filter(p=>active(p.training_date)&&savedQualityIntent(p)==='planned').map(p=>p.training_date),...rhythmDays.filter(d=>active(d.date)&&d.qualityIntent==='planned').map(d=>d.date)]);const candidates=new Set([...plans.filter(p=>active(p.training_date)&&savedQualityIntent(p)==='candidate').map(p=>p.training_date),...rhythmDays.filter(d=>active(d.date)&&d.qualityIntent==='candidate'&&!d.qualityBlocked).map(d=>d.date)]);return {...b,qualityActual:w.actual,qualityPlanned:planned.size,qualityCandidates:candidates.size,trackSlots:w.slots}})
- const unfilteredAlternatives=buildDailyTrainingAlternatives({...supplementInput,days:rhythmDays})
+ const unfilteredAlternatives=buildDailyTrainingAlternatives({...supplementInput,days:rhythmDays}).filter(a=>!athlete||athleteAllowsSport(athlete,a.kind)&&a.minutes<=athlete.sessionMinutes)
  const alternatives=unfilteredAlternatives.flatMap(a=>{
   const original=rhythmDays.find(d=>d.date===a.date)
   // Non-running replacements do not remove any forecast running kilometers.
@@ -646,14 +658,16 @@ export function buildSevenDayCoach(input){
   const impact=replacementImpact(budgetFor(rhythmDays,a.date),a.date)
   return impact.allowed?[{...a,reason:a.reason+' '+impact.reason}]:[]
  })
- const rawSupplement=buildGoalSupplement({...supplementInput,days:rhythmDays})
+ const proposedSupplement=buildGoalSupplement({...supplementInput,days:rhythmDays})
+ const rawSupplement=athlete&&proposedSupplement.suggestion&&(!athleteAllowsSport(athlete,proposedSupplement.suggestion.kind)||proposedSupplement.suggestion.minutes>athlete.sessionMinutes)?{...proposedSupplement,suggestion:null,reason:'Persönlicher Trainingsrahmen hat Vorrang.'}:proposedSupplement
  const supplement=rawSupplement.suggestion?.mode==='alternative'&&!alternatives.some(a=>a.date===rawSupplement.suggestion.date)?{...rawSupplement,suggestion:null,reason:'Laufspezifischer Wochenumfang hat Vorrang.'}:rawSupplement
  const currentBudget=weeklyBudgets.find(w=>w?.current)
  if(currentBudget?.target)flags.push('Laufumfang dieser ISO-Woche: Richtwert '+currentBudget.target.low+'–'+currentBudget.target.high+' km; '+(currentBudget.forecastKm===null?'Prognose noch offen.':currentBudget.forecastKm+' km aus bekannten Messungen und Vorschlägen. Keine fehlenden Kilometer nachholen.'))
+ if(athlete)flags.push('Dein Trainingsrahmen: bis zu '+athlete.daysPerWeek+' Trainingstage pro Woche, '+athlete.sessionMinutes+' Minuten je Einheit; persönliche Sportarten und Wunschtage. Bestehende Zusagen bleiben erhalten.')
  if(allocation.changes.length)flags.push('Wochenplanung: '+allocation.changes.map(c=>c.date+' '+c.from+' → '+c.to+' Min.').join('; ')+' · nur offene Vorschläge.')
  return {today,days:rhythmDays,signals,flags,goalProfile,supplement,alternatives,weeklyBudgets,weeklyAllocation:allocation.changes,archivedLearning:{...archivedLearning,appliedDate:learned.appliedDate},
   trainingMethod:{id:'polarized',qualityDay:effectiveQualityDay,
-   status:clubWeek?(standalone.date?'optional-hard':supplementInput.protectedPhase||hardCross?'protected':effectiveQualityDay?'optional-hard':'easy-first'):qualitySuppressed?'protected':standalone.date?'optional-hard':polarized.status,plannedEasy:polarized.easyCount,
+   status:clubWeek?(actualStandaloneDate?'optional-hard':supplementInput.protectedPhase||hardCross?'protected':effectiveQualityDay?'optional-hard':'easy-first'):qualitySuppressed?'protected':actualStandaloneDate?'optional-hard':polarized.status,plannedEasy:polarized.easyCount,
    message:methodMessage},
   attention:returnProtected||ill||returning||postIllness||!!input.symptoms||hardCross||caution||feedbackCaution||trendReducing||trendShortening||allowWeekAdjustment||
   adapted.impact.effect==='shortened'||fourWeekReview.qualityCaution||typeCaution||observationLimited,
