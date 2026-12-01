@@ -48,7 +48,7 @@ test('roadmap and today consume same profile; route evidence matches the goal an
  assert.match(read('supabase/functions/_shared/coach-archive-reader.ts'),/eq\('race_date',goal.race_date\)/)
  assert.match(read('src/lib/coachSevenDay.mjs'),/buildGoalSupplement/)
  assert.match(read('src/components/CoachLongTermPlan.tsx'),/goalPhaseFocus\(profile,week.phase/)
- assert.match(read('src/pages/CoachPage.tsx'),/goalRoute:sharedSnapshot.goalRoute/)
+ assert.match(read('src/components/CurrentCoachSnapshot.tsx'),/goalRoute:state.snapshot.goalRoute/)
  assert.match(read('src/pages/CalendarPage.tsx'),/goalRoute:coachSnapshot.goalRoute/)
  assert.doesNotMatch(read('src/lib/goalTrainingFocus.mjs'),/fetch\(|\.insert\(|\.upsert\(|createWorkout/)
 })
