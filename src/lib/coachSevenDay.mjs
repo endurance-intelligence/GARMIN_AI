@@ -411,7 +411,7 @@ export function buildSevenDayCoach(input){
   }
   // A short easy run is still a TRAINING recommendation; do not propose it
   // when Garmin evidence is incomplete or meaningful recovery flags exist.
-  if(untilRace!==null&&untilRace>0&&untilRace<=10&&(!dataReady||caution||dayFeedbackCaution))
+  if(untilRace!==null&&untilRace>0&&untilRace<=10&&(!dataReady||dayFeedbackCaution||!!input.symptoms||sustainedRecovery||healthRisk.mainCount>=2||healthRisk.persistent||healthRisk.weekHrv||healthRisk.weekPulse||healthRisk.weekSleep||healthRisk.rising||healthRisk.risingMinutes||volumeRise))
    return make(day,'recovery','Frische vor dem Rennen priorisieren',null,
     !dataReady?'Garmin-Daten unvollständig. Keine Laufeinheit freigeben, erst Daten prüfen.':
     'Aktuelle Erholungssignale / Umfang sprechen gegen zusätzliche Belastung. '+
@@ -690,8 +690,8 @@ export function buildSevenDayCoach(input){
    fourWeekReview.qualityCaution?'Über mehrere Wochen zeigt Garmin wiederholt harte Eigenbewertungen. Keine zusätzliche harte Bahnoption; vorhandene Einträge bleiben unverändert.':
    adapted.impact.effect==='shortened'?'Die letzte Garmin-Bewertung und die Plan-Ist-Abweichung sprechen zusammen für einen kürzeren nächsten offenen Vorschlag. Bitte prüfen und freigeben.':
    allowWeekAdjustment?'Dein Plan-Ist-Abgleich der letzten Woche spricht für einen kürzeren lockeren Lauf. Bitte selbst prüfen und freigeben.':
-   caution?'Belastungs-/Erholungssignale sprechen für Zurückhaltung; keine Diagnostik.':
    observationLimited?'Datenlage ist eingeschränkt. Nur konservative Vorschläge.':
+   caution?'Belastungs-/Erholungssignale sprechen für Zurückhaltung; keine Diagnostik.':
    'Vorschläge sind eine Planungshilfe, keine medizinische Freigabe.',
   basedOnActual:true,source:'Garmin & bestehender Kalender',raceDate,returning,ill,postIllness,concern,acknowledgedRuns:acknowledged.length,
   recoveryRaceDate,checkedRecently,reportedExhaustion,
