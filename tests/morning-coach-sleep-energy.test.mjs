@@ -41,10 +41,11 @@ test('all three read and ingestion contracts preserve auth and private fields',(
   const s=read('supabase/functions/'+p+'/index.ts')
   assert.match(s,/auth\.auth\.getUser/)
   assert.match(s,/email_confirmed_at/)
-  assert.match(s,/\.map\(publicRecoveryRow\)/)
+  assert.match(p==='garmin-coach-archive'?read('supabase/functions/_shared/coach-archive-reader.ts'):s,/\.map\(publicRecoveryRow\)/)
  }
  const ui=read('src/components/CoachGlance.tsx')
- assert.match(ui,/<CoachAvatar health mood=/)
+ assert.match(ui,/<CoachRecoverySummary guidance=\{guidance\}/)
+ assert.match(read('src/components/CoachRecoverySummary.tsx'),/<CoachAvatar health mood=/)
  assert.match(ui,/<RecoverySleepDetails/)
  assert.match(ui,/Gestern · abgeschlossener Tag/)
 })
