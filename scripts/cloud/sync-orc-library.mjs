@@ -1,4 +1,5 @@
 import {syncSharedOrc} from '../../src/lib/orcSharedSync.mjs'
+import {syncSharedReviewedArchives} from '../../src/lib/orcReviewedArchiveSync.mjs'
 const projects=['eurgupsebxypjqvyizci','yinlaorrgfeodsnwxhah']
 async function adapter(project){
  const endpoint='https://'+project+'.supabase.co/functions/v1/orc-library-sync'
@@ -19,12 +20,15 @@ async function adapter(project){
   if(!r.ok)throw Error('Sync request failed')
   return r.json()
  }
- return {list:()=>request(),read:id=>request('?id='+encodeURIComponent(id)),save:body=>request('',body)}
+ const original={list:()=>request(),read:id=>request('?id='+encodeURIComponent(id)),save:body=>request('',body)}
+ const reviewed={list:()=>request('?kind=reviewed'),read:id=>request('?kind=reviewed&id='+encodeURIComponent(id)),save:body=>request('?kind=reviewed',body)}
+ return {original,reviewed}
 }
 try{
  const [left,right]=await Promise.all(projects.map(adapter))
- const result=await syncSharedOrc(left,right)
- // No image, source title, ID, token or response body in public CI logs.
- console.log('ORC sync counts:',JSON.stringify(result))
- if(result.failed||result.conflicts||result.pending)process.exitCode=1
+ const original=await syncSharedOrc(left.original,right.original)
+ // Never publish an archive before its complete verified original is present.
+ const reviewed=await syncSharedReviewedArchives(left.reviewed,right.reviewed)
+ console.log('ORC sync counts:',JSON.stringify({original,reviewed}))
+ if([original,reviewed].some(result=>result.failed||result.conflicts||result.pending))process.exitCode=1
 }catch{console.error('ORC synchronization not confirmed');process.exitCode=1}
