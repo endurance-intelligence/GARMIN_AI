@@ -1,3 +1,4 @@
+import {paceBounds} from './workoutPaceBounds.mjs'
 import {compareOrderedSteps} from './orderedFitSteps.mjs'
 /** Conservative read-only comparison with a published workout snapshot.
  * Ordered distance evidence is a plausible correspondence, not a Garmin workout ID.
@@ -61,10 +62,11 @@ export function compareIntervalTargets({activity,activities,plans,review}={}){
   const l=laps[i],target=paceValid(s.paceSecondsPerKm)?s.paceSecondsPerKm:null
   const uncertain=flexible.test([snap.group.notes,s.notes].filter(Boolean).join(' '))||/bergauf|bergintervalle/i.test(String(s.notes??''))
   const delta=target===null?null:Math.round(l.paceSeconds-target)
-  // A transparent comparison band, not an invented trainer-prescribed tolerance.
-  const tolerance=target===null?null:Math.max(3,Math.round(target*.03))
-  const status=target===null||uncertain?'reference-only':Math.abs(delta)<=tolerance?'near':delta<0?'fast':'slow'
-  return {repeat:i+1,targetDistance:s.distanceMeters,actualDistance:l.distanceM,targetPace:target,actualPace:l.paceSeconds,actualDuration:l.durationS,avgHr:finite(l.avgHr)&&l.avgHr>=35&&l.avgHr<=220?l.avgHr:null,delta,tolerance,status}
+  // Same stored target band as export, even when only work laps are available.
+  let band=null;try{band=paceBounds(s)}catch{/* Invalid targets are not graded. */}
+  const tolerance=band?Math.max(target-band.fast,band.slow-target):null
+  const status=!band||uncertain?'reference-only':l.paceSeconds<band.fast?'fast':l.paceSeconds>band.slow?'slow':'near'
+  return {repeat:i+1,targetDistance:s.distanceMeters,actualDistance:l.distanceM,targetPace:target,targetLow:band?.fast??null,targetHigh:band?.slow??null,actualPace:l.paceSeconds,actualDuration:l.durationS,avgHr:finite(l.avgHr)&&l.avgHr>=35&&l.avgHr<=220?l.avgHr:null,delta,tolerance,status}
  })
  const judged=rows.filter(r=>r.status!=='reference-only'),near=judged.filter(r=>r.status==='near').length,fast=judged.filter(r=>r.status==='fast').length,slow=judged.filter(r=>r.status==='slow').length
  // Compare relative deviations, not raw speeds across intentionally different targets.
@@ -83,6 +85,6 @@ export function intervalTargetVerdict(comparison){
  const pauseDeviation=pauses.some(x=>x.status==='fast'||x.status==='slow'||x.timeStatus==='shorter'||x.timeStatus==='longer')
  const exact=judged===count&&near===count&&!pauseDeviation&&comparison.ordered?.status!=='unavailable'
  const headline=fade?'Zu schnell begonnen, hinten Tempo verloren.':caution?'Zieltempo häufiger verfehlt.':exact?'Belastungsintervalle nah an der Vorgabe.':'Intervalle einzeln an der Vorgabe geprüft.'
- const text=summary+(judged?near+' nahe am gespeicherten Richtwert, '+fast+' schneller, '+slow+' langsamer. ':'Keine eindeutige feste Pace-Vorgabe für eine Benotung. ')+(judged<count?'Für '+(count-judged)+' Abschnitte nur Richtwerte, keine Tempo-Note. ':'')+(fade?'Die Abweichung zum jeweiligen Zieltempo nahm zum Ende deutlich zu. ':'')+(comparison.ordered?.status==='plausible'?'Veröffentlichte Pace-Zielbereiche; Bergauf-Abschnitte nur nach Belastung einordnen. '+pauses.length+' Pausenschritte separat zugeordnet. '+(pauseDeviation?'Pausenabweichungen separat prüfen. ':''):'Vergleichsband ±3 %, mindestens 3 s/km; kein vorgegebenes Trainer-Toleranzband. Trab-/Trinkpausen nicht einzeln verifiziert.')
+ const text=summary+(judged?near+' nahe am gespeicherten Richtwert, '+fast+' schneller, '+slow+' langsamer. ':'Keine eindeutige feste Pace-Vorgabe für eine Benotung. ')+(judged<count?'Für '+(count-judged)+' Abschnitte nur Richtwerte, keine Tempo-Note. ':'')+(fade?'Die Abweichung zum jeweiligen Zieltempo nahm zum Ende deutlich zu. ':'')+(comparison.ordered?.status==='plausible'?'Veröffentlichte Pace-Zielbereiche; Bergauf-Abschnitte nur nach Belastung einordnen. '+pauses.length+' Pausenschritte separat zugeordnet. '+(pauseDeviation?'Pausenabweichungen separat prüfen. ':''):'Veröffentlichter Pace-Zielbereich; nur die Belastungen vergleichbar. Trab-/Trinkpausen nicht einzeln verifiziert.')
  return {headline,text,mode:caution?'caution':exact?'positive':'review',next:caution?'Beim nächsten Intervalltraining die jeweilige Vorgabe von Beginn an treffen. Erholung prüfen, bevor du weitere Intensität ergänzt.':exact?'Tempoeinteilung beibehalten. Die nächste Qualitätseinheit erst nach Prüfung von Erholung und Belastungsgefühl festlegen.':(pauseDeviation?'Pausenvorgaben und Erholung bei der nächsten Einheit bewusst einhalten; keine Intensität nachholen.':'Abweichungen und Trainerhinweise prüfen. Keine automatische Steigerung aus Richtwerten ableiten.')}
 }

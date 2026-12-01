@@ -10,7 +10,7 @@ import { EquipmentProfileSettings } from '../components/EquipmentProfileSettings
 export function SettingsPage({ active }: { active: boolean; onGo: (page: Page) => void }) {
   return <section className={active ? 'page active' : 'page'}>
     <div className="page-intro"><div><div className="eyebrow">PERSONAL WORKSPACE</div><h1>Weniger Settings.<br/>Mehr Fokus<span style={{ color: 'var(--a)' }}>.</span></h1><p>Deine Verbindungen und Freigaben an einem Ort.</p></div></div>
-    {import.meta.env.VITE_GARMIN_INSTANCE==='secondary'&&<button type="button" className="secondary" onClick={()=>window.dispatchEvent(new Event('garmin-ai-open-onboarding'))}>Einrichtungsassistent erneut öffnen</button>}
+    <button type="button" className="secondary" onClick={()=>window.dispatchEvent(new Event('garmin-ai-open-onboarding'))}>Persönliches Athletenprofil bearbeiten</button>
     <nav className="settings-shortcuts" aria-label="Zu den Einstellungen">
       <button type="button" onClick={() => document.getElementById('settings-health')?.scrollIntoView({behavior:'smooth'})}>Gesundheitsdaten</button>
       <button type="button" onClick={() => document.getElementById('settings-sync')?.scrollIntoView({behavior:'smooth'})}>Synchronisierung</button>

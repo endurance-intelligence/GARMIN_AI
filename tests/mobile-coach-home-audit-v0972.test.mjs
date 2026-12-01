@@ -9,7 +9,7 @@ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
 const date='2026-11-16'
 const football={code:'football-mon',weekday:1,title:'Fußball',enabled:true}
 const skipped=[{training_date:date,option_code:'football-mon',choice:'skipped'}]
-const stabi={start_time_local:date+' 10:24:25',activity_name:'Stabi & Mobility',
+const stabi={activity_id:'synthetic-stabi',start_time_local:date+' 10:24:25',activity_name:'Stabi & Mobility',
  sport_type:'mobility',duration_s:1986}
 test('today combines a SKIPPED football invitation and a completed 33-minute Garmin mobility session',()=>{
  const s=coachTodayChoice([football],skipped,[],date,1,[stabi],[])
@@ -19,10 +19,10 @@ test('today combines a SKIPPED football invitation and a completed 33-minute Gar
  assert.match(s.doneLabel,/Stabi & Mobility · 33 Min\./)
  assert.match(s.skippedTitle,/Fußball/)
  const dup=coachTodayChoice([football],skipped,[],date,1,[stabi],
-  [{session_date:date,kind:'mobility',duration_minutes:33,title:'Stabilitätstraining'}])
+  [{id:'synthetic-manual-stabi',session_date:date,kind:'mobility',duration_minutes:33,title:'Stabilitätstraining'}])
  assert.equal(dup.completed.length,1,'manually synced Stabi must not be double counted')
  const different=coachTodayChoice([football],skipped,[],date,1,[stabi],
-  [{session_date:date,kind:'rowing',duration_minutes:25}])
+  [{id:'synthetic-manual-row',session_date:date,kind:'rowing',duration_minutes:25}])
  assert.equal(different.completed.length,2)
 })
 test('the previous seven-day recovery trend is stable even if latest HRV is individually low',()=>{
@@ -70,10 +70,12 @@ test('home snapshot is loaded once for training today and the actual seven-day p
  const glance=read('src/components/CoachGlance.tsx')
  const seven=read('src/components/CoachSevenDay.tsx')
  const option=read('src/components/WeeklyTrainingOptions.tsx')
- assert.match(page,/loadCoachSnapshot\(session,berlinToday\(\),abort.signal,undefined,4\)/)
+ const provider=read('src/components/CurrentCoachSnapshot.tsx')
+ assert.match(provider,/loadCoachSnapshot\(session,today,c\.signal,undefined,4\)/)
+ assert.match(page,/useCurrentCoachSnapshot\(\)/)
  assert.match(page,/sharedSnapshot=\{snapshotError\?null:sharedSnapshot\}/)
- assert.match(page,/garmin-ai-weekly-choice-changed/)
- assert.match(page,/garmin-ai-coach-changed/)
+ assert.match(provider,/garmin-ai-weekly-choice-changed/)
+ assert.match(provider,/garmin-ai-coach-changed/)
  assert.match(glance,/if\(sharedSnapshot\)\{/)
  assert.match(glance,/applySources\(sharedSnapshot.options,sharedSnapshot.plans,sharedSnapshot.health/)
  assert.match(glance,/todayActivities,todayManual/)

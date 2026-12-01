@@ -12,10 +12,10 @@ import '../styles/secondary-onboarding.css'
 
 const stages=['Garmin','Intervals.icu','Sportarten','Trainingsrhythmus','Trainingsziel','Women’s Health','Abschluss']
 const weekdays=['Mo','Di','Mi','Do','Fr','Sa','So']
-export function SecondaryOnboarding({userId,children}:{userId:string;children:ReactNode}){
+export function SecondaryOnboarding({userId,children,optional=false}:{userId:string;children:ReactNode;optional?:boolean}){
  const key='garmin-ai-onboarding-v1:'+userId
  const [step,setStep]=useState(0)
- const [finished,setFinished]=useState(()=>{try{return localStorage.getItem(key)==='done'}catch{return false}})
+ const [finished,setFinished]=useState(()=>{if(optional)return true;try{return localStorage.getItem(key)==='done'}catch{return false}})
  const [garmin,setGarmin]=useState<'checking'|'available'|'pending'|'unknown'>('checking')
  const [revision,setRevision]=useState(0)
  const [profile,setProfile]=useState<AthleteProfile>(emptyAthleteProfile)

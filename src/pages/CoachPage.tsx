@@ -9,7 +9,6 @@ import {SyncCenter} from '../components/SyncCenter'
 import {CoachTodayWeather} from '../components/CoachTodayWeather'
 import {CoachGlance} from '../components/CoachGlance'
 import {CoachHealthStatus} from '../components/CoachHealthStatus'
-import {berlinToday} from '../components/WeeklyTrainingOptions'
 import {ArchivedWeekLearningCard} from '../components/ArchivedWeekLearningCard'
 import {showArchivedLearning} from '../lib/learningVisibility.mjs'
 import {TrainingWeekArchive} from '../components/TrainingWeekArchive'
@@ -19,12 +18,9 @@ import {CoachWeeklyCheckin} from '../components/CoachWeeklyCheckin'
 import {CoachDailyBrief} from '../components/CoachDailyBrief'
 import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
 import {AskCoachCard} from '../components/AskCoachCard'
-import {buildSevenDayCoach} from '../lib/coachSevenDay.mjs'
 import {coachMood} from '../lib/coachPersonality.mjs'
 import {buildCoachDailyBrief} from '../lib/coachDailyBrief.mjs'
-import {garminSupabase} from '../lib/garminSupabase'
-import {loadCoachSnapshot} from '../lib/coachSnapshot'
-import type {CoachSnapshot} from '../lib/coachSnapshot'
+import {useCurrentCoachSnapshot} from '../components/CurrentCoachSnapshot'
 import '../styles/coach-glance.css'
 import '../styles/coach-roadmap.css'
 import type {Page} from '../navigation'
@@ -36,39 +32,8 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision}: {
   const [healthOpenToken,setHealthOpenToken]=useState(0)
   const [savedWeight,setSavedWeight]=useState<number|null>(null)
   const [savedWeightDelivery,setSavedWeightDelivery]=useState<'not_published'|'confirmed'|'needs_review'>('not_published')
-  const [sharedSnapshot,setSharedSnapshot]=useState<CoachSnapshot|null>(null)
-  const [snapshotError,setSnapshotError]=useState(false)
-  const [snapshotLoading,setSnapshotLoading]=useState(true)
-  const [snapshotVersion,setSnapshotVersion]=useState(0)
+  const {snapshot:sharedSnapshot,plan:dailyPlan,today:coachToday,error:snapshotError,loading:snapshotLoading}=useCurrentCoachSnapshot()
  const [weatherAnswer,setWeatherAnswer]=useState<{date:string;text:string}|null>(null)
-  useEffect(()=>{
-   const update=()=>setSnapshotVersion(v=>v+1)
-   window.addEventListener('garmin-ai-weekly-choice-changed',update)
-   window.addEventListener('garmin-ai-coach-changed',update)
-   return ()=>{
-    window.removeEventListener('garmin-ai-weekly-choice-changed',update)
-    window.removeEventListener('garmin-ai-coach-changed',update)
-   }
-  },[])
-  useEffect(()=>{
-   if(!active||!garminSupabase)return
-   const abort=new AbortController()
-   let mounted=true
-   setSnapshotLoading(true)
-   void garminSupabase.auth.getSession().then(({data:{session}})=>{
-    if(!session)throw Error('Login required')
-    return loadCoachSnapshot(session,berlinToday(),abort.signal,undefined,4)
-   }).then(next=>{if(mounted&&next){setSharedSnapshot(next);setSnapshotError(false)}})
-    .catch(err=>{if(mounted&&err?.name!=='AbortError')setSnapshotError(true)})
-    .finally(()=>{if(mounted)setSnapshotLoading(false)})
-   return ()=>{mounted=false;abort.abort()}
-  },[active,snapshotVersion])
-  const coachToday=berlinToday()
-  const dailyPlan=useMemo(()=>sharedSnapshot?buildSevenDayCoach({
-   today:coachToday,health:sharedSnapshot.health,options:sharedSnapshot.options,
-   boards:sharedSnapshot.boards,plans:sharedSnapshot.plans,goal:sharedSnapshot.goal,
-   life:sharedSnapshot.life,racePortfolio:sharedSnapshot.racePortfolio,goalRoute:sharedSnapshot.goalRoute
-  }):null,[sharedSnapshot,coachToday])
   const currentBudget=dailyPlan?.weeklyBudgets?.find(w=>w.current)
   const archiveSnapshot=currentBudget&&dailyPlan&&sharedSnapshot?makePlanSnapshot({budget:currentBudget,days:dailyPlan.days,plans:sharedSnapshot.plans.entries,options:sharedSnapshot.options.options,choices:sharedSnapshot.options.choices,today:coachToday,goalName:dailyPlan.goalProfile?.name??null}):null
   const dailyBrief=useMemo(()=>dailyPlan&&sharedSnapshot?

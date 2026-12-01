@@ -28,10 +28,10 @@ test('training must match sport, day, length and planned start time',()=>{
 test('weekly calendar hides only the matched recurring option, not actual Garmin activity',()=>{
  const board=read('src/components/CalendarWeekBoard.tsx')
  const options=read('src/components/WeeklyTrainingOptions.tsx')
- assert.match(board,/!completedWeeklyOption\(x,day,acts\)/)
+ assert.match(board,/!completedWeeklyOption\(x,day,acts,options\)/)
  assert.match(board,/\{acts\.map\(activity=>/)
  assert.match(board,/const slot=options\.filter/)
- assert.match(options,/completedWeeklyOption\(option,date,actual\)/)
+ assert.match(options,/completedWeeklyOption\(option,date,actual,items\)/)
  assert.match(options,/✓ Absolviert \(Garmin\)/)
  assert.doesNotMatch(board,/GARMIN-KALENDER/)
  assert.doesNotMatch(read('src/pages/CalendarPage.tsx'),/garmin-connect-snapshot/)

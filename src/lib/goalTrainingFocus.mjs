@@ -2,6 +2,7 @@
  * Phase targets are coaching heuristics, not validated individual prescriptions.
  * Complementary sessions are optional alternatives, not extra training or automatic calendar writes.
  */
+import {reconcileActualRows,sportGroup} from './trainingHistory.mjs'
 import {normalizeGarminRpe} from './garminPerception.mjs'
 import {hasEquipment,normalizeEquipmentProfile} from './equipmentProfile.mjs'
 import {buildTreadmillSession} from './treadmillTraining.mjs'
@@ -65,33 +66,30 @@ function activityKind(s){
  if(/rowing|rower/.test(s))return 'rowing'
  if(/cycling|biking|bike/.test(s))return 'cycling'
  if(/soccer|football/.test(s))return 'football'
- if(/running|trail_run|treadmill|ultra_run/.test(s))return 'running'
- return 'other'
+ return sportGroup(s)
 }
 export function crossTrainingEvidence({today,boards}={}){
  if(!validDate(today)||!Array.isArray(boards))return {complete:false,strengthDays:null,rowingDays:null,cyclingDays:null,footballDays:null,minutes:null,recentHard:false,rows:[]}
  const begin=add(today,-6),weeks=new Set([monday(begin),monday(today)])
  const complete=[...weeks].every(w=>boards.some(b=>b?.start===w&&Array.isArray(b.activities)&&Array.isArray(b.manual)))
  const recent=add(today,-27),seen=new Set(),rows=[]
- for(const b of boards){
-  for(const a of Array.isArray(b?.activities)?b.activities:[]){
+ const reconciled=reconcileActualRows(boards.flatMap(b=>Array.isArray(b?.activities)?b.activities:[]),boards.flatMap(b=>Array.isArray(b?.manual)?b.manual:[]),today)
+ for(const a of reconciled.activities){
    const date=String(a.start_time_local||'').slice(0,10),kind=activityKind(a.sport_type)
    if(!validDate(date)||date<recent||date>today||a.activity_id==null||!finite(a.duration_s)||a.duration_s<=0)continue
    const key='g:'+a.activity_id
    if(seen.has(key))continue
    seen.add(key)
-   const rpe=normalizeGarminRpe(a.rpe_raw)
+   const garminRpe=normalizeGarminRpe(a.rpe_raw)
+   const manualRpe=reconciled.matchedManual.get(String(a.activity_id))?.rpe
+   const rpe=Number.isInteger(manualRpe)&&manualRpe>=1&&manualRpe<=10?Math.max(garminRpe??0,manualRpe):garminRpe
    rows.push({date,kind,minutes:a.duration_s/60,rpe,source:'Garmin'})
-  }
  }
- for(const b of boards){
-  for(const a of Array.isArray(b?.manual)?b.manual:[]){
+ for(const a of reconciled.manual){
    const date=a.session_date,kind=activityKind(a.kind),key='m:'+a.id
    if(!validDate(date)||date<recent||date>today||a.id==null||seen.has(key)||!finite(a.duration_minutes)||a.duration_minutes<=0)continue
    seen.add(key)
-   if(rows.some(r=>r.source==='Garmin'&&r.date===date&&r.kind===kind))continue
    rows.push({date,kind,minutes:a.duration_minutes,rpe:Number.isInteger(a.rpe)&&a.rpe>=1&&a.rpe<=10?a.rpe:null,source:'Manuell'})
-  }
  }
  const seven=rows.filter(r=>r.date>=begin)
  const count=kind=>complete?new Set(seven.filter(r=>r.kind===kind).map(r=>r.date)).size:null

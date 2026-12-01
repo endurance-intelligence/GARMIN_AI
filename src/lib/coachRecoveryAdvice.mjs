@@ -1,42 +1,11 @@
-import {interpretRecovery,calendarDayOffset} from './recoveryComparison.ts'
-import {recoveryWeekTrend} from './recoveryWeekTrend.mjs'
-import {analyzeLongTermRecovery} from './longTermRecovery.mjs'
-import {completedDaySignal,sleepDetailEvidence} from './recoverySleep.mjs'
+import {calendarDayOffset} from './recoveryComparison.ts'
+import {recoveryRisk} from './recoveryRisk.mjs'
 
 const finite=v=>typeof v==='number'&&Number.isFinite(v)
-const dateOK=d=>typeof d==='string'&&!!calendarDayOffset(d,0)
 const fmt=n=>Math.round(n).toLocaleString('de-DE')
-const valid=(v,min,max)=>finite(v)&&v>=min&&v<=max
-const flagsFor=r=>{
- const [sleep,hrv,pulse]=r?.metrics||[]
- return [
-  !!sleep&&finite(sleep.difference)&&sleep.difference<=-3600,
-  !!hrv&&finite(hrv.difference)&&finite(hrv.median)&&hrv.median>0&&hrv.difference/hrv.median<=-.15,
-  !!pulse&&finite(pulse.difference)&&pulse.difference>=5
- ]
-}
 export function coachRecoveryAdvice({today,history=[],plan=null,context=null,training=null,completed=false}={}){
- const rows=[...new Map((Array.isArray(history)?history:[]).filter(r=>dateOK(r?.metric_date)&&r.metric_date<=today).map(r=>[r.metric_date,r])).values()].sort((a,b)=>a.metric_date.localeCompare(b.metric_date))
- const latest=rows.filter(r=>valid(r.sleep_seconds,3*3600,16*3600)||valid(r.hrv_ms,10,250)||valid(r.resting_heart_rate,25,110)).at(-1)
- const report=latest?interpretRecovery(rows,latest.metric_date):null
- const [sleep,hrv,pulse]=report?.metrics||[]
- const comparable=report?.metrics.filter(r=>finite(r.difference)).length||0
- const fresh=latest?.metric_date===today
- const [lowSleep,lowHrv,highPulse]=flagsFor(report)
- const shortSleep=finite(sleep?.latest)&&sleep.latest<6*3600
- const stress=completedDaySignal(rows,today,'stress_avg'),battery=completedDaySignal(rows,today,'body_battery_max')
- const sleepQuality=sleepDetailEvidence(rows,today)
- const elevatedStress=finite(stress?.delta)&&stress.delta>=10,lowBattery=finite(battery?.delta)&&battery.delta<=-15
- const three=[0,-1,-2].map(n=>interpretRecovery(rows,calendarDayOffset(today,n)))
- const persistent=[0,1,2].some(i=>three.filter(r=>flagsFor(r)[i]).length>=2)
- const trend=latest?recoveryWeekTrend(rows,latest.metric_date):null
- const weekHrv=!!trend?.hrv&&trend.hrv.previous>0&&trend.hrv.current<=trend.hrv.previous*.85
- const weekPulse=!!trend?.rhr&&trend.rhr.current>=trend.rhr.previous+5
- const weekSleep=!!trend?.sleep&&trend.sleep.current<=trend.sleep.previous-3600
- const priorKm=training?.previousRunKm7,nowKm=training?.runKm7
- const fullTraining=training?.historyStatus==='complete'&&!training.truncated
- const rising=fullTraining&&finite(priorKm)&&priorKm>=10&&finite(nowKm)&&nowKm>priorKm*1.4
- const risingMinutes=fullTraining&&finite(training.previousMinutes7)&&training.previousMinutes7>=60&&finite(training.minutes7)&&training.minutes7>training.previousMinutes7*1.4
+ const risk=recoveryRisk({today,history,training})
+ const {latest,sleep,hrv,pulse,comparable,fresh,lowSleep,lowHrv,highPulse,shortSleep,sleepQuality,elevatedStress,lowBattery,persistent,weekHrv,weekPulse,weekSleep,rising,risingMinutes,longTerm,mainCount}=risk
  const currentPlan=plan?.today===today?plan:null
  const day=currentPlan?.days?.find(d=>d.date===today)
  const feedback=currentPlan?.garminPerception
@@ -49,7 +18,6 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  const blocked=!!context?.blocked_periods?.some(b=>b.start<=today&&b.end>=today)
  const sick=context?.illness_state==='sick'||currentPlan?.ill||day?.kind==='illness'
  const returning=context?.illness_state==='returning'||currentPlan?.returning||day?.kind==='return_easy'
- const longTerm=analyzeLongTermRecovery(rows,today)
  const reasons=[]
  if(longTerm.summary)reasons.push(longTerm.summary)
  if(sleepQuality.text)reasons.push(sleepQuality.text)
@@ -97,7 +65,6 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  if(longTerm.severeLow)return result('caution','Anhaltend ungewöhnlich niedrige HRV.','Deine HRV ist seit vielen Tagen deutlich niedriger als früher. Das würde ich nicht einfach als normal abhaken.','Keine harte oder lange Einheit. Lass die Ursache abklären.')
  if(day?.selectedGroup?.advice==='skip')return result('caution',day.selectedGroup.title+' steht an – heute lieber auslassen.',why(raceRest?'Du bist noch in der Wettkampferholung.':'Du hast zugesagt, aber ich rate aktuell von der Teilnahme ab.'),'Deine Zusage ist keine Trainingsfreigabe. Keine intensive Belastung.')
  if(!fresh||comparable<2||!currentPlan||!day)return result('limited','Mir fehlen noch Daten.',!fresh?'Für heute habe ich noch keine aktuellen Morgenwerte.':comparable<2?'Ich kenne deinen Normalbereich noch nicht gut genug.':'Ich kenne deinen heutigen Trainingsplan gerade nicht.','Nichts erzwingen. Erst die Daten prüfen und auf dein Gefühl hören.')
- const mainCount=Number(lowSleep||shortSleep||sleepQuality.disrupted)+Number(lowHrv)+Number(highPulse)
  const combined=mainCount>=2||(mainCount>=1&&(persistent||weekHrv||weekPulse||weekSleep||((elevatedStress||lowBattery)&&!lowHrv)||rising||risingMinutes||hardFeedback))
  const strong=combined||longTerm.persistentLow||poorFeedback||raceCaution||exhausted||day.selectedGroup?.advice==='skip'
  const protectedDay=['recovery','mobility','gym','illness','blocked','return_easy','rest'].includes(day.kind)||day.qualityBlocked||day.selectedGroup?.advice==='easy'||returning
@@ -106,6 +73,14 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
   return result('rest','Heute nicht auf Biegen und Brechen.',explanation,'Kein Zusatztraining. Nur locker bewegen, wenn es zum Plan passt und du dich gut fühlst.')
  }
  if(strong)return result('caution','Heute lieber auf die Bremse treten.',why(returning?'Du bist noch im Wiedereinstieg.':raceCaution?'Nach dem Wettkampf brauchst du noch Erholung.':'Heute spricht einiges für weniger Belastung.'),'Keine Intervalle oder lange Einheit erzwingen. Wenn der Plan es zulässt und du dich wirklich gut und beschwerdefrei fühlst, nur locker. Bei ungewöhnlicher Anstrengung abbrechen.')
- if(mainCount||persistent||weekHrv||weekPulse||weekSleep||elevatedStress||lowBattery||hardFeedback||rising||risingMinutes||protectedDay)return result('caution','Heute nicht auf Biegen und Brechen.',why(returning?'Du bist noch im Wiedereinstieg.':'Heute würde ich nichts erzwingen.',1)+otherValues+' Trainiere nur, wenn du dich wirklich gut und beschwerdefrei fühlst.','Locker einlaufen. Fühlt es sich ungewöhnlich schwer an, verkürzen oder abbrechen. Keine zusätzliche Intensität.')
+ if(risk.restrict||hardFeedback||protectedDay||currentPlan.attention)return result('caution','Heute nicht auf Biegen und Brechen.',why(returning?'Du bist noch im Wiedereinstieg.':'Heute würde ich nichts erzwingen.',1)+otherValues+' Trainiere nur, wenn du dich wirklich gut und beschwerdefrei fühlst.','Locker einlaufen. Fühlt es sich ungewöhnlich schwer an, verkürzen oder abbrechen. Keine zusätzliche Intensität.')
  return result('balanced','Sieht heute ordentlich aus.','Deine verfügbaren Werte zeigen keine deutlichen Warnsignale. Wie du dich fühlst, zählt trotzdem.','Bleib beim Tagesplan. Wenn du dich nicht fit fühlst, mach weniger oder Pause.')
+}
+
+/** One authoritative recovery recommendation for the current shared snapshot. */
+export function recoveryAdviceForSnapshot(snapshot,plan,today){
+ if(!snapshot||!plan||plan.today!==today)return null
+ const history=Array.isArray(snapshot.health?.longRecoveryMetrics)?snapshot.health.longRecoveryMetrics:snapshot.health?.metrics||[]
+ const day=plan.days?.find(d=>d.date===today)
+ return coachRecoveryAdvice({today,history,plan,context:snapshot.life?.context,training:snapshot.health?.training,completed:day?.kind==='completed'})
 }

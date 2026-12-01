@@ -1,5 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {readTraining,utcDay} from './coach-health-read.ts'
+import {publicRecoveryRow} from '../../../src/lib/recoverySleep.mjs'
 import {coachMonday,coachAddDays} from '../../../src/lib/coachSevenDay.mjs'
 import {exactGoalRoute} from '../../../src/lib/goalTrainingFocus.mjs'
 import {planningAthleteProfile} from '../../../src/lib/athleteProfile.mjs'
@@ -42,8 +43,8 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  const historyStarts=Array.from({length:4},(_,i)=>coachAddDays(first,-7*(i+1)))
  // Only first and last immutable version per completed week; bounded independently of revision count.
  const archivedWeeks=async()=>{const versions=await Promise.all(historyStarts.flatMap(start=>[true,false].map(ascending=>rows(db.from('garmin_weekly_plan_history').select('id,week_start,created_at,snapshot').eq('user_id',userId).eq('week_start',start).order('created_at',{ascending}).order('id',{ascending}).limit(1),'archived week'))));return [...new Map(versions.flat().map(r=>[r.id,r])).values()]}
- const [metrics,training,options,choices,entries,goal,context,others,equipment,rhythm,workoutArchive,weekRevisions,athleteRow,...boards]=await Promise.all([
-  rows(db.from('garmin_daily_metrics').select(metricFields).gte('metric_date',utcDay(29)).order('metric_date',{ascending:true}).limit(31),'health'),
+ const [metrics,training,options,choices,entries,goal,context,others,equipment,rhythm,workoutArchive,weekRevisions,athleteRow,longRecovery,...boards]=await Promise.all([
+  rows(db.from('garmin_daily_metrics').select(metricFields+',raw_metrics').gte('metric_date',utcDay(29)).order('metric_date',{ascending:true}).limit(31),'health'),
   readTraining(db),
   rows(db.from('garmin_weekly_training_options').select('code,weekday,start_time,timezone,title,sport,location_label,location_lat,location_lon,context_note,enabled,optional').eq('enabled',true).order('weekday').order('start_time').limit(250),'weekly options',250),
   rows(db.from('garmin_weekly_training_choices').select('option_code,training_date,choice,updated_at').gte('training_date',coachAddDays(today,-8)).lte('training_date',coachAddDays(today,60)).order('training_date').limit(1000),'weekly choices',1000),
@@ -56,6 +57,7 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
   rows(db.from('garmin_workout_archive').select('id,title,workout,created_at').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(101),'workout archive').then(a=>a.slice(0,100)),
   archivedWeeks(),
   one(db.from('garmin_athlete_profile').select('profile').eq('user_id',userId).maybeSingle(),'athlete planning profile'),
+  rows(db.from('garmin_daily_metrics').select(metricFields+',raw_metrics').gte('metric_date',coachAddDays(today,-89)).lte('metric_date',today).order('metric_date',{ascending:true}).limit(91),'long recovery',91),
   ...weeks.map(w=>week(db,userId,w))
  ])
  // Never archive defaults before the user's legacy settings have been migrated.
@@ -107,5 +109,5 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  })).then(a=>a.filter(Boolean)).catch(()=>[])
  const purposeEvidence=[...easyPurposeEvidence,...structuredEvidence]
  if(training.truncated)throw Error('Incomplete training evidence')
- return {health:{metrics,training},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,athleteProfile},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
+ return {health:{metrics:metrics.map(publicRecoveryRow),training,longRecoveryMetrics:longRecovery.map(publicRecoveryRow)},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,athleteProfile},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
 }

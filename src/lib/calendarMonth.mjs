@@ -1,6 +1,6 @@
 import {monthBounds,collectActual,sportGroup} from './trainingHistory.mjs'
 const shift=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
-export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],coachDays=[],actualAvailable=false}={}){
+export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],coachDays=[],options=[],choices=[],actualAvailable=false}={}){
  const b=monthBounds(month)
  if(!b)return []
  const actual=actualAvailable?collectActual(activities,manual,today):[]
@@ -9,9 +9,10 @@ export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],
   const saved=plans.filter(p=>p.training_date===date&&p.state!=='cancelled')
   const done=actual.filter(a=>a.date===date)
   // Confirmed or completed dates suppress unaccepted Coach proposals.
-  const coach=coachDays.find(d=>d.date===date&&(d.kind==='race'||d.approvable&&!d.decision&&!d.selectedGroup))
-  const suggestion=coach&&date>=today&&(coach.kind==='race'||(!saved.length&&!done.length))?coach:null
-  return {date,inMonth:date>=b.start&&date<=b.end,actual:actualAvailable?done:null,saved:saved.map(p=>({id:p.id,title:p.title,kind:sportGroup(p.sport,p.title),state:p.state})),suggestion}
+  const coach=coachDays.find(d=>d.date===date&&(d.kind==='race'||d.selectedGroup||d.approvable&&!d.decision))
+  const groups=choices.filter(c=>c.training_date===date&&c.choice==='selected').flatMap(c=>{const option=options.find(o=>o.code===c.option_code&&o.enabled);return option?[{code:option.code,title:option.title}]:[]})
+  const suggestion=coach&&date>=today&&(coach.kind==='race'||coach.selectedGroup||(!saved.length&&!done.length))?coach:null
+  return {date,groups,inMonth:date>=b.start&&date<=b.end,actual:actualAvailable?done:null,saved:saved.map(p=>({id:p.id,title:p.title,kind:sportGroup(p.sport,p.title),state:p.state})),suggestion}
  })
 }
 export function shiftCalendarMonth(month,delta){

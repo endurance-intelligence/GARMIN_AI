@@ -115,7 +115,8 @@ test('homepage puts one coaching decision before past goal and Garmin/calendar d
  assert.doesNotMatch(page,/<CoachGoalPanel/)
  assert.ok(page.indexOf('<CoachDailyBrief brief={dailyBrief}')<
   page.indexOf('<CoachGlance active={active}'))
- assert.match(page,/buildSevenDayCoach\(\{/)
+ assert.match(read('src/components/CurrentCoachSnapshot.tsx'),/buildSevenDayCoach\(\{/)
+ assert.match(page,/useCurrentCoachSnapshot\(\)/)
  assert.match(page,/buildCoachDailyBrief\(\{today:coachToday,plan:dailyPlan/)
  assert.match(page,/dailyBrief&&!snapshotLoading&&!snapshotError/)
  assert.match(page,/openCoachDecision/)

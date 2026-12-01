@@ -12,4 +12,4 @@ export function collectActual(activities:any[],manual:any[],today:string):Histor
 export function summarizeEntries(entries:HistoryEntry[],start:string,end:string):HistorySummary
 export function historyModel(input:any):HistoryMonth|null
 
-export function reconcileActualRows<A,M>(activities:A[],manual:M[],today:string):{activities:A[];manual:M[];matched:Set<string>}
+export function reconcileActualRows<A,M>(activities:A[],manual:M[],today:string):{activities:A[];manual:M[];matched:Set<string>;matchedManual:Map<string,M>}

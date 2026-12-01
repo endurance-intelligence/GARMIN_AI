@@ -65,7 +65,7 @@ export function makePlanSnapshot({budget,days=[],plans=[],options=[],choices=[],
  return {schema:1,weekStart:start,phase:String(budget.phaseLabel||'').slice(0,100),goalName:typeof goalName==='string'?goalName.slice(0,160):null,target:budget.target,entries:entries.sort((a,b)=>a.date.localeCompare(b.date)),partial:today>start}
 }
 export function reconcileActualRows(activities=[],manual=[],today){
- const actual=[],logs=[],seen=new Set(),matched=new Set()
+ const actual=[],logs=[],seen=new Set(),matched=new Set(),matchedManual=new Map()
  for(const a of activities){
   const date=String(a.start_time_local||'').slice(0,10),id=a.activity_id==null?'':String(a.activity_id)
   if(!id||seen.has(id)||!valid(date)||date>today)continue
@@ -80,10 +80,10 @@ export function reconcileActualRows(activities=[],manual=[],today){
   // A same-kind manual log close in duration is likely a duplicate. Match at most once.
   const candidates=actual.filter(r=>!matched.has(String(r.activity_id))&&String(r.start_time_local).slice(0,10)===date&&sportGroup(r.sport_type)===kind&&num(r.duration_s)&&num(a.duration_minutes)&&Math.abs(r.duration_s/60-a.duration_minutes)<=5)
   // Ambiguous candidates stay visible rather than silently deleting a real log.
-  if(candidates.length===1){matched.add(String(candidates[0].activity_id));continue}
+  if(candidates.length===1){const key=String(candidates[0].activity_id);matched.add(key);matchedManual.set(key,a);continue}
   logs.push(a)
  }
- return {activities:actual,manual:logs,matched}
+ return {activities:actual,manual:logs,matched,matchedManual}
 }
 export function collectActual(activities=[],manual=[],today){
  const rows=reconcileActualRows(activities,manual,today)

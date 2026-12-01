@@ -91,8 +91,8 @@ async function ownerGet<T>(session:Session,endpoint:string):Promise<T>{
  return await res.json() as T
 }
 
-export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpenSession}:{
- active:boolean;focus:{date:string;token:number}|null;onOpenCoach:(date?:string)=>void;decisionFocus?:{date:string;token:number}|null;onGo:(page:Page)=>void;onOpenSession:(id:string)=>void
+export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpenSession,onOpenLibrary}:{
+ active:boolean;focus:{date:string;token:number}|null;onOpenCoach:(date?:string)=>void;decisionFocus?:{date:string;token:number}|null;onGo:(page:Page)=>void;onOpenSession:(id:string)=>void;onOpenLibrary:(date:string)=>void
 }){
  const today=useMemo(todayBerlin,[])
  const [selected,setSelected]=useState(today)
@@ -576,7 +576,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     <span><i className="hc-key-coach"/> Coach · Vorschlag</span>
     <span><i className="hc-key-option"/> ORC · optional</span>
    </div>
-   {calendarView==='month'&&<CalendarMonthBoard active={active} month={visibleMonth} selected={selected} today={today} plans={plans} coachDays={coachPlan?.days||[]} refreshKey={refresh} onMonth={setVisibleMonth} onSelect={selectMonthDay}/>}
+   {calendarView==='month'&&<CalendarMonthBoard active={active} month={visibleMonth} selected={selected} today={today} plans={plans} coachDays={coachPlan?.days||[]} options={Array.isArray(coachSnapshot?.options.options)?coachSnapshot.options.options:[]} choices={Array.isArray(coachSnapshot?.options.choices)?coachSnapshot.options.choices:[]} refreshKey={refresh} onMonth={setVisibleMonth} onSelect={selectMonthDay}/>}
    <div hidden={calendarView==='month'}><CalendarWeekBoard active={active} start={start} selected={selected}
     today={today} onSelect={selectCalendarDay}
     onActivities={setWeekActivities} plans={plans} coachDays={coachPlan?.days||[]} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/></div>
@@ -759,6 +759,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     </details>
    <details className="hc-day-extra" onToggle={event=>setShowWorkoutArchive(event.currentTarget.open)}>
     <summary><Icon name="folder-open"/> Trainingsbibliothek <small>Training auswählen</small></summary>
+    <button type="button" className="secondary" onClick={()=>onOpenLibrary(selected)}>Gesamte Bibliothek öffnen</button>
     {showWorkoutArchive&&<WorkoutArchivePanel active={active&&showWorkoutArchive} date={selected} today={today}
      coachSnapshot={coachSnapshot} coachPaceAllowed={Boolean(coachPlan&&!coachPlan.attention&&coachPlan.basedOnActual&&snapshotStart===start&&selected>=today&&coachDay?.qualityIntent&&!coachDay.qualityBlocked&&!coachDay.decision&&coachDay.kind!=='existing')}
      onPlanned={()=>setRefresh(n=>n+1)}
