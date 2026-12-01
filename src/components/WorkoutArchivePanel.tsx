@@ -285,25 +285,6 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   }catch(e){setError(e instanceof Error?e.message:'Bildanalyse fehlgeschlagen')}
   finally{setBusy(false)}
  }
- async function saveOriginal(){
-  const photo=originalPhoto.current
-  if(!editing||sourceKind!=='trainer_photo'||!photo||!imageHash||busy||localBusy)return
-  const issues=spatialPhotoReviewIssues(editing)
-  if(issues.length){setError('Noch unvollständige Trainingsgruppen: '+issues.join(' · '));return}
-  if(!window.confirm('Dieses vollständige ORC-Gruppentraining samt Originalbild in BEIDEN Bibliotheken bereitstellen? Bitte bestätige, dass Foto und Trainingsangaben keine persönlichen Daten enthalten.'))return
-  setBusy(true);setError('');setSuccess('')
-  try{
-   await saveOrcPhotoSource({id:requestId.current,workout:editing,photo,expectedHash:imageHash,shareWithBoth:true},
-    payload=>callArchive<{saved:boolean;id:string}>(payload))
-   if(draftKey)try{sessionStorage.removeItem(draftKey);setSavedDraft(false)}catch{/* storage disabled */}
-   originalPhoto.current=null
-   setEditing(null);setReviewOpen(false);setOriginalRevision(n=>n+1)
-   if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)
-   localPhotoUrlRef.current=null;setLocalPhotoUrl(null)
-   setSuccess('ORC-Original gespeichert. Für beide Bibliotheken freigegeben; Spiegelung ausstehend. Prüfung offen.')
-  }catch(e){setError(e instanceof Error?e.message:'Original nicht gespeichert.')}
-  finally{setBusy(false)}
- }
  async function save(planAfter=false){
   if(!editing||busy||planAfter&&date<todayBerlin())return
   if(sourceKind==='trainer_photo'||libraryPlan){
@@ -313,11 +294,22 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
     return
    }
   }
+  const sharedPhoto=sourceKind==='trainer_photo'&&!libraryPlan
+  const workout={...editing,groups:editing.groups.map(g=>({...g,steps:withNumberedSplitNotes(g.steps)}))}
+  if(sharedPhoto&&(!originalPhoto.current||!imageHash)){
+   setError('Bitte das Originalfoto erneut auswählen. Ein Fotoimport muss in beiden Bibliotheken vollständig mit Bild vorliegen.')
+   return
+  }
   setBusy(true);setError('');setSuccess('')
   try{
+   if(sharedPhoto){
+    await saveOrcPhotoSource({id:requestId.current,workout,photo:originalPhoto.current!,expectedHash:imageHash!,shareWithBoth:true},
+     payload=>callArchive<{saved:boolean;id:string}>(payload))
+    setOriginalRevision(n=>n+1)
+   }
    const result=await callArchive<{saved:boolean,id:string}>({
     action:'save',clientRequestId:requestId.current,reviewed:true,
-    workout:{...editing,groups:editing.groups.map(g=>({...g,steps:withNumberedSplitNotes(g.steps)}))},sourceKind,sourceImageSha256:imageHash
+    workout,sourceKind,sourceImageSha256:imageHash
    })
    if(result.saved!==true||!result.id)throw Error('Speichern nicht bestätigt.')
    if(draftKey)try{sessionStorage.removeItem(draftKey);setSavedDraft(false)}catch{/* storage disabled */}
@@ -332,7 +324,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    if(planAfter&&selected){
     // After the acknowledged save, a failed plan is retried from preview, never saved twice.
     await plan(record,selected.name)
-   }else setSuccess('Trainertraining im Archiv gespeichert.')
+   }else setSuccess(sharedPhoto?'Training und Originalbild gespeichert. Automatische Spiegelung in beide Bibliotheken vorgemerkt.':'Trainertraining im Archiv gespeichert.')
   }catch(e){setError(e instanceof Error?e.message:'Vorlage nicht gespeichert')}
   finally{setBusy(false)}
  }
@@ -419,7 +411,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   onGroup={setEditGroup} onClose={closeReview}
   onChange={change} onChangeGroup={changeGroup} onChangeStep={changeStep}
   onSave={()=>void save()}
-  onSaveOriginal={sourceKind==='trainer_photo'&&originalPhoto.current&&imageHash?()=>void saveOriginal():undefined}
+  sharedPhotoImport={sourceKind==='trainer_photo'&&!libraryPlan}
   libraryPlan={libraryPlan} onSaveAndPlan={()=>void save(true)} canPlan={date>=todayBerlin()}
   onCopy={()=>{
    if(!previewRecord||!canStartNew())return
