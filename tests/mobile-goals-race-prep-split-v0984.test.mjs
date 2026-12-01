@@ -24,7 +24,7 @@ test('Goals exclusively owns goal edits, other goals and long-term training bloc
  assert.match(page,/<CoachLongTermPlan today=\{berlinDateToday\(\)\} snapshot=\{snapshot\}/)
  assert.match(page,/loadCoachSnapshot\(/)
  assert.match(page,/onPrimaryChange=\{changed\}/)
- assert.match(coach,/onGoals=\{\(\)=>onGo\('goals'\)\}/)
+ assert.match(coach,/onGoals=\{\(\)=>\{closeAskCoach\(\);onGo\('goals'\)\}\}/)
  assert.match(page,/onForecastOpen=\{onOpenRaceWeather\}/)
  assert.doesNotMatch(seven,/CoachLongTermPlan/)
  assert.doesNotMatch(race,/<CoachGoalPanel|<RaceGoalsPanel|<CoachLongTermPlan/)
