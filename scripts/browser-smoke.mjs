@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
+import {readFileSync} from 'node:fs'
 import {join} from 'node:path'
 import {instanceStoragePrefix,PRIMARY_URL} from './validate-public-config.mjs'
 import {buildCoachStructuredSnapshot,coachWorkoutAllowed} from '../supabase/functions/_shared/coach-structured-workout.mjs'
@@ -9,6 +10,8 @@ import {buildIntervalsEvent,buildIntervalsWorkout,validateStoredIntervalsWorkout
 import {assessPlanActual} from '../src/lib/planActual.mjs'
 const require=createRequire(join(process.env.SMOKE_TOOLS_DIR,'package.json'))
 const {chromium}=require('playwright')
+const expectedVersion=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version
+const expectedBuild=/^[0-9a-f]{40}$/.test(process.env.GITHUB_SHA||'')?process.env.GITHUB_SHA:'lokal'
 const origin='http://127.0.0.1:'+(process.env.SMOKE_PORT||'4173')
 const secondary=process.env.VITE_GARMIN_INSTANCE==='secondary'
 const url=origin+(secondary?'/GARMIN_AI/athlete/':'/GARMIN_AI/')
@@ -210,6 +213,12 @@ try{
   const nav=page.locator(width<=1024?'.footmobile':'.sidebar .nav')
   await nav.waitFor()
   assert.equal(await nav.getByRole('button').count(),6)
+  const version=page.locator('.topbar .app-version')
+  await version.waitFor({state:'visible'})
+  assert.equal((await version.innerText()).replace(/\s/g,''),'v'+expectedVersion+'·'+expectedBuild.slice(0,7))
+  assert.equal(await version.getAttribute('title'),'GARMIN_AI v'+expectedVersion+' · Build '+expectedBuild+' · '+(secondary?'Athlet 2':'Athlet 1'))
+  const versionRect=await version.boundingBox()
+  assert.ok(versionRect&&versionRect.x>=0&&versionRect.x+versionRect.width<=width+1,'release stamp fits '+width)
   for(const button of await nav.getByRole('button').all()){
    assert.ok(await button.isVisible(),'visible navigation button')
    const rect=await button.boundingBox()
