@@ -8,12 +8,12 @@ import '../styles/session-live.css'
 export function SessionIntensityDetails({samples,activityDate,activityId,active,avgHr,averagePace,onZoneSummary}:{
  samples:SessionSample[];activityDate:string|null;activityId:string;active:boolean;avgHr?:number|null;averagePace?:string;onZoneSummary?:(summary:SessionZoneSummary|null)=>void
 }){
- const [open,setOpen]=useState(true)
+ const [open,setOpen]=useState(false)
  return <section className="lsa-intensity-expand lsa-intensity-visual" aria-label="Grafische Laufanalyse">
   <button className="lsa-intensity-toggle" type="button" aria-expanded={open}
    onClick={()=>setOpen(v=>!v)}>
    <span><small className="lsa-visual-overline">DEEP DIVE / GRAFISCHE ANALYSE</small>
-    Trainingszonen &amp; Wiederholungen</span>
+    Erweiterte Analyse · Zonen &amp; Wiederholungen</span>
    <small>{open?'− Einklappen':'+ Öffnen'}</small>
   </button>
   {open&&<div className="lsa-intensity-content">
