@@ -25,7 +25,7 @@ const base=(status,title,reason,extra={})=>({
 })
 /** volume 4 completed ISO weeks; never treat an absent or partial week as 0. */
 export function analyzeAdaptiveVolume({
- today,history,goal=null,ill=false,returning=false,postIllness=false,
+ today,history,goal=null,athlete=null,ill=false,returning=false,postIllness=false,
  symptoms=false,caution=false,feedbackCaution=false,trendReducing=false,
  trendShortening=false,observationLimited=false,recentImpactEffect=null
 }={}){
@@ -55,7 +55,8 @@ export function analyzeAdaptiveVolume({
  const latest=weeks[0].distanceKm
  const previous=[weeks[1].distanceKm,weeks[2].distanceKm]
  const baseline=median(previous)
- if(baseline===null||baseline<15)
+ const personal=!!athlete&&['endurance','race'].includes(athlete.goal)&&athlete.sports?.some(s=>s==='running'||s==='treadmill')
+ if(baseline===null||baseline<(personal?5:15))
   return base('insufficient','Noch keine belastbare Umfangsbasis',
    'Für eine mehrwöchige Ableitung ist der dokumentierte Laufumfang bisher zu gering oder ungleichmäßig.',{
     weeksUsed:3,baselineKm:baseline,latestKm:latest})
@@ -77,16 +78,20 @@ export function analyzeAdaptiveVolume({
  // Before any progression, require four measured, relatively stable weeks, plus
  // evidence of a tolerated >=60min run in each of the two latest weeks.
  const allFour=weeks.length===4&&weeks.every(w=>w?.available&&
-  finite(w.distanceKm)&&w.distanceKm>=25&&Number.isInteger(w.runs)&&w.runs>=2)
+  finite(w.distanceKm)&&w.distanceKm>=(personal?5:25)&&Number.isInteger(w.runs)&&w.runs>=2)
  const recentTwo=allFour&&weeks.slice(0,2).every(w=>
-  Number.isFinite(w.longestRunMinutes)&&w.longestRunMinutes>=60)
+  Number.isFinite(w.longestRunMinutes)&&w.longestRunMinutes>=(personal?20:60))
  const stable=allFour&&weeks.every(w=>Math.abs(w.distanceKm-
-  median(weeks.map(x=>x.distanceKm)))<=Math.max(8,median(weeks.map(x=>x.distanceKm))*.25))
+  median(weeks.map(x=>x.distanceKm)))<=Math.max(personal?1:8,median(weeks.map(x=>x.distanceKm))*.25))
  const ratingEvidence=history.totalRated>=4&&!history.qualityCaution
  const recentSteady=latest>=baseline*.85&&latest<=baseline*1.15
  const verified=allFour&&recentTwo&&stable&&ratingEvidence&&recentSteady&&
   !observationLimited
- if(verified)
+ if(verified&&personal){
+  const cap=Math.min(athlete.sessionMinutes,athlete.level==='regular'?75:30,Math.floor(Math.min(...weeks.slice(0,2).map(w=>w.longestRunMinutes))/5)*5+5)
+  if(cap>=20)return base('progress','Persönlicher stabiler Trainingsverlauf','Vier vollständige, stabile eigene Laufwochen mit Rückmeldungen. Höchstens fünf Minuten zusätzlich an einem offenen lockeren Lauf, begrenzt durch deine bisherige Belastbarkeit und dein Zeitbudget.',{...context,weeksUsed:4,changeMinutes:5,personalMaxMinutes:cap})
+ }
+ if(verified&&!personal)
   return base('progress','Stabiler Trainingsverlauf',
    'Vier Garmin-Wochen mit ähnlichem Laufumfang, zwei dokumentierte Läufe von '+
    'je mindestens 60 Minuten und mehrere Garmin-Bewertungen. Ein offener langer '+
@@ -107,12 +112,13 @@ export function applyAdaptiveVolume(days,assessment,{today}={}){
  const upper=plus(today,6)
  let appliedDate=null, effect='none'
  const modified=days.map(day=>{
-  if(appliedDate||!day||day.kind!=='long'||day.sport!=='running'||
+  const personal=assessment.status==='progress'&&Number.isFinite(assessment.personalMaxMinutes)
+  if(appliedDate||!day||!(personal?['easy','long'].includes(day.kind):day.kind==='long')||day.sport!=='running'||
    !day.approvable||day.decision||day.date<today||day.date>upper||
-   !Number.isInteger(day.minutes)||day.minutes<45)return day
-  const next=assessment.status==='progress'?Math.min(day.minutes+5,75):
+   !Number.isInteger(day.minutes)||day.minutes<(personal?15:45))return day
+  const next=assessment.status==='progress'?Math.min(day.minutes+5,personal?assessment.personalMaxMinutes:75):
    Math.max(45,day.minutes-15)
-  if(next===day.minutes)return day
+  if(next===day.minutes||personal&&next<day.minutes)return day
   appliedDate=day.date
   effect=assessment.status==='progress'?'progress':'reduced'
   const desc=assessment.status==='progress'?'Vorsichtiger Aufbau':'Umfang bewusst kürzen'
