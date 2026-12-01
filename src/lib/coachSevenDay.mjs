@@ -650,7 +650,7 @@ export function buildSevenDayCoach(input){
   return intent?{...day,qualityIntent:intent,qualityBlocked:day.kind==='existing'&&(supplementInput.protectedPhase||hardCross||polarized.status==='protected'||polarized.status==='recover')}:day
  })
  const weeklyBudgets=[...new Set([coachMonday(today),...rhythmDays.map(d=>coachMonday(d.date))])].map(start=>{const b=budgetFor(rhythmDays,start),w=clubWeeks.find(x=>x.start===start);if(!b||!w)return b;const active=d=>d>=today&&d>=w.start&&d<=w.end&&!w.actualDates.includes(d);const planned=new Set([...plans.filter(p=>active(p.training_date)&&savedQualityIntent(p)==='planned').map(p=>p.training_date),...rhythmDays.filter(d=>active(d.date)&&d.qualityIntent==='planned').map(d=>d.date)]);const candidates=new Set([...plans.filter(p=>active(p.training_date)&&savedQualityIntent(p)==='candidate').map(p=>p.training_date),...rhythmDays.filter(d=>active(d.date)&&d.qualityIntent==='candidate'&&!d.qualityBlocked).map(d=>d.date)]);return {...b,qualityActual:w.actual,qualityPlanned:planned.size,qualityCandidates:candidates.size,trackSlots:w.slots}})
- const unfilteredAlternatives=buildDailyTrainingAlternatives({...supplementInput,days:rhythmDays}).filter(a=>!athlete||athleteAllowsSport(athlete,a.kind)&&a.minutes<=athlete.sessionMinutes)
+ const unfilteredAlternatives=buildDailyTrainingAlternatives({...supplementInput,days:rhythmDays,athleteProfile:athlete}).filter(a=>!athlete||athleteAllowsSport(athlete,a.kind)&&a.minutes<=athlete.sessionMinutes)
  const alternatives=unfilteredAlternatives.flatMap(a=>{
   const original=rhythmDays.find(d=>d.date===a.date)
   // Non-running replacements do not remove any forecast running kilometers.
