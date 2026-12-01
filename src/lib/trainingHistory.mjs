@@ -18,7 +18,7 @@ export function sportGroup(s,title=''){
   if(/stabi|mobility|kraft/.test(t))return 'strength'
   if(/radfahren|rollentrainer|cycling/.test(t))return 'cycling'
   if(/fußball|football/.test(t))return 'football'
-  if(/hik|spaziergang/.test(t))return 'hiking'
+  if(/hik|walk|spaziergang/.test(t))return 'hiking'
  }
  return 'other'
 }
@@ -57,21 +57,20 @@ export function makePlanSnapshot({budget,days=[],plans=[],options=[],choices=[],
  }
  for(const d of days){
   if(!inWeek(d.date)||d.date<today||occupied.has(d.date)||d.decision==='declined'||d.selectedGroup||(!d.approvable&&d.kind!=='race'))continue
-  if(!['easy','long','return_easy','mobility','gym','rowing','cycling','race','intervals'].includes(d.kind))continue
+  if(!['easy','long','return_easy','mobility','gym','rowing','cycling','walking','race','intervals'].includes(d.kind))continue
   const kind=d.kind==='race'?'running':sportGroup(d.sport,d.title)
   entries.push({date:d.date,kind,title:String(d.title||kind).slice(0,160),minutes:num(d.minutes)?d.minutes:null,km:kind==='running'?budget.proposedParts.find(p=>p.date===d.date)?.km??null:null,source:'coach'})
   occupied.add(d.date)
  }
  return {schema:1,weekStart:start,phase:String(budget.phaseLabel||'').slice(0,100),goalName:typeof goalName==='string'?goalName.slice(0,160):null,target:budget.target,entries:entries.sort((a,b)=>a.date.localeCompare(b.date)),partial:today>start}
 }
-export function collectActual(activities=[],manual=[],today){
- const result=[],seen=new Set()
+export function reconcileActualRows(activities=[],manual=[],today){
+ const actual=[],logs=[],seen=new Set(),matched=new Set()
  for(const a of activities){
   const date=String(a.start_time_local||'').slice(0,10),id=a.activity_id==null?'':String(a.activity_id)
   if(!id||seen.has(id)||!valid(date)||date>today)continue
   seen.add(id)
-  const kind=sportGroup(a.sport_type)
-  result.push({date,kind,title:String(a.activity_name||kind),minutes:num(a.duration_s)?a.duration_s/60:null,km:kind==='running'&&num(a.distance_m)?a.distance_m/1000:null,source:'Garmin'})
+  actual.push(a)
  }
  const manualSeen=new Set()
  for(const a of manual){
@@ -79,11 +78,16 @@ export function collectActual(activities=[],manual=[],today){
   if(!id||manualSeen.has(id)||!valid(date)||date>today)continue
   manualSeen.add(id)
   // A same-kind manual log close in duration is likely a duplicate. Match at most once.
-  const match=result.find(r=>r.source==='Garmin'&&!r.manualMatched&&r.date===date&&r.kind===kind&&num(r.minutes)&&num(a.duration_minutes)&&Math.abs(r.minutes-a.duration_minutes)<=5)
-  if(match){match.manualMatched=true;continue}
-  result.push({date,kind,title:kind,minutes:num(a.duration_minutes)?a.duration_minutes:null,km:null,source:'manual'})
+  const candidates=actual.filter(r=>!matched.has(String(r.activity_id))&&String(r.start_time_local).slice(0,10)===date&&sportGroup(r.sport_type)===kind&&num(r.duration_s)&&num(a.duration_minutes)&&Math.abs(r.duration_s/60-a.duration_minutes)<=5)
+  // Ambiguous candidates stay visible rather than silently deleting a real log.
+  if(candidates.length===1){matched.add(String(candidates[0].activity_id));continue}
+  logs.push(a)
  }
- return result
+ return {activities:actual,manual:logs,matched}
+}
+export function collectActual(activities=[],manual=[],today){
+ const rows=reconcileActualRows(activities,manual,today)
+ return [...rows.activities.map(a=>{const kind=sportGroup(a.sport_type);return {date:String(a.start_time_local).slice(0,10),kind,title:String(a.activity_name||kind),minutes:num(a.duration_s)?a.duration_s/60:null,km:kind==='running'&&num(a.distance_m)?a.distance_m/1000:null,source:'Garmin',...(rows.matched.has(String(a.activity_id))?{manualMatched:true}:{})}}),...rows.manual.map(a=>{const kind=sportGroup(a.kind);return {date:a.session_date,kind,title:kind,minutes:num(a.duration_minutes)?a.duration_minutes:null,km:null,source:'manual'}})]
 }
 export function summarizeEntries(entries,start,end){
  const subset=entries.filter(e=>e.date>=start&&e.date<=end)
