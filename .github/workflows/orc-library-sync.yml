@@ -23,6 +23,6 @@ jobs:
         with:
           node-version: '24'
       - name: Verify source transfer contract
-        run: node --test tests/orc-shared-sync.test.mjs
-      - name: Mirror explicitly shared group originals
+        run: node --test tests/orc-shared-sync.test.mjs tests/orc-reviewed-archive-sync.test.mjs
+      - name: Mirror complete shared group originals and reviewed archives
         run: node scripts/cloud/sync-orc-library.mjs
