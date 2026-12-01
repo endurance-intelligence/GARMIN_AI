@@ -32,10 +32,10 @@ export function CalendarMonthBoard({active,month,selected,today,plans,coachDays,
    const selectable=offset!==null&&offset>=-25&&offset<=6
    const actual=c.actual?.length??0,saved=c.saved.length
    return <button type="button" key={c.date} disabled={!selectable} className={'cmb-day'+(!c.inMonth?' is-outside':'')+(c.date===today?' is-today':'')} aria-pressed={c.date===selected} aria-label={label(c.date)+', '+(c.actual===null?'Aktivitäten unbekannt':actual+' absolviert')+', '+saved+' gespeichert'+(c.suggestion?', '+c.suggestion.title:'')} onClick={()=>onSelect(c.date)}>
-    <strong>{Number(c.date.slice(8))}</strong><span className="cmb-counts">{c.actual===null&&c.date<=today?<span className="cmb-unknown" title="Garmin-Daten fehlen">?</span>:actual>0&&<span className="cmb-actual" title="Absolviert">✓ {actual}</span>}{saved>0&&<span className="cmb-plan" title="Gespeichert">○ {saved}</span>}{c.suggestion&&<span className="cmb-coach" title={c.suggestion.title}>{c.suggestion.kind==='race'?'⚑':'✦'}</span>}</span>
+    <strong>{Number(c.date.slice(8))}</strong><span className="cmb-counts">{c.actual===null&&c.date<=today?<span className="cmb-unknown" title="Garmin-Daten fehlen">?</span>:actual>0&&<span className="cmb-actual" title="Absolviert">✓ {actual}</span>}{saved>0&&<span className="cmb-plan" title="Gespeichert">○ {saved}</span>}{c.suggestion&&<span className="cmb-coach" title={c.suggestion.title}>{c.suggestion.kind==='race'?'⚑':c.suggestion.selectedGroup?'◆':'✦'}</span>}</span>
     <small>{c.actual?.[0]?.title||c.saved[0]?.title||c.suggestion?.title||''}</small>
    </button>
   })}</div>
-  <p className="cmb-legend">✓ absolviert · ○ gespeichert · ✦ Coach-Vorschlag der geladenen Woche · ⚑ Wettkampf · ? Daten fehlen. Tag auswählen für Details und Wochenplanung.</p>
+  <p className="cmb-legend">✓ absolviert · ○ gespeichert · ✦ Coach-Vorschlag der geladenen Woche · ⚑ Wettkampf · ◆ bestätigter Gruppentermin · ? Daten fehlen. Tag auswählen für Details und Wochenplanung.</p>
  </section>
 }
