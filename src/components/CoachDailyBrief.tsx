@@ -29,17 +29,18 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
    </div>
    {brief.minutes!==null&&brief.label!=='TEILNAHME BESTÄTIGT'&&<div className="cdb-hero-duration"><strong>{brief.minutes}<em> min</em></strong><small>VORGESCHLAGENE DAUER</small></div>}
   </div>
-  <TrainingQualityMark intent={brief.qualityIntent} blocked={brief.qualityBlocked} today/>
+  <TrainingQualityMark intent={brief.qualityIntent} blocked={brief.qualityBlocked} compact today/>
   {weather&&<div className="cdb-weather">{weather}</div>}
   <div className="cdb-next">
    <strong><Icon name="check-circle"/> DAS MACHST DU HEUTE</strong>
    <p>{brief.next}</p>
   </div>
   {supplement&&<div className="cdb-supplement"><small>{supplement.mode==='alternative'?'ODER · TRAININGSALTERNATIVE':'ZIELGERICHTETER SCHWERPUNKT'}</small><strong>{supplement.title} · {supplement.minutes} Min.</strong><p>{supplement.reason}</p><SupplementSessionDetails suggestion={supplement}/><small>{supplement.intensity} · {supplement.mode==='alternative'?'Über die Tagesentscheidung eine Variante auswählen.':'Keine automatische Planänderung.'}</small></div>}
-  <details className="cdb-reason cdb-reason-detail" open={cautious||undefined}>
+  <details className="cdb-reason cdb-reason-detail">
    <summary><Icon name="activity"/> Coach-Einschätzung <Icon name="chevron-down"/></summary>
    <p>{brief.reason}</p><p className="cdb-source">{brief.source}. Keine automatische Planänderung, kein künstlicher Readiness-Score.</p>
   </details>
+  <details className="p10-data-details"><summary>Datenbasis &amp; Erholungsphase</summary>
   {brief.race&&<p className="cdb-race">
    <Icon name="flag"/>
    <span>{brief.race.name}: {brief.race.daysSince===0?'Renntag':
@@ -53,6 +54,7 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
   </p>}
   {brief.dataNote&&<p className="cdb-data-note"><Icon name="alert-triangle"/>{brief.dataNote}</p>}
   {brief.symptomNote&&<p className="cdb-symptom-note"><Icon name="info"/>{brief.symptomNote}</p>}
+  </details>
   <div className="cdb-actions">
    <button type="button" className="cdb-primary" onClick={onDecision}>
     {brief.actionLabel} <Icon name="arrow-up-right"/>
