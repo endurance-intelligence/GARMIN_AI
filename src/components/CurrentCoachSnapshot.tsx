@@ -1,10 +1,12 @@
 import {createContext,useContext,useEffect,useMemo,useState} from 'react'
 import type {ReactNode} from 'react'
 import {garminSupabase} from '../lib/garminSupabase'
+import {buildSevenDayCoach} from '../lib/coachSevenDay.mjs'
+import type {SevenDayPlan} from '../lib/coachSevenDay.mjs'
 import {loadCoachSnapshot} from '../lib/coachSnapshot'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
 import {berlinToday} from './WeeklyTrainingOptions'
-type Shared={today:string;snapshot:CoachSnapshot|null;loading:boolean;error:boolean;refresh:()=>void}
+type Shared={today:string;snapshot:CoachSnapshot|null;plan:SevenDayPlan|null;loading:boolean;error:boolean;refresh:()=>void}
 const Current=createContext<Shared|null>(null)
 // All three foreground views read the same owner-bound snapshot. Never persist
 // health data in storage or show previous data as a fresh recommendation.
@@ -31,7 +33,8 @@ export function CurrentCoachSnapshot({active,children}:{active:boolean;children:
   }).then(snapshot=>{if(live)setState({snapshot,loading:false,error:false})}).catch(e=>{if(live&&e?.name!=='AbortError')setState({snapshot:null,loading:false,error:true})})
   return ()=>{live=false;c.abort()}
  },[active,today,revision])
- const value=useMemo(()=>({...state,today,refresh:()=>{setToday(berlinToday());setRevision(n=>n+1)}}),[state,today])
+ const plan=useMemo(()=>state.snapshot?buildSevenDayCoach({today,health:state.snapshot.health,boards:state.snapshot.boards,options:state.snapshot.options,plans:state.snapshot.plans,goal:state.snapshot.goal,life:state.snapshot.life,racePortfolio:state.snapshot.racePortfolio,goalRoute:state.snapshot.goalRoute}):null,[state.snapshot,today])
+ const value=useMemo(()=>({...state,today,plan,refresh:()=>{setToday(berlinToday());setRevision(n=>n+1)}}),[state,today,plan])
  return <Current.Provider value={value}>{children}</Current.Provider>
 }
 export function useCurrentCoachSnapshot(){
