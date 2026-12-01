@@ -49,13 +49,30 @@ export function athleteAllowsSport(profile,sport){
 const weekday=date=>(new Date(date+'T12:00:00Z').getUTCDay()+6)%7+1
 const monday=date=>{const d=new Date(date+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-weekday(date)+1);return d.toISOString().slice(0,10)}
 /** Prefer stated days, then existing spaced defaults. A preference is not a mandate to fill every slot. */
-export function athleteRunDays(profile){
+export function athleteRunDays(profile,today,boards=[]){
  if(!profile)return [2,4,7]
  if(!athleteAllowsSport(profile,'running'))return []
- return [...new Set([...profile.preferredDays,2,4,7,5,1,3,6])].slice(0,Math.min(profile.daysPerWeek,3))
+ const defaults=[2,4,7,5,1,3,6]
+ // An additional running day requires actual regularity, not a chosen goal alone.
+ const complete=[]
+ if(typeof today==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(today)){
+  const start=monday(today)
+  for(let i=1;i<=3;i++){
+   const d=new Date(start+'T12:00:00Z');d.setUTCDate(d.getUTCDate()-7*i)
+   const board=boards.find(b=>b.start===d.toISOString().slice(0,10)&&Array.isArray(b.activities)&&Array.isArray(b.manual))
+   if(board)complete.push(new Set(board.activities.filter(a=>/^(running|track_running|treadmill_running|trail_running|ultra_run|virtual_running)$/.test(a.sport_type)).map(a=>String(a.start_time_local||'').slice(0,10)).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x))).size)
+  }
+ }
+ const observed=complete.length===3?[...complete].sort((a,b)=>a-b)[1]:null
+ const base=profile.level==='regular'?Math.max(3,observed??0):Math.min(3,Math.max(2,observed??0))
+ const cross=profile.sports.some(x=>['rowing','cycling','trainer','strength','walking','football'].includes(x))
+ const reserve=profile.goal!=='race'&&cross&&profile.daysPerWeek>=3?1:0
+ return [...new Set([...profile.preferredDays,...defaults])].slice(0,Math.min(profile.daysPerWeek-reserve,base))
 }
-const open=d=>!d.selectedGroup&&!d.decision&&(d.approvable||d.kind==='option')&&['easy','long','mobility','gym','rowing','cycling','intervals','option'].includes(d.kind)
-const sportFor=(d,options)=>d.kind==='option'?options.find(o=>o.enabled&&o.weekday===weekday(d.date)&&d.title.startsWith(o.title))?.sport:({rowing:'rowing',cycling:'cycling',gym:'strength',mobility:'strength',intervals:'running'}[d.kind]||d.sport)
+export const athleteSessionCap=p=>p.level==='regular'?p.sessionMinutes:Math.min(p.sessionMinutes,30)
+export const athleteQualityAllowed=p=>!p||p.level==='regular'&&p.daysPerWeek>=3&&p.sessionMinutes>=36&&athleteAllowsSport(p,'running')
+const open=d=>!d.selectedGroup&&!d.decision&&(d.approvable||d.kind==='option')&&['easy','long','mobility','gym','rowing','cycling','walking','intervals','option'].includes(d.kind)
+const sportFor=(d,options)=>d.kind==='option'?options.find(o=>o.enabled&&o.weekday===weekday(d.date)&&d.title.startsWith(o.title))?.sport:({rowing:'rowing',cycling:'cycling',gym:'strength',mobility:'strength',walking:'walking',intervals:'running'}[d.kind]||d.sport)
 const rest=(d,reason)=>({date:d.date,kind:'recovery',title:'Erholung / persönlicher Trainingsrahmen',minutes:null,sport:'rest',approvable:false,reason:d.reason+' '+reason,...(d.rhythm?{rhythm:d.rhythm.map(r=>r.status==='suggested'?{...r,status:'paused',reason}:r)}:{})})
 /** Constrain proposals only, never modify accepted, actual, medical or race decisions.
  * Count distinct days across all sports within each ISO week. Unknown-duration
@@ -69,7 +86,7 @@ export function applyAthleteLimits(days,profile,{today,boards=[],plans=[],option
  }
  for(const p of plans||[])if(p?.state!=='cancelled'&&p?.sport!=='rest'&&typeof p.training_date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(p.training_date)&&p.training_date>=today)used.add(p.training_date)
  for(const c of choices||[])if(c?.choice==='selected'&&typeof c.training_date==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(c.training_date)&&c.training_date>=today)used.add(c.training_date)
- for(const d of days)if(d.date>=today&&(d.selectedGroup||d.kind==='chosen'||d.kind==='existing'||d.kind==='completed'||d.kind==='race'||d.kind==='return_easy'||d.decision==='accepted'))used.add(d.date)
+ for(const d of days)if(d.date>=today&&(d.selectedGroup||d.kind==='chosen'||d.kind==='existing'&&d.sport!=='rest'||d.kind==='completed'||d.kind==='race'||d.kind==='return_easy'||d.decision==='accepted'&&d.kind!=='recovery'))used.add(d.date)
  const changed=new Map()
  const candidates=days.filter(d=>d.date>=today&&open(d)).sort((a,b)=>Number(profile.preferredDays.includes(weekday(b.date)))-Number(profile.preferredDays.includes(weekday(a.date)))||a.date.localeCompare(b.date))
  for(const d of candidates){
@@ -79,17 +96,47 @@ export function applyAthleteLimits(days,profile,{today,boards=[],plans=[],option
   if(!sport||!athleteAllowsSport(profile,sport)||!preferred||full||used.has(d.date)){
    changed.set(d.date,rest(d,'Persönliche Sportarten und Trainingstage haben Vorrang. Kein Nachholen.'));continue
   }
-  if(d.kind==='intervals'&&(!Number.isFinite(d.minutes)||d.minutes>profile.sessionMinutes||profile.level!=='regular')){
+  if(d.kind==='intervals'&&(!Number.isFinite(d.minutes)||d.minutes>profile.sessionMinutes||!athleteQualityAllowed(profile))){
    changed.set(d.date,rest(d,'Qualitätseinheit passt nicht sicher in dein persönliches Zeitbudget bzw. deinen aktuellen Trainingsstand.'));continue
   }
-  const cap=profile.level==='regular'?profile.sessionMinutes:Math.min(profile.sessionMinutes,30)
+  const cap=athleteSessionCap(profile)
   if(d.kind!=='option'&&Number.isFinite(d.minutes)&&d.minutes>cap){
    const minutes=Math.floor(cap/5)*5
    const kind=d.kind==='long'&&minutes<60?'easy':d.kind
-   const label={easy:'Lockerer Lauf',long:'Langer lockerer Lauf',rowing:'Lockeres Rudern',cycling:'Lockeres Radfahren',mobility:'Stabi / Mobility',gym:'Fitnessstudio · Krafttraining'}[kind]
+   const label={easy:'Lockerer Lauf',long:'Langer lockerer Lauf',rowing:'Lockeres Rudern',cycling:'Lockeres Radfahren',walking:'Lockeres Walking',mobility:'Stabi / Mobility',gym:'Fitnessstudio · Krafttraining'}[kind]
    if(label)changed.set(d.date,{...d,kind,minutes,title:label+' · '+minutes+' Min.',reason:d.reason+' Auf dein persönliches Zeitbudget und Trainingsniveau begrenzt.',...(d.rhythm?{rhythm:d.rhythm.map(r=>r.status==='suggested'?{...r,minutes}:r)}:{})})
   }
   used.add(d.date)
  }
  return days.map(d=>changed.get(d.date)||d)
+}
+
+/** Only replace ordinary unallocated free slots. No extra hard or recovery
+ * sessions; equipment is explicit, never inferred from activity history. */
+export function applyAthleteCrossPreferences(days,profile,{today,protectedPhase=false,equipment,rhythm,evidence=[],qualityDay=null}={}){
+ if(!profile||protectedPhase)return days
+ const available=Array.isArray(equipment?.available)?equipment.available:[]
+ const options=[]
+ if(profile.sports.includes('rowing')&&available.includes('rowing'))options.push({kind:'rowing',sport:'other',title:'Lockeres Rudern'})
+ if(profile.sports.includes('cycling')&&available.includes('bike'))options.push({kind:'cycling',sport:'cycling',title:'Lockeres Radfahren'})
+ else if(profile.sports.includes('trainer')&&available.includes('trainer'))options.push({kind:'cycling',sport:'cycling',title:'Lockerer Rollentrainer'})
+ if(profile.sports.includes('strength')&&(available.includes('bodyweight')||rhythm?.strength?.mode==='gym'))options.push(rhythm?.strength?.mode==='gym'?{kind:'gym',sport:'strength',title:'Fitnessstudio · leichtes Krafttraining'}:{kind:'mobility',sport:'strength',title:'Stabi & Mobility'})
+ if(profile.sports.includes('walking'))options.push({kind:'walking',sport:'other',title:'Lockeres Walking'})
+ if(!options.length)return days
+ const counts=new Map()
+ const choiceDays=profile.preferredDays.length?profile.preferredDays:[2,4,7]
+ return days.map(d=>{
+  if(d.date<today||d.kind!=='recovery'||d.title!=='Erholung / freier Tag'||d.decision||d.selectedGroup||d.rhythm?.some(r=>r.status==='suggested')||!choiceDays.includes(weekday(d.date)))return d
+  const next=days.find(x=>Date.parse(x.date+'T12:00:00Z')-Date.parse(d.date+'T12:00:00Z')===86400000)
+  if(next&&(next.date===qualityDay||next.kind==='long'||next.kind==='race'||next.kind==='existing'||next.selectedGroup||next.intensityIntent==='hard-option'))return d
+  const start=monday(d.date),count=counts.get(start)||0
+  // At most one fallback cross-sport slot in a mixed running week; cross-only
+  // profiles can have up to three easy slots. Weekly day cap is applied later.
+  if(count>=(athleteAllowsSport(profile,'running')?1:Math.min(3,profile.daysPerWeek)))return d
+  const candidates=options.filter(x=>!days.some(y=>y.date>=start&&monday(y.date)===start&&y.kind===x.kind&&y.approvable))
+  const picked=(candidates.length?candidates:options).slice().sort((a,b)=>evidence.filter(r=>r.kind===a.kind).length-evidence.filter(r=>r.kind===b.kind).length)[count%(candidates.length||options.length)]
+  const minutes=Math.floor(Math.min(30,athleteSessionCap(profile))/5)*5
+  counts.set(start,count+1)
+  return {...d,...picked,minutes,title:picked.title+' · '+minutes+' Min.',approvable:true,intensityIntent:'low',reason:'Deine gewählte Sportart am Wunschtag, locker und kontrolliert. Kein Laufkilometer-Ersatz, keine Ausbelastung und keine automatische Freigabe.'}
+ })
 }
