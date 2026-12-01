@@ -21,7 +21,7 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
    <time dateTime={brief.date}>{dateLabel(brief.date)}</time>
   </div>
   <div className="cdb-hero-main">
-   <CoachAvatar mood={mood}/>
+   <CoachAvatar mood={mood} health={brief.kind==='illness'||brief.kind==='return_easy'||brief.kind==='recovery'} role={brief.kind==='completed'?'motivation':'training'}/>
    <div className="cdb-context">
     <span className="cdb-label">{brief.label}</span>
     <h2>{brief.title}</h2>
@@ -32,13 +32,13 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
   <TrainingQualityMark intent={brief.qualityIntent} blocked={brief.qualityBlocked} today/>
   {weather&&<div className="cdb-weather">{weather}</div>}
   <div className="cdb-next">
-   <strong><Icon name="check-circle"/> DEIN NÄCHSTER SCHRITT</strong>
+   <strong><Icon name="check-circle"/> DAS MACHST DU HEUTE</strong>
    <p>{brief.next}</p>
   </div>
   {supplement&&<div className="cdb-supplement"><small>{supplement.mode==='alternative'?'ODER · TRAININGSALTERNATIVE':'ZIELGERICHTETER SCHWERPUNKT'}</small><strong>{supplement.title} · {supplement.minutes} Min.</strong><p>{supplement.reason}</p><SupplementSessionDetails suggestion={supplement}/><small>{supplement.intensity} · {supplement.mode==='alternative'?'Über die Tagesentscheidung eine Variante auswählen.':'Keine automatische Planänderung.'}</small></div>}
   <details className="cdb-reason cdb-reason-detail">
    <summary><Icon name="activity"/> Coach-Einschätzung <Icon name="chevron-down"/></summary>
-   <p>{brief.reason}</p>
+   <p>{brief.reason}</p><p className="cdb-source">{brief.source}. Keine automatische Planänderung.</p>
   </details>
   {brief.race&&<p className="cdb-race">
    <Icon name="flag"/>
@@ -61,6 +61,6 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
     <Icon name="heart-pulse"/> Beschwerden / Pause melden
    </button>
   </div>
-  <details className="cdb-provenance"><summary>Über diese Empfehlung</summary><p className="cdb-source">{brief.source}. Keine eigenständige Trainingsänderung, kein künstlicher Readiness-Score.</p><p className="cdb-motive">{brief.motive}</p><small>I fall. I rise. I show up. I improve.</small></details>
+  <details className="cdb-provenance"><summary>Dein langfristiger Fokus</summary><p className="cdb-motive">{brief.motive}</p></details>
  </section>
 }
