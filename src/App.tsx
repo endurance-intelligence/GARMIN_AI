@@ -22,6 +22,7 @@ import './styles/navigation-goals.css'
 import './styles/design-system.css'
 import './styles/navigation-mobile.css'
 import './styles/app-version.css'
+import './styles/product-reboot.css'
 
 const navigation: {id:Page; name:string; icon:string; mobile:string}[] = [
   {id:'home',name:'Coach',icon:'layout-dashboard',mobile:'Coach'},
