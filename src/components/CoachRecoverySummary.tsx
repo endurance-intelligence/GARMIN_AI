@@ -3,8 +3,8 @@ import type {RecoveryAdvice} from '../lib/coachRecoveryAdvice.mjs'
 import '../styles/coach-glance.css'
 export function CoachRecoverySummary({guidance,narrative,onDetails,compact=false}:{guidance:RecoveryAdvice;narrative?:string;onDetails?:()=>void;compact?:boolean}){
  if(compact)return <div className="health-recovery-evidence" aria-label="Gemeinsame Coach-Einschätzung">
-  <strong>{guidance.title}</strong>{guidance.evidence&&<p>{guidance.evidence}</p>}
-  <details><summary>Grundlage der Einschätzung</summary><p>{guidance.advice}</p><p>{guidance.planText}</p></details>
+  <strong>{guidance.title}</strong>
+  <details><summary>Grundlage der Einschätzung</summary><p>{guidance.advice}</p><p>{guidance.planText}</p>{guidance.evidence&&<p>{guidance.evidence}</p>}</details>
   {onDetails&&<button type="button" className="secondary" onClick={onDetails}>Zum Morgencheck</button>}
  </div>
  return <div className="co-recovery-insight" aria-label="Gemeinsame Coach-Einschätzung">
