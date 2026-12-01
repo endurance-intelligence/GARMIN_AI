@@ -26,6 +26,7 @@ import {CoachEvidenceSummary} from '../components/CoachEvidenceSummary'
 import {loadCoachSnapshot} from '../lib/coachSnapshot'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
 import {buildSevenDayCoach} from '../lib/coachSevenDay.mjs'
+import {trainingFocusLabel} from '../lib/trainingFocusLabel'
 import {boundedCoachReason} from '../lib/coachMemory.mjs'
 import type {CoachDay} from '../lib/coachSevenDay.mjs'
 import {canMoveCalendarPlan,validCalendarMove} from '../lib/calendarMove.mjs'
@@ -531,6 +532,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   </div>
   <div className="hc-overview">
    <div><small>WOCHE</small><strong>{monthTitle(start)}</strong><span>{countInWeek} gespeicherte Trainings · {suggestionsInWeek} Coach-Vorschläge</span></div>
+  <button type="button" className="hc-refresh" onClick={()=>onGo('settings')}><Icon name="settings"/> Trainingsrhythmus in Einstellungen</button>
    <button type="button" className="hc-refresh hc-group-action" onClick={openGroupWeek}><Icon name="calendar-days"/> Gruppentermine planen</button>
    <button type="button" className="hc-refresh" onClick={()=>setRefresh(v=>v+1)} disabled={busy}>
     <Icon name="refresh-cw"/>{busy?'Prüfe …':'Aktualisieren'}
@@ -560,7 +562,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     <small>Der Wettkampf ist bereits als Coach-Ziel hinterlegt. Keine zusätzliche Freigabe oder
      ORC-Einheit am Renntag. Die vorgeschlagenen Trainingstage sind auf den Start ausgerichtet.</small>
    </div>}
-  <button type="button" className="hc-refresh" onClick={()=>onGo('settings')}><Icon name="settings"/> Trainingsrhythmus in Einstellungen</button>
+
   <div className="hc-weekpanel">
    <div className="hc-toolbar">
     <div><small>DEIN TRAININGSKALENDER</small><h2>{calendarView==='week'?'Wochenansicht':'Monatsansicht'}</h2><div className="cmb-switch" role="group" aria-label="Kalenderansicht"><button type="button" aria-pressed={calendarView==='week'} onClick={()=>setCalendarView('week')}>Woche</button><button type="button" aria-pressed={calendarView==='month'} onClick={()=>{setVisibleMonth(selected.slice(0,7));setCalendarView('month')}}>Monat</button></div></div>
@@ -609,9 +611,10 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
        'Nur Orientierung · keine automatische Planung'}</small>
      </div>
      <h4>{coachPreview.selectedGroup?.title||coachPreview.title}</h4>
-     <TrainingQualityMark intent={coachPreview.qualityIntent} blocked={coachPreview.qualityBlocked} today={selected===today}/>
+     <TrainingQualityMark intent={coachPreview.qualityIntent} blocked={coachPreview.qualityBlocked} compact today={selected===today}/>
      {coachPreview.selectedGroup&&<small>{[coachPreview.selectedGroup.startTime?coachPreview.selectedGroup.startTime+' Uhr':'',coachPreview.selectedGroup.location].filter(Boolean).join(' · ')}</small>}
-     <p>{coachPreview.reason}</p>
+     <div className="p10-calendar-focus"><span>Trainingsfokus</span><strong>{trainingFocusLabel(coachPreview)}</strong></div>
+     <details className="p10-data-details"><summary>Coach-Begründung</summary><p>{coachPreview.reason}</p></details>
      {coachPreview.recoveryMobility&&<div className="cdb-supplement"><small>OPTIONALE REGENERATION</small><strong>5–10 Min. sanfte Mobility</strong><p>Schmerzfreie Beweglichkeit, ohne Widerstand und ohne Ermüdung. Kein zusätzliches Krafttraining; bei Beschwerden auslassen.</p></div>}
      {daySupplement&&<div className="cdb-supplement"><small>{alternative?'ODER · TRAININGSALTERNATIVE':'ZIELGERICHTETER SCHWERPUNKT'}</small><strong>{daySupplement.title} · {daySupplement.minutes} Min.</strong><p>{daySupplement.reason}</p><SupplementSessionDetails suggestion={daySupplement}/>{alternativeImpact?.allowed&&<p className="wti-alternative-impact">Wochenprognose mit dieser Alternative: {alternativeImpact.afterKm?.toLocaleString('de-DE')} km statt {visibleBudget?.forecastKm?.toLocaleString('de-DE')} km. Nur eine Variante.</p>}<small>{daySupplement.intensity} · {alternative?'Über „Vorschlag prüfen“ eine Variante auswählen.':'Keine zweite Einheit.'}</small></div>}
      {coachPreview.selectedGroup?<small>Deine Teilnahme änderst du über „Gruppentermine planen“. Kein zusätzliches Workout wird angelegt.</small>:<small>Du kannst sie hier im Kalender annehmen, ablehnen oder ändern.</small>}
