@@ -76,6 +76,12 @@ export function buildCoachDailyBrief({plan,health,today}={}){
  if(missingHealth)dataNote='Garmin-Erholungswerte sind momentan nicht verfügbar. Keine Trainingsfreigabe aus fehlenden Daten.'
  else if(staleHealth)dataNote='Letzte Garmin-Erholungswerte vom '+latestHealth+
   ' (älter als zwei Tage). Keine vermeintlich aktuelle Erholungsbewertung.'
+ const evidence=plan.recoveryEvidence?.date===today?plan.recoveryEvidence:null
+ if(evidence?.missingMorning?.length){
+  const labels={sleep_seconds:'Schlaf',hrv_ms:'HRV',resting_heart_rate:'Ruhepuls'}
+  const names=evidence.missingMorning.map(key=>labels[key]||key).join(', ')
+  dataNote='Heute fehlen '+names+'. '+(evidence.latestDay?'Letzter verfügbarer Morgenwert: '+evidence.latestDay+'. ':'')+'Keine Trainingsfreigabe aus fehlenden Daten.'
+ }
  const extraCaution=kind==='existing'&&raceActive&&raceDays<=9?
   'Achtung: Trotz Regenerationsphase steht bereits ein Termin im Kalender. Bitte vor Belastung selbst prüfen.':null
  const group=day.selectedGroup
