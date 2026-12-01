@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import { fileURLToPath } from 'node:url'
+import { readFileSync } from 'node:fs'
 import { isPublicConfig,instanceStoragePrefix } from './scripts/validate-public-config.mjs'
 import { scopeBrowserStorage } from './scripts/secondary-browser-storage.mjs'
 
@@ -27,8 +28,17 @@ const isolation:Plugin={
   }
 }
 
+// Release metadata is embedded into the exact artifact served to the browser.
+// GitHub Actions provides the checked-out SHA for both production instances.
+const appVersion=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version
+if(typeof appVersion!=='string'||!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(appVersion))throw Error('Invalid GARMIN_AI release version')
+const gitSha=process.env.GITHUB_SHA||''
+if(process.env.GITHUB_ACTIONS==='true'&&!/^[0-9a-f]{40}$/.test(gitSha))throw Error('Missing GitHub build SHA')
+const buildMetadata={version:appVersion,commit:/^[0-9a-f]{40}$/.test(gitSha)?gitSha:null,instance}
+
 // https://vite.dev/config/
 export default defineConfig({
+  define:{__GARMIN_BUILD__:JSON.stringify(buildMetadata)},
   base: process.env.GITHUB_PAGES === 'true' ? (secondary?'/GARMIN_AI/athlete/':'/GARMIN_AI/') : '/',
   plugins: [...(secondary?[isolation]:[]),react(), garminLocalApi(), garminConnectLocal(), garminActivityShoeLocal(), garminConnectBootstrapLocal()],
 })
