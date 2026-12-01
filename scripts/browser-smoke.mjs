@@ -243,7 +243,12 @@ try{
   await nav.getByRole('button',{name:'Mehr',exact:true}).click()
   await page.getByRole('button',{name:/Equipment/}).click()
   await page.getByRole('button',{name:'Zurück zu Mehr'}).click()
-  await page.getByRole('button',{name:/Stabi Studio/}).waitFor()
+  const morePage=page.locator('.page.active')
+  assert.equal(await morePage.getByRole('button',{name:/Stabi Studio|Health|Race Prep/}).count(),0,'no duplicate or misplaced destinations in More')
+  await nav.getByRole('button',{name:'Bibliothek',exact:true}).click()
+  await page.getByRole('button',{name:'Stabi & Mobility',exact:true}).waitFor()
+  await nav.getByRole('button',{name:'Mehr',exact:true}).click()
+  await page.getByRole('button',{name:/Equipment/}).waitFor()
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'no full-page horizontal overflow at '+width)
   if(secondary){
    assert.equal(await page.evaluate(()=>sessionStorage.getItem('garmin-ai:last-page:v1')),'race','primary navigation is untouched')
