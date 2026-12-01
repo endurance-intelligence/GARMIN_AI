@@ -15,7 +15,8 @@ const date='2026-10-06'
 test('AUDIT P1: an accepted photo size must also be supported by original storage',()=>{
  const ui=read('src/components/WorkoutArchivePanel.tsx')
  const backend=read('src/lib/orcPhotoSource.mjs')
- const selection=Number(ui.match(/file\.size>([\d_]+)/)[1].replaceAll('_',''))
+ const photoFlow=ui.slice(ui.indexOf('async function imageSelected('),ui.indexOf('async function saveOriginal('))
+ const selection=Number(photoFlow.match(/file\.size>([\d_]+)/)[1].replaceAll('_',''))
  const storage=Number(backend.match(/photo\.size>([\d_]+)/)[1].replaceAll('_',''))
  assert.ok(selection<=storage,'Photo chooser accepts '+selection+' bytes, original storage only '+storage)
 })
