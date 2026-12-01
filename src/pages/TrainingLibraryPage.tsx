@@ -24,7 +24,7 @@ export function TrainingLibraryPage({active,focus,onCalendar}:{active:boolean;fo
   {active&&tab==='running'&&<>
    <div className="library-date"><label>Training für Kalendertag <input type="date" min={today} max={coachAddDays(today,41)} value={date} onChange={e=>{const d=e.target.value;if(calendarDay(d)&&d>=today&&d<=coachAddDays(today,41))setDate(d)}}/></label><button type="button" className="secondary" onClick={()=>onCalendar(date)}>Kalender öffnen</button></div>
    <p className="wa-hint">Vorlagen kannst du unabhängig von einem Coach-Vorschlag ansehen. Übernahme erzeugt nur einen Entwurf. Die Freigabe und Übertragung erfolgen im Kalender.</p>
-   <WorkoutArchivePanel active={active} date={date} today={today} coachSnapshot={snapshot} coachPaceAllowed={eligible} onPlanned={()=>{refresh();window.dispatchEvent(new Event('garmin-ai-coach-changed'))}} onPlanAcknowledged={(d)=>onCalendar(d)}/>
+   <WorkoutArchivePanel showLibrary active={active} date={date} today={today} coachSnapshot={snapshot} coachPaceAllowed={eligible} onPlanned={()=>{refresh();window.dispatchEvent(new Event('garmin-ai-coach-changed'))}} onPlanAcknowledged={(d)=>onCalendar(d)}/>
   </>}
  </section>
 }
