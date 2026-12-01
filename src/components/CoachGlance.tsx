@@ -8,9 +8,9 @@ import {interpretRecovery,formatSleep,differenceLabel,recoveryNarrative} from '.
 import {RecoverySparkline} from './RecoverySparkline'
 import {coachTodayChoice} from '../lib/coachTodayChoice.mjs'
 import {recoveryMetricMeaning} from '../lib/recoveryMeaning.mjs'
-import {coachRecoveryAdvice} from '../lib/coachRecoveryAdvice.mjs'
+import {coachRecoveryAdvice,recoveryAdviceForSnapshot} from '../lib/coachRecoveryAdvice.mjs'
 import type {SevenDayPlan} from '../lib/coachSevenDay.mjs'
-import {CoachAvatar} from './CoachAvatar'
+import {CoachRecoverySummary} from './CoachRecoverySummary'
 import {RecoverySleepDetails} from './RecoverySleepDetails'
 import {HealthFreshness} from './HealthFreshness'
 import {RecoveryStatusMark} from './RecoveryStatusMark'
@@ -149,7 +149,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
  const recoveryHistory:HealthDay[]=(Array.isArray(sharedSnapshot?.health.longRecoveryMetrics)?sharedSnapshot.health.longRecoveryMetrics:view?.healthHistory)||[]
  const longRecovery=analyzeLongTermRecovery(recoveryHistory,date)
  const energy=[{key:'stress_avg' as const,label:'Stress',tone:'stress',icon:'activity'},{key:'body_battery_max' as const,label:'Body Battery · Maximum',tone:'battery',icon:'battery-charging'}].map(x=>({...x,signal:completedDaySignal(recoveryHistory,date,x.key)}))
- const guidance=coachRecoveryAdvice({today:date,history:recoveryHistory,plan:dailyPlan,context:sharedSnapshot?.life?.context??(view?.blocked?{illness_state:view.blocked}:null),training:sharedSnapshot?.health?.training,completed:!!view?.completedCount})
+ const guidance=recoveryAdviceForSnapshot(sharedSnapshot??null,dailyPlan,date)??coachRecoveryAdvice({today:date,history:recoveryHistory,plan:null,context:view?.blocked?{illness_state:view.blocked}:null,completed:!!view?.completedCount})
  return <div className="co-at-a-glance">
   {!recoveryOnly&&<details className="co-today co-today-details" open={compactToday?undefined:true} aria-label="Training heute">
    <summary><span><Icon name="calendar-days"/> Tageskalender &amp; Wetter</span><Icon name="chevron-down"/></summary>
@@ -177,18 +177,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
       <span className="co-data-day">{health?'Stand '+shortDay(health.metric_date):'Noch keine Daten'}</span>
     </div>
     {view?.healthOk&&<HealthFreshness rows={view.healthHistory} today={date}/>}
-    <div className="co-recovery-insight">
-      <CoachAvatar health mood={guidance.level==='pause'||guidance.level==='caution'?'focused':guidance.level==='balanced'?'friendly':'supportive'}/>
-      <div className="co-recovery-coach-copy">
-        <span className="co-eyebrow">DEIN COACH · GESUNDHEIT</span>
-        <div className={'co-recovery-reading co-recovery-guidance '+guidance.level}>
-          <strong>{guidance.title}</strong>
-          <p className="co-recovery-lead">{guidance.advice}</p>
-          <div className="co-recovery-next"><span className="co-eyebrow">DEIN NÄCHSTER SCHRITT</span><p>{guidance.tip}</p></div>
-          <details className="co-recovery-why"><summary>Was deine Werte sagen · Tagesplan</summary><p>{recoveryNarrative(comparison)}</p><p className="co-recovery-plan">{guidance.planText}</p>{guidance.evidence&&<p>{guidance.evidence}</p>}</details>
-        </div>
-      </div>
-    </div>
+    <CoachRecoverySummary guidance={guidance} narrative={recoveryNarrative(comparison)}/>
     <div className="co-trend-grid" role="list" aria-label="Schlaf, HRV und Ruhepuls mit Verlauf der letzten sieben Tage">
       {([
         {key:'sleep_seconds',name:'Schlaf',value:formatSleep(sleep?.latest??null),row:sleep,icon:'moon',tone:'sleep'},
