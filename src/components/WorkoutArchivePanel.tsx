@@ -63,12 +63,12 @@ async function callArchive<T>(body?:Record<string,unknown>,page=0):Promise<T>{
  }
  return json as T
 }
-export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,coachSnapshot,coachPaceAllowed,today}:{
- coachSnapshot?:CoachSnapshot|null;coachPaceAllowed?:boolean;today?:string;
+export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,coachSnapshot,coachPaceAllowed,today,showLibrary=false}:{
+ coachSnapshot?:CoachSnapshot|null;coachPaceAllowed?:boolean;today?:string;showLibrary?:boolean;
  active:boolean;date:string;onPlanned:()=>void;onPlanAcknowledged:(date:string,id:string)=>void
 }){
  const [open,setOpen]=useState(true)
- const [libraryOpen,setLibraryOpen]=useState(false)
+ const [libraryOpen,setLibraryOpen]=useState(showLibrary)
  const [libraryPlan,setLibraryPlan]=useState(false)
  const [planNotice,setPlanNotice]=useState<{title:string;group:string;date:string;id:string;created:boolean}|null>(null)
  const planNoticeRef=useRef<HTMLDialogElement>(null)
@@ -356,7 +356,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   finally{setBusy(false)}
  }
 
- return <><details className="wa-root" open={open}
+ return <><details className={"wa-root"+(showLibrary?" wa-product-library":"")} open={open}
   onToggle={e=>setOpen(e.currentTarget.open)}>
   <summary className="wa-toggle">
    <span className="wa-icon">↗</span>
