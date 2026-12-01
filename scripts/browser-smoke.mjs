@@ -89,6 +89,7 @@ async function context(mode,width,height,flow=null){
      return send(200,{saved:true,created:true,id:'00000000-0000-4000-8000-000000000033'})
     }
    }
+   if(name==='garmin-training-history'&&req.method()==='GET'&&u.searchParams.has('month')){const month=u.searchParams.get('month');if(flow.monthUnavailable)return send(503,{error:'Fixture history unavailable'});return send(200,{month,today:flow.snapshot.today,activities:flow.snapshot.boards.flatMap(b=>b.activities||[]),manual:flow.snapshot.boards.flatMap(b=>b.manual||[]),revisions:[]})}
    if(name==='garmin-training-history'&&req.method()==='GET')return send(200,{rhythm:flow.snapshot.life.trainingRhythm})
    if(name==='garmin-training-history'&&req.method()==='POST'&&body?.snapshot&&body?.requestId){
     // Automatic immutable evidence archiving is not a training-plan mutation.
@@ -265,6 +266,12 @@ try{
  assert.ok(avatar&&avatar.width>=80,'morning coach avatar full size')
  assert.ok(await morning.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'morning mobile layout has no horizontal overflow')
  assert.equal(await morning.page.locator('.cdb-reason').getAttribute('open'),null)
+ assert.equal(await panel.locator('.coach-avatar.role-health').count(),1,'health coach shares the comic identity')
+ await morning.page.locator('.cdb-root .coach-avatar').waitFor()
+ assert.ok(await morning.page.locator('.cdb-root .coach-avatar svg').isVisible())
+ await morning.page.locator('.cdb-reason summary').click()
+ assert.notEqual(await morning.page.locator('.cdb-reason').getAttribute('open'),null,'full decision evidence remains available')
+ await morning.page.locator('.cdb-reason summary').click()
  await morning.page.getByRole('button',{name:'Woche besprechen'}).click()
  const weekDialog=morning.page.getByRole('dialog',{name:'Dein Wochenstart'})
  await weekDialog.getByText('Was haben wir gemacht?').waitFor()
@@ -373,6 +380,20 @@ try{
  const {ctx:flowCtx,page:flowPage,errors:flowErrors}=await context('owner',390,844,flow)
  await flowPage.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  const dayLabel=candidate.date.slice(8,10)+'.'+candidate.date.slice(5,7)+'.'
+ // P8: the new integrated month grid must work on both isolated apps, preserve
+ // the selected date, and never write training when navigating.
+ await flowPage.getByRole('button',{name:'Monat',exact:true}).click()
+ const monthPanel=flowPage.getByRole('region',{name:'Monatsübersicht Trainingskalender'})
+ await monthPanel.waitFor()
+ await monthPanel.getByRole('button',{name:new RegExp('^'+new Intl.DateTimeFormat('de-DE',{timeZone:'UTC',dateStyle:'full'}).format(new Date(today+'T12:00:00Z')))}).waitFor()
+ assert.ok(await monthPanel.locator('.cmb-day').count()>=28)
+ await monthPanel.getByRole('button',{name:'Nächster Monat'}).click()
+ await monthPanel.getByRole('button',{name:'Vorheriger Monat'}).click()
+ await monthPanel.getByRole('button',{name:'Heute',exact:true}).click()
+ for(const width of [320,390,820,1440]){await flowPage.setViewportSize({width,height:844});assert.ok(await flowPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'month grid fits '+width)}
+ await flowPage.setViewportSize({width:390,height:844})
+ await flowPage.getByRole('button',{name:'Woche',exact:true}).click()
+ assert.deepEqual(flow.writes,[],'month navigation never saves or publishes a workout')
  const accept=flowPage.getByRole('group',{name:'Entscheidung '+dayLabel,exact:true}).getByRole('button',{name:/^Annehmen/})
  await accept.waitFor()
  assert.deepEqual(flow.writes,[],'no implicit draft, approval or publish')
