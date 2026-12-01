@@ -2,6 +2,7 @@ import {useState} from 'react'
 import {OnlineAccessGate} from './components/OnlineAccessGate'
 import {Icon} from './components/Icon'
 import {AppVersion} from './components/AppVersion'
+import {CurrentCoachSnapshot} from './components/CurrentCoachSnapshot'
 import {CoachPage} from './pages/CoachPage'
 import {TrainingPage} from './pages/TrainingPage'
 import {CalendarPage} from './pages/CalendarPage'
@@ -70,7 +71,7 @@ function App() {
       setCalendarFocus(prev=>({date,token:(prev?.token||0)+1}))
     go('calendar')
   }
-  return <OnlineAccessGate>
+  return <OnlineAccessGate><CurrentCoachSnapshot active={['home','health','strength'].includes(page)}>
   <div className="app">
     <aside className="sidebar">
       <div className="brand"><div className="brand-logo"><Icon name="activity"/></div><div className="brand-copy"><strong>GARMIN<span>_AI</span></strong><small>EAT YOUR MILES</small></div></div>
@@ -103,6 +104,6 @@ function App() {
   <nav className="footmobile" aria-label="Mobile Navigation">
     {navigation.map(item=><button type="button" key={item.id} className={navActive(page,item.id)?'active':''} aria-current={navActive(page,item.id)?'page':undefined} onClick={()=>go(item.id)}><Icon name={item.icon}/><span>{item.mobile}</span></button>)}
   </nav>
-  </OnlineAccessGate>
+  </CurrentCoachSnapshot></OnlineAccessGate>
 }
 export default App
