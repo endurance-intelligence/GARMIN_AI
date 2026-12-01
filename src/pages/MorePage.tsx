@@ -22,8 +22,11 @@ export function MorePage({active,onGo}:{active:boolean;onGo:(page:Page)=>void}){
    </button>
    <button type="button" className="hc-more-link" onClick={()=>onGo('strength')}>
     <span className="hc-more-symbol"><Icon name="dumbbell"/></span>
-    <span><strong>Stabi Studio</strong><small>30-Minuten-Mix aus Kraft und Mobility · Übungsbibliothek</small></span>
+    <span><strong>Bibliothek · Stabi Studio</strong><small>Stabi, Mobility und Lauftrainings an einem Ort</small></span>
     <span className="hc-more-chevron">›</span>
+   </button>
+   <button type="button" className="hc-more-link" onClick={()=>onGo('race')}>
+    <span className="hc-more-symbol"><Icon name="flag"/></span><span><strong>Race Prep</strong><small>Wettkampfplanung und Verpflegung</small></span><span className="hc-more-chevron">›</span>
    </button>
    <button type="button" className="hc-more-link" onClick={()=>onGo('settings')}>
     <span className="hc-more-symbol"><Icon name="settings"/></span>
