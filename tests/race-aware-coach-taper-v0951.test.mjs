@@ -153,7 +153,7 @@ test('declining a proposed run preserves a reversible decision, not a scheduled 
  assert.equal(day.decision,'declined')
  assert.equal(day.approvable,false)
  const board=file('src/components/CalendarWeekBoard.tsx')
- assert.match(board,/coach.decision==='declined'\?'Von dir abgelehnt'/)
+ assert.match(board,/coach.decision==='declined'\?' · abgelehnt'/)
  assert.match(board,/quickDecision\?\.\(day\)/)
  assert.match(board,/!local.length&&!acts.length&&!manual.length/)
  assert.match(board,/aria-pressed=\{\(coach.decision\|\|'open'\)===item.choice\}/)
