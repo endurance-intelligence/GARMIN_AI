@@ -38,7 +38,7 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
   {supplement&&<div className="cdb-supplement"><small>{supplement.mode==='alternative'?'ODER · TRAININGSALTERNATIVE':'ZIELGERICHTETER SCHWERPUNKT'}</small><strong>{supplement.title} · {supplement.minutes} Min.</strong><p>{supplement.reason}</p><SupplementSessionDetails suggestion={supplement}/><small>{supplement.intensity} · {supplement.mode==='alternative'?'Über die Tagesentscheidung eine Variante auswählen.':'Keine automatische Planänderung.'}</small></div>}
   <details className="cdb-reason cdb-reason-detail">
    <summary><Icon name="activity"/> Coach-Einschätzung <Icon name="chevron-down"/></summary>
-   <p>{brief.reason}</p><p className="cdb-source">{brief.source}. Keine automatische Planänderung.</p>
+   <p>{brief.reason}</p><p className="cdb-source">{brief.source}. Keine automatische Planänderung, kein künstlicher Readiness-Score.</p>
   </details>
   {brief.race&&<p className="cdb-race">
    <Icon name="flag"/>
