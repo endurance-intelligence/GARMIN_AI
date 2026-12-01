@@ -8,3 +8,9 @@ export function cycleAvailability(value:unknown):'schema-review'|'unavailable'
 
 export type ProfileFieldAvailability={heightCandidate:boolean;ageCandidate:boolean;sexCandidate:boolean;weightCandidate:boolean}
 export function profileFieldAvailability(value:unknown):ProfileFieldAvailability
+
+export type PlanningAthleteProfile={sports:string[];daysPerWeek:number;sessionMinutes:number;preferredDays:number[];level:string;goal:string}
+export function planningAthleteProfile(value:unknown):PlanningAthleteProfile|null
+export function athleteAllowsSport(profile:PlanningAthleteProfile|null,sport:string):boolean
+export function athleteRunDays(profile:PlanningAthleteProfile|null):number[]
+export function applyAthleteLimits(days:any[],profile:PlanningAthleteProfile|null,context?:any):any[]
