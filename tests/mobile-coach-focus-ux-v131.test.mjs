@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
 test('Coach home prioritizes daily decision, questions and weekly actions ahead of secondary information',()=>{
  const s=read('src/pages/CoachPage.tsx')
- const order=['<CoachGlance','<CoachDailyBrief','aria-label="Ausblick auf morgen"','<HealthCoachContextCard','id="coach-ask"','<AskCoachCard']
+ const order=['<CoachDailyBrief','<CoachGlance','aria-label="Ausblick auf morgen"','<HealthCoachContextCard','id="coach-ask"','<AskCoachCard']
  for(let i=1;i<order.length;i++)assert.ok(s.indexOf(order[i])>s.indexOf(order[i-1]),order[i])
  assert.doesNotMatch(s,/<CoachSevenDay|<CoachProgressPulse|<CoachSessionBridge|<CoachGoalPanel/)
  assert.match(read('src/components/TrainingDevelopment.tsx'),/<CoachProgressPulse[\s\S]*<CoachSessionBridge/)
