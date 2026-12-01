@@ -1,6 +1,7 @@
 import {useState} from 'react'
 import {OnlineAccessGate} from './components/OnlineAccessGate'
 import {Icon} from './components/Icon'
+import {AppVersion} from './components/AppVersion'
 import {CoachPage} from './pages/CoachPage'
 import {TrainingPage} from './pages/TrainingPage'
 import {CalendarPage} from './pages/CalendarPage'
@@ -19,6 +20,7 @@ import './styles/mobile-ux-v084.css'
 import './styles/navigation-goals.css'
 import './styles/design-system.css'
 import './styles/navigation-mobile.css'
+import './styles/app-version.css'
 
 const navigation: {id:Page; name:string; icon:string; mobile:string}[] = [
   {id:'home',name:'Coach',icon:'layout-dashboard',mobile:'Coach'},
@@ -81,7 +83,7 @@ function App() {
       <div className="profile"><div className="avatar">DK</div><div><b>Personal workspace</b><span>Single athlete · Privat</span></div></div>
     </aside>
     <main className="main"><div className="main-in">
-      <header className="topbar"><div className="crumbs"><span>WORKSPACE</span><span className="slash">/</span><strong>{(page==='gear'?'Equipment':page==='settings'?'Einstellungen':page==='strength'?'Stabi Studio':page==='health'?'Gesundheit':navigation.find(n=>n.id===page)?.name)}</strong></div><div className="top-actions"><div className="mobile-brand" style={{display:'none'}}><div className="brand-logo"><Icon name="activity"/></div>GARMIN_AI</div><span className="date">GARMIN_AI / DEIN TRAINING</span><span className="pill"><span className="pulse"/> DATEN LIVE · FREIGABE DURCH DICH</span></div></header>
+      <header className="topbar"><div className="crumbs"><span>WORKSPACE</span><span className="slash">/</span><strong>{(page==='gear'?'Equipment':page==='settings'?'Einstellungen':page==='strength'?'Stabi Studio':page==='health'?'Gesundheit':navigation.find(n=>n.id===page)?.name)}</strong></div><div className="top-actions"><div className="mobile-brand" style={{display:'none'}}><div className="brand-logo"><Icon name="activity"/></div>GARMIN_AI</div><span className="date">GARMIN_AI / DEIN TRAINING</span><span className="pill"><span className="pulse"/> DATEN LIVE · FREIGABE DURCH DICH</span><AppVersion/></div></header>
       {['gear','settings','strength'].includes(page)&&<button type="button" className="workspace-back" onClick={()=>go('more')}><Icon name="chevron-left"/> Zurück zu Mehr</button>}
       <CoachPage active={page==='home'} onGo={go} onOpenCalendar={openCalendar} onOpenDecision={openCoach}/>
       <CalendarPage active={page==='calendar'} focus={calendarFocus} decisionFocus={coachFocus} onOpenCoach={openCoach} onGo={go} onOpenSession={openSession}/>
