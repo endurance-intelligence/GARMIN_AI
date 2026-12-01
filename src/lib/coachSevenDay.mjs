@@ -574,10 +574,12 @@ export function buildSevenDayCoach(input){
     'kein bestehender Kalendertermin und keine Garmin-Daten wurden geändert.'}
  })
  const weekAdjusted=items.some(d=>d.title.startsWith('Wochenrückblick · '))
- const adapted=applyRecentCoachImpact(items,recentImpact,{today,raceDate,ill,returning,postIllness,protectedPhase:returnProtected||structuredCaution,otherAdjustment:weekAdjusted})
+ const athleteContext={today,boards:input.boards,plans,options,choices}
+ const initialPersonalDays=applyAthleteLimits(items,athlete,athleteContext)
+ const adapted=applyRecentCoachImpact(initialPersonalDays,recentImpact,{today,raceDate,ill,returning,postIllness,protectedPhase:returnProtected||structuredCaution,otherAdjustment:weekAdjusted})
  if(adapted.impact.latest)flags.push('Letzte passende Coach-Einheit: '+
   adapted.impact.evidence+' '+adapted.impact.reason+' '+adapted.impact.message)
- const volume=analyzeAdaptiveVolume({today,history:fourWeekReview,goal,
+ const volume=analyzeAdaptiveVolume({today,history:fourWeekReview,goal,athlete,
   ill,returning,postIllness,symptoms:!!input.symptoms,caution:caution||hardCross||returnProtected,feedbackCaution,
   trendReducing,trendShortening,observationLimited,
   recentImpactEffect:weekAdjusted?'shortened':adapted.impact.effect})
@@ -610,7 +612,6 @@ export function buildSevenDayCoach(input){
  else if(typeCaution)flags.push('Coach-Lernschleife: Wiederholt hohe Belastung bei geplanten lockeren oder langen Läufen; keine zusätzliche Umfangssteigerung.')
  const learned=applyArchivedWeekLearning(toleranceStep.days,archivedLearning,{today,protectedPhase:returnProtected||ill||returning||postIllness||!!input.symptoms||caution||feedbackCaution||trendReducing||trendShortening||observationLimited||hardCross||(raceOffset!==null&&raceOffset>=-14&&raceOffset<=21)||(recentRaceOffset!==null&&recentRaceOffset>=-14&&recentRaceOffset<=0),otherAdjustment:allowWeekAdjustment||adapted.impact.effect==='shortened'||!!volumeStep.appliedDate||!!toleranceStep.appliedDate})
  if(archivedLearning.caution)flags.push(archivedLearning.summary+(learned.appliedDate?' Nächster offener Lauf am '+learned.appliedDate+' um fünf Minuten verkürzt.':''))
- const athleteContext={today,boards:input.boards,plans,options,choices}
  const personalDays=applyAthleteLimits(learned.days,athlete,athleteContext)
  const polarized=applyPolarizedGuidance(personalDays,{
   today,raceDate,ill,returning,postIllness,caution,
