@@ -19,6 +19,9 @@ test('AUDIT P1: an accepted photo size must also be supported by original storag
  const selection=Number(photoFlow.match(/file\.size>([\d_]+)/)[1].replaceAll('_',''))
  const storage=Number(backend.match(/photo\.size>([\d_]+)/)[1].replaceAll('_',''))
  assert.ok(selection<=storage,'Photo chooser accepts '+selection+' bytes, original storage only '+storage)
+ const localFlow=ui.slice(ui.indexOf('async function localImageSelected('),ui.indexOf('function loadReviewedOrcGroups('))
+ const localLimit=Number(localFlow.match(/file\.size>([\d_]+)/)[1].replaceAll('_',''))
+ assert.ok(localLimit<=storage,'Local OCR chooser must support unchanged original storage')
 })
 test('AUDIT P1: a new photo must retain equivalent repeat choice capabilities',async()=>{
  const effort={kind:'run',distanceMeters:800,durationSeconds:null,paceSecondsPerKm:300,notes:'',endMode:'lap'}
