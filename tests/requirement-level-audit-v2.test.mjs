@@ -74,3 +74,22 @@ test('AUDIT P4: effort fallback must use exported pace bounds rather than gradin
  assert.equal(result.status,'plausible')
  assert.equal(result.near,2,'Within approved export band must not be graded as too slow')
 })
+
+
+test('AUDIT cross-page: shared objective recovery restriction prevents conflicting quality advice',async()=>{
+ const {recoveryRisk}=await import('../src/lib/recoveryRisk.mjs')
+ const {coachRecoveryAdvice}=await import('../src/lib/coachRecoveryAdvice.mjs')
+ const {buildSevenDayCoach,coachAddDays}=await import('../src/lib/coachSevenDay.mjs')
+ const history=Array.from({length:15},(_,i)=>({metric_date:coachAddDays(date,i-14),hrv_ms:i===14?41:50,resting_heart_rate:i===14?49:44,sleep_seconds:28800}))
+ const health={metrics:history,training:{historyStatus:'complete',truncated:false,runKm7:30,previousRunKm7:30}}
+ const snapshot={health,boards:[],options:{options:[{code:'orc-track-tue',weekday:2,start_time:'19:00',sport:'running',title:'Synthetic track',enabled:true}],choices:[{option_code:'orc-track-tue',training_date:date,choice:'selected'}]},plans:{entries:[]},life:{context:{illness_state:'well',blocked_periods:[],run_reviews:[]},runs:[]}}
+ const plan=buildSevenDayCoach({today:date,...snapshot})
+ assert.equal(recoveryRisk({today:date,history,training:health.training}).restrict,true)
+ assert.equal(plan.attention,true)
+ assert.notEqual(plan.days[0].selectedGroup?.advice,'review')
+ assert.notEqual(coachRecoveryAdvice({today:date,history,plan,training:health.training,context:snapshot.life.context}).level,'balanced')
+ const healthPage=read('src/pages/HealthPage.tsx'),glance=read('src/components/CoachGlance.tsx')
+ assert.match(healthPage,/recoveryAdviceForSnapshot\(snapshot,plan,today\)/)
+ assert.match(glance,/recoveryAdviceForSnapshot\(sharedSnapshot\?\?null,dailyPlan,date\)/)
+ assert.match(read('src/components/CurrentCoachSnapshot.tsx'),/buildSevenDayCoach\(/)
+})
