@@ -17,7 +17,7 @@ type Props={
  onClose:()=>void;onChange:(fn:(w:TrainerWorkout)=>void)=>void
  onChangeGroup:(fn:(g:TrainerGroup)=>void)=>void
  onChangeStep:(index:number,fn:(s:TrainerStep)=>TrainerStep)=>void
- onSave:()=>void;onSaveOriginal?:()=>void;onCopy:()=>void;onPlan:()=>void
+ onSave:()=>void;sharedPhotoImport?:boolean;onAttachOriginal?:(file:File)=>void;onCopy:()=>void;onPlan:()=>void
  libraryPlan?:boolean;onSaveAndPlan?:()=>void;canPlan?:boolean
  date:string;error:string;success:string
  ocrRaw:string;ocrWarnings:string[];ocrIdentifiedGroups:number;ocrWasTemplate:boolean
@@ -33,7 +33,7 @@ function paceText(step:TrainerStep){
 export function WorkoutReviewDialog(props:Props){
  const {
   open,busy,localBusy,ocrProgress,editing,preview,groupIndex,onGroup,
-  onClose,onChange,onChangeGroup,onChangeStep,onSave,onSaveOriginal,onCopy,onPlan,date,libraryPlan,onSaveAndPlan,canPlan,
+  onClose,onChange,onChangeGroup,onChangeStep,onSave,sharedPhotoImport,onAttachOriginal,onCopy,onPlan,date,libraryPlan,onSaveAndPlan,canPlan,
   error,success,ocrRaw,ocrWarnings,ocrIdentifiedGroups,ocrWasTemplate,
   referenceConfirmed,onReferenceConfirm,onUseReference,onManual,photoUrl
  }=props
@@ -109,6 +109,7 @@ export function WorkoutReviewDialog(props:Props){
      <strong>Foto wird auf deinem Gerät gelesen</strong>
      <p>{ocrProgress||'Erkannte Trainingsdaten werden vorbereitet …'}</p>
     </div>}
+    {sharedPhotoImport&&!photoUrl&&onAttachOriginal&&<label className="wr-photo-row">Originalfoto erneut anhängen<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||localBusy} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)onAttachOriginal(file)}}/></label>}
     {photoUrl&&<div className="wr-photo-row">
      <span>Originalfoto zum Vergleichen</span>
      <button type="button" aria-pressed={photoShown}
@@ -287,10 +288,9 @@ export function WorkoutReviewDialog(props:Props){
     {editing&&<>
      <label className="wr-confirm"><input type="checkbox" checked={approved}
       onChange={event=>setApproved(event.target.checked)}/>
-      {libraryPlan?'Ich habe diese Gruppe anhand des Originals geprüft.':'Ich habe die Trainerangaben und alle Gruppen geprüft.'}</label>
+      {libraryPlan?'Ich habe diese Gruppe anhand des Originals geprüft.':sharedPhotoImport?'Ich habe alle Gruppen geprüft. Das allgemeine Trainingsfoto und die Vorgaben enthalten keine persönlichen Daten und werden in beiden Bibliotheken gespeichert.':'Ich habe die Trainerangaben und alle Gruppen geprüft.'}</label>
      <button type="button" className="wr-save" disabled={busy||localBusy||!approved}
-      onClick={onSave}>{busy?'Speichern …':'Geprüfte Vorlage archivieren'}</button>
-     {onSaveOriginal&&<button type="button" disabled={busy||localBusy||!approved} onClick={onSaveOriginal}>ORC-Original für beide speichern</button>}
+      onClick={onSave}>{busy?'Speichern …':sharedPhotoImport?'In beide Bibliotheken speichern':'Geprüfte Vorlage archivieren'}</button>
      {libraryPlan&&<button type="button" className="wr-save" disabled={busy||localBusy||!approved||!canPlan} onClick={onSaveAndPlan}>{busy?'Speichern …':'Für '+date.split('-').reverse().join('.')+' übernehmen'}</button>}
     </>}
     {preview&&<>
