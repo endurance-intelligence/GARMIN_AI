@@ -70,17 +70,17 @@ export function buildSevenDayCoach(input){
  const pulse=latest?checkSignal(metrics,'resting_heart_rate',25,110,latest):null
  const sleep=latest?checkSignal(metrics,'sleep_seconds',3*3600,16*3600,latest):null
  const signals=[]
- if(hrv?.value!=null&&hrv?.median!=null&&hrv.value<hrv.median*.8)
+ if(latest===today&&hrv?.value!=null&&hrv?.median!=null&&hrv.value<hrv.median*.8)
   signals.push('HRV mehr als 20 % unter dem jüngsten 14-Tage-Median')
- if(pulse?.value!=null&&pulse?.median!=null&&pulse.value>=pulse.median+7)
+ if(latest===today&&pulse?.value!=null&&pulse?.median!=null&&pulse.value>=pulse.median+7)
   signals.push('Ruhepuls mindestens 7 Schläge über dem jüngsten Median')
- if(sleep?.value!=null&&sleep?.median!=null&&sleep.value<=sleep.median-3600)
+ if(latest===today&&sleep?.value!=null&&sleep?.median!=null&&sleep.value<=sleep.median-3600)
   signals.push('Schlafdauer mindestens 60 Minuten unter dem jüngsten Median')
  // Shared snapshot history is also available to the server-side planner.
  // Do not use the UI-only 90-day extension for a different calendar decision.
  const healthRisk=recoveryRisk({today,history:Array.isArray(health.longRecoveryMetrics)?health.longRecoveryMetrics:metrics,training})
  const longRecovery=healthRisk.longTerm
- if(healthRisk.restrict&&!signals.length)signals.push('Gemeinsamer Morgencheck: Erholungssignale erfordern heute Zurückhaltung.')
+ if(healthRisk.restrict&&!signals.length)signals.push(...healthRisk.evidence.map(e=>e.text))
  const freshHrv=metrics.some(r=>r.metric_date>=coachAddDays(today,-2)&&r.metric_date<=today&&valid(r.hrv_ms)&&r.hrv_ms>=10&&r.hrv_ms<=250)
  const sustainedRecovery=!!(freshHrv&&longRecovery.persistentLow)
  const severeRecovery=!!(freshHrv&&longRecovery.severeLow)
@@ -667,7 +667,7 @@ export function buildSevenDayCoach(input){
  if(currentBudget?.target)flags.push('Laufumfang dieser ISO-Woche: Richtwert '+currentBudget.target.low+'–'+currentBudget.target.high+' km; '+(currentBudget.forecastKm===null?'Prognose noch offen.':currentBudget.forecastKm+' km aus bekannten Messungen und Vorschlägen. Keine fehlenden Kilometer nachholen.'))
  if(athlete)flags.push('Dein Trainingsrahmen: bis zu '+athlete.daysPerWeek+' Trainingstage pro Woche, '+athlete.sessionMinutes+' Minuten je Einheit; persönliche Sportarten und Wunschtage. Bestehende Zusagen bleiben erhalten.')
  if(allocation.changes.length)flags.push('Wochenplanung: '+allocation.changes.map(c=>c.date+' '+c.from+' → '+c.to+' Min.').join('; ')+' · nur offene Vorschläge.')
- return {today,days:rhythmDays,signals,flags,goalProfile,supplement,alternatives,weeklyBudgets,weeklyAllocation:allocation.changes,archivedLearning:{...archivedLearning,appliedDate:learned.appliedDate},
+ return {today,days:rhythmDays,signals,flags,recoveryEvidence:{version:1,date:today,latestDay:healthRisk.latest?.metric_date||null,missingMorning:healthRisk.missingMorning,limited:observationLimited,objective:healthRisk.evidence},goalProfile,supplement,alternatives,weeklyBudgets,weeklyAllocation:allocation.changes,archivedLearning:{...archivedLearning,appliedDate:learned.appliedDate},
   trainingMethod:{id:'polarized',qualityDay:effectiveQualityDay,
    status:clubWeek?(actualStandaloneDate?'optional-hard':supplementInput.protectedPhase||hardCross?'protected':effectiveQualityDay?'optional-hard':'easy-first'):qualitySuppressed?'protected':actualStandaloneDate?'optional-hard':polarized.status,plannedEasy:polarized.easyCount,
    message:methodMessage},
@@ -690,8 +690,8 @@ export function buildSevenDayCoach(input){
    fourWeekReview.qualityCaution?'Über mehrere Wochen zeigt Garmin wiederholt harte Eigenbewertungen. Keine zusätzliche harte Bahnoption; vorhandene Einträge bleiben unverändert.':
    adapted.impact.effect==='shortened'?'Die letzte Garmin-Bewertung und die Plan-Ist-Abweichung sprechen zusammen für einen kürzeren nächsten offenen Vorschlag. Bitte prüfen und freigeben.':
    allowWeekAdjustment?'Dein Plan-Ist-Abgleich der letzten Woche spricht für einen kürzeren lockeren Lauf. Bitte selbst prüfen und freigeben.':
-   observationLimited?'Datenlage ist eingeschränkt. Nur konservative Vorschläge.':
-   caution?'Belastungs-/Erholungssignale sprechen für Zurückhaltung; keine Diagnostik.':
+   observationLimited?'Datenlage ist eingeschränkt. Nur konservative Vorschläge. '+(healthRisk.missingMorning.length?'Heutige Messwerte fehlen: '+healthRisk.missingMorning.map(k=>({hrv_ms:'HRV',sleep_seconds:'Schlaf',resting_heart_rate:'Ruhepuls'})[k]).join(', ')+'. ':''):
+   caution?healthRisk.evidence.map(e=>e.text).join(' ')||'Gemeldete Beschwerden oder Belastung erfordern Zurückhaltung.':
    'Vorschläge sind eine Planungshilfe, keine medizinische Freigabe.',
   basedOnActual:true,source:'Garmin & bestehender Kalender',raceDate,returning,ill,postIllness,concern,acknowledgedRuns:acknowledged.length,
   recoveryRaceDate,checkedRecently,reportedExhaustion,
