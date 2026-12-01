@@ -25,7 +25,6 @@ import {buildCoachDailyBrief} from '../lib/coachDailyBrief.mjs'
 import {useCurrentCoachSnapshot} from '../components/CurrentCoachSnapshot'
 import '../styles/coach-glance.css'
 import '../styles/coach-roadmap.css'
-import '../styles/product-reboot.css'
 import type {Page} from '../navigation'
 
 export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSession}: {
