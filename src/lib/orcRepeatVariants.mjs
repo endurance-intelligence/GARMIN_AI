@@ -44,5 +44,17 @@ export function orcRepeatVariants(entry,group){
  }else if(entry?.number===26&&/^Standard: insgesamt 6-8 × 800, hier 8\.$/.test(notes)&&repeated(8,800)){
   for(const count of [6,7,8])add('standard-'+count,count+' × 800 m',prefix(count))
  }
+ // New photo originals carry an independent UUID and display bucket 100.
+ // Accept only an explicit reviewed repetition range, a homogeneous run block,
+ // identical interleaved recoveries and the documented upper-bound representation.
+ if(!result.length&&entry?.number===100){
+  const range=/^(?:Standard: insgesamt )?(\d{1,2})-(\d{1,2}) (?:Wiederholungen laut Vorlage; obere Grenze als Beispiel\.|× (\d{2,5}), hier \d{1,2}\.)$/.exec(notes)
+  if(range){
+   const low=Number(range[1]),high=Number(range[2]),distance=range[3]?Number(range[3]):runs[0].distanceMeters
+   if(low>=2&&high===n&&high-low<=5&&low<high&&repeated(high,distance)){
+    for(let count=low;count<=high;count++)add('standard-'+count,count+' Wiederholungen',prefix(count))
+   }
+  }
+ }
  return result.length>1?result:[]
 }
