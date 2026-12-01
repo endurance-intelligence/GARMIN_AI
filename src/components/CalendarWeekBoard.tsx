@@ -97,7 +97,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,co
   const candidate=coachDays.find(x=>x.date===day)
   // The recorded race takes precedence over the regular Saturday club slot.
   const slot=options.filter(x=>x.enabled!==false&&x.weekday===index+1&&day>=today&&
-    candidate?.kind!=='race'&&!completedWeeklyOption(x,day,acts))
+    candidate?.kind!=='race'&&!completedWeeklyOption(x,day,acts,options))
   // Even a conflicting local plan must never hide the real race goal.
   const coach=day>=today&&candidate&&
    (candidate.kind==='race'||(!candidate.selectedGroup&&!local.length&&!acts.length&&!manual.length&&
