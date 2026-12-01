@@ -32,7 +32,7 @@ const navigation: {id:Page; name:string; icon:string; mobile:string}[] = [
   {id:'more',name:'Mehr',icon:'more-horizontal',mobile:'Mehr'}
 ]
 const navActive=(page:Page,id:Page)=>page===id||
-  (id==='more'&&(page==='gear'||page==='settings'||page==='health'))||(id==='goals'&&page==='race')
+  (id==='more'&&(page==='gear'||page==='settings'))||(id==='training'&&page==='health')||(id==='goals'&&page==='race')
 
 function App() {
   const [libraryFocus,setLibraryFocus]=useState<{date:string;token:number}|null>(null)
@@ -98,7 +98,7 @@ function App() {
       <RacePage active={page==='race'} onGo={go} focusWeatherToken={raceWeatherFocus}/>
       <GearPage active={page==='gear'} onGo={go}/>
       <SettingsPage active={page==='settings'} onGo={go}/>
-      {page==='health'&&<button type="button" className="workspace-back" onClick={()=>go('more')}><Icon name="chevron-left"/> Zurück zu Mehr</button>}
+      {page==='health'&&<button type="button" className="workspace-back" onClick={()=>go('training')}><Icon name="chevron-left"/> Zurück zur Analyse</button>}
       <HealthPage active={page==='health'} onGo={go}/>
       <MorePage active={page==='more'} onGo={go}/>
       <div className="footer"><span>GARMIN_AI / PERSONAL TRAINING</span><span>GARMIN-DATEN · COACH MIT DEINER FREIGABE</span></div>
