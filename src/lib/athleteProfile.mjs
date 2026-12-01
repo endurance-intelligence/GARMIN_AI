@@ -35,8 +35,7 @@ export function profileFieldAvailability(raw){
 export function planningAthleteProfile(value){
  const p=normalizeAthleteProfile({...value,cycleEnabled:false})
  if(!p)return null
- const {cycleEnabled,...planning}=p
- return planning
+ return {sports:p.sports,daysPerWeek:p.daysPerWeek,sessionMinutes:p.sessionMinutes,preferredDays:p.preferredDays,level:p.level,goal:p.goal}
 }
 export function athleteAllowsSport(profile,sport){
  if(!profile)return true
@@ -128,7 +127,7 @@ export function applyAthleteCrossPreferences(days,profile,{today,protectedPhase=
  return days.map(d=>{
   if(d.date<today||d.kind!=='recovery'||d.title!=='Erholung / freier Tag'||d.decision||d.selectedGroup||d.rhythm?.some(r=>r.status==='suggested')||!choiceDays.includes(weekday(d.date)))return d
   const next=days.find(x=>Date.parse(x.date+'T12:00:00Z')-Date.parse(d.date+'T12:00:00Z')===86400000)
-  if(next&&(next.date===qualityDay||next.kind==='long'||next.kind==='race'||next.kind==='existing'||next.selectedGroup||next.intensityIntent==='hard-option'))return d
+  if(next&&(next.date===qualityDay||next.kind==='long'||next.kind==='race'||next.kind==='existing'||next.selectedGroup||next.intensityIntent==='hard-option'||next.kind==='option'&&/fußball|football|track|intervall|bahn/i.test(next.title)))return d
   const start=monday(d.date),count=counts.get(start)||0
   // At most one fallback cross-sport slot in a mixed running week; cross-only
   // profiles can have up to three easy slots. Weekly day cap is applied later.
