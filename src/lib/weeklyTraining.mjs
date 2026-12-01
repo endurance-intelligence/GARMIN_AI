@@ -36,6 +36,7 @@ function easyPace(runs,today,raceDates){
  // Use the slower quartile to avoid optimistic distance forecasts.
  return samples.length>=3?Math.round(samples[Math.ceil(samples.length*.75)-1]):null
 }
+export function observedEasyPace(boards,today,raceDates=[]){return valid(today)?easyPace(actualRuns(boards,today),today,raceDates):null}
 function plannedKm(plan,pace){
  const a=plan?.archive_snapshot
  const archiveMeters=archiveSnapshotMeters(a)
@@ -123,7 +124,7 @@ export function protectRhythmReplacements(original,proposed,budgetFor){
  * A five-minute increase is the same progression allowance already earned by
  * adaptive volume; it is not a second increase. Unknown distances stop increases.
  */
-export function allocateWeeklyRunning(days,budgetFor,{today,protectedPhase=false,volumeStatus,alreadyAdjusted=false}={}){
+export function allocateWeeklyRunning(days,budgetFor,{today,protectedPhase=false,volumeStatus,alreadyAdjusted=false,maxMinutes=60}={}){
  if(!Array.isArray(days)||!valid(today)||protectedPhase||alreadyAdjusted)return {days,changes:[]}
  const start=weekStart(today),result=[...days],changes=[]
  const initial=budgetFor(result,start)
@@ -155,7 +156,7 @@ export function allocateWeeklyRunning(days,budgetFor,{today,protectedPhase=false
  // progression decision, no other adjustment, and two available easy slots.
  // Keep the existing weekly high bound and the low-intensity nature of the run.
  if(!changes.length&&volumeStatus==='progress'&&today<=add(start,1)&&budget.unknown===0&&budget.forecastKm<budget.target.low){
-  const eligible=result.map((d,i)=>({d,i})).filter(({d})=>open(d)&&d.kind==='easy'&&d.minutes<=55)
+  const eligible=result.map((d,i)=>({d,i})).filter(({d})=>open(d)&&d.kind==='easy'&&d.minutes<=55&&d.minutes+5<=maxMinutes)
   if(eligible.length>=2){
    const {d,i}=eligible[0],next=d.minutes+5
    const trial=result.map((x,j)=>j===i?{...x,minutes:next}:x)
