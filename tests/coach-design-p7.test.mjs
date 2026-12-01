@@ -15,7 +15,7 @@ test('P7 same planned session and reason; distinct clear cross-sport voice',()=>
  }
 })
 test('P7 concise presentation preserves illness, group warning, refusal and race protections',()=>{
- const b=brief(make('illness'));assert.match(b.next,/pausieren/);assert.equal(coachMood(make('illness')),'firm')
+ const b=brief(make('illness'));assert.match(b.next,/Pause beibehalten/);assert.match(b.next,/nicht trainieren/);assert.equal(coachMood(make('illness')),'firm')
  const group=brief(make('recovery',{selectedGroup:{title:'ORC Track',advice:'skip'}}))
  assert.equal(group.label,'TEILNAHME BESTÄTIGT');assert.match(group.guidance,/rät von der Teilnahme ab/);assert.match(group.next,/keine Trainingsfreigabe/)
  assert.match(brief(make('race')).next,/Keine zusätzliche/)
