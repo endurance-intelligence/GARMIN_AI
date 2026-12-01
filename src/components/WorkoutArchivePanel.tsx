@@ -257,8 +257,8 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   if(!file)return
   if(!configured){setError('Die automatische Fotoanalyse ist noch nicht eingerichtet.');return}
   if(!['image/jpeg','image/png','image/webp'].includes(file.type)||
-     file.size>2_700_000||file.size<1500){
-   setError('Bitte JPG, PNG oder WebP bis 2,7 MB auswählen.')
+     file.size>2_450_000||file.size<1500){
+   setError('Bitte JPG, PNG oder WebP bis 2,45 MB auswählen.')
    return
   }
   if(!canStartNew())return
