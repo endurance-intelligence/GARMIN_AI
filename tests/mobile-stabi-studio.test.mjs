@@ -87,8 +87,9 @@ test('Coach considers rowing but does not feature it as separate training card',
 test('iPhone navigation still exposes movement studio',()=>{
  assert.match(app,/TrainingLibraryPage active=\{page==='strength'\}/)
  assert.match(read('src/pages/TrainingLibraryPage.tsx'),/<StrengthPage active=\{active&&tab==='strength'\}/)
- assert.match(read('src/pages/TrainingLibraryPage.tsx'),/<WorkoutArchivePanel active=\{active\}/)
- assert.match(more,/onGo\('strength'\)/)
+ assert.match(read('src/pages/TrainingLibraryPage.tsx'),/<WorkoutArchivePanel showLibrary active=\{active\}/)
+ assert.doesNotMatch(more,/onGo\('strength'\)/)
+ assert.match(app,/id:'strength',name:'Bibliothek'/)
  assert.match(read('src/components/TrainingDevelopment.tsx'),/CrossTrainingCoachCard/)
  assert.match(studio,/<section className="ss-root page active/)
  assert.match(read('src/styles/movement-studio-v2.css'),/@media\(max-width:490px\)/)
