@@ -16,6 +16,7 @@ import type {QuickDecisionChoice} from '../lib/calendarQuickAccept.mjs'
 import type {CoachContextPayload} from '../components/CoachLifeContext'
 import {CalendarMonthBoard} from '../components/CalendarMonthBoard'
 import {calendarWeekOffset} from '../lib/calendarMonth.mjs'
+import {saveTrainingWeek} from '../lib/trainingHistoryApi'
 import {CalendarWeekBoard} from '../components/CalendarWeekBoard'
 import type {CalendarActivity} from '../components/CalendarWeekBoard'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
@@ -245,11 +246,11 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   try{
    const {data:{session}}=await garminSupabase.auth.getSession()
    if(!session)throw Error('Bitte anmelden.')
-   if(quick){
+   {
     const fresh=await loadCoachSnapshot(session,today,undefined,start,4)
     const next=buildSevenDayCoach({today,startDate:planStart,health:fresh.health,boards:fresh.boards,options:fresh.options,plans:fresh.plans,goal:fresh.goal,life:fresh.life,racePortfolio:fresh.racePortfolio,goalRoute:fresh.goalRoute})
     const current=next.days.find(d=>d.date===day.date)
-    if(!current||JSON.stringify(current)!==JSON.stringify(day)||quickCoachAction(next,day.date,today)!=='draft'||fresh.plans.entries.some(p=>p.training_date===day.date&&p.state!=='cancelled')){setRefresh(n=>n+1);throw Error('Coach-Empfehlung hat sich geändert. Bitte den aktualisierten Tag prüfen.')}
+    if(!current||JSON.stringify(current)!==JSON.stringify(day)||(quick&&quickCoachAction(next,day.date,today)!=='draft')||fresh.plans.entries.some(p=>p.training_date===day.date&&p.state!=='cancelled')){setRefresh(n=>n+1);throw Error('Coach-Empfehlung hat sich geändert. Bitte den aktualisierten Tag prüfen.')}
    }
    const chosenTime=quick?'18:00':coachStartTime
    const structured=day.sport==='running'&&
@@ -338,6 +339,20 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
    setCoachSnapshot(null);setCoachLoading(true);setRefresh(n=>n+1)
    setNotice('Training verschoben: '+longDate(target)+'. Gleiche Einheit, neue Freigabe erforderlich. Coach aktualisiert.')
    window.dispatchEvent(new Event('garmin-ai-coach-changed'))
+   // Moving out of the current week must not leave the archived current plan
+   // stale just because the user is now viewing a different week.
+   if(monday(plan.training_date)===monday(today)&&monday(target)!==monday(today)){
+    try{
+     const fresh=await loadCoachSnapshot(session,today,undefined,monday(today),4)
+     const revised=buildSevenDayCoach({today,startDate:today,health:fresh.health,boards:fresh.boards,options:fresh.options,plans:fresh.plans,goal:fresh.goal,life:fresh.life,racePortfolio:fresh.racePortfolio,goalRoute:fresh.goalRoute})
+     const budget=revised.weeklyBudgets?.find(b=>b.start===monday(today))
+     if(!budget)throw Error('Wochenbilanz fehlt')
+     const snapshot=makePlanSnapshot({budget,days:revised.days,plans:fresh.plans.entries,options:fresh.options.options,choices:fresh.options.choices,today,goalName:revised.goalProfile?.name??null})
+     if(!snapshot)throw Error('Wochenstand fehlt')
+     await saveTrainingWeek(snapshot,crypto.randomUUID())
+     window.dispatchEvent(new Event('garmin-ai-training-history-changed'))
+    }catch{setNotice('Training verschoben. Aktualisierung des Wochenarchivs nicht bestätigt; aktuelle Woche erneut öffnen.')}
+   }
   }catch(e){setMoveError(e instanceof Error?e.message:'Verschieben fehlgeschlagen.')}
   finally{moveLock.current=false;setMoving(false);setActing(null)}
  }
