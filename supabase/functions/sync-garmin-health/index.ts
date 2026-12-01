@@ -5,6 +5,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { createGarminPersonalClient, GarminPersonalDeferred } from '../_shared/garmin-personal-client.mjs'
 import {normalizeGarminSleep,mergeSleepMetrics} from '../../../src/lib/recoverySleep.mjs'
+import {healthMeasurementDate,healthSleepDate,healthSourceRecords,berlinHealthWindow,healthIngestionCoverage} from '../../../src/lib/healthIngestionCoverage.mjs'
 
 type JsonMap = Record<string, unknown>
 type HealthColumn = 'hrv_ms' | 'resting_heart_rate' | 'sleep_seconds' | 'stress_avg' | 'body_battery_max'
@@ -14,32 +15,23 @@ type SourceName = 'hrv' | 'daily' | 'sleep' | 'stress' | 'battery'
 const GARMIN = 'https://personal.connectapi.garmin.com'
 const DAYS_BACK = 15 // Today + 15 prior calendar days, to absorb late Garmin uploads.
 const FIELDS: HealthColumn[] = ['hrv_ms', 'resting_heart_rate', 'sleep_seconds', 'stress_avg', 'body_battery_max']
+const SOURCE_KEYS: Record<SourceName,string[]> = {
+ hrv:['hrvSummaries','data'],daily:['data','dailySummaries','summaries'],
+ sleep:['dailySleepSummaries','data','sleepSummaries'],stress:['data','dailyStressSummaries','stressSummaries'],
+ battery:['data','reports','bodyBatteryReports','dailyBodyBattery']
+}
 
 function obj(v: unknown): JsonMap {
   return typeof v === 'object' && v !== null && !Array.isArray(v) ? v as JsonMap : {}
 }
 function arr(v: unknown): unknown[] { return Array.isArray(v) ? v : [] }
-function records(v: unknown, keys: string[]): unknown[] {
-  if (Array.isArray(v)) return v
-  const o = obj(v)
-  for (const key of keys) if (Array.isArray(o[key])) return arr(o[key])
-  return typeof o.calendarDate === 'string' ? [o] : []
-}
+function records(v: unknown, keys: string[]): unknown[] { return healthSourceRecords(v,keys) }
 function num(v: unknown, min: number, max: number): number | undefined {
   // Only genuine numeric measurements, never null/strings/booleans.
   if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) return undefined
   return v
 }
-function dateOf(v: unknown): string | null {
-  const o = obj(v)
-  const raw = o.calendarDate ?? o.date ?? o.day
-  return typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : null
-}
-function dateUtc(n: number): string {
-  const date = new Date()
-  date.setUTCDate(date.getUTCDate() - n)
-  return date.toISOString().slice(0, 10)
-}
+function dateOf(v: unknown): string | null { return healthMeasurementDate(v) }
 function json(data: unknown, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
@@ -95,7 +87,7 @@ function normalize(sources: Partial<Record<SourceName, unknown>>, start: string,
     const wrapper = obj(raw)
     const row = Object.keys(obj(wrapper.dailySleepDTO)).length ? obj(wrapper.dailySleepDTO) : wrapper
     const seconds = num(row.sleepTimeSeconds ?? row.totalSleepSeconds, 1, 86400)
-    const date=dateOf(row)
+    const date=healthSleepDate(wrapper,row)
     if (seconds !== undefined) assign(date, 'sleep_seconds', Math.round(seconds))
     const detail=normalizeGarminSleep(row)
     if(date&&date>=start&&date<=end&&detail){const day=byDate.get(date)??{metric_date:date};day.sleepDetail=detail;byDate.set(date,day)}
@@ -139,8 +131,7 @@ Deno.serve(async (req: Request) => {
   }
   if (allowed !== true) return json({ error: 'Unauthorized' }, 401)
 
-  const start = dateUtc(DAYS_BACK)
-  const end = dateUtc(0)
+  const {start,end} = berlinHealthWindow(new Date(),DAYS_BACK)
   try {
     const api = await createGarminPersonalClient(admin, apiKey, url)
     await api.ready()
@@ -174,7 +165,12 @@ Deno.serve(async (req: Request) => {
     if (unavailable.length === requests.length) throw new Error('All Garmin health sources unavailable')
 
     const incoming = normalize(sourceData, start, end)
-    if (incoming.length === 0) throw new Error('No parseable daily health metrics')
+    const sourceRecords=Object.fromEntries(requests.map(([name])=>[name,{
+      records:records(sourceData[name],SOURCE_KEYS[name]),
+      normalized:normalize({[name]:sourceData[name]},start,end)
+    }]))
+    const coverageBefore=healthIngestionCoverage({today:end,sourceRecords,normalized:incoming,saved:[]})
+    if (incoming.length === 0) throw new Error('No parseable daily health metrics; coverage='+coverageBefore.sourceCoverage)
     // Preserve older non-null values when an endpoint is missing a daily value.
     const { data: saved, error: readError } = await admin.from('garmin_daily_metrics')
       .select('metric_date,hrv_ms,resting_heart_rate,sleep_seconds,stress_avg,body_battery_max,raw_metrics')
@@ -202,7 +198,10 @@ Deno.serve(async (req: Request) => {
       })
       if (error) throw new Error(`Health database upsert: ${error.code}`)
     }
-    const message = `window=${start}..${end}; days=${merged.length}; sources=${requests.length - unavailable.length}/${requests.length}; missing=${unavailable.join(',') || 'none'}`
+    const coverage=healthIngestionCoverage({today:end,sourceRecords,normalized:incoming,saved:merged.length&&merged.some(day=>day.metric_date===end)?merged:[...existing.values()]})
+    // Source coverage is record count / today's dated record count / usable fields.
+    // No raw response payload, identifiers, or measurements enter logs or cron replies.
+    const message = `window=${start}..${end}; days=${merged.length}; sources=${requests.length - unavailable.length}/${requests.length}; missing=${unavailable.join(',') || 'none'}; morningIncoming=${coverage.morningIncoming}/3; morningSaved=${coverage.morningSaved}/3; coverage=${coverage.sourceCoverage}`
     const { error: logError } = await admin.from('garmin_sync_runs').insert({
       source: 'garmin-health', result: 'success', activity_count: 0,
       message, finished_at: now,
@@ -210,7 +209,8 @@ Deno.serve(async (req: Request) => {
     if (logError) throw new Error(`Health sync log: ${logError.code}`)
     // Never return individual wearable measurements to the caller.
     return json({ ok: true, source: 'Garmin Personal API', healthDays: merged.length,
-      sourcesOk: requests.length - unavailable.length, sourcesTotal: requests.length })
+      sourcesOk: requests.length - unavailable.length, sourcesTotal: requests.length,
+      morningIncoming: coverage.morningIncoming, morningSaved: coverage.morningSaved })
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unknown health sync error'
     const safe = message.replace(/[A-Za-z0-9_+/.=-]{90,}/g, '[redacted]').slice(0, 150)
