@@ -5,7 +5,7 @@ import {trainingWeekBaseline,observedEasyPace,weekStart as coachMonday} from './
 import {analyzeWorkoutFeedbackTrend} from './feedbackTrend.mjs'
 import {POLARIZED_METHOD} from './polarizedTraining.mjs'
 import {getTrainingGoalMode} from './trainingGoalMode.mjs'
-import {analyzeLongTermRecovery} from './longTermRecovery.mjs'
+import {recoveryRisk} from './recoveryRisk.mjs'
 import {recentGoalRecovery} from './recentGoalRecovery.mjs'
 import {analyzeAutoRaceRecovery,assessRaceReturn} from './raceRecoveryIntelligence.mjs'
 import {personalRecoveryWindow} from './coachRecoveryDuration.mjs'
@@ -80,11 +80,12 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
  // indefinitely into future weeks or restart a rolling 3+1 cycle on each visit.
  const metrics=Array.isArray(health?.metrics)?health.metrics:[]
  const recentHrv=metrics.some(m=>validDate(m?.metric_date)&&m.metric_date>=coachAddDays(today,-2)&&m.metric_date<=today&&number(m.hrv_ms,10,250))
- const recovery=analyzeLongTermRecovery(metrics.filter(m=>m?.metric_date<=today),today)
+ const objectiveRisk=recoveryRisk({today,history:Array.isArray(health?.longRecoveryMetrics)?health.longRecoveryMetrics:metrics,training})
+ const recovery=objectiveRisk.longTerm
  const sustained=recentHrv&&recovery.persistentLow
  const repeated=Array.isArray(history?.lowIntensityCautionKinds)&&history.lowIntensityCautionKinds.length>0
- const adaptive=sustained||repeated
- const adaptiveReason=sustained?recovery.summary:'Wiederholt hohe Anstrengung bei geplanten lockeren oder langen Läufen.'
+ const adaptive=sustained||repeated||objectiveRisk.restrict
+ const adaptiveReason=sustained?recovery.summary:repeated?'Wiederholt hohe Anstrengung bei geplanten lockeren oder langen Läufen.':'Gemeinsamer Morgencheck: aktuelle Erholungssignale sprechen gegen zusätzlichen Aufbau.'
  const adaptiveUntil=coachAddDays(today,6)
  const adaptWeek=(start,end)=>adaptive&&start<=adaptiveUntil&&end>=today
  const notes=[]
