@@ -54,7 +54,7 @@ test('AUDIT P6: confirmed recurring group must remain visible in month view',()=
 test('AUDIT P6: one activity cannot complete two overlapping recurring options',()=>{
  const activity={start_time_local:date+'T19:00:00',sport_type:'running',duration_s:3600}
  const options=[{code:'synthetic-a',weekday:2,start_time:'18:30',sport:'running'},{code:'synthetic-b',weekday:2,start_time:'19:30',sport:'running'}]
- const completed=options.filter(o=>completedWeeklyOption(o,date,[activity]))
+ const completed=options.filter(o=>completedWeeklyOption(o,date,[activity],options))
  assert.ok(completed.length<=1,'Same activity claims two different commitments')
 })
 
