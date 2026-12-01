@@ -20,10 +20,10 @@ export function HealthPage({active,onGo}:{active:boolean;onGo:(p:Page)=>void}){
  const guidance=recoveryAdviceForSnapshot(snapshot,plan,today)
  const [preferences,setPreferences]=useState<HealthPreferences|null>(null)
  const [rows,setRows]=useState<unknown[]>([]),[status,setStatus]=useState<'loading'|'ok'|'error'>('loading'),[refresh,setRefresh]=useState(0)
- useEffect(()=>{if(!active)return;const c=new AbortController();setRows([]);setStatus('loading')
+ useEffect(()=>{if(!active||!error)return;const c=new AbortController();setRows([]);setStatus('loading')
   void (async()=>{try{const session=(await garminSupabase?.auth.getSession())?.data.session;if(!session)throw Error('Login');const r=await fetch(garminSupabaseUrl+'/functions/v1/read-garmin-health',{signal:c.signal,cache:'no-store',headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey}});if(!r.ok)throw Error('HTTP');const d=await r.json();if(!Array.isArray(d.metrics))throw Error('Data');if(!c.signal.aborted){setRows(d.metrics);setStatus('ok')}}catch{if(!c.signal.aborted)setStatus('error')}})()
   return()=>c.abort()
- },[active,refresh])
+ },[active,refresh,error])
  if(!active)return null
  const metricRows=Array.isArray(snapshot?.health.metrics)?snapshot.health.metrics:rows
  const metrics=healthOverview(metricRows,today),fmt=(n:number)=>n.toLocaleString('de-DE',{maximumFractionDigits:1})
@@ -33,7 +33,7 @@ export function HealthPage({active,onGo}:{active:boolean;onGo:(p:Page)=>void}){
   <div className="health-section"><h2>Gewicht & Entwicklung</h2><p>Wiegen ist freiwillig. Schwankungen sind normal. Gewicht allein löst keine Trainingsänderung aus.</p><SyncCenter active={active} mode="weight" expandedHealth healthPreferences={preferences}/> <p>Für den BMI benötigen wir bestätigte Körpergröße und ein Erwachsenenprofil. <button type="button" className="secondary" onClick={()=>onGo('settings')}>Garmin-Profil prüfen</button></p><HealthProfileCard active={active} onPreferences={setPreferences}/></div>
   <ManualCycleCard active={active}/>
   <div className="health-section"><h2>Regeneration & Gesundheit</h2><p>Deine persönlichen Werte aus Garmin · 7-Tage-Median für den Verlauf, nicht eine zweite Trainingsempfehlung.</p>
-  {status==='loading'&&<p role="status">Lade Messwerte …</p>}{status==='error'&&<p role="alert">Gesundheitsdaten konnten nicht geladen werden.</p>}
+  {!snapshot&&status==='loading'&&<p role="status">Lade Messwerte …</p>}{!snapshot&&status==='error'&&<p role="alert">Gesundheitsdaten konnten nicht geladen werden.</p>}
   {(snapshot||status==='ok')&&<HealthFreshness rows={metricRows} today={today}/>}
   {(snapshot||status==='ok')&&<div className="health-sleep-summary"><RecoverySleepDetails value={metricRows.find((row):row is {metric_date:string;sleepDetail?:unknown}=>typeof row==='object'&&row!==null&&'metric_date' in row&&row.metric_date===today)?.sleepDetail} status={sleepScoreStatus(metricRows,today)}/></div>}
   {(snapshot||status==='ok')&&<div className="health-metric-grid">{metrics.map(m=>{const spec=specs[m.key];const end=['stress_avg','body_battery_max'].includes(m.key)?shiftDay(today,-1):today;return <article key={m.key}><small>{spec.name}</small><h3>{m.latest?fmt(spec.convert(m.latest.value))+' '+spec.unit:'–'}</h3><p>{m.latest?(m.latest.date===end?'Messdatum: ':'Fehlt am erwarteten Tag · letzter Wert: ')+m.latest.date:'Noch kein Messwert'}{end!==today?' · letzter abgeschlossener Tag':''}</p><p>7-Tage-Median: <strong>{m.median!==null?fmt(spec.convert(m.median))+' '+spec.unit:'Noch zu wenig Daten'}</strong> · {m.count}/7</p><HealthHistoryChart points={m.points.map(p=>({...p,value:spec.convert(p.value)}))} end={end} label={spec.name} unit={spec.unit}/></article>})}</div>}
