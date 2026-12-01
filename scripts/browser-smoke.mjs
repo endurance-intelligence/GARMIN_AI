@@ -96,11 +96,12 @@ async function context(mode,width,height,flow=null){
    if(name==='garmin-training-history'&&req.method()==='GET')return send(200,{rhythm:flow.snapshot.life.trainingRhythm})
    if(name==='garmin-training-history'&&req.method()==='POST'&&body?.snapshot&&body?.requestId){
     // Automatic immutable evidence archiving is not a training-plan mutation.
+    flow.archivePosts=(flow.archivePosts||0)+1
     assert.ok(Array.isArray(body.snapshot.entries))
     assert.ok(body.snapshot.weekStart)
     return send(200,{revision:{id:body.requestId,week_start:body.snapshot.weekStart,created_at:flow.snapshot.today+'T11:00:00Z',snapshot:body.snapshot}})
    }
-   if(name==='garmin-coach-archive'&&req.method()==='GET')return send(200,{...flow.snapshot,plans:{entries:flow.plan?[flow.plan]:[]}})
+   if(name==='garmin-coach-archive'&&req.method()==='GET'){flow.snapshotReads=(flow.snapshotReads||0)+1;return send(200,{...flow.snapshot,plans:{entries:flow.plan?[flow.plan]:[]}})}
    if(name==='garmin-week-board'&&req.method()==='GET')return send(200,{start:u.searchParams.get('start'),endExclusive:coachAddDays(u.searchParams.get('start'),7),activities:[],manual:[],health:[]})
    if(name==='garmin-weekly-options'&&req.method()==='GET')return send(200,flow.snapshot.options)
    if(name==='garmin-training-plan'&&req.method()==='GET')return send(200,{entries:flow.plan?[flow.plan]:[]})
@@ -281,6 +282,23 @@ try{
  await morning.page.locator('.cdb-reason summary').click()
  assert.notEqual(await morning.page.locator('.cdb-reason').getAttribute('open'),null,'full decision evidence remains available')
  await morning.page.locator('.cdb-reason summary').click()
+ // Keep the Coach open through a completed auto-archive and several potential
+ // reload cycles. A derived archive notification must not invalidate its input.
+ await morning.page.waitForFunction(()=>!!document.querySelector('.co-home.active .cdb-root'))
+ for(let i=0;i<60&&!morningFlow.archivePosts;i++)await morning.page.waitForTimeout(100)
+ assert.ok(morningFlow.archivePosts>=1,'real automatic archive save executed')
+ const readsBeforeIdle=morningFlow.snapshotReads
+ const writesBeforeIdle=morningFlow.archivePosts
+ for(let i=0;i<20;i++){
+  await morning.page.waitForTimeout(250)
+  assert.ok(await morning.page.locator('.co-home.active .cdb-root').isVisible(),'Coach stays visible after archive confirmation')
+ }
+ assert.equal(morningFlow.snapshotReads,readsBeforeIdle,'no reload loop after automatic archive')
+ assert.equal(morningFlow.archivePosts,writesBeforeIdle,'no repeated automatic archive writes')
+ await morning.page.evaluate(()=>window.dispatchEvent(new Event('garmin-ai-coach-changed')))
+ for(let i=0;i<60&&morningFlow.snapshotReads===readsBeforeIdle;i++)await morning.page.waitForTimeout(100)
+ assert.equal(morningFlow.snapshotReads,readsBeforeIdle+1,'real Coach change still reloads')
+ await morning.page.locator('.co-home.active .cdb-root').waitFor()
  const recoveryCopy=await panel.locator('.co-recovery-guidance').innerText()
  await morning.page.locator('.footmobile').getByRole('button',{name:'Mehr',exact:true}).click()
  await morning.page.getByRole('button',{name:/Gesundheit/}).first().click()
