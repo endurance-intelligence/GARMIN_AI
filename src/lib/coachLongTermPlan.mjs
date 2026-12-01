@@ -1,6 +1,7 @@
+import {planningAthleteProfile,athleteAllowsSport,athleteRunDays,athleteSessionCap,athleteQualityAllowed} from './athleteProfile.mjs'
 import {recentStructuredFeedback} from './recentPurposeFeedback.mjs'
 import {isOrcTrack} from './clubQuality.mjs'
-import {trainingWeekBaseline,weekStart as coachMonday} from './weeklyTraining.mjs'
+import {trainingWeekBaseline,observedEasyPace,weekStart as coachMonday} from './weeklyTraining.mjs'
 import {analyzeWorkoutFeedbackTrend} from './feedbackTrend.mjs'
 import {POLARIZED_METHOD} from './polarizedTraining.mjs'
 import {getTrainingGoalMode} from './trainingGoalMode.mjs'
@@ -44,6 +45,7 @@ const startOfWeek=day=>coachMonday(day)
 export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,history,options=[],boards,plans}){
  if(!validDate(today))throw Error('Ungültiges Coach-Datum')
  const clubSlots=Array.isArray(options)?options.filter(isOrcTrack).length:0
+ const athlete=planningAthleteProfile(life?.athleteProfile)
  const target=goal?.goal||null
  const trainingMode=getTrainingGoalMode(target,today)
  const raceDate=validDate(target?.race_date)?target.race_date:null
@@ -65,6 +67,11 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
     (number(training.previousRunKm7,5,180)?training.previousRunKm7:training.runKm7))/2):null
  const raceDates=[raceDate,...(Array.isArray(racePortfolio?.others)?racePortfolio.others:[]).map(g=>g?.race_date),...(Array.isArray(life?.context?.race_recovery_checks)?life.context.race_recovery_checks:[]).map(c=>c?.raceDate)].filter(Boolean)
  const baseKm=history===undefined?rollingBase:recentRecovery||training?.truncated||training?.historyStatus!=='complete'?null:trainingWeekBaseline(history,raceDates)
+ const pace=athlete?observedEasyPace(boards||[],today,raceDates):null
+ const capMinutes=athlete?athleteSessionCap(athlete):null
+ const capacityKm=athlete&&pace&&athleteAllowsSport(athlete,'running')?Math.floor(athleteRunDays(athlete,today,boards||[]).length*capMinutes*60/pace):null
+ const boundedBase=athlete?(baseKm!==null&&capacityKm!==null?Math.min(baseKm,capacityKm):null):baseKm
+ const qualityAllowed=athleteQualityAllowed(athlete)
  const feedback=analyzeWorkoutFeedbackTrend(life?.context?.post_workout_feedback,today)
  const sick=life?.context?.illness_state==='sick'
  const returning=life?.context?.illness_state==='returning'
@@ -81,6 +88,8 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
  const adaptiveUntil=coachAddDays(today,6)
  const adaptWeek=(start,end)=>adaptive&&start<=adaptiveUntil&&end>=today
  const notes=[]
+ if(athlete)notes.push('Persönlicher Rahmen: bis zu '+athlete.daysPerWeek+' Trainingstage und '+capMinutes+' Minuten pro Einheit. Laufumfang nur aus belegter eigener Laufbasis und lockerem Tempo; kein Kilometerzwang.')
+ if(athlete&&capacityKm===null)notes.push('Kein belastbarer laufbezogener Kilometerrahmen aus den gewählten Sportarten und beobachteten lockeren Läufen. Training nach Zeit und Verträglichkeit.')
  if(returnState.active)notes.push(returnState.reason+' Konkrete Wiedereinstiegs-Einheit und Folgetag prüfen; kein Wochenkilometerziel erzwingen.')
  if(personal)notes.push(personal.reason)
  if(structured)notes.push(structured.reason+' '+structured.tip)
@@ -92,25 +101,27 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
  if(returning)notes.push('Wiedereinstieg: Belastung nur vorsichtig und nach deinem Feedback steigern.')
  if(feedback.kind==='reduce'||feedback.kind==='shorten')
   notes.push('Dein Feedback aus den letzten 14 Tagen spricht für einen vorsichtigeren Aufbau.')
- if(trainingMode.mode==='maintenance'&&raceDate&&between(today,raceDate)<-14){
+ const profileBlock=!!athlete&&athlete.goal!=='race'&&(!raceDate||between(today,raceDate)<-14)
+ if(trainingMode.mode==='maintenance'&&raceDate&&between(today,raceDate)<-14||profileBlock){
   const weeks=[]
-  const km=trainingMode.weeklyKm
+  const km=trainingMode.mode==='maintenance'?trainingMode.weeklyKm:boundedBase
+  const label=profileBlock&&athlete.goal==='endurance'?'Ausdauer aufbauen':'Fitness erhalten'
   for(let i=0;i<4;i++){
    const start=coachAddDays(startOfWeek(today),i*7),end=coachAddDays(start,6)
    const hold=(currentProtection&&i===0)||sick||returning||feedback.kind==='reduce'||feedback.kind==='shorten'||blocks.some(b=>b.start<=end&&b.end>=start)
    const earlyDeload=adaptWeek(start,end)&&!hold
    const deload=i===3||earlyDeload
-   const reliable=baseKm!==null&&!hold&&!(earlyDeload&&sustained)
-   const cap=reliable?Math.min(km,baseKm):null
+   const reliable=boundedBase!==null&&km!==null&&!hold&&!(earlyDeload&&sustained)
+   const cap=reliable?Math.min(km,boundedBase):null
    const low=cap===null?null:Math.round(cap*(deload?.7:.85)),high=cap===null?null:Math.round(cap*(deload?.85:1))
-   weeks.push({index:i+1,start,end,phase:hold?'paused':'base',phaseLabel:hold?'Pause':'Fitness erhalten',
-    trainingMethod:'polarized',deload,qualityOptions:clubSlots&&reliable&&!deload?clubSlots:0,polarization:'Überwiegend locker, reguläre ORC-Qualitätsreize nur bei ausreichender Erholung.',
-    focus:hold?'Erholung hat Vorrang.':earlyDeload?adaptiveReason+' Locker bleiben; aktuelle Tagesempfehlungen haben Vorrang.':'Regelmäßige lockere Läufe, Stabilität und Erholung. Keine Kilometer nachholen.',
-    key:earlyDeload?'Entlastung vorziehen':'Fit halten · '+km+' km/Woche als gewünschter Richtwert',targetKm:low===null?null:{low,high},longRunMinutes:null,
-    kind:'Fitness erhalten',isCurrent:i===0,isRaceWeek:false,status:hold||earlyDeload?'caution':'draft'})
+   weeks.push({index:i+1,start,end,phase:hold?'paused':'base',phaseLabel:hold?'Pause':label,
+    trainingMethod:'polarized',deload,qualityOptions:qualityAllowed&&clubSlots&&reliable&&!deload?Math.min(clubSlots,athlete?1:clubSlots):0,polarization:'Überwiegend locker, reguläre ORC-Qualitätsreize nur bei ausreichender Erholung.',
+    focus:hold?'Erholung hat Vorrang.':earlyDeload?adaptiveReason+' Locker bleiben; aktuelle Tagesempfehlungen haben Vorrang.':athlete?'Regelmäßige lockere Einheiten in deinen Sportarten, Stabilität und Erholung. Keine Kilometer nachholen.':'Regelmäßige lockere Läufe, Stabilität und Erholung. Keine Kilometer nachholen.',
+    key:earlyDeload?'Entlastung vorziehen':profileBlock?label+' · '+athlete.daysPerWeek+' Tage als Obergrenze':'Fit halten · '+km+' km/Woche als gewünschter Richtwert',targetKm:low===null?null:{low,high},longRunMinutes:null,
+    kind:label,isCurrent:i===0,isRaceWeek:false,status:hold||earlyDeload?'caution':'draft'})
   }
   return {raceName:null,raceDate:null,baselineKm:baseKm,weeks,hasGoal:false,
-   message:'Fitness erhalten bei '+km+' km/Woche als Richtwert. Coach begrenzt den Planungsrahmen auf die belegte aktuelle Laufbasis und berücksichtigt Erholung.',
+   message:profileBlock?label+' anhand deiner persönlichen Sportarten, Zeit und gemessenen Verträglichkeit. Keine erfundenen Schwellenwerte oder Pflichtkilometer.':'Fitness erhalten bei '+km+' km/Woche als Richtwert. Coach begrenzt den Planungsrahmen auf die belegte aktuelle Laufbasis und berücksichtigt Erholung.',
    notes,period:'4 Wochen',source:'Garmin + gewähltes Trainingsniveau',trainingMethod:POLARIZED_METHOD.id}
  }
  if(!raceDate||between(today,raceDate)<-14)return {
@@ -151,14 +162,14 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
   const earlyDeload=adaptWeek(start,end)&&!hold&&!['race','recovery','taper','paused'].includes(phase)
   const deload=(slotIsRecovery(i)||earlyDeload)&&!hold&&!['race','recovery','taper','paused'].includes(phase)
   let targetKm=null,longRunMinutes=null
-  if(baseKm!==null&&!hold&&!['race','recovery'].includes(phase)){
+  if(boundedBase!==null&&!hold&&!['race','recovery'].includes(phase)){
    // A rolling 3+1-week cycle with deliberate deload. These are indicative bands,
    // not exact prescriptions and never a guaranteed safe increase.
    const group=Math.floor(i/4),slot=i%4
    const multiplier=slot===3?(0.80+group*.04):
     Math.min(1.24,1+group*.055+slot*.035)
    const phaseFactor=phase==='taper'?0.60:phase==='peak'?0.91:1
-   const base=baseKm*multiplier*phaseFactor
+   const base=boundedBase*multiplier*phaseFactor
    targetKm={
     low:Math.max(0,Math.round(base*.87)),
     high:Math.max(0,Math.round(base*1.05))
@@ -170,6 +181,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
     if(slot===3)longRunMinutes=round5(longRunMinutes*.76)
     if(phase==='peak')longRunMinutes=Math.min(longRunMinutes,90)
    }else longRunMinutes=30
+   if(athlete){const high=Math.min(targetKm.high,capacityKm);targetKm={low:Math.min(targetKm.low,high),high};longRunMinutes=Math.min(longRunMinutes,capMinutes)}
   }
   if(deload){
    key='Entlastungswoche · leichter als die Wochen davor'
@@ -191,14 +203,14 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
   if(feedback.kind==='reduce'&&i<2&&!sick&&!unavailable&&!returning){
    phase='paused';focus='Mehrere belastende Einheiten gemeldet. Kein neuer Umfangsvorschlag.';key='Feedback zuerst prüfen'
   }
-  const controlledQuality=baseKm!==null&&!hold&&
+  const controlledQuality=qualityAllowed&&boundedBase!==null&&!hold&&
    !['taper','race','recovery','paused'].includes(phase)&&!deload
   const polarization=controlledQuality?(clubSlots===2?'Polarisiert: bis zu zwei reguläre ORC-Qualitätstermine, übrige Läufe locker; Fußball und Erholung mit einbeziehen. Keine Ersatzpflicht.':
    'Polarisiert: alle anderen Lauftage im Sprechtempo, maximal ein harter Intervalltag '+
    'nur bei guter Erholung und genügend lockeren Einheiten. Mittlere Intensität möglichst wenig.'):
    'Polarisiert: lockere Ausdauer und Erholung. Keine harte Einheit nur für eine 80/20-Quote.'
   weeks.push({index:i+1,start,end,phase,phaseLabel:phaseName[phase],deload,
-   trainingMethod:'polarized',qualityOptions:controlledQuality?Math.max(1,clubSlots):0,polarization,
+   trainingMethod:'polarized',qualityOptions:controlledQuality?(athlete?1:Math.max(1,clubSlots)):0,polarization,
    focus,key,targetKm,longRunMinutes,kind,
    isCurrent:i===0,isRaceWeek:raceWeek,
    status:hold||earlyDeload?'caution':raceWeek?'race':'draft'})
