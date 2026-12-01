@@ -32,7 +32,7 @@ export function plannedSupplementDays({days=[],plans=[],start,end,today,occupied
  for(const d of days){
   if(!inWeek(d.date)||d.date<today||occupied.has(d.date)||d.decision==='declined'||d.selectedGroup||saved.some(p=>p.training_date===d.date))continue
   if(!d.approvable&&d.decision!=='accepted')continue
-  const k=d.kind==='rowing'?'rowing':d.kind==='mobility'?'strength':null
+  const k=d.kind==='rowing'?'rowing':['mobility','gym'].includes(d.kind)?'strength':null
   if(k)result[k].add(d.date)
  }
  return {rowingTarget:result.rowing.size||null,strengthTarget:result.strength.size||null}
