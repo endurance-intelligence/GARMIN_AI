@@ -285,6 +285,20 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   }catch(e){setError(e instanceof Error?e.message:'Bildanalyse fehlgeschlagen')}
   finally{setBusy(false)}
  }
+ async function attachOriginal(file:File){
+  if(sourceKind!=='trainer_photo'||!imageHash||busy||localBusy)return
+  setError('')
+  try{
+   if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size<1000||file.size>2_450_000)throw Error('Bitte das passende Originalbild (maximal 2,45 MB) auswählen.')
+   const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
+   const hash=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
+   if(hash!==imageHash)throw Error('Das Bild stimmt nicht mit dem gespeicherten Trainingsentwurf überein.')
+   originalPhoto.current=file
+   if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)
+   const url=URL.createObjectURL(file)
+   localPhotoUrlRef.current=url;setLocalPhotoUrl(url)
+  }catch(e){setError(e instanceof Error?e.message:'Originalbild nicht bestätigt.')}
+ }
  async function save(planAfter=false){
   if(!editing||busy||planAfter&&date<todayBerlin())return
   if(sourceKind==='trainer_photo'||libraryPlan){
@@ -315,6 +329,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    if(draftKey)try{sessionStorage.removeItem(draftKey);setSavedDraft(false)}catch{/* storage disabled */}
    const selected=editing.groups[editGroup]
    const record:ArchiveRecord={id:result.id,title:editing.title,coach_name:editing.trainer,source_label:editing.sourceLabel,source_kind:sourceKind,source_image_sha256:imageHash,workout:{...editing,groups:editing.groups.map(g=>({...g,steps:withNumberedSplitNotes(g.steps)}))},created_at:new Date().toISOString()}
+   originalPhoto.current=null
    setEditing(null);setPreviewRecord(planAfter?record:null);setReviewOpen(planAfter);setLibraryPlan(false)
    setOcrWarnings([]);setOcrRaw('');setOcrIdentifiedGroups(0);setOcrWasTemplate(false)
    setReferenceConfirmed(false)
@@ -411,7 +426,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   onGroup={setEditGroup} onClose={closeReview}
   onChange={change} onChangeGroup={changeGroup} onChangeStep={changeStep}
   onSave={()=>void save()}
-  sharedPhotoImport={sourceKind==='trainer_photo'&&!libraryPlan}
+  sharedPhotoImport={sourceKind==='trainer_photo'&&!libraryPlan} onAttachOriginal={file=>void attachOriginal(file)}
   libraryPlan={libraryPlan} onSaveAndPlan={()=>void save(true)} canPlan={date>=todayBerlin()}
   onCopy={()=>{
    if(!previewRecord||!canStartNew())return
