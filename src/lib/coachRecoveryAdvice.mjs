@@ -109,3 +109,11 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  if(mainCount||persistent||weekHrv||weekPulse||weekSleep||elevatedStress||lowBattery||hardFeedback||rising||risingMinutes||protectedDay)return result('caution','Heute nicht auf Biegen und Brechen.',why(returning?'Du bist noch im Wiedereinstieg.':'Heute würde ich nichts erzwingen.',1)+otherValues+' Trainiere nur, wenn du dich wirklich gut und beschwerdefrei fühlst.','Locker einlaufen. Fühlt es sich ungewöhnlich schwer an, verkürzen oder abbrechen. Keine zusätzliche Intensität.')
  return result('balanced','Sieht heute ordentlich aus.','Deine verfügbaren Werte zeigen keine deutlichen Warnsignale. Wie du dich fühlst, zählt trotzdem.','Bleib beim Tagesplan. Wenn du dich nicht fit fühlst, mach weniger oder Pause.')
 }
+
+/** One authoritative recovery recommendation for the current shared snapshot. */
+export function recoveryAdviceForSnapshot(snapshot,plan,today){
+ if(!snapshot||!plan||plan.today!==today)return null
+ const history=Array.isArray(snapshot.health?.longRecoveryMetrics)?snapshot.health.longRecoveryMetrics:snapshot.health?.metrics||[]
+ const day=plan.days?.find(d=>d.date===today)
+ return coachRecoveryAdvice({today,history,plan,context:snapshot.life?.context,training:snapshot.health?.training,completed:day?.kind==='completed'})
+}
