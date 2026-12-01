@@ -10,7 +10,7 @@ import '../styles/coach-daily-brief.css'
 
 const dateLabel=(d:string)=>d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4)
 export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood='neutral',supplement}:{
- brief:Brief;onDecision:()=>void;onReportSymptoms:()=>void;weather?:ReactNode;mood?:CoachMood;supplement?:GoalSupplementSuggestion|null
+ brief:Brief;onDecision:()=>void;onReportSymptoms?:()=>void;weather?:ReactNode;mood?:CoachMood;supplement?:GoalSupplementSuggestion|null
 }){
  const cautious=['illness','recovery','blocked'].includes(brief.kind)||
   Boolean(brief.race?.daysSince!==undefined&&brief.race.daysSince<=5)
@@ -36,7 +36,7 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
    <p>{brief.next}</p>
   </div>
   {supplement&&<div className="cdb-supplement"><small>{supplement.mode==='alternative'?'ODER · TRAININGSALTERNATIVE':'ZIELGERICHTETER SCHWERPUNKT'}</small><strong>{supplement.title} · {supplement.minutes} Min.</strong><p>{supplement.reason}</p><SupplementSessionDetails suggestion={supplement}/><small>{supplement.intensity} · {supplement.mode==='alternative'?'Über die Tagesentscheidung eine Variante auswählen.':'Keine automatische Planänderung.'}</small></div>}
-  <details className="cdb-reason cdb-reason-detail">
+  <details className="cdb-reason cdb-reason-detail" open={cautious||undefined}>
    <summary><Icon name="activity"/> Coach-Einschätzung <Icon name="chevron-down"/></summary>
    <p>{brief.reason}</p><p className="cdb-source">{brief.source}. Keine automatische Planänderung, kein künstlicher Readiness-Score.</p>
   </details>
@@ -57,10 +57,10 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
    <button type="button" className="cdb-primary" onClick={onDecision}>
     {brief.actionLabel} <Icon name="arrow-up-right"/>
    </button>
-   <button type="button" className="cdb-secondary" onClick={onReportSymptoms}>
+   {onReportSymptoms&&<button type="button" className="cdb-secondary" onClick={onReportSymptoms}>
     <Icon name="heart-pulse"/> Beschwerden / Pause melden
-   </button>
+   </button>}
   </div>
-  <details className="cdb-provenance"><summary>Dein langfristiger Fokus</summary><p className="cdb-motive">{brief.motive}</p></details>
+
  </section>
 }
