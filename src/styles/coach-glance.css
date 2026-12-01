@@ -308,3 +308,9 @@ body > .co-dialog-backdrop > .co-dialog{position:absolute;top:50%;left:50%;
 .co-now-weather{display:inline-flex;gap:6px;align-items:center;font:inherit;font-size:.75rem;border:1px solid #334155;border-radius:8px;padding:6px 9px;background:transparent;color:inherit;text-align:left;cursor:pointer}.co-now-weather small{display:block;color:#b6c5d8;font-size:.65rem}.co-now-weather svg{width:16px;height:16px;flex-shrink:0}
 
 .co-recovery .health-freshness,.health-freshness{margin:10px 0;padding:10px 12px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:12px;font-size:.88rem}.health-freshness summary{cursor:pointer;font-weight:600}.health-freshness ul,.cycle-summary ul{padding-left:1.2rem}
+
+/* P9: native modal provides focus trapping, Escape and background inertness. */
+dialog.co-ask-dialog{width:min(calc(100% - 24px),720px);max-width:720px;margin:auto;color:inherit;box-sizing:border-box;overflow-y:auto;overscroll-behavior:contain}
+dialog.co-ask-dialog::backdrop{background:rgba(4,7,17,.73);backdrop-filter:blur(6px)}
+dialog.co-ask-dialog .ask-coach{margin:0;min-width:0;max-width:none;width:100%;box-sizing:border-box}
+.co-daily-followup{margin:16px 0;padding:clamp(14px,2vw,22px);border:1px solid var(--line,rgba(127,127,127,.25));border-radius:16px;min-width:0}.co-daily-followup h2{margin:8px 0}.co-daily-followup p{margin:8px 0;overflow-wrap:anywhere}.co-daily-followup button{margin:6px 8px 0 0;max-width:100%;white-space:normal}
