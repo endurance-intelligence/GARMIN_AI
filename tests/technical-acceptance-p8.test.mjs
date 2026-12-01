@@ -7,7 +7,6 @@ import {archiveGroupSpec,buildArchiveQualitySnapshot} from '../src/lib/clubQuali
 import {buildIntervalsWorkout,buildIntervalsEvent,validateStoredIntervalsWorkout} from '../supabase/functions/_shared/intervals-workout.mjs'
 import {makePlanSnapshot,collectActual} from '../src/lib/trainingHistory.mjs'
 import {calendarMonthDays} from '../src/lib/calendarMonth.mjs'
-import {healthFreshness} from '../src/lib/healthOverview.mjs'
 const date='2026-12-01',id='00000000-0000-4000-8000-000000000123'
 const bytes=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=','base64')
 const segment=(kind,distanceMeters,paceSecondsPerKm=null)=>({kind,distanceMeters,durationSeconds:null,paceSecondsPerKm,notes:'',endMode:'distance'})
@@ -28,9 +27,10 @@ test('P8 image bytes to verified source, isolated group, draft, workout export a
   const transfer=buildIntervalsWorkout(snap,plan.title)
   const event=buildIntervalsEvent(plan)
   assert.equal(transfer.steps.length,5)
-  const remote={...event,moving_time:1800,distance:6200,workout_doc:{steps:transfer.steps.map(s=>({distance:s.distanceMeters,until_lap_press:s.mode==='lap',text:s.prompt,...(s.paceBounds?{pace:{start:s.paceBounds.fast,end:s.paceBounds.slow,units:'secs/km'}}:{})}))}}
+  const remote={...event,moving_time:1800,distance:6200,workout_doc:{steps:transfer.steps.map(s=>({distance:s.dist,until_lap_press:s.mode==='lap',text:s.prompt,...(s.paceBounds?{pace:{start:s.paceBounds.fast,end:s.paceBounds.slow,units:'secs/km'}}:{})}))}}
   // Exercise the identical remote validation path; no HTTP write is performed.
-  assert.equal(validateStoredIntervalsWorkout(remote,snap,event).ok,true)
+  const verified=validateStoredIntervalsWorkout(remote,snap,event)
+  assert.equal(verified.ok,true,verified.reason)
   remote.workout_doc.steps.pop()
   assert.equal(validateStoredIntervalsWorkout(remote,snap,event).ok,false)
   const archived=makePlanSnapshot({budget:{start:'2026-11-30',target:null,proposedParts:[]},plans:[plan],today:date})
