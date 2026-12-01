@@ -8,7 +8,7 @@ export function goalPhaseFocus(profile:GoalProfile,phase:string,options?:{deload
 export function crossTrainingEvidence(input:{today:string;boards?:unknown}):GoalSupplement['evidence']
 export function buildGoalSupplement(input:{today:string;profile:GoalProfile;days:unknown[];boards?:unknown;protectedPhase?:boolean;qualityDay?:string|null;equipment?:unknown;candidateDate?:string}):GoalSupplement
 
-export function buildDailyTrainingAlternatives(input:Parameters<typeof buildGoalSupplement>[0]):GoalSupplementSuggestion[]
+export function buildDailyTrainingAlternatives(input:Parameters<typeof buildGoalSupplement>[0]&{athleteProfile?:import('./athleteProfile.mjs').PlanningAthleteProfile|null}):GoalSupplementSuggestion[]
 export function trainingAlternativeForDate(plan:import('./coachSevenDay.mjs').SevenDayPlan|null|undefined,date:string):GoalSupplementSuggestion|null
 
 export function recentCrossSportLoad(input:{today:string;evidence:unknown}):{date:string;until:string;description:string;kind:string;rpe:number|null}|null
