@@ -7,6 +7,8 @@ import {replacementImpact} from '../lib/weeklyTraining.mjs'
 import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
 import {TrainingQualityMark} from './TrainingQualityMark'
 import {Icon} from './Icon'
+import {CoachAvatar} from './CoachAvatar'
+import {coachMood} from '../lib/coachPersonality.mjs'
 import '../styles/coach-decision-live.css'
 
 const dated=(date:string)=>new Intl.DateTimeFormat('de-DE',{timeZone:'UTC',
@@ -81,8 +83,9 @@ export function CoachDecisionLive({plan,snapshot,reviewDate,saving,onReview,onCa
      </span>
     </div>
     <div className="cdl-choice-body">
+     <div className="cdl-comic-heading"><CoachAvatar small mood={coachMood(plan,day.date)} health={['illness','recovery','return_easy'].includes(day.kind)} role={day.kind==='completed'?'motivation':'training'}/><div>
      <span className="cdl-plan-kicker"><Icon name="activity"/> DEIN PLAN FÜR DIESEN TAG</span>
-     {day.selectedGroup?<h4>{day.selectedGroup.title}</h4>:<h4>{day.title}</h4>}
+     {day.selectedGroup?<h4>{day.selectedGroup.title}</h4>:<h4>{day.title}</h4>}</div></div>
      <TrainingQualityMark intent={day.qualityIntent} blocked={day.qualityBlocked} today={day.date===plan.today}/>
      <p className="cdl-decision-note">{x.summary}</p>
      {day.rhythm?.filter(e=>e.status==='paused').map(e=><div key={e.kind} className="cdl-context-line"><span>WUNSCHTAG · PAUSIERT</span><strong>{e.title} · {e.minutes} Min.</strong><small>{e.reason}</small></div>)}
@@ -124,8 +127,7 @@ export function CoachDecisionLive({plan,snapshot,reviewDate,saving,onReview,onCa
       </>}
 
      </div>
-     <p className="cdl-smallprint">Keine automatische Änderung deines Trainingsplans.
-      Deine Wahl wird gespeichert. Ein Workout bleibt ein Entwurf bis zur separaten Freigabe.</p>
+     <p className="cdl-smallprint">Ein Workout bleibt bis zur separaten Freigabe ein Entwurf.</p>
     </div>
    </article>
    <article className="cdl-why">

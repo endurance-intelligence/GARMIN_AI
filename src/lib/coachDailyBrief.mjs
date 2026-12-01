@@ -14,18 +14,18 @@ const tidy=(s,max=450)=>typeof s==='string'?s.replace(/[\u0000-\u001F\u007F]/g,'
 
 const messages={
  illness:['TRAININGSPAUSE','Beschwerden haben Vorrang.',
-  'Pause beibehalten und bei Bedarf deinen Beschwerdestatus aktualisieren.'],
+  'Pause beibehalten. Heute nicht trainieren; Beschwerden bei Bedarf aktualisieren.'],
  blocked:['NICHT VERFÜGBAR','Deine Verfügbarkeit hat Vorrang.',
   'Kein Training nachholen. Prüfe deinen Kalender nur bei Bedarf.'],
  recovery:['REGENERATION','Erholung ist heute der Trainingsplan.',
-  'Erholung einhalten. Keine zusätzliche Laufeinheit einplanen.'],
+  'Heute keine zusätzliche Laufeinheit.'],
  return_easy:['WIEDEREINSTIEG','Behutsam wieder aufbauen.',
   'Coach-Vorschlag prüfen; nur bei Beschwerdefreiheit und nach deiner Freigabe.'],
  easy:['LOCKER TRAINIEREN','Heute bewusst locker.',
-  'Coach-Vorschlag und die begründete Belastung prüfen.'],
+  'Im Sprechtempo laufen. Bei Beschwerden abbrechen.'],
  intervals:['QUALITÄTSEINHEIT · OPTION','Kontrollierte Intervalle statt eines lockeren Laufs.','Nur gut erholt und beschwerdefrei: Belastung und Trabpausen prüfen. Kein Sprint.'],
  long:['GRUNDLAGEN-AUSDAUER','Ausdauer mit Maß aufbauen.',
-  'Langen Lauf und aktuelle Erholung prüfen; nur bewusst übernehmen.'],
+  'Locker bleiben. Dauer an deine Erholung anpassen.'],
  option:['FREIWILLIGER TERMIN','Du entscheidest über den Gruppentermin.',
   'Terminauswahl und Tagesempfehlung prüfen.'],
  chosen:['GRUPPENTERMIN','Dein Gruppentermin steht.',
@@ -33,10 +33,13 @@ const messages={
  existing:['IM KALENDER','Die Einheit ist bereits geplant.',
   'Bestehenden Termin im Kalender prüfen; nichts wird überschrieben.'],
  completed:['ERLEDIGT','Du hast dich heute bereits bewegt.',
-  'Keine zweite Einheit nachholen; auf Erholung achten.'],
+  'Erholen, trinken und essen. Nichts nachholen.'],
  race:['WETTKAMPFTAG','Heute zählt der Wettkampf.',
   'Keine zusätzliche Trainingseinheit planen.'],
  gym:['KRAFTTRAINING · FITNESSSTUDIO','Heute kontrolliert Kraft aufbauen.','Trainingsvorschlag und Tagesform prüfen; keine zusätzliche harte Einheit.'],
+ rowing:['RUDERN','Ein lockerer Ausdauerreiz ohne Laufbelastung.','Ruhig rudern, im Sprechtempo bleiben.'],
+ cycling:['RADFAHREN','Ausdauer ohne zusätzliche Laufkilometer.','Locker radeln, keine harten Antritte.'],
+ walking:['WALKING','Heute ruhig in Bewegung bleiben.','Entspannt gehen, nichts erzwingen.'],
  mobility:['STABI & MOBILITY','Heute zählt Stabilität.',
   'Vorschlag und Tagesform prüfen; keine zusätzliche harte Einheit.']
 }
@@ -92,7 +95,7 @@ export function buildCoachDailyBrief({plan,health,today}={}){
   dataNote,
   latestHealth,
   source:'Bestehender 7-Tage-Coach · Garmin, Kalender, Rennziele und freiwillige Rückmeldungen',
-  actionLabel:kind==='existing'?'Coach und Kalender prüfen':'Ausführliche Coach-Entscheidung',
+  actionLabel:kind==='existing'?'Coach und Kalender prüfen':'Training prüfen',
   motive,
   // The athlete's pain/symptom status cannot be inferred from Garmin metrics.
   symptomNote:raceActive?

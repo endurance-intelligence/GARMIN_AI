@@ -180,13 +180,12 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
     <div className="co-recovery-insight">
       <CoachAvatar health mood={guidance.level==='pause'||guidance.level==='caution'?'focused':guidance.level==='balanced'?'friendly':'supportive'}/>
       <div className="co-recovery-coach-copy">
-        <span className="co-eyebrow">DEIN COACH · MEINE EINSCHÄTZUNG</span>
+        <span className="co-eyebrow">DEIN COACH · GESUNDHEIT</span>
         <div className={'co-recovery-reading co-recovery-guidance '+guidance.level}>
           <strong>{guidance.title}</strong>
           <p className="co-recovery-lead">{guidance.advice}</p>
-          <div className="co-recovery-next"><span className="co-eyebrow">MEIN TIPP FÜR DICH</span><p>{guidance.tip}</p></div>
-          <small className="co-recovery-plan">{guidance.planText}</small>
-          <details className="co-recovery-why"><summary>Was deine Werte sagen – warum ich das empfehle</summary><p>{recoveryNarrative(comparison)}</p>{guidance.evidence&&<p>{guidance.evidence}</p>}</details>
+          <div className="co-recovery-next"><span className="co-eyebrow">DEIN NÄCHSTER SCHRITT</span><p>{guidance.tip}</p></div>
+          <details className="co-recovery-why"><summary>Was deine Werte sagen · Tagesplan</summary><p>{recoveryNarrative(comparison)}</p><p className="co-recovery-plan">{guidance.planText}</p>{guidance.evidence&&<p>{guidance.evidence}</p>}</details>
         </div>
       </div>
     </div>
