@@ -118,7 +118,7 @@ export function WeeklyTrainingOptions({active,weekStart,compact=false,selectedDa
   const choice=choices.find(x=>x.option_code===option.code&&x.training_date===date)?.choice||'open'
   const report=forecast[option.location_lat+':'+option.location_lon]
   const hour=report?hourAt(report,date,Number(option.start_time.slice(0,2))):null
-  const completed=actualWeek===weekStart&&completedWeeklyOption(option,date,actual)!==null
+  const completed=actualWeek===weekStart&&completedWeeklyOption(option,date,actual,options)!==null
   return {option,date,choice,hour,completed}
  }),[items,weekStart,choices,forecast,actual,actualWeek])
  async function setChoice(option:TrainingOption,date:string,choice:Choice){
