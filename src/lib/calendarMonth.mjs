@@ -9,8 +9,8 @@ export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],
   const saved=plans.filter(p=>p.training_date===date&&p.state!=='cancelled')
   const done=actual.filter(a=>a.date===date)
   // Confirmed or completed dates suppress unaccepted Coach proposals.
-  const coach=coachDays.find(d=>d.date===date&&(d.kind==='race'||d.approvable&&!d.decision&&!d.selectedGroup))
-  const suggestion=coach&&date>=today&&(coach.kind==='race'||(!saved.length&&!done.length))?coach:null
+  const coach=coachDays.find(d=>d.date===date&&(d.kind==='race'||d.selectedGroup||d.approvable&&!d.decision))
+  const suggestion=coach&&date>=today&&(coach.kind==='race'||coach.selectedGroup||(!saved.length&&!done.length))?coach:null
   return {date,inMonth:date>=b.start&&date<=b.end,actual:actualAvailable?done:null,saved:saved.map(p=>({id:p.id,title:p.title,kind:sportGroup(p.sport,p.title),state:p.state})),suggestion}
  })
 }
