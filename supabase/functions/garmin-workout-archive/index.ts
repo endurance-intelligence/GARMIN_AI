@@ -5,6 +5,8 @@
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {validateTrainerWorkout} from '../_shared/workout-archive-schema.mjs'
 import {validateOrcSource,canonicalJson,validOrcId} from '../../../src/lib/orcSource.mjs'
+import {ORC_SHARE_SCOPE,validateSharedOrc} from '../../../src/lib/orcSharedSync.mjs'
+import {reviewedArchiveMatchesSource} from '../../../src/lib/orcReviewedArchiveSync.mjs'
 
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -234,7 +236,7 @@ Deno.serve(async req=>{
   }
   if(body.action==='orc_import'){
    let row
-   try{row=await validateOrcSource(body.entry,body.image)}catch{return respond(422,{error:'Originalbild oder Trainingsstruktur ungültig'},h)}
+   try{row=plain(body.entry)&&body.entry.shareScope===ORC_SHARE_SCOPE?await validateSharedOrc(body.entry,body.image):await validateOrcSource(body.entry,body.image)}catch{return respond(422,{error:'Originalbild oder Trainingsstruktur ungültig'},h)}
    const {data:found,error:lookup}=await db.from('garmin_orc_source').select('source_entry,source_sha256').eq('id',row.id).maybeSingle()
    if(lookup)return respond(503,{error:'ORC-Bibliothek nicht verfügbar'},h)
    if(found)return canonicalJson(found.source_entry)===canonicalJson(row.source_entry)&&found.source_sha256===row.source_sha256?
@@ -270,6 +272,11 @@ Deno.serve(async req=>{
     source_kind:body.sourceKind,source_image_sha256:body.sourceImageSha256||null,
     workout:verified
    }
+   if(body.sourceKind==='trainer_photo'){
+    const {data:original,error}=await db.from('garmin_orc_source').select('source_entry').eq('id',row.client_request_id).eq('source_entry->>shareScope',ORC_SHARE_SCOPE).maybeSingle()
+    if(error)return respond(503,{error:'Gemeinsames Original nicht verfügbar'},h)
+    if(!original||!reviewedArchiveMatchesSource(row,original.source_entry))return respond(422,{error:'Fotoimport benötigt das bestätigte gemeinsame Original. Bitte aktualisieren und Originalfoto anhängen.'},h)
+   }
    const {data:found,error:readError}=await db.from('garmin_workout_archive')
     .select('id,title,coach_name,source_label,source_kind,source_image_sha256,workout')
     .eq('client_request_id',body.clientRequestId).maybeSingle()
@@ -278,7 +285,7 @@ Deno.serve(async req=>{
     const same=found.title===row.title&&found.coach_name===row.coach_name&&
      found.source_label===row.source_label&&found.source_kind===row.source_kind&&
      found.source_image_sha256===row.source_image_sha256&&
-     JSON.stringify(found.workout)===JSON.stringify(row.workout)
+     canonicalJson(found.workout)===canonicalJson(row.workout)
     return same?respond(200,{saved:true,created:false,id:found.id},h):
      respond(409,{error:'Request ID already used for another workout'},h)
    }
