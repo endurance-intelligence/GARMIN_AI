@@ -85,6 +85,15 @@ export function buildCoachDailyBrief({plan,health,today}={}){
  const extraCaution=kind==='existing'&&raceActive&&raceDays<=9?
   'Achtung: Trotz Regenerationsphase steht bereits ein Termin im Kalender. Bitte vor Belastung selbst prüfen.':null
  const group=day.selectedGroup
+ const facts=[]
+ if(kind==='illness'||plan.ill)facts.push('Du hast Beschwerden gemeldet.')
+ else if(kind==='blocked')facts.push('Du bist heute nicht verfügbar.')
+ else {
+  if(plan.checkedRecently&&typeof plan.reportedExhaustion==='number'&&Number.isFinite(plan.reportedExhaustion))facts.push('Dein Erholungscheck: '+plan.reportedExhaustion+'/10 Erschöpfung.')
+  if(evidence?.missingMorning?.length){const labels={sleep_seconds:'Schlaf',hrv_ms:'HRV',resting_heart_rate:'Ruhepuls'};facts.push('Heute fehlen '+evidence.missingMorning.map(key=>labels[key]||key).join(', ')+'.')}
+  else if(evidence?.objective?.length)facts.push(tidy(evidence.objective[0].text,180))
+  else if(raceInfo&&raceInfo.daysSince>0&&['recovery','return_easy'].includes(kind))facts.push('Tag '+raceInfo.daysSince+' nach '+raceInfo.name+'.')
+ }
  const nextText=group?(group.advice==='skip'?'Teilnahme prüfen – Coach rät heute ab. Zusage ist keine Trainingsfreigabe.':group.advice==='easy'?'Nur locker und verkürzt, wenn du dich beschwerdefrei fühlst.':'Teilnahme steht. Belastung vor Ort prüfen.'):(extraCaution||next)
  const motive=kind==='recovery'||kind==='illness'||kind==='blocked'?
   'Ein bewusst ruhiger Tag gehört zu deinem Fortschritt.':
@@ -95,7 +104,7 @@ export function buildCoachDailyBrief({plan,health,today}={}){
   date:today,kind,label:group?'TEILNAHME BESTÄTIGT':label,
   title:tidy(group?.title||day.title,150),
   guidance:group?(group.advice==='skip'?'Der Coach rät von der Teilnahme ab.':group.advice==='easy'?'Heute bewusst verkürzt und locker.':guidance):guidance,reason:tidy(day.reason,1400),
-  next:nextText,
+  next:nextText,shortReason:facts.slice(0,2).join(' '),
   minutes:Number.isFinite(day.minutes)&&day.minutes>0?Math.round(day.minutes):null,
   race:raceInfo,
   dataNote,

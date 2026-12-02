@@ -6,6 +6,7 @@ import type {RecoveryStatus} from '../lib/recoveryStatus.mjs'
 const stages=[['deepSeconds','Tiefschlaf','deep'],['lightSeconds','Leichtschlaf','light'],['remSeconds','REM','rem'],['awakeSeconds','Wach','awake']] as const
 export function RecoverySleepDetails({value,status}:{value:unknown;status:RecoveryStatus}){
  const data=sanitizeSleep(value),composition=sleepComposition(data)
+ if(!data)return <p className="p10-sleep-unavailable" role="status"><Icon name="moon"/> Schlafphasen noch nicht verfügbar.</p>
  return <section className="co-sleep-detail" aria-label="Schlafqualität und Schlafphasen">
   <header><div><span className="co-eyebrow">DEINE LETZTE NACHT</span><h3><Icon name="moon"/> Schlafqualität</h3></div>{typeof data?.score==='number'&&<div className="co-sleep-score"><strong>{data.score}</strong><span>/ 100 · Garmin Sleep Score</span></div>}</header>
   <RecoveryStatusMark status={status}/>

@@ -1,0 +1,87 @@
+/* Product reboot: one surface per purpose, clear typography, no nested card walls. */
+.p10-tomorrow-head,.p10-tomorrow-item{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.p10-tomorrow-head h2{margin:4px 0 0}.p10-tomorrow-list{display:grid;gap:0;margin-top:12px}
+.p10-tomorrow-item{padding:14px 0;border-top:1px solid rgba(164,184,212,.13);min-width:0}
+.p10-tomorrow-item>div{display:grid;gap:5px;min-width:0}.p10-tomorrow-item strong{font-size:clamp(15px,1.35vw,19px);font-weight:750;overflow-wrap:anywhere}
+.p10-tomorrow-item small{font-size:12px;color:#aab8ca}
+.p10-focus{display:inline-flex;align-items:center;border:1px solid rgba(162,226,194,.25);border-radius:8px;background:rgba(127,221,167,.09);padding:6px 10px;color:#b8ebcf;font-size:12px;font-weight:650;line-height:1.35}
+.p10-data-details{margin:12px 0;color:#aabbd2;font-size:13px}.p10-data-details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px}.p10-data-details>summary:before{content:'＋';color:#afc7d7}.p10-data-details[open]>summary:before{content:'−'}.p10-data-details p{max-width:76ch;line-height:1.6}
+.p10-sleep-unavailable{display:flex;gap:8px;align-items:center;font-size:13px;color:#a6b6cc;padding:8px 0;margin:0}.p10-sleep-unavailable svg{width:16px;height:16px;flex-shrink:0}
+.co-home .co-header h1,.health-dashboard h1,.library-page h1{letter-spacing:-.04em}
+.co-home .cdb-root{background:linear-gradient(120deg,#172e32,#141f2d 72%);border:1px solid #3a5b59;border-radius:20px;padding:clamp(18px,2.4vw,32px);margin-bottom:20px}
+.co-home .cdb-context h2{font-size:clamp(27px,3vw,42px);line-height:1.15;letter-spacing:-.035em}
+.co-home .cdb-next{margin:14px 0 6px;padding:12px 16px}.co-home .cdb-next p{font-size:14px;line-height:1.5}
+.co-home .co-recovery-glance{background:transparent;border:0;padding:0;box-shadow:none}
+.co-home .co-recovery-heading{padding:0 2px}.co-home .co-trend-tile,.health-dashboard .health-metric-grid article{background:#121f2c;border:1px solid #293d50;border-radius:16px;padding:16px}
+.co-home .co-trend-value{font-size:clamp(24px,2.5vw,36px);letter-spacing:-.04em}
+.co-home .co-recovery-secondary{grid-template-columns:1fr;gap:10px}.co-home .co-energy-detail{background:transparent;border:0;padding:0}
+.co-home .co-energy-grid{gap:12px;margin:6px 0}.co-home .co-recovery-context{font-size:11px;line-height:1.5}
+.co-home .co-daily-followup{background:#111c29;border:1px solid #293b4d;border-radius:16px;padding:clamp(14px,2vw,24px)}
+.p10-calendar-focus{display:flex;gap:12px;align-items:center;margin:14px 0 4px;flex-wrap:wrap}.p10-calendar-focus>span{font-size:12px;color:#a6b9ca}.p10-calendar-focus>strong{font-size:15px;color:#b9ebcf}
+.health-dashboard .health-section{background:transparent;border:0;padding:0;margin:26px 0}.health-dashboard .health-coach-evidence{background:#152630;border:1px solid #304851;border-radius:16px;padding:20px}
+.health-dashboard .health-metric-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+.health-dashboard .health-metric-grid article{min-width:0;box-shadow:none}.health-dashboard .p10-metric-label{font-size:13px;font-weight:650;color:#a8bed2}
+.health-dashboard .health-metric-grid h3{font-size:clamp(24px,2.4vw,34px);line-height:1.2;letter-spacing:-.04em;margin:12px 0 6px}
+.health-dashboard .health-metric-grid p{font-size:12px;color:#acbdd0;margin:6px 0;line-height:1.5}
+.health-dashboard .p10-median{display:grid;gap:4px}.health-dashboard .p10-median strong{font-size:14px;color:#e3edf6}
+.health-dashboard .health-history-chart{max-width:100%;margin-top:8px}.health-dashboard .health-sleep-summary{margin:12px 0}
+.health-dashboard .sync-center.sync-center-weight{max-width:760px;margin:0 auto}
+.wa-product-library.wa-root{background:transparent;border:0;box-shadow:none}.wa-product-library .wa-content{padding:0}
+.wa-product-library .wa-orc-library{border:0}.wa-product-library .wa-library-picker{margin-top:24px}
+.wa-product-library .wa-orc-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px}
+.wa-product-library .wa-orc-list button{display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:14px;min-height:118px;padding:18px;border:1px solid #354b5d;border-radius:16px;background:linear-gradient(145deg,#1d3042,#14202d);text-align:left}
+.wa-product-library .wa-orc-list button>span{font-size:16px;line-height:1.35;font-weight:700;color:#edf4f9}
+.wa-product-library .wa-orc-list button>small{font-size:12px;color:#b7e5d1}.wa-product-library .wa-orc-list button:hover:not(:disabled){border-color:#9bd6bd;background:#24394a}
+.wa-product-library .wa-search input{max-width:none}.wa-product-library .wa-header h3{font-size:22px}
+.wa-product-library .wa-import-actions{gap:10px}.wa-product-library .wa-orc-detail{padding:18px;border-radius:16px}
+.lsa-coach-review .lsa-coach-hero{min-height:0;padding:14px 0;gap:18px;align-items:center}
+.lsa-coach-review .lsa-coach-copy h3{font-size:clamp(21px,2.5vw,30px);line-height:1.25}
+.lsa-coach-review .lsa-evidence-grid{gap:10px}.lsa-coach-review .lsa-evidence-card{padding:14px;border-radius:13px}
+.lsa-coach-review .lsa-evidence-card p{font-size:12px;line-height:1.5}
+.lsa-coach-review .lsa-coach-hero .coach-avatar{width:clamp(76px,10vw,112px)}
+@media(max-width:600px){.health-dashboard .health-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.health-dashboard .health-metric-grid article{padding:12px}.health-dashboard .health-metric-grid article:last-child{grid-column:1/-1}.co-home .co-trend-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.co-home .co-trend-tile{padding:10px 8px}.co-home .co-trend-value{font-size:22px}.p10-tomorrow-item{gap:8px}.p10-focus{font-size:11px;max-width:45%;overflow-wrap:anywhere}.wa-product-library .wa-orc-list{grid-template-columns:1fr 1fr;gap:8px}.wa-product-library .wa-orc-list button{padding:12px;min-height:110px}.wa-product-library .wa-orc-list button>span{font-size:14px}}
+@media(max-width:350px){.health-dashboard .health-metric-grid,.wa-product-library .wa-orc-list{grid-template-columns:1fr}.co-home .co-trend-grid{grid-template-columns:1fr}.co-home .co-energy-grid{grid-template-columns:1fr}}
+
+.coach-avatar .p10-coach-portrait{position:relative;overflow:hidden;border:1px solid;border-radius:16px;background:#213b52;box-shadow:0 6px 14px #0003}.coach-avatar .p10-coach-portrait img{position:absolute;display:block;max-width:none;max-height:none;object-fit:contain;pointer-events:none}.coach-avatar.is-small .p10-coach-portrait{border-radius:8px}.coach-avatar>span{font-size:10px;line-height:1.3}
+.p10-context-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin:12px 0}.p10-context-strip>div{background:#142434;border:1px solid #2b4154;border-radius:12px;padding:12px;display:grid;gap:6px;min-width:0}.p10-context-strip strong{font-size:18px;line-height:1.25}.p10-context-strip small{color:#adc0d3;font-size:12px}.p10-context-strip .p10-context-source{font-size:11px}
+
+.p10-short-reason{font-size:13px;line-height:1.55;color:#b9c9d4;max-width:60ch;margin:6px 0}.p10-context-strip:empty{display:none}
+
+/* Actual second visual pass: catalog before management, action before technical data. */
+.wa-product-library>.wa-toggle{display:none}
+.wa-product-library .wa-library-picker{margin:8px 0 20px;gap:12px}
+.wa-product-library .wa-orc-library{padding:0}
+.wa-product-library .wa-list-header{margin:0 0 4px}
+.wa-product-library .wa-list-header strong{font-size:18px}
+.wa-product-library .wa-orc-list button{min-height:145px;justify-content:initial;gap:10px}
+.wa-product-library .wa-orc-list .p10-library-symbol{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#a8e6c016;color:#a8e6c0;border:1px solid #a8e6c033;flex:none}
+.wa-product-library .p10-library-symbol svg{width:19px;height:19px}
+.wa-product-library .wa-orc-list .p10-library-card-title{flex:1}
+.wa-product-library .wa-orc-list button>small{display:flex;align-items:center;justify-content:space-between;width:100%;white-space:normal;gap:6px;line-height:1.35}
+.wa-product-library .wa-orc-list button>small svg{width:14px;height:14px;flex:none}
+.wa-root:not(.wa-product-library) .p10-library-symbol{display:none}
+.wa-root:not(.wa-product-library) .wa-orc-list button>small svg{display:none}
+.wa-root>.wa-content>.wa-library-select{min-height:44px;background:#a8e6c0;color:#142d25;border:0;border-radius:10px;font-weight:700;padding:10px 14px}
+.p10-library-import,.p10-weight-entry,.p10-target-details,.p10-factor-details{min-width:0}
+.p10-library-import,.p10-weight-entry{border:1px solid #304658;border-radius:14px;padding:0 14px;margin:12px 0;background:#142332}
+.p10-library-import>summary,.p10-weight-entry>summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-size:14px;font-weight:700;color:#c3e8d4}
+.p10-library-import .wa-header{margin:8px 0}.p10-library-import .wa-header h3{font-size:17px}
+.health-dashboard .health-metric-grid .health-history-chart svg{max-height:105px}
+.health-dashboard .sync-center.sync-center-weight .health-history-chart svg{max-height:180px}
+.health-dashboard .sync-weight-trend{margin:4px 0 12px}
+.health-dashboard .sync-weight-trend-cards{gap:8px}
+.health-dashboard .sync-weight-note{font-size:11px}
+.p10-target-details>summary,.p10-factor-details>summary{min-height:36px;cursor:pointer;align-content:center;color:#b1c5d6;font-size:12px}
+.p10-target-details>summary{font-size:13px;font-weight:650;min-height:44px}
+.lsa-coach-review .lsa-next-step{margin:12px 0 18px}
+.lsa-coach-review .lsa-evidence-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+.lsa-coach-review .lsa-evidence-card{gap:5px}
+.lsa-coach-review .p10-factor-details p{margin:4px 0}
+.p10-route-preview{margin:12px 0 14px;padding:16px;background:#132535;border:1px solid #2c4354;border-radius:16px;display:grid;gap:8px}
+.p10-route-preview figcaption{display:grid;gap:5px}.p10-route-preview figcaption strong{display:flex;gap:8px;align-items:center;font-size:15px}.p10-route-preview figcaption svg{width:17px;height:17px}
+.p10-route-preview>svg{display:block;width:100%;height:180px;color:#a8e6c0;background:radial-gradient(ellipse at center,#203b4c,#132535 72%);border-radius:8px}
+.p10-route-preview small,.p10-route-unavailable{font-size:12px;color:#a9bdd0}
+@media(min-width:1000px){.health-dashboard .health-metric-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))}}
+@media(max-width:600px){.wa-product-library .wa-orc-list button{min-height:145px;gap:8px}.wa-product-library .wa-orc-list button>small{font-size:11px}.lsa-coach-review .lsa-evidence-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.lsa-coach-review .lsa-evidence-card{padding:10px;overflow-wrap:anywhere}.lsa-coach-review .lsa-evidence-value{font-size:20px}.health-dashboard .health-metric-grid article:last-child .health-history-chart{max-width:250px}.health-dashboard .health-metric-grid .health-history-chart svg{max-height:78px}}
+
+.p10-recommendation-detail>summary,.p10-evidence-details>summary{cursor:pointer;min-height:44px;align-content:center;color:#b8cbdc;font-size:13px;font-weight:650}.p10-recommendation-detail p{font-size:13px;line-height:1.55}.p10-evidence-details{border:1px solid #2c4354;border-radius:12px;padding:0 12px;margin:12px 0}.p10-evidence-details[open]>.lsa-evidence-grid{margin:0 0 12px}@media(max-width:600px){.p10-context-strip{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.p10-context-strip>div{min-width:0;padding:10px;overflow-wrap:anywhere}.p10-context-strip>div:last-child:nth-child(odd){grid-column:1/-1}.p10-route-preview>svg{height:150px}}

@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
-import {readFileSync} from 'node:fs'
+import {readFileSync,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {instanceStoragePrefix,PRIMARY_URL} from './validate-public-config.mjs'
 import {buildCoachStructuredSnapshot,coachWorkoutAllowed} from '../supabase/functions/_shared/coach-structured-workout.mjs'
 import {buildSevenDayCoach,coachAddDays} from '../src/lib/coachSevenDay.mjs'
+import {recoveryAdviceForSnapshot} from '../src/lib/coachRecoveryAdvice.mjs'
 import {quickCoachAction} from '../src/lib/calendarQuickAccept.mjs'
 import {buildIntervalsEvent,buildIntervalsWorkout,validateStoredIntervalsWorkout} from '../supabase/functions/_shared/intervals-workout.mjs'
 import {assessPlanActual} from '../src/lib/planActual.mjs'
+import {relativeActivityRoute} from '../supabase/functions/garmin-intervals-insights/intervalsInsights.mjs'
 const require=createRequire(join(process.env.SMOKE_TOOLS_DIR,'package.json'))
 const {chromium}=require('playwright')
 const expectedVersion=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version
@@ -29,6 +31,22 @@ const activities=['fixture-a','fixture-b'].map((id,i)=>({id,name:'Fixture Run '+
 const librarySource={id:'00000000-0000-4000-8000-000000000031',number:1,sourceImage:'images/fixture.png',sourceImageSha256:'a'.repeat(64),sourceKind:'orc_reference',category:'Fixture',reviewRequired:true,sourceNotes:'Original prüfen',individualRule:{},workout:{version:1,title:'Bibliothek Fixture 1000 m',trainer:'Fixture',sourceLabel:'Fixture',warmup:{distanceMeters:2000,durationSeconds:null,notes:'Einlaufen'},cooldown:{distanceMeters:null,durationSeconds:null,notes:'Auslaufen'},groups:['Wolf','Tiger'].map((name,i)=>({name,notes:'Fixture',steps:[{kind:'run',distanceMeters:1000,durationSeconds:null,paceSecondsPerKm:275+i*20,notes:''},{kind:'recovery',distanceMeters:200,durationSeconds:null,paceSecondsPerKm:300+i*20,notes:''}]}))}}
 const fixtureArchiveId='00000000-0000-4000-8000-000000000032'
 const browser=await chromium.launch({headless:true})
+// Only isolated synthetic browser fixtures are captured; never real accounts or data.
+const visualDir=process.env.SMOKE_VISUAL_DIR
+async function visual(page,name){
+ if(!visualDir)return
+ const dir=join(visualDir,secondary?'secondary':'primary')
+ mkdirSync(dir,{recursive:true})
+ const initial=page.viewportSize()
+ try{
+  for(const size of [{width:390,height:844},{width:1440,height:1000}]){
+   await page.setViewportSize(size)
+   await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].filter(img=>img.complete).map(img=>img.decode().catch(()=>{})))})
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'visual acceptance overflow '+name+' '+size.width)
+   await page.screenshot({path:join(dir,name+'-'+size.width+'.png'),fullPage:true,animations:'disabled'})
+  }
+ }finally{if(initial)await page.setViewportSize(initial)}
+}
 async function context(mode,width,height,flow=null){
  const ctx=await browser.newContext({viewport:{width,height},serviceWorkers:'block'})
  // No authenticated network request ever leaves this browser: all non-local
@@ -73,6 +91,7 @@ async function context(mode,width,height,flow=null){
    }
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
+   if(flow.sessionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET')return send(200,{connected:true,zones:null,activity:{matched:true,context:{activityDate:flow.sessionFixture.activity.date.slice(0,10),elevationGainM:18,weatherTemperatureC:3,weatherWindMps:2}},routePreview:relativeActivityRoute([{type:'latlng',data:[10,10.002,10.003,10.001,10],data2:[20,20.002,20.003,20.004,20]}])})
    if(flow.sessionFixture&&name==='garmin-coach-review'&&req.method()==='GET')return send(200,{source:'fixture',week:{},reviews:[flow.sessionFixture.review]})
 
    if(flow.library&&name==='garmin-workout-archive'){
@@ -242,7 +261,12 @@ try{
   await nav.getByRole('button',{name:'Mehr',exact:true}).click()
   await page.getByRole('button',{name:/Equipment/}).click()
   await page.getByRole('button',{name:'Zurück zu Mehr'}).click()
-  await page.getByRole('button',{name:/Stabi Studio/}).waitFor()
+  const morePage=page.locator('.page.active')
+  assert.equal(await morePage.getByRole('button',{name:/Stabi Studio|Health|Race Prep/}).count(),0,'no duplicate or misplaced destinations in More')
+  await nav.getByRole('button',{name:'Bibliothek',exact:true}).click()
+  await page.getByRole('button',{name:'Stabi & Mobility',exact:true}).waitFor()
+  await nav.getByRole('button',{name:'Mehr',exact:true}).click()
+  await page.getByRole('button',{name:/Equipment/}).waitFor()
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'no full-page horizontal overflow at '+width)
   if(secondary){
    assert.equal(await page.evaluate(()=>sessionStorage.getItem('garmin-ai:last-page:v1')),'race','primary navigation is untouched')
@@ -272,14 +296,16 @@ try{
  assert.equal(await panel.locator('.co-metric-reference').count(),1,'one shared personal comparison below the tiles')
  assert.ok(await panel.getByText('Smileys: Vergleich mit deinen eigenen Werten der vorherigen 14 Tage. Kein allgemeiner Gesundheitswert.',{exact:true}).isVisible(),'personal 14-day reference is visible')
  assert.equal(await morning.page.locator('.cav-root').count(),0,'no premature weekly learning card')
- const avatar=await panel.locator('.co-recovery-insight .coach-avatar').boundingBox()
+ const avatar=await morning.page.locator('.cdb-root .coach-avatar').boundingBox()
  assert.ok(avatar&&avatar.width>=80,'morning coach avatar full size')
  assert.ok(await morning.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'morning mobile layout has no horizontal overflow')
  assert.equal(await morning.page.locator('.cdb-reason').getAttribute('open'),null)
- assert.equal(await panel.locator('.coach-avatar.role-health').count(),1,'health coach shares the comic identity')
+ assert.equal(await panel.locator('.co-recovery-insight').count(),0,'no duplicate Coach verdict in metrics')
  await morning.page.locator('.cdb-root .coach-avatar').waitFor()
- assert.ok(await morning.page.locator('.cdb-root .coach-avatar svg[data-coach-portrait][data-reference-comic="single-leg-balance"]').isVisible())
- assert.equal(await morning.page.locator('.cdb-root .coach-avatar svg image').count(),0,'no exercise crop in coach portrait')
+ const portrait=morning.page.locator('.cdb-root .coach-avatar [data-portrait-cell] img')
+ await portrait.waitFor()
+ assert.ok(await portrait.evaluate(img=>img.complete&&img.naturalWidth===336&&img.naturalHeight===336),'dedicated nine-portrait Coach artwork loaded')
+ assert.equal(await morning.page.locator('.cdb-root .coach-avatar svg').count(),0,'no reconstructed face')
  await morning.page.locator('.cdb-reason summary').click()
  assert.notEqual(await morning.page.locator('.cdb-reason').getAttribute('open'),null,'full decision evidence remains available')
  await morning.page.locator('.cdb-reason summary').click()
@@ -300,9 +326,12 @@ try{
  for(let i=0;i<60&&morningFlow.snapshotReads===readsBeforeIdle;i++)await morning.page.waitForTimeout(100)
  assert.equal(morningFlow.snapshotReads,readsBeforeIdle+1,'real Coach change still reloads')
  await morning.page.locator('.co-home.active .cdb-root').waitFor()
- const recoveryTitle=await panel.locator('.co-recovery-guidance > strong').innerText()
- const recoveryAdvice=await panel.locator('.co-recovery-lead').innerText()
- await morning.page.locator('.footmobile').getByRole('button',{name:'Mehr',exact:true}).click()
+ const canonicalPlan=buildSevenDayCoach({today,health:snapshot.health,boards:snapshot.boards,options:snapshot.options,plans:snapshot.plans,goal:snapshot.goal,life:snapshot.life,racePortfolio:snapshot.racePortfolio,goalRoute:snapshot.goalRoute})
+ const canonical=recoveryAdviceForSnapshot(snapshot,canonicalPlan,today)
+ assert.ok(canonical)
+ const recoveryTitle=canonical.title
+ const recoveryAdvice=canonical.advice
+ await morning.page.locator('.footmobile').getByRole('button',{name:'Analyse',exact:true}).click()
  await morning.page.getByRole('button',{name:/Health/}).first().click()
  const healthSummary=morning.page.locator('.page.active .health-recovery-evidence')
  await healthSummary.waitFor()
@@ -311,6 +340,10 @@ try{
  assert.equal(await healthSummary.locator('details > p').first().innerText(),recoveryAdvice,'same recovery advice across pages')
  assert.equal(await morning.page.locator('.page.active .co-recovery-insight').count(),0,'no duplicate full coaching card')
  assert.ok(await morning.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Health is responsive on mobile')
+ await healthSummary.locator('summary').click()
+ assert.equal(await morning.page.locator('.p10-weight-entry').getAttribute('open'),null,'weight entry is secondary')
+ await morning.page.locator('.health-sleep-summary').getByText('Garmin Sleep Score',{exact:false}).waitFor()
+ await visual(morning.page,'health-complete')
  await morning.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
  await morning.page.getByRole('button',{name:'Coach fragen',exact:true}).click()
  const askDialog=morning.page.getByRole('dialog',{name:'Coach fragen'})
@@ -321,7 +354,12 @@ try{
  await morning.page.keyboard.press('Escape')
  assert.equal(await askDialog.count(),0,'Escape dismisses the coach modal')
  assert.ok(await morning.page.getByRole('button',{name:'Coach fragen',exact:true}).evaluate(el=>document.activeElement===el),'focus returns to the opener')
- await morning.page.getByRole('region',{name:'Ausblick auf morgen'}).waitFor()
+ const tomorrowCard=morning.page.getByRole('region',{name:'Ausblick auf morgen'})
+ await tomorrowCard.waitFor()
+ assert.ok(await morning.page.evaluate(()=>document.querySelector('[aria-label="Ausblick auf morgen"]').compareDocumentPosition(document.querySelector('.co-recovery-glance'))&Node.DOCUMENT_POSITION_FOLLOWING),'tomorrow follows today, precedes recovery details')
+ assert.equal(await tomorrowCard.locator('p').count(),0,'tomorrow is a compact agenda, not a planner essay')
+ await visual(morning.page,'coach')
+ if(visualDir)await tomorrowCard.screenshot({path:join(visualDir,secondary?'secondary':'primary','coach-tomorrow.png'),animations:'disabled'})
  await morning.page.getByRole('button',{name:'Woche besprechen'}).click()
  const weekDialog=morning.page.getByRole('dialog',{name:'Dein Wochenstart'})
  await weekDialog.getByText('Was haben wir gemacht?').waitFor()
@@ -344,6 +382,14 @@ try{
   runFit(400,300),pauseFit(400,'Float-Bereich 5:20–5:25 min/km; gewählt 5:23 min/km (+ 23 s/km). Exportbereich.',{paceSecondsPerKm:323}),runFit(200,null,'Bergauf, Zielzeit 60 s'),pauseFit(200,'Locker bergab zum Start'),pauseFit(null,'Trinkpause',{durationSeconds:60}),pauseFit(200,'Satzpause'),runFit(1000,300,'Schwelle')]}}}
  const fitFlow={snapshot,plan:fitPlan,writes:[],sessionFixture:{activity:fitActivity,detail:{activity:fitActivity,details:{status:'complete',hrSampleCount:0,lapCount:9,samples:[],fetchedAt:null}},review:{activityId:fitActivity.id,type:'intervals',quality:'fit-intervals',orderedLaps,intervals:[],positive:'Fixture',attention:'Fixture',goal:'Fixture'}}}
  const fitBrowser=await context('owner',390,844,fitFlow)
+ const advanced=fitBrowser.page.locator('.lsa-intensity-toggle')
+ await advanced.waitFor()
+ assert.equal(await advanced.getAttribute('aria-expanded'),'false','advanced analysis is opt-in')
+ assert.equal(await fitBrowser.page.locator('.sv-wrap').count(),0)
+ await fitBrowser.page.getByRole('figure',{name:'Streckenverlauf aus Intervals.icu'}).waitFor()
+ await fitBrowser.page.getByText('Historische Temperatur',{exact:true}).waitFor()
+ assert.equal(await fitBrowser.page.locator('.p10-target-details').getAttribute('open'),null)
+ await visual(fitBrowser.page,'session-analysis')
  const stepDetails=fitBrowser.page.locator('.lsa-ordered-steps')
  await stepDetails.locator('summary').waitFor()
  await stepDetails.locator('summary').click()
@@ -352,6 +398,7 @@ try{
  await stepDetails.getByText('5:20–5:25 min/km',{exact:true}).waitFor()
  await stepDetails.getByText('0:40 / 1:30 Min.',{exact:true}).waitFor()
  await stepDetails.getByText('Aufstieg 18 m · Abstieg 0 m',{exact:true}).waitFor()
+ await visual(fitBrowser.page,'session-fit-details')
  assert.deepEqual(fitFlow.writes,[])
  assert.deepEqual(fitBrowser.errors,[])
  assert.ok(await fitBrowser.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'full FIT detail is usable on mobile')
@@ -362,7 +409,7 @@ try{
  const cycleFlow={snapshot:cycleSnapshot,plan:null,writes:[]}
  const cycleBrowser=await context('owner',390,844,cycleFlow)
  const cycleNav=cycleBrowser.page.locator('.footmobile')
- await cycleNav.getByRole('button',{name:'Mehr',exact:true}).click()
+ await cycleNav.getByRole('button',{name:'Analyse',exact:true}).click()
  await cycleBrowser.page.getByRole('button',{name:/Health/}).first().click()
  // A named article has the article role, not region, in Chromium.
  const manualCard=cycleBrowser.page.locator('.manual-cycle-card')
@@ -442,10 +489,12 @@ try{
  await monthPanel.getByRole('button',{name:'Heute',exact:true}).click()
  for(const width of [320,390,820,1440]){await flowPage.setViewportSize({width,height:844});assert.ok(await flowPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'month grid fits '+width)}
  await flowPage.setViewportSize({width:390,height:844})
+ await visual(flowPage,'calendar-month')
  await flowPage.getByRole('button',{name:'Woche',exact:true}).click()
  assert.deepEqual(flow.writes,[],'month navigation never saves or publishes a workout')
  const accept=flowPage.getByRole('group',{name:'Entscheidung '+dayLabel,exact:true}).getByRole('button',{name:/^Annehmen/})
  await accept.waitFor()
+ await visual(flowPage,'calendar-week')
  assert.deepEqual(flow.writes,[],'no implicit draft, approval or publish')
  await accept.click()
  await flowPage.getByRole('button',{name:'Training freigeben',exact:true}).waitFor()
@@ -512,6 +561,18 @@ try{
 
  const libraryFlow={snapshot,plan:null,writes:[],library:true,savedArchive:{id:'00000000-0000-4000-8000-000000000099',title:librarySource.workout.title,workout:{...librarySource.workout,groups:[librarySource.workout.groups[0]]},coach_name:'Fixture',source_label:'Fixture',source_kind:'orc_reference',source_image_sha256:librarySource.sourceImageSha256,created_at:'2026-11-16T11:00:00Z'}}
  const library=await context('owner',390,844,libraryFlow)
+ if(visualDir){
+  await library.page.locator('.footmobile').getByRole('button',{name:'Bibliothek',exact:true}).click()
+  await library.page.getByRole('button',{name:'Stabi & Mobility',exact:true}).waitFor()
+  await visual(library.page,'library-strength-reference')
+  await library.page.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
+  await library.page.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m/}).waitFor()
+  assert.equal(await library.page.locator('.wa-product-library .p10-library-import').getAttribute('open'),null,'dedicated library prioritizes catalog')
+  await visual(library.page,'library-running')
+  await library.page.locator('.footmobile').getByRole('button',{name:'Mehr',exact:true}).click()
+  await library.page.getByRole('button',{name:/Equipment/}).waitFor()
+  await visual(library.page,'more-navigation')
+ }
  await library.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  await library.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
  await library.page.getByRole('button',{name:'Aus Bibliothek auswählen',exact:false}).click()

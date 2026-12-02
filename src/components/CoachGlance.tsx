@@ -43,8 +43,8 @@ function shortDay(iso:string){
  const [y,m,d]=iso.split('-')
  return d+'.'+m+'.'+y
 }
-export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactToday=false,recoveryOnly=false,dailyPlan=null}:{
- active:boolean;onCalendar:()=>void;children:ReactNode;sharedSnapshot?:CoachSnapshot|null;compactToday?:boolean;recoveryOnly?:boolean;dailyPlan?:SevenDayPlan|null
+export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactToday=false,recoveryOnly=false,dailyPlan=null,metricsOnly=false}:{
+ active:boolean;onCalendar:()=>void;children:ReactNode;sharedSnapshot?:CoachSnapshot|null;compactToday?:boolean;recoveryOnly?:boolean;dailyPlan?:SevenDayPlan|null;metricsOnly?:boolean
 }){
  const [view,setView]=useState<Overview|null>(null)
  const [loading,setLoading]=useState(false)
@@ -177,7 +177,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
       <span className="co-data-day">{health?'Stand '+shortDay(health.metric_date):'Noch keine Daten'}</span>
     </div>
     {view?.healthOk&&<HealthFreshness rows={view.healthHistory} today={date}/>}
-    <CoachRecoverySummary guidance={guidance} narrative={recoveryNarrative(comparison)}/>
+    {!metricsOnly&&<CoachRecoverySummary guidance={guidance} narrative={recoveryNarrative(comparison)}/>}
     <div className="co-trend-grid" role="list" aria-label="Schlaf, HRV und Ruhepuls mit Verlauf der letzten sieben Tage">
       {([
         {key:'sleep_seconds',name:'Schlaf',value:formatSleep(sleep?.latest??null),row:sleep,icon:'moon',tone:'sleep'},

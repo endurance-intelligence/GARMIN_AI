@@ -63,12 +63,12 @@ async function callArchive<T>(body?:Record<string,unknown>,page=0):Promise<T>{
  }
  return json as T
 }
-export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,coachSnapshot,coachPaceAllowed,today}:{
- coachSnapshot?:CoachSnapshot|null;coachPaceAllowed?:boolean;today?:string;
+export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,coachSnapshot,coachPaceAllowed,today,showLibrary=false}:{
+ coachSnapshot?:CoachSnapshot|null;coachPaceAllowed?:boolean;today?:string;showLibrary?:boolean;
  active:boolean;date:string;onPlanned:()=>void;onPlanAcknowledged:(date:string,id:string)=>void
 }){
  const [open,setOpen]=useState(true)
- const [libraryOpen,setLibraryOpen]=useState(false)
+ const [libraryOpen,setLibraryOpen]=useState(showLibrary)
  const [libraryPlan,setLibraryPlan]=useState(false)
  const [planNotice,setPlanNotice]=useState<{title:string;group:string;date:string;id:string;created:boolean}|null>(null)
  const planNoticeRef=useRef<HTMLDialogElement>(null)
@@ -363,24 +363,33 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   finally{setBusy(false)}
  }
 
- return <><details className="wa-root" open={open}
-  onToggle={e=>setOpen(e.currentTarget.open)}>
+ return <><details className={"wa-root"+(showLibrary?" wa-product-library":"")} open={showLibrary||open}
+  onToggle={e=>{if(!showLibrary)setOpen(e.currentTarget.open)}}>
   <summary className="wa-toggle">
    <span className="wa-icon">↗</span>
    <span><strong>Trainingsbibliothek</strong>
     <small>Trainer-Foto importieren · für später archivieren · jederzeit wiederholen</small></span>
    <span className="wa-count">{open?'Auswahl':'Öffnen'}</span>
   </summary>
-  {open&&<div className="wa-content">
+  {(open||showLibrary)&&<div className="wa-content">
+   {!showLibrary&&<button type="button" className="wa-library-select" aria-expanded={libraryOpen} disabled={busy||localBusy} onClick={()=>setLibraryOpen(v=>!v)}>Aus Bibliothek auswählen {libraryOpen?'▴':'▾'}</button>}
+   {(showLibrary||libraryOpen)&&<section className="wa-library-picker" aria-label="Training aus Bibliothek auswählen">
+   <h3>Training auswählen · {date.split('-').reverse().join('.')}</h3>
+   <p className="wa-hint">Wähle ein Original oder ein bereits geprüftes Training. Gruppe prüfen und direkt für diesen Kalendertag übernehmen.</p>
+   <OrcPrivateLibrary key={originalRevision} date={date} coachSnapshot={coachSnapshot} coachPaceAllowed={coachPaceAllowed} today={today} disabled={busy||localBusy||reviewOpen} onReview={reviewLibrarySource}
+    entries={entries} loading={loading} hasMore={hasMore} onLoadMore={()=>void loadMore()}
+    onSelectRecord={record=>viewRecord(record,record.workout.groups.some(g=>g.name==='Wolf')?'Wolf':record.workout.groups[0]?.name||'')}/> 
+   </section>}
+   <details className="p10-library-import" open={!showLibrary||undefined}>
+    <summary>＋ Training hinzufügen</summary>
    <div className="wa-header">
     <div>
-     <h3>Echte Coach-Vorgaben. Dauerhaft verfügbar.</h3>
-     <p>Jedes neue ORC-Bild kann eine andere Einheit enthalten. Die Bibliothek
-      bewahrt alle Gruppen, Tempi, Pausen und Notizen des Trainers.</p>
+     <h3>Training hinzufügen</h3>
+     <p>Foto oder manuelle Vorlage hinzufügen.</p>
     </div>
    </div>
    <div className="wa-import-actions">
-    <button type="button" className="wa-library-select" aria-expanded={libraryOpen} disabled={busy||localBusy} onClick={()=>setLibraryOpen(v=>!v)}>Aus Bibliothek auswählen {libraryOpen?'▴':'▾'}</button>
+
     {savedDraft&&<button type="button" disabled={busy||localBusy} onClick={resumeDraft}>Letzten Entwurf fortsetzen</button>}
     <label className="wa-import-label wa-import-free">
      {localBusy?'Lese Bild auf deinem Gerät …':'Foto kostenlos lokal lesen'}
@@ -407,13 +416,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
     </label>
    </details>}
 
-   {libraryOpen&&<section className="wa-library-picker" aria-label="Training aus Bibliothek auswählen">
-   <h3>Training auswählen · {date.split('-').reverse().join('.')}</h3>
-   <p className="wa-hint">Wähle ein Original oder ein bereits geprüftes Training. Gruppe prüfen und direkt für diesen Kalendertag übernehmen.</p>
-   <OrcPrivateLibrary key={originalRevision} date={date} coachSnapshot={coachSnapshot} coachPaceAllowed={coachPaceAllowed} today={today} disabled={busy||localBusy||reviewOpen} onReview={reviewLibrarySource}
-    entries={entries} loading={loading} hasMore={hasMore} onLoadMore={()=>void loadMore()}
-    onSelectRecord={record=>viewRecord(record,record.workout.groups.some(g=>g.name==='Wolf')?'Wolf':record.workout.groups[0]?.name||'')}/> 
-   </section>}
+   </details>
    {success&&<p className="wa-success" role="status">{success}</p>}
    {error&&<p className="wa-error" role="alert">{error}</p>}
    <p className="wa-hint">Einplanen erstellt nur einen privaten Entwurf. Garmin-Workout-Erstellung

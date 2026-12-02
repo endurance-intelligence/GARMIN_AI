@@ -36,6 +36,7 @@ export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar}:{a
     <h1>Dein Training</h1>
     <p>Analysiere deinen Lauf, verfolge deine Entwicklung oder vergleiche geplantes und absolviertes Training. Dein Coach erkennt den Trainingstyp automatisch.</p>
    </div>
+   <button type="button" className="secondary" onClick={()=>onGo('health')}>Health · Erholung &amp; Messwerte</button>
   </div>
   <nav className="training-view-nav" aria-label="Trainingsanalyse auswählen">
    {views.map(item=><button type="button" key={item.id} aria-pressed={view===item.id} onClick={()=>setView(item.id)}>

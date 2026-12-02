@@ -11,6 +11,7 @@ import type {QuickCoachAction,QuickDecisionChoice} from '../lib/calendarQuickAcc
 import {TrainingQualityMark} from './TrainingQualityMark'
 import {savedQualityIntent} from '../lib/trainingIntent.mjs'
 import {reconcileActualRows,sportGroup} from '../lib/trainingHistory.mjs'
+import {trainingFocusLabel,plannedTrainingFocus} from '../lib/trainingFocusLabel'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
 
 export type CalendarActivity={activity_id:string;activity_name:string|null;start_time_local:string;
@@ -158,7 +159,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,co
          <span className="hwb-card-label">◌ GARMIN_AI / {plan.state==='draft'?'ENTWURF':'GEPLANT'}</span>
          <strong>{plan.title}</strong>
          {day>=today&&<TrainingQualityMark compact intent={savedQualityIntent(plan)} blocked={dayIntent?.qualityBlocked}/>}
-         <small>Details und Freigabe am ausgewählten Tag</small>
+         <small>{plannedTrainingFocus(plan,dayIntent?.qualityBlocked)}</small>
         </button>)}
         {coach&&<div key={'coach-'+day} className="hwb-coach-stack"><button type="button" onClick={()=>onSelect(day)}
          className={'hwb-card is-coach'+(coach.kind==='race'?' is-race':coach.approvable?' is-coach-offer':' is-coach-info')+(coach.decision==='declined'?' is-rejected':'')}>
@@ -167,9 +168,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,co
           '✦ COACH / VORSCHLAG':coach.decision==='declined'?'✕ COACH / ABGELEHNT':'✦ COACH / ANSAGE'}</span>
          <strong>{coach.title}</strong>{coach.kind!=='option'&&<TrainingQualityMark compact intent={coach.qualityIntent} blocked={coach.qualityBlocked}/>}{coach.recoveryMobility&&<small>Optional: 5–10 Min. sanfte Mobility</small>}
          {coach.minutes!==null&&<span>{coach.minutes} Minuten{coach.decision?'':' · noch nicht eingetragen'}</span>}
-         <small>{coach.decision==='accepted'?'Von dir angenommen · kein zusätzlicher Eintrag':
-          coach.decision==='declined'?'Von dir abgelehnt':
-          'Empfehlung in den Tagesdetails prüfen.'}</small>
+         <small>{trainingFocusLabel(coach)}{coach.decision==='accepted'?' · angenommen':coach.decision==='declined'?' · abgelehnt':''}</small>
         </button>{quickDecision?.(day)&&onQuickAccept&&<div className="hwb-quick-segment" role="group" aria-label={'Entscheidung '+dayLabel(day)}>
          {([{choice:'accepted',symbol:'✓',label:quickAction?.(day)==='choose'?'Variante wählen':'Annehmen'},{choice:'open',symbol:'50:50',label:'Vielleicht'},{choice:'declined',symbol:'✕',label:'Ablehnen'}] as const).map(item=><button key={item.choice} type="button" className={'hwb-quick-accept hwb-quick-'+item.choice} aria-label={item.label+' · '+coach.title+' · '+dayLabel(day)} title={item.label} aria-pressed={(coach.decision||'open')===item.choice} disabled={quickBusy||loading||!visibleData} onClick={()=>onQuickAccept(coach,item.choice)}>{item.symbol}</button>)}
         </div>}{quickDecision?.(day)&&quickAction?.(day)==='draft'&&coach.sport==='running'&&<small className="hwb-quick-note">✓ Entwurf · 18:00</small>}{quickDecision?.(day)&&quickAction?.(day)==='choose'&&<small className="hwb-quick-note">✓ Variante wählen</small>}</div>}

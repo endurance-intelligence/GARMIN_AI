@@ -18,6 +18,7 @@ import {CoachWeeklyCheckin} from '../components/CoachWeeklyCheckin'
 import {CoachDailyBrief} from '../components/CoachDailyBrief'
 import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
 import {AskCoachCard} from '../components/AskCoachCard'
+import {trainingFocusLabel,plannedTrainingFocus} from '../lib/trainingFocusLabel'
 import {coachAddDays} from '../lib/coachSevenDay.mjs'
 import {coachMood} from '../lib/coachPersonality.mjs'
 import {buildCoachDailyBrief} from '../lib/coachDailyBrief.mjs'
@@ -54,6 +55,30 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   },[active,askOpen])
   const tomorrow=coachAddDays(coachToday,1)
   const nextDay=dailyPlan?.days.find(day=>day.date===tomorrow)
+  const tomorrowEntries=useMemo(()=>{
+   const entries:{key:string;title:string;focus:string;meta:string}[]=[]
+   if(!nextDay||!sharedSnapshot)return entries
+   for(const p of sharedSnapshot.plans.entries){
+    if(p.training_date!==tomorrow||!['draft','pending','confirmed'].includes(String(p.state)))continue
+    const snapshot=p.archive_snapshot&&typeof p.archive_snapshot==='object'?p.archive_snapshot as Record<string,unknown>:{}
+    const time=typeof snapshot.startTime==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(snapshot.startTime)?snapshot.startTime+' Uhr':''
+    entries.push({key:'plan-'+String(p.id),title:String(p.title||'Geplantes Training'),focus:plannedTrainingFocus(p,nextDay.qualityBlocked),meta:[time,p.state==='draft'?'Entwurf':p.state==='pending'?'Freigabe erteilt':'Im Kalender'].filter(Boolean).join(' · ')})
+   }
+   const group=nextDay.selectedGroup
+   const options=Array.isArray(sharedSnapshot.options.options)?sharedSnapshot.options.options as Record<string,unknown>[]:[]
+   const choices=Array.isArray(sharedSnapshot.options.choices)?sharedSnapshot.options.choices as Record<string,unknown>[]:[]
+   for(const option of options){
+    if(option.enabled===false||!choices.some(choice=>choice.training_date===tomorrow&&choice.option_code===option.code&&choice.choice==='selected'))continue
+    const code=String(option.code),title=String(option.title||'Gruppentraining')
+    const advice=group?.code===code?group:undefined
+    const time=typeof option.start_time==='string'?option.start_time.slice(0,5)+' Uhr':''
+    entries.push({key:'group-'+code,title,focus:advice?trainingFocusLabel(nextDay):trainingFocusLabel({sport:String(option.sport||''),selectedGroup:{code,title}}),meta:[time,typeof option.location_label==='string'?option.location_label:'','Zugesagt'].filter(Boolean).join(' · ')})
+   }
+   if(group&&!entries.some(p=>p.key==='group-'+group.code))entries.push({key:'group-'+group.code,title:group.title,focus:trainingFocusLabel(nextDay),meta:[group.startTime?group.startTime+' Uhr':'',group.location,'Zugesagt'].filter(Boolean).join(' · ')})
+   if(nextDay.kind==='race')entries.unshift({key:'race',title:nextDay.title,focus:'Wettkampf',meta:''})
+   if(!entries.length)entries.push({key:'coach',title:nextDay.title,focus:trainingFocusLabel(nextDay),meta:[nextDay.minutes?nextDay.minutes+' Min.':'',nextDay.approvable?'Coach-Vorschlag':'Ausblick'].filter(Boolean).join(' · ')})
+   return entries
+  },[nextDay,sharedSnapshot,tomorrow])
   const completedRuns=useMemo(()=>{
     const unique=new Map<string,string>()
     for(const board of sharedSnapshot?.boards??[]){
@@ -112,24 +137,24 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
    savedWeightDelivery==='needs_review'?' Intervals.icu-Übertragung prüfen':' nur in GARMIN_AI gespeichert'}
   
  </p>}
- {sharedSnapshot&&dailyPlan&&!snapshotError&&<CoachWeeklyCheckin active={active} today={coachToday} snapshot={sharedSnapshot} plan={dailyPlan} onCalendar={()=>onOpenCalendar()}/>}
- {(!snapshotLoading||sharedSnapshot||snapshotError)&&
-  <CoachGlance active={active} onCalendar={()=>onOpenCalendar()} sharedSnapshot={snapshotError?null:sharedSnapshot} dailyPlan={snapshotLoading||snapshotError?null:dailyPlan} recoveryOnly compactToday={!!dailyBrief&&!snapshotLoading&&!snapshotError}>
-   <span/>
-  </CoachGlance>}
+
  {dailyBrief&&!snapshotLoading&&!snapshotError&&<CoachDailyBrief brief={dailyBrief}
   mood={coachMood(dailyPlan,coachToday)} onDecision={openCoachDecision} supplement={trainingAlternativeForDate(dailyPlan,coachToday)||(dailyPlan?.supplement?.suggestion?.date===coachToday&&dailyPlan.supplement.suggestion.mode==='existing-slot'?dailyPlan.supplement.suggestion:null)}
   weather={<CoachTodayWeather active={active} snapshot={sharedSnapshot!} plan={dailyPlan!} onReport={setWeatherAnswer}/>}/>}
 
+ {nextDay&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup" aria-label="Ausblick auf morgen">
+  <header className="p10-tomorrow-head"><div><span className="co-eyebrow">{tomorrow.slice(8,10)}.{tomorrow.slice(5,7)}.</span><h2>Morgen</h2></div><button type="button" className="secondary" onClick={()=>onOpenCalendar(tomorrow)}>Kalender <Icon name="arrow-up-right"/></button></header>
+  <div className="p10-tomorrow-list">{tomorrowEntries.map(entry=><div className="p10-tomorrow-item" key={entry.key}><div><strong>{entry.title}</strong><small>{entry.meta}</small></div><span className="p10-focus">{entry.focus}</span></div>)}</div>
+ </section>}
+
+ {sharedSnapshot&&dailyPlan&&!snapshotError&&<CoachWeeklyCheckin active={active} today={coachToday} snapshot={sharedSnapshot} plan={dailyPlan} onCalendar={()=>onOpenCalendar()}/>}
+ {(!snapshotLoading||sharedSnapshot||snapshotError)&&
+  <CoachGlance active={active} onCalendar={()=>onOpenCalendar()} sharedSnapshot={snapshotError?null:sharedSnapshot} dailyPlan={snapshotLoading||snapshotError?null:dailyPlan} recoveryOnly metricsOnly compactToday={!!dailyBrief&&!snapshotLoading&&!snapshotError}>
+   <span/>
+  </CoachGlance>}
  {dailyBrief&&!snapshotLoading&&!snapshotError&&completedRuns.length>0&&<section className="co-daily-followup" aria-label="Absolvierte Laufeinheiten">
   <span className="co-eyebrow">TRAINING ERLEDIGT</span><h2>Lass uns deine Einheit analysieren.</h2>
   {completedRuns.map(([id,name])=><button type="button" className="secondary" key={id} onClick={()=>onOpenSession(id)}>{name} analysieren <Icon name="arrow-up-right"/></button>)}
- </section>}
- {nextDay&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup" aria-label="Ausblick auf morgen">
-  <span className="co-eyebrow">MORGEN · {tomorrow.slice(8,10)}.{tomorrow.slice(5,7)}.</span><h2>{nextDay.title}</h2>
-  <p>{nextDay.minutes?nextDay.minutes+' Min. · ':''}{nextDay.reason}</p>
-  <p>Vorschau aus deinem aktuellen Plan. Nach neuen Daten und absolvierten Einheiten wird erneut bewertet.</p>
-  <button type="button" className="secondary" onClick={()=>onOpenCalendar(tomorrow)}>Im Kalender ansehen</button>
  </section>}
 
  <ManualCycleCard active={active&&!snapshotLoading&&!snapshotError} coach onHealth={()=>onGo('health')}/>

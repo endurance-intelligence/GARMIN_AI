@@ -19,7 +19,8 @@ test('missing days are not invented; sparse data has no median',()=>{
 test('health workspace reuses authenticated reads and canonical weight entry, no changes to six mobile destinations',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
  assert.match(read('src/App.tsx'),/<HealthPage active=/)
- assert.match(read('src/pages/MorePage.tsx'),/onGo\('health'\)/)
+ assert.match(read('src/pages/TrainingPage.tsx'),/onGo\('health'\)/)
+ assert.doesNotMatch(read('src/pages/MorePage.tsx'),/onGo\('health'\)/)
  const page=read('src/pages/HealthPage.tsx')
  assert.match(page,/read-garmin-health/)
  assert.match(page,/<SyncCenter active=\{active\} mode="weight" expandedHealth/)

@@ -1,6 +1,6 @@
 /** GARMIN_AI v0.9.64: owner-only, READ-ONLY Intervals.icu training context. */
 import {createClient} from 'npm:@supabase/supabase-js@2'
-import {runningSportSettings,wellnessTrend,matchOneGarminActivity,activityEvidence} from './intervalsInsights.mjs'
+import {runningSportSettings,wellnessTrend,matchOneGarminActivity,activityEvidence,relativeActivityRoute} from './intervalsInsights.mjs'
 import {activityLoadComparison,weekLoadComparison,loadCoachFinding} from './loadComparison.mjs'
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -87,10 +87,14 @@ Deno.serve(async req=>{
   const trend=wellnessTrend(wellness,earliest,asOf)
   const match=garmin?matchOneGarminActivity(garmin,remoteActivities):null
   let activity=null
+  let routePreview=null
   if(match&&typeof match.id==='string'&&/^[a-zA-Z0-9_:-]{1,80}$/.test(match.id)){
    try{const data=await remote('/activity/'+encodeURIComponent(match.id)+'?intervals=true',secret)
     activity=activityEvidence(match,data)
    }catch{activity=activityEvidence(match,null)}
+   if(url.searchParams.get('route')==='1'){
+    try{routePreview=relativeActivityRoute(await remote('/activity/'+encodeURIComponent(match.id)+'/streams.json?types=latlng',secret))}catch{/* optional source unavailable */}
+   }
   }
   const {data:goal}=await db.from('garmin_coach_goals').select('race_name,race_date')
    .eq('user_id',user.id).maybeSingle()
@@ -107,7 +111,7 @@ Deno.serve(async req=>{
    historyWindowDays:56
   }
   // No raw source workouts/IDs, GPS, user email, credentials or wellness rows.
-  return json(200,{connected:true,zones,trend,activity,loadContext,
+  return json(200,{connected:true,zones,trend,activity,routePreview,loadContext,
    availability:{profile:!!profile,wellness:Array.isArray(wellness),activity:Array.isArray(remoteActivities)},
    source:'Intervals.icu · Zusatzkontext, Garmin bleibt Primärquelle',
    warnings:settled.map((x,i)=>x.status==='rejected'?['zones','fitness','activity'][i]+' unavailable':null).filter(Boolean)},h)

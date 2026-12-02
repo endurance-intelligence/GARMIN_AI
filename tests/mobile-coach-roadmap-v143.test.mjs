@@ -2,16 +2,19 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
-test('compact weekly check-in before today, detailed reasons and questions on demand',()=>{
+test('daily and tomorrow agenda first, weekly check-in and detailed reasons on demand',()=>{
  const p=read('src/pages/CoachPage.tsx'),g=read('src/components/CoachGlance.tsx'),b=read('src/components/CoachDailyBrief.tsx')
  assert.match(p,/compactToday=\{!!dailyBrief&&!snapshotLoading&&!snapshotError\}/)
  assert.match(g,/<details className="co-today co-today-details" open=\{compactToday\?undefined:true\}/)
  assert.match(p,/id="coach-ask"/)
  assert.ok(p.indexOf('<CoachGlance')<p.indexOf('<AskCoachCard'))
  assert.doesNotMatch(p,/<CoachSevenDay/)
- assert.match(b,/<details className="cdb-reason cdb-reason-detail" open=\{cautious\|\|undefined\}>/)
+ assert.match(b,/<details className="cdb-reason cdb-reason-detail">/)
+ assert.match(b,/brief.shortReason/)
+ assert.match(p,/recoveryOnly metricsOnly/)
+ assert.doesNotMatch(b,/<details className="cdb-reason cdb-reason-detail"[^>]*open=/)
  assert.match(b,/const cautious=\['illness','recovery','blocked'\]/)
- assert.ok(p.indexOf('<CoachWeeklyCheckin')>=0&&p.indexOf('<CoachWeeklyCheckin')<p.indexOf('<CoachDailyBrief'))
+ assert.ok(p.indexOf('<CoachDailyBrief')<p.indexOf('aria-label="Ausblick auf morgen"')&&p.indexOf('aria-label="Ausblick auf morgen"')<p.indexOf('<CoachWeeklyCheckin'))
  assert.match(b,/brief.reason/)
  assert.match(b,/brief\.dataNote/)
  assert.match(b,/brief\.symptomNote/)
