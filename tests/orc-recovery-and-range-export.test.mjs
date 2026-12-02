@@ -85,3 +85,23 @@ test('explicit float export uses exact lower/upper targets, rejects malformed or
  for(const s of legacy.group.steps)s.notes=s.notes.replace(' Exportbereich.','')
  assert.deepEqual(buildIntervalsWorkout(legacy,'Test').steps[2].paceBounds,{fast:343,slow:363,explicit:false})
 })
+
+test('hill source 27 accepts its own Tiger and Bären counts, not source 3 counts',()=>{
+ for(const [name,count,effort,distance,threshold] of [['Fuchs',10,200,3000,240],['Wolf',9,220,2500,260],['Tiger',9,240,2500,280],['Bären',8,260,2000,300]]){
+  const g=group([...Array.from({length:count},()=>[run(200,effort,'Bergauf, Zielzeit '+effort/5+' s'),rest('Locker bergab zum Start')]).flat(),run(distance,threshold,'Schwelle')],name)
+  const before=structuredClone(g)
+  assert.equal(orcTerrainReview(hill(27),g)?.hillCount,count)
+  const adapted=individualOrcTerrainGroup(hill(27),g,threshold,5)
+  assert.equal(adapted.error,null)
+  assert.equal(adapted.group.steps.at(-1).paceSecondsPerKm,threshold+5)
+  assert.ok(adapted.group.steps.slice(0,-1).every(s=>s.paceSecondsPerKm===null))
+  assert.deepEqual(g,before)
+  assert.equal(orcTerrainReview(hill(27),{...g,steps:g.steps.slice(2)}),null)
+ }
+ const nonexistent=group([...Array.from({length:6},()=>[run(200,300,'Bergauf, Zielzeit 60 s'),rest('Locker bergab zum Start')]).flat(),run(2000,320,'Schwelle')],'Capybara')
+ assert.equal(orcTerrainReview(hill(27),nonexistent),null)
+ for(const [name,count,effort,threshold] of [['Tiger',8,240,280],['Bären',7,260,300]]){
+  const g=group([...Array.from({length:count},()=>[run(200,effort,'Bergauf, Zielzeit '+effort/5+' s'),rest('Locker bergab zum Start')]).flat(),drink(),run(2000,threshold,'Schwelle')],name)
+  assert.equal(orcTerrainReview(hill(3),g)?.hillCount,count)
+ }
+})

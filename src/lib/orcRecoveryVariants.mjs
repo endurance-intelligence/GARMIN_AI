@@ -13,7 +13,8 @@ const hillContract=(e,g)=>{
  if(![3,27].includes(n)||r?.hill!=='effort_not_flat_pace'||r.anchor!=='threshold'||r.offsetSecondsPerKm!==0||!standardGroup(g))return null
  if(n===3&&clean(e.sourceNotes)!=='Bergzeit getrennt; nicht aus flacher Schwelle erzwingen.')return null
  if(n===27&&(r.terrainAdjustment!==5||clean(e.sourceNotes)!=='Original nur vier Gruppen; angegebene Schwellenpace bei Profil/Vorermüdung ca. +5 s/km anpassen.'))return null
- const counts={Fuchs:10,Wolf:9,Tiger:8,Bären:7,Capybara:6}
+ // The two original hill sessions have different group repetition counts.
+ const counts=n===3?{Fuchs:10,Wolf:9,Tiger:8,Bären:7,Capybara:6}:{Fuchs:10,Wolf:9,Tiger:9,Bären:8}
  const expected=counts[g.name],steps=g.steps,tail=steps?.at(-1)
  if(!expected||!Array.isArray(steps)||!run(tail,n===3?2000:({Fuchs:3000,Wolf:2500,Tiger:2500,Bären:2000})[g.name])||clean(tail.notes)!=='Schwelle')return null
  const end=n===3?steps.length-2:steps.length-1
