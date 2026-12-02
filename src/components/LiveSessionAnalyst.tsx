@@ -36,6 +36,7 @@ type SessionResponse = {
 const runTypes: Record<string,string> = { running: 'Lauf', track_running: 'Bahn', treadmill_running: 'Laufband', ultra_run: 'Ultra' }
 
 type HistoricalWeather={felt:number;temperature:number;location:string;hour:string}
+type RoutePreview={paths:number[][][]}
 type MatchedContext={activityDate:string|null;elevationGainM:number|null;weatherTemperatureC:number|null;weatherWindMps:number|null}
 type WeatherSlot={code:string;weekday:number;start_time:string;sport?:string;enabled?:boolean;location_label:string;location_lat:number;location_lon:number}
 async function historicalGroupWeather(activity:SessionResponse['activity'],list:Activity[],session:Session,signal:AbortSignal):Promise<HistoricalWeather|null>{
@@ -99,15 +100,20 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
  const [weatherPending,setWeatherPending]=useState(true)
  const [matchedContext,setMatchedContext]=useState<MatchedContext|null>(null)
  const [matchedPending,setMatchedPending]=useState(true)
+ const [routePreview,setRoutePreview]=useState<RoutePreview|null>(null)
  useEffect(()=>{
   if(!active)return
   const controller=new AbortController();let mounted=true
-  setMatchedContext(null);setMatchedPending(true)
-  void fetch(garminSupabaseUrl+'/functions/v1/garmin-intervals-insights?id='+encodeURIComponent(activity.id),{signal:controller.signal,cache:'no-store',headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey}}).then(async response=>{
+  setMatchedContext(null);setRoutePreview(null);setMatchedPending(true)
+  void fetch(garminSupabaseUrl+'/functions/v1/garmin-intervals-insights?id='+encodeURIComponent(activity.id)+'&route=1',{signal:controller.signal,cache:'no-store',headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey}}).then(async response=>{
    if(!response.ok)return
    const result=await response.json()
    const c=result.activity?.context
-   if(mounted&&result.activity?.matched===true&&c?.activityDate===activity.date.slice(0,10))setMatchedContext(c)
+   if(mounted&&result.activity?.matched===true&&c?.activityDate===activity.date.slice(0,10)){
+    setMatchedContext(c)
+    const paths=result.routePreview?.paths
+    if(Array.isArray(paths)&&paths.length>0&&paths.length<=64&&paths.reduce((n,p)=>n+(Array.isArray(p)?p.length:1000),0)<=330&&paths.every(p=>Array.isArray(p)&&p.length>=2&&p.every(v=>Array.isArray(v)&&v.length===2&&v.every(n=>Number.isInteger(n)&&n>=0&&n<=1000))))setRoutePreview({paths})
+   }
   }).catch(()=>{}).finally(()=>{if(mounted)setMatchedPending(false)})
   return ()=>{mounted=false;controller.abort()}
  },[active,activity.id,activity.date,session.access_token])
@@ -124,6 +130,11 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
   <div className="lsa-next-step"><Icon name="arrow-up-right"/><div><div className="cr-label">DEIN NÄCHSTER SCHRITT</div><h4>{context.mode==='caution'?'Regeneration und Belastung bewusst steuern':'So geht es weiter'}</h4><p>{context.next}</p></div></div>
   {context.purpose?.kind==='intervals'&&<IntervalTargetReview comparison={intervalComparison}/>}
   <div className="lsa-evidence-head"><div><div className="cr-label">BEWERTUNGSGRUNDLAGEN</div><h4>Was meine Bewertung beeinflusst</h4></div><Icon name="layout-dashboard"/></div>
+  {routePreview&&<figure className="p10-route-preview" aria-label="Streckenverlauf aus Intervals.icu">
+   <figcaption><strong><Icon name="footprints"/> Gelaufene Strecke</strong><small>Intervals.icu · Streckenform ohne Kartenhintergrund</small></figcaption>
+   <svg viewBox="0 0 1000 1000" role="img" aria-label="Relativer Verlauf der aufgezeichneten Strecke">{routePreview.paths.map((points,i)=><polyline key={i} points={points.map(p=>p.join(',')).join(' ')} fill="none" stroke="currentColor" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round"/>)}<circle cx={routePreview.paths[0][0][0]} cy={routePreview.paths[0][0][1]} r="18" fill="#c7ed89"/>{(()=>{const end=routePreview.paths.at(-1)!.at(-1)!;return <circle cx={end[0]} cy={end[1]} r="18" fill="#fff" stroke="#142434" strokeWidth="7"/>})()}</svg>
+   <small>Grün: Start · Weiß: Ziel. Keine absoluten GPS-Koordinaten im Browser.</small>
+  </figure>}
   <div className="p10-context-strip" aria-label="Strecke und historisches Trainingswetter">
    {typeof matchedContext?.elevationGainM==='number'&&Number.isFinite(matchedContext.elevationGainM)&&<div><small>Höhenmeter</small><strong>{Math.round(matchedContext.elevationGainM)} m</strong><small>Intervals.icu · zugeordnet</small></div>}
    {typeof matchedContext?.weatherTemperatureC==='number'&&Number.isFinite(matchedContext.weatherTemperatureC)&&<div><small>Historische Temperatur</small><strong>{matchedContext.weatherTemperatureC.toLocaleString('de-DE')} °C</strong><small>Intervals.icu · zugeordnet</small></div>}
@@ -137,6 +148,7 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
   </div>)}</div>
   <div className="lsa-evidence-pace"><Icon name="activity"/><span>{context.purpose?.kind==='intervals'?'Gesamtpace · nur Kontext':'Durchschnittspace'}</span><strong>{context.paceText} {context.paceText!=='–'?'min/km':''}</strong></div>
   {weatherPending||matchedPending?<small>Historische Kontextdaten werden geprüft …</small>:!weather&&matchedContext?.weatherTemperatureC==null&&<small>Historisches Wetter nicht verfügbar.</small>}
+  {!routePreview&&!matchedPending&&<small className="p10-route-unavailable">Streckenverlauf nicht verfügbar.</small>}
   {!weather&&<details className="p10-data-details"><summary>Gefühlte Temperatur ergänzen (optional)</summary><label className="lsa-picker">Eigene Angabe · nur für diese Ansicht<input type="number" min={-80} max={65} step="1" value={felt} placeholder="z. B. -6" onChange={e=>setFelt(e.target.value)}/></label></details>}
   <details className="lsa-coach-evidence"><summary>FIT-Abschnitte und Hauptziel · ergänzende Messdaten</summary><CoachEvidenceSummary active={active} mode="training" activityId={activity.id} embedded onReview={setPurposeReview}/></details>
 
