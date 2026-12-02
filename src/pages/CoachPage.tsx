@@ -18,7 +18,7 @@ import {CoachWeeklyCheckin} from '../components/CoachWeeklyCheckin'
 import {CoachDailyBrief} from '../components/CoachDailyBrief'
 import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
 import {AskCoachCard} from '../components/AskCoachCard'
-import {trainingFocusLabel} from '../lib/trainingFocusLabel'
+import {trainingFocusLabel,plannedTrainingFocus} from '../lib/trainingFocusLabel'
 import {coachAddDays} from '../lib/coachSevenDay.mjs'
 import {coachMood} from '../lib/coachPersonality.mjs'
 import {buildCoachDailyBrief} from '../lib/coachDailyBrief.mjs'
@@ -56,15 +56,27 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   const tomorrow=coachAddDays(coachToday,1)
   const nextDay=dailyPlan?.days.find(day=>day.date===tomorrow)
   const tomorrowEntries=useMemo(()=>{
-   const entries:{title:string;focus:string;meta:string}[]=[]
+   const entries:{key:string;title:string;focus:string;meta:string}[]=[]
    if(!nextDay||!sharedSnapshot)return entries
    for(const p of sharedSnapshot.plans.entries){
-    if(p.training_date!==tomorrow||p.state==='cancelled')continue
-    entries.push({title:String(p.title||'Geplantes Training'),focus:trainingFocusLabel({kind:String(p.session_type||''),sport:String(p.sport||'')}),meta:p.state==='draft'?'Entwurf':'Im Kalender'})
+    if(p.training_date!==tomorrow||!['draft','pending','confirmed'].includes(String(p.state)))continue
+    const snapshot=p.archive_snapshot&&typeof p.archive_snapshot==='object'?p.archive_snapshot as Record<string,unknown>:{}
+    const time=typeof snapshot.startTime==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(snapshot.startTime)?snapshot.startTime+' Uhr':''
+    entries.push({key:'plan-'+String(p.id),title:String(p.title||'Geplantes Training'),focus:plannedTrainingFocus(p,nextDay.qualityBlocked),meta:[time,p.state==='draft'?'Entwurf':p.state==='pending'?'Freigabe erteilt':'Im Kalender'].filter(Boolean).join(' · ')})
    }
    const group=nextDay.selectedGroup
-   if(group&&!entries.some(p=>p.title===group.title))entries.push({title:group.title,focus:trainingFocusLabel(nextDay),meta:[group.startTime,group.location,'Zugesagt'].filter(Boolean).join(' · ')})
-   if(!entries.length)entries.push({title:nextDay.title,focus:trainingFocusLabel(nextDay),meta:[nextDay.minutes?nextDay.minutes+' Min.':'',nextDay.approvable?'Coach-Vorschlag':'Ausblick'].filter(Boolean).join(' · ')})
+   const options=Array.isArray(sharedSnapshot.options.options)?sharedSnapshot.options.options as Record<string,unknown>[]:[]
+   const choices=Array.isArray(sharedSnapshot.options.choices)?sharedSnapshot.options.choices as Record<string,unknown>[]:[]
+   for(const option of options){
+    if(option.enabled===false||!choices.some(choice=>choice.training_date===tomorrow&&choice.option_code===option.code&&choice.choice==='selected'))continue
+    const code=String(option.code),title=String(option.title||'Gruppentraining')
+    const advice=group?.code===code?group:undefined
+    const time=typeof option.start_time==='string'?option.start_time.slice(0,5)+' Uhr':''
+    entries.push({key:'group-'+code,title,focus:advice?trainingFocusLabel(nextDay):trainingFocusLabel({sport:String(option.sport||''),selectedGroup:{code,title}}),meta:[time,typeof option.location_label==='string'?option.location_label:'','Zugesagt'].filter(Boolean).join(' · ')})
+   }
+   if(group&&!entries.some(p=>p.key==='group-'+group.code))entries.push({key:'group-'+group.code,title:group.title,focus:trainingFocusLabel(nextDay),meta:[group.startTime?group.startTime+' Uhr':'',group.location,'Zugesagt'].filter(Boolean).join(' · ')})
+   if(nextDay.kind==='race')entries.unshift({key:'race',title:nextDay.title,focus:'Wettkampf',meta:''})
+   if(!entries.length)entries.push({key:'coach',title:nextDay.title,focus:trainingFocusLabel(nextDay),meta:[nextDay.minutes?nextDay.minutes+' Min.':'',nextDay.approvable?'Coach-Vorschlag':'Ausblick'].filter(Boolean).join(' · ')})
    return entries
   },[nextDay,sharedSnapshot,tomorrow])
   const completedRuns=useMemo(()=>{
@@ -140,7 +152,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
  </section>}
  {nextDay&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup" aria-label="Ausblick auf morgen">
   <header className="p10-tomorrow-head"><div><span className="co-eyebrow">{tomorrow.slice(8,10)}.{tomorrow.slice(5,7)}.</span><h2>Morgen</h2></div><button type="button" className="secondary" onClick={()=>onOpenCalendar(tomorrow)}>Kalender <Icon name="arrow-up-right"/></button></header>
-  <div className="p10-tomorrow-list">{tomorrowEntries.map((entry,i)=><div className="p10-tomorrow-item" key={entry.title+'-'+i}><div><strong>{entry.title}</strong><small>{entry.meta}</small></div><span className="p10-focus">{entry.focus}</span></div>)}</div>
+  <div className="p10-tomorrow-list">{tomorrowEntries.map(entry=><div className="p10-tomorrow-item" key={entry.key}><div><strong>{entry.title}</strong><small>{entry.meta}</small></div><span className="p10-focus">{entry.focus}</span></div>)}</div>
  </section>}
 
  <ManualCycleCard active={active&&!snapshotLoading&&!snapshotError} coach onHealth={()=>onGo('health')}/>
