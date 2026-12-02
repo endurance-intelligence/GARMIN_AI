@@ -8,6 +8,7 @@ import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
 import {TrainingQualityMark} from './TrainingQualityMark'
 import {Icon} from './Icon'
 import {CoachAvatar} from './CoachAvatar'
+import {CoachUnitOverride} from './CoachUnitOverride'
 import {coachMood} from '../lib/coachPersonality.mjs'
 import '../styles/coach-decision-live.css'
 
@@ -127,6 +128,7 @@ export function CoachDecisionLive({plan,snapshot,reviewDate,saving,onReview,onCa
       </>}
 
      </div>
+     <CoachUnitOverride plan={plan} snapshot={snapshot} date={day.date} disabled={saving}/>
      <p className="cdl-smallprint">Ein Workout bleibt bis zur separaten Freigabe ein Entwurf.</p>
     </div>
    </article>

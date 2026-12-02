@@ -12,6 +12,7 @@ export type CoachContext={
  illness_kind:'illness'|'pain'|'fatigue'|'other'|null;
  illness_expected_end_on:string|null;
  return_started_on:string|null;blocked_periods:CoachBlock[];run_reviews:CoachRunReview[];
+ unit_overrides?:import('../lib/coachUnitOverride.mjs').UnitOverride[];
  day_decisions?:Array<{date:string;choice:'accepted'|'declined'}>;race_recovery_checks?:CoachRaceCheck[];
  race_activity_links?:Array<{raceDate:string;raceName:string;activityId:string;confirmedOn:string}>;
  post_workout_feedback?:import('../lib/postWorkoutFeedback.mjs').WorkoutFeedback[];

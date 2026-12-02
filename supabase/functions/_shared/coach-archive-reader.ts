@@ -69,6 +69,9 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  if(athleteRow&&!athleteProfile)throw Error('Invalid athlete planning profile')
  const c=context||{user_id:userId,illness_state:'well',illness_started_on:null,illness_expected_end_on:null,illness_kind:null,return_started_on:null,blocked_periods:[],run_reviews:[],day_decisions:[],race_recovery_checks:[],race_activity_links:[],post_workout_feedback:[]}
  for(const k of ['day_decisions','race_recovery_checks','race_activity_links','post_workout_feedback'])c[k]=Array.isArray(c[k])?c[k]:[]
+ // Bound the read to the relevant planning horizon and scope it to the verified owner.
+ const unitOverrides=await rows(db.from('garmin_coach_unit_overrides').select('training_date,unit_key,choice,updated_at').eq('user_id',userId).gte('training_date',today).lte('training_date',coachAddDays(today,13)).limit(500),'unit overrides',500)
+ c.unit_overrides=unitOverrides
  const runs=c.illness_state==='returning'&&c.return_started_on?(await rows(db.from('garmin_activities').select(activityFields).gte('start_time_local',c.return_started_on).order('start_time_local',{ascending:true}).limit(150),'return runs',150)).filter(x=>/run|jog|trail|treadmill/i.test(x.sport_type||'')).slice(0,3):[]
  const research=goal?await rows(db.from('garmin_race_event_research').select('id,race_date,event_url,event_title,details,evidence,reviewed_at,checked_at').eq('user_id',userId).eq('race_date',goal.race_date).order('reviewed_at',{ascending:false}).limit(5),'race research'):[]
  // Read only recent, plausibly matched easy runs from existing local Garmin

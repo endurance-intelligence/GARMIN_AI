@@ -24,6 +24,7 @@ import {CoachSevenDay} from '../components/CoachSevenDay'
 import type {Page} from '../navigation'
 import {CoachEvidenceSummary} from '../components/CoachEvidenceSummary'
 import {loadCoachSnapshot} from '../lib/coachSnapshot'
+import {CoachUnitOverride} from '../components/CoachUnitOverride'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
 import {buildSevenDayCoach} from '../lib/coachSevenDay.mjs'
 import {trainingFocusLabel} from '../lib/trainingFocusLabel'
@@ -602,6 +603,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     {coachError&&<p className="hc-coach-unavailable" role="status">
      Coach-Empfehlungen derzeit nicht erreichbar. Keine Trainingsvorgaben geschätzt.
     </p>}
+    {!coachLoading&&!coachError&&<CoachUnitOverride plan={coachPlan} snapshot={coachSnapshot} date={selected} disabled={acting!==null||busy} compact/>}
     {!coachPreview&&coachDay?.qualityIntent&&<TrainingQualityMark intent={coachDay.qualityIntent} blocked={coachDay.qualityBlocked} today={selected===today}/>}
     {coachPreview&&<article className={'hc-coach-proposal'+(coachPreview.approvable?' is-actionable':' is-rest')}
       aria-label="Coach-Empfehlung für diesen Kalendertag">
