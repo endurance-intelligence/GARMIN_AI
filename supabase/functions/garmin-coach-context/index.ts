@@ -104,13 +104,13 @@ Deno.serve(async req=>{
   if(!input||typeof input!=='object'||Array.isArray(input))
    return respond(422,{error:'Ungültige Anfrage'},h)
   if(input.action==='set_unit_override'){
-   const date=input.date,unitKey=input.unitKey,choice=input.choice
-   if(!day(date)||date<today||date>plusDays(today,13)||typeof unitKey!=='string'||unitKey.length<1||unitKey.length>500||!overrideChoiceValid(choice)||input.confirm!==true)
+   const date=input.date,unitKey=input.unitKey,choice=input.choice,startDate=input.startDate
+   if(!day(date)||date<today||date>plusDays(today,13)||!day(startDate)||(startDate!==today&&startDate!==coachMonday(date))||date<startDate||date>plusDays(startDate,6)||typeof unitKey!=='string'||unitKey.length<1||unitKey.length>500||!overrideChoiceValid(choice)||input.confirm!==true)
     return respond(422,{error:'Ungültige Einheitenentscheidung oder Bestätigung fehlt'},h)
    // Resolve the target against fresh canonical data, not a browser-supplied
    // plan or identity. No training-plan or external workout writes here.
    const snapshot=await readArchiveCoachInput(db,user.id,today,coachMonday(date))
-   const plan=buildSevenDayCoach({...snapshot,today,startDate:coachMonday(date)})
+   const plan=buildSevenDayCoach({...snapshot,today,startDate})
    const target=resolveOverrideTargets({plan,snapshot,date}).find(t=>t.key===unitKey)
    if(!target)return respond(409,{error:'Die Einheit hat sich geändert. Bitte neu laden und erneut entscheiden.'},h)
    const table=db.from('garmin_coach_unit_overrides')
