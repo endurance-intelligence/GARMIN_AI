@@ -9,6 +9,7 @@ import {recoveryAdviceForSnapshot} from '../src/lib/coachRecoveryAdvice.mjs'
 import {quickCoachAction} from '../src/lib/calendarQuickAccept.mjs'
 import {buildIntervalsEvent,buildIntervalsWorkout,validateStoredIntervalsWorkout} from '../supabase/functions/_shared/intervals-workout.mjs'
 import {assessPlanActual} from '../src/lib/planActual.mjs'
+import {relativeActivityRoute} from '../supabase/functions/garmin-intervals-insights/intervalsInsights.mjs'
 const require=createRequire(join(process.env.SMOKE_TOOLS_DIR,'package.json'))
 const {chromium}=require('playwright')
 const expectedVersion=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version
@@ -90,6 +91,7 @@ async function context(mode,width,height,flow=null){
    }
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
+   if(flow.sessionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET')return send(200,{connected:true,zones:null,activity:{matched:true,context:{activityDate:flow.sessionFixture.activity.date.slice(0,10),elevationGainM:18,weatherTemperatureC:3,weatherWindMps:2}},routePreview:relativeActivityRoute([{type:'latlng',data:[10,10.002,10.003,10.001,10],data2:[20,20.002,20.003,20.004,20]}])})
    if(flow.sessionFixture&&name==='garmin-coach-review'&&req.method()==='GET')return send(200,{source:'fixture',week:{},reviews:[flow.sessionFixture.review]})
 
    if(flow.library&&name==='garmin-workout-archive'){
@@ -339,6 +341,8 @@ try{
  assert.equal(await morning.page.locator('.page.active .co-recovery-insight').count(),0,'no duplicate full coaching card')
  assert.ok(await morning.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Health is responsive on mobile')
  await healthSummary.locator('summary').click()
+ assert.equal(await morning.page.locator('.p10-weight-entry').getAttribute('open'),null,'weight entry is secondary')
+ await morning.page.locator('.health-sleep-summary').getByText('Garmin Sleep Score',{exact:false}).waitFor()
  await visual(morning.page,'health-complete')
  await morning.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
  await morning.page.getByRole('button',{name:'Coach fragen',exact:true}).click()
@@ -352,6 +356,7 @@ try{
  assert.ok(await morning.page.getByRole('button',{name:'Coach fragen',exact:true}).evaluate(el=>document.activeElement===el),'focus returns to the opener')
  const tomorrowCard=morning.page.getByRole('region',{name:'Ausblick auf morgen'})
  await tomorrowCard.waitFor()
+ assert.ok(await morning.page.evaluate(()=>document.querySelector('[aria-label="Ausblick auf morgen"]').compareDocumentPosition(document.querySelector('.co-recovery-glance'))&Node.DOCUMENT_POSITION_FOLLOWING),'tomorrow follows today, precedes recovery details')
  assert.equal(await tomorrowCard.locator('p').count(),0,'tomorrow is a compact agenda, not a planner essay')
  await visual(morning.page,'coach')
  if(visualDir)await tomorrowCard.screenshot({path:join(visualDir,secondary?'secondary':'primary','coach-tomorrow.png'),animations:'disabled'})
@@ -381,6 +386,9 @@ try{
  await advanced.waitFor()
  assert.equal(await advanced.getAttribute('aria-expanded'),'false','advanced analysis is opt-in')
  assert.equal(await fitBrowser.page.locator('.sv-wrap').count(),0)
+ await fitBrowser.page.getByRole('figure',{name:'Streckenverlauf aus Intervals.icu'}).waitFor()
+ await fitBrowser.page.getByText('Historische Temperatur',{exact:true}).waitFor()
+ assert.equal(await fitBrowser.page.locator('.p10-target-details').getAttribute('open'),null)
  await visual(fitBrowser.page,'session-analysis')
  const stepDetails=fitBrowser.page.locator('.lsa-ordered-steps')
  await stepDetails.locator('summary').waitFor()
@@ -559,6 +567,7 @@ try{
   await visual(library.page,'library-strength-reference')
   await library.page.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
   await library.page.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m/}).waitFor()
+  assert.equal(await library.page.locator('.wa-product-library .p10-library-import').getAttribute('open'),null,'dedicated library prioritizes catalog')
   await visual(library.page,'library-running')
   await library.page.locator('.footmobile').getByRole('button',{name:'Mehr',exact:true}).click()
   await library.page.getByRole('button',{name:/Equipment/}).waitFor()
