@@ -1,3 +1,4 @@
+import {Icon} from './Icon'
 import {useEffect,useRef,useState} from 'react'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {readOrcZip,encodeOrcImage} from '../lib/orcZip.mjs'
@@ -148,20 +149,21 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  }
  return <section className="wa-orc-library" aria-label="Private ORC-Originalbibliothek">
   <div className="wa-list-header"><strong>Alle Trainings</strong><span>{sourcesReady&&!loading?items.length+' Vorlagen':'Lade …'}</span></div>
-  <details className="wa-zip-management"><summary>ZIP-Import verwalten</summary>
-  <p className="wa-hint">Originale bleiben unverändert. Ein erneuter Import erzeugt keine Duplikate.</p>
-  <label className="wa-import-label wa-import-free">{busy?'Import läuft …':'ORC-ZIP importieren'}<input type="file" accept=".zip,application/zip" disabled={busy||disabled} onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';if(f)void importZip(f)}}/></label>
-  </details>
+
   {status&&<p role="status" className="wa-success">{status}</p>}
   {error&&<p role="alert" className="wa-error">{error}</p>}
   {!detail&&<label className="wa-search">Bibliothek durchsuchen<input type="search" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Name, Gruppe, Trainer …"/></label>}
   {detailLoading&&<p role="status">Training wird geladen …</p>}
   {!detail&&<div className="wa-orc-list">{items.filter(item=>libraryItemMatches(item,filter)).map(item=>item.source?
-   <button type="button" key={item.key} disabled={busy||disabled||detailLoading} onClick={()=>void select(item.source!.id)}><span>{item.source.title}</span><small>{item.source.review_required?'Prüfung offen':'Auswählen ›'}</small></button>:
-   <button type="button" key={item.key} disabled={busy||disabled||detailLoading} onClick={()=>onSelectRecord(item.versions[0])}><span>{item.versions[0].title}</span><small>Geprüft ›</small></button>
+   <button type="button" key={item.key} disabled={busy||disabled||detailLoading} onClick={()=>void select(item.source!.id)}><span className="p10-library-symbol" aria-hidden="true"><Icon name="activity"/></span><span className="p10-library-card-title">{item.source.title}</span><small>{item.source.review_required?'Prüfung offen':'Originalvorlage'} <Icon name="arrow-up-right"/></small></button>:
+   <button type="button" key={item.key} disabled={busy||disabled||detailLoading} onClick={()=>onSelectRecord(item.versions[0])}><span className="p10-library-symbol" aria-hidden="true"><Icon name="clipboard-list"/></span><span className="p10-library-card-title">{item.versions[0].title}</span><small>Geprüft · {item.versions[0].workout.groups.length} Gruppen <Icon name="arrow-up-right"/></small></button>
   )}</div>}
   {!detail&&!loading&&sourcesReady&&items.filter(item=>libraryItemMatches(item,filter)).length===0&&<p className="wa-hint">Keine passende Vorlage in der Bibliothek.</p>}
   {!detail&&hasMore&&<button type="button" className="wa-load-more" disabled={loading||busy} onClick={onLoadMore}>{loading?'Lade …':'Weitere 100 Vorlagen laden'}</button>}
+  <details className="wa-zip-management"><summary>ZIP-Import verwalten</summary>
+  <p className="wa-hint">Originale bleiben unverändert. Ein erneuter Import erzeugt keine Duplikate.</p>
+  <label className="wa-import-label wa-import-free">{busy?'Import läuft …':'ORC-ZIP importieren'}<input type="file" accept=".zip,application/zip" disabled={busy||disabled} onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';if(f)void importZip(f)}}/></label>
+  </details>
   {detail&&chosen&&<div className="wa-orc-detail" ref={detailRef}>
    <button type="button" onClick={()=>{detailSeq.current++;setDetail(null)}}>‹ Zurück zur Trainingsauswahl</button>
    <h4>{detail.entry.workout.title}</h4>
