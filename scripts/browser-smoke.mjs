@@ -9,7 +9,7 @@ import {recoveryAdviceForSnapshot} from '../src/lib/coachRecoveryAdvice.mjs'
 import {quickCoachAction} from '../src/lib/calendarQuickAccept.mjs'
 import {buildIntervalsEvent,buildIntervalsWorkout,validateStoredIntervalsWorkout} from '../supabase/functions/_shared/intervals-workout.mjs'
 import {assessPlanActual} from '../src/lib/planActual.mjs'
-import {relativeActivityRoute} from '../supabase/functions/garmin-intervals-insights/intervalsInsights.mjs'
+import {relativeActivityRoute,geographicActivityRoute} from '../supabase/functions/garmin-intervals-insights/intervalsInsights.mjs'
 const require=createRequire(join(process.env.SMOKE_TOOLS_DIR,'package.json'))
 const {chromium}=require('playwright')
 const expectedVersion=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version
@@ -54,6 +54,11 @@ async function context(mode,width,height,flow=null){
  await ctx.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url())
   if(u.origin===origin)return route.continue()
+  if(u.origin==='https://tile.openstreetmap.org'&&flow?.sessionFixture){
+   assert.equal(flow.geographicRequested,true,'external map tiles require an explicit geographic request')
+   flow.mapTiles=(flow.mapTiles||0)+1
+   return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#d9e3e7"/><path d="M0 128H256M128 0V256" stroke="#fff" stroke-width="6"/></svg>'})
+  }
   if(u.origin!==supabase.origin)return route.abort()
   const headers={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'authorization,apikey,content-type,x-client-info,x-supabase-api-version','content-type':'application/json'}
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers})
@@ -91,7 +96,12 @@ async function context(mode,width,height,flow=null){
    }
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
-   if(flow.sessionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET')return send(200,{connected:true,zones:null,activity:{matched:true,context:{activityDate:flow.sessionFixture.activity.date.slice(0,10),elevationGainM:18,weatherTemperatureC:3,weatherWindMps:2}},routePreview:relativeActivityRoute([{type:'latlng',data:[10,10.002,10.003,10.001,10],data2:[20,20.002,20.003,20.004,20]}])})
+   if(flow.sessionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'){
+    const streams=[{type:'latlng',data:[10,10.002,10.003,10.001,10],data2:[20,20.002,20.003,20.004,20]}]
+    const geographic=u.searchParams.get('geographic')==='1'
+    if(geographic)flow.geographicRequested=true
+    return send(200,{connected:true,zones:null,activity:{matched:true,context:{activityDate:flow.sessionFixture.activity.date.slice(0,10),elevationGainM:18,weatherTemperatureC:3,weatherWindMps:2}},routePreview:relativeActivityRoute(streams),...(geographic?{geographicRoute:geographicActivityRoute(streams)}:{})})
+   }
    if(flow.sessionFixture&&name==='garmin-coach-review'&&req.method()==='GET')return send(200,{source:'fixture',week:{},reviews:[flow.sessionFixture.review]})
 
    if(flow.library&&name==='garmin-workout-archive'){
@@ -386,7 +396,22 @@ try{
  await advanced.waitFor()
  assert.equal(await advanced.getAttribute('aria-expanded'),'false','advanced analysis is opt-in')
  assert.equal(await fitBrowser.page.locator('.sv-wrap').count(),0)
+ const privateMap=fitBrowser.page.getByRole('region',{name:'Geografische Streckenkarte'})
+ await privateMap.waitFor()
+ assert.equal(fitFlow.geographicRequested,undefined,'no geographic request before consent')
+ assert.equal(fitFlow.mapTiles,undefined,'no external tiles before consent')
+ await fitBrowser.page.getByText('Streckenform ohne Kartenhintergrund (privat)',{exact:true}).click()
  await fitBrowser.page.getByRole('figure',{name:'Streckenverlauf aus Intervals.icu'}).waitFor()
+ await fitBrowser.page.getByText('Streckenform ohne Kartenhintergrund (privat)',{exact:true}).click()
+ await privateMap.getByRole('button',{name:'Karte laden'}).click()
+ await privateMap.getByRole('img',{name:'GPS-Strecke auf geografischer Karte mit Start und Ziel'}).waitFor()
+ await fitBrowser.page.waitForFunction(()=>document.querySelector('.psm-card svg image')!==null)
+ assert.equal(fitFlow.geographicRequested,true)
+ assert.ok(await privateMap.locator('svg image').count()>0)
+ await privateMap.getByText('© OpenStreetMap contributors',{exact:true}).waitFor()
+ await visual(fitBrowser.page,'session-geographic-map-fixture')
+ await privateMap.getByRole('button',{name:'Karte schließen'}).click()
+ assert.equal(await privateMap.locator('svg image').count(),0)
  await fitBrowser.page.getByText('Historische Temperatur',{exact:true}).waitFor()
  assert.equal(await fitBrowser.page.locator('.p10-target-details').getAttribute('open'),null)
  await visual(fitBrowser.page,'session-analysis')
