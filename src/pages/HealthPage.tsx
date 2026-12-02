@@ -9,6 +9,7 @@ import {HealthFreshness} from '../components/HealthFreshness'
 import {HealthProfileCard} from '../components/HealthProfileCard'
 import {useCurrentCoachSnapshot} from '../components/CurrentCoachSnapshot'
 import {CoachRecoverySummary} from '../components/CoachRecoverySummary'
+import {CoachUnitOverride} from '../components/CoachUnitOverride'
 import {recoveryAdviceForSnapshot} from '../lib/coachRecoveryAdvice.mjs'
 import type {HealthPreferences} from '../lib/healthPreferences.mjs'
 import {SyncCenter} from '../components/SyncCenter'
@@ -31,6 +32,7 @@ export function HealthPage({active,onGo}:{active:boolean;onGo:(p:Page)=>void}){
  return <section className="page active health-dashboard">
   <div className="page-intro"><div><div className="eyebrow">HEALTH INTELLIGENCE</div><h1>Health</h1><p>Deine Erholung, Messwerte und persönliche Entwicklung auf einen Blick.</p></div><button className="secondary" type="button" onClick={()=>{refreshCoach();setRefresh(n=>n+1)}}>Aktualisieren</button></div>
   <section className="health-section health-coach-evidence" aria-label="Health heute"><h2>Heute · Erholung</h2>{guidance&&!loading&&!error?<CoachRecoverySummary guidance={guidance} compact onDetails={()=>onGo('home')}/>:<><p role="status">{loading?'Gemeinsame Coach-Daten werden geladen …':'Gemeinsamer Coach-Plan nicht verfügbar. Keine unabhängige Trainingsempfehlung.'}</p><button type="button" className="secondary" onClick={()=>onGo('home')}>Zum Morgencheck</button></>}</section>
+  {!loading&&!error&&<CoachUnitOverride plan={plan} snapshot={snapshot} date={today} compact/>}
   <div className="health-section"><h2>Messwerte & Trends</h2><p>Garmin · Deine persönlichen Messwerte</p>
   {!snapshot&&status==='loading'&&<p role="status">Lade Messwerte …</p>}{!snapshot&&status==='error'&&<p role="alert">Gesundheitsdaten konnten nicht geladen werden.</p>}
   {(snapshot||status==='ok')&&<HealthFreshness rows={metricRows} today={today}/>}
