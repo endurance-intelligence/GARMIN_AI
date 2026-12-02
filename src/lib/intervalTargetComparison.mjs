@@ -90,3 +90,30 @@ export function intervalTargetVerdict(comparison){
  const text=summary+(judged?near+' nahe am gespeicherten Richtwert, '+fast+' schneller, '+slow+' langsamer. ':'Keine eindeutige feste Pace-Vorgabe für eine Benotung. ')+(judged<count?'Für '+(count-judged)+' Abschnitte nur Richtwerte, keine Tempo-Note. ':'')+(fade?'Die Abweichung zum jeweiligen Zieltempo nahm zum Ende deutlich zu. ':'')+(comparison.ordered?.status==='plausible'?'Veröffentlichte Pace-Zielbereiche; Bergauf-Abschnitte nur nach Belastung einordnen. '+pauses.length+' Pausenschritte separat zugeordnet. '+(pauseDeviation?'Pausenabweichungen separat prüfen. ':''):'Veröffentlichter Pace-Zielbereich; nur die Belastungen vergleichbar. Trab-/Trinkpausen nicht einzeln verifiziert.')
  return {headline,text,mode:caution?'caution':exact?'positive':'review',next:caution?'Beim nächsten Intervalltraining die jeweilige Vorgabe von Beginn an treffen. Erholung prüfen, bevor du weitere Intensität ergänzt.':exact?'Tempoeinteilung beibehalten. Die nächste Qualitätseinheit erst nach Prüfung von Erholung und Belastungsgefühl festlegen.':(pauseDeviation?'Pausenvorgaben und Erholung bei der nächsten Einheit bewusst einhalten; keine Intensität nachholen.':'Abweichungen und Trainerhinweise prüfen. Keine automatische Steigerung aus Richtwerten ableiten.')}
 }
+
+/** Concrete actionable feedback derived from the same comparison, never a new
+ * independent readiness score. No measured target is invented. */
+export function intervalNextAction(c){
+ if(c?.status!=='plausible'){
+  if(Number.isInteger(c?.expected)&&Number.isInteger(c?.observed)&&c.expected!==c.observed){
+   const extra=c.observed>c.expected
+   return {good:'FIT hat '+c.observed+' Belastungen erkannt.',deviation:'Soll '+c.expected+' · Ist '+c.observed+'. Ursache der Abweichung noch nicht eindeutig.',next:extra?'Beim nächsten vergleichbaren Training die geplante Anzahl einhalten und zusätzliche Belastungen bzw. Rundentasten prüfen.':'Prüfe, welche Wiederholung oder FIT-Markierung fehlt. Beim nächsten Training die vereinbarte Anzahl einhalten, sofern Erholung und Tagesform passen.',week:'Kein Nachholen vermeintlich fehlender Intervalle. Zusätzliche Intensität erst nach Prüfung der tatsächlichen Belastung und Erholung.'}
+  }
+  return null
+ }
+ const paceRange=r=>r.targetLow!==null&&r.targetLow!==undefined&&r.targetHigh!==null&&r.targetHigh!==undefined?clock(r.targetLow)+'–'+clock(r.targetHigh)+' min/km':null
+ const work=c.rows.filter(r=>r.status!=='reference-only')
+ const deviating=work.filter(r=>r.status==='fast'||r.status==='slow')
+ const first=deviating[0]
+ const pauseRows=c.ordered?.status==='plausible'?c.ordered.rows.filter(r=>['jog','drink','set','float'].includes(r.role)):null
+ const pauseIssues=pauseRows?.filter(r=>r.status==='fast'||r.status==='slow'||r.timeStatus==='shorter'||r.timeStatus==='longer')??[]
+ const pause=pauseIssues[0]
+ const good=c.near?c.near+' von '+c.judged+' bewertbaren Belastungen im Zielbereich.':c.judged?'Alle '+c.judged+' bewertbaren Belastungen wurden einzeln verglichen.':'Die Belastungsabschnitte sind zugeordnet; feste Pace-Ziele fehlen.'
+ const details=first?'L'+first.repeat+': '+clock(first.actualPace)+' min/km statt '+(paceRange(first)||'gespeichertem Zielbereich')+'. '+c.fast+' schneller, '+c.slow+' langsamer.':''
+ const pauseText=pause?'Schritt '+pause.step+': '+({jog:'Trabpause',drink:'Trinkpause',set:'Serienpause',float:'Float-Pause'}[pause.role])+' weicht von der Vorgabe ab.':''
+ const deviation=[details,pauseText,pauseRows===null?'Pausen nicht vollständig verifiziert.':''].filter(Boolean).join(' ')||'Keine Abweichung in den eindeutig bewerteten Vorgaben.'
+ const next=c.fade?'Beginne die erste Belastung innerhalb ihres Zielbereichs; halte das Tempo bis zur letzten Wiederholung stabil.':first?'Orientiere L'+first.repeat+' beim nächsten vergleichbaren Training '+(paceRange(first)?'an '+paceRange(first):'am gespeicherten Zielbereich')+' und '+(first.status==='fast'?'bremse bewusst.':'triff die Vorgabe nur bei passender Tagesform.') :pause?'Halte bei der nächsten Einheit die geplante Pausenvorgabe ein.':'Behalte die bewerteten Zielbereiche bei; aus fehlenden Messwerten keine Steigerung ableiten.'
+ const caution=c.fade||c.fast>=Math.max(2,Math.ceil(c.judged*.4))||pauseIssues.length>=2
+ const week=caution?'Diese Woche keine zusätzliche Qualitätseinheit oder Umfangssteigerung allein aus diesem Ergebnis ableiten. Erholung vor der nächsten Intensität prüfen.':'Die bestehende Wochenplanung beibehalten, sofern aktuelle Erholung und Belastungsgefühl passen. Keine automatische Planänderung.'
+ return {good,deviation,next,week}
+}
