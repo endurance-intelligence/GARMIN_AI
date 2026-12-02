@@ -117,7 +117,7 @@ export function buildSevenDayCoach(input){
  const trendShortening=feedbackTrend.kind==='shorten'
  const workoutFeedback=latestWorkoutFeedback(life.post_workout_feedback,today)
  const workoutAssessment=workoutFeedback?evaluateWorkoutFeedback(workoutFeedback):null
- const purposeFeedback=recentPurposeFeedback({today,boards:input.boards,plans:input.plans?.entries,evidence:input.life?.purposeEvidence})
+ const purposeFeedback=recentPurposeFeedback({today,boards:input.boards,plans:input.plans?.entries,evidence:input.life?.purposeEvidence,assignments:input.life?.sessionAssignments})
  const purposeCaution=purposeFeedback.active
  const structuredCaution=purposeFeedback.findings.some(f=>f.kind==='intervals')
  const purposeForDay=day=>purposeFeedback.findings.find(f=>day>=today&&day>f.date&&day<=f.until)
