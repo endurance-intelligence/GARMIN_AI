@@ -19,6 +19,7 @@ import type {PlanActualMatch} from '../lib/planActual.mjs'
 import { SessionGearEditor } from './SessionGearEditor'
 import {PlanActualReview} from './PlanActualReview'
 import {SessionAssignmentPicker} from './SessionAssignmentPicker'
+import {PrivateSessionMap} from './PrivateSessionMap'
 import {assignmentForActivity,manualPlanMatch,unclaimedPlans} from '../lib/sessionAssignment.mjs'
 import type {SessionAssignment} from '../lib/sessionAssignment.mjs'
 import {assessPlanActual} from '../lib/planActual.mjs'
@@ -133,11 +134,12 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
   <div className="lsa-next-step"><Icon name="arrow-up-right"/><div><div className="cr-label">DEIN NÄCHSTER SCHRITT</div><h4>{context.mode==='caution'?'Regeneration und Belastung bewusst steuern':'So geht es weiter'}</h4><p>{context.next}</p></div></div>
   {(context.purpose?.kind==='intervals'||assignmentForActivity(assignments,activity))&&<IntervalTargetReview comparison={intervalComparison}/>}
   <div className="lsa-evidence-head"><div><div className="cr-label">BEWERTUNGSGRUNDLAGEN</div><h4>Was meine Bewertung beeinflusst</h4></div><Icon name="layout-dashboard"/></div>
-  {routePreview&&<figure className="p10-route-preview" aria-label="Streckenverlauf aus Intervals.icu">
+  <PrivateSessionMap key={session.user.id+':'+activity.id} session={session} activityId={activity.id} date={activity.date}/>
+  {routePreview&&<details><summary>Streckenform ohne Kartenhintergrund (privat)</summary><figure className="p10-route-preview" aria-label="Streckenverlauf aus Intervals.icu">
    <figcaption><strong><Icon name="footprints"/> Gelaufene Strecke</strong><small>Intervals.icu · Streckenform ohne Kartenhintergrund</small></figcaption>
    <svg viewBox="0 0 1000 1000" role="img" aria-label="Relativer Verlauf der aufgezeichneten Strecke">{routePreview.paths.map((points,i)=><polyline key={i} points={points.map(p=>p.join(',')).join(' ')} fill="none" stroke="currentColor" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round"/>)}<circle cx={routePreview.paths[0][0][0]} cy={routePreview.paths[0][0][1]} r="18" fill="#c7ed89"/>{(()=>{const end=routePreview.paths.at(-1)!.at(-1)!;return <circle cx={end[0]} cy={end[1]} r="18" fill="#fff" stroke="#142434" strokeWidth="7"/>})()}</svg>
    <small>Grün: Start · Weiß: Ziel. Keine absoluten GPS-Koordinaten im Browser.</small>
-  </figure>}
+  </figure></details>}
   <div className="p10-context-strip" aria-label="Strecke und historisches Trainingswetter">
    {typeof matchedContext?.elevationGainM==='number'&&Number.isFinite(matchedContext.elevationGainM)&&<div><small>Höhenmeter</small><strong>{Math.round(matchedContext.elevationGainM)} m</strong><small>Intervals.icu · zugeordnet</small></div>}
    {typeof matchedContext?.weatherTemperatureC==='number'&&Number.isFinite(matchedContext.weatherTemperatureC)&&<div><small>Historische Temperatur</small><strong>{matchedContext.weatherTemperatureC.toLocaleString('de-DE')} °C</strong><small>Intervals.icu · zugeordnet</small></div>}
