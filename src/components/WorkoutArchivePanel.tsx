@@ -365,11 +365,19 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    <span className="wa-count">{open?'Auswahl':'Öffnen'}</span>
   </summary>
   {open&&<div className="wa-content">
+   {libraryOpen&&<section className="wa-library-picker" aria-label="Training aus Bibliothek auswählen">
+   <h3>Training auswählen · {date.split('-').reverse().join('.')}</h3>
+   <p className="wa-hint">Wähle ein Original oder ein bereits geprüftes Training. Gruppe prüfen und direkt für diesen Kalendertag übernehmen.</p>
+   <OrcPrivateLibrary key={originalRevision} date={date} coachSnapshot={coachSnapshot} coachPaceAllowed={coachPaceAllowed} today={today} disabled={busy||localBusy||reviewOpen} onReview={reviewLibrarySource}
+    entries={entries} loading={loading} hasMore={hasMore} onLoadMore={()=>void loadMore()}
+    onSelectRecord={record=>viewRecord(record,record.workout.groups.some(g=>g.name==='Wolf')?'Wolf':record.workout.groups[0]?.name||'')}/> 
+   </section>}
+   <details className="p10-library-import" open={!showLibrary||undefined}>
+    <summary>＋ Training hinzufügen</summary>
    <div className="wa-header">
     <div>
-     <h3>Echte Coach-Vorgaben. Dauerhaft verfügbar.</h3>
-     <p>Jedes neue ORC-Bild kann eine andere Einheit enthalten. Die Bibliothek
-      bewahrt alle Gruppen, Tempi, Pausen und Notizen des Trainers.</p>
+     <h3>Training hinzufügen</h3>
+     <p>Foto oder manuelle Vorlage hinzufügen.</p>
     </div>
    </div>
    <div className="wa-import-actions">
@@ -400,13 +408,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
     </label>
    </details>}
 
-   {libraryOpen&&<section className="wa-library-picker" aria-label="Training aus Bibliothek auswählen">
-   <h3>Training auswählen · {date.split('-').reverse().join('.')}</h3>
-   <p className="wa-hint">Wähle ein Original oder ein bereits geprüftes Training. Gruppe prüfen und direkt für diesen Kalendertag übernehmen.</p>
-   <OrcPrivateLibrary key={originalRevision} date={date} coachSnapshot={coachSnapshot} coachPaceAllowed={coachPaceAllowed} today={today} disabled={busy||localBusy||reviewOpen} onReview={reviewLibrarySource}
-    entries={entries} loading={loading} hasMore={hasMore} onLoadMore={()=>void loadMore()}
-    onSelectRecord={record=>viewRecord(record,record.workout.groups.some(g=>g.name==='Wolf')?'Wolf':record.workout.groups[0]?.name||'')}/> 
-   </section>}
+   </details>
    {success&&<p className="wa-success" role="status">{success}</p>}
    {error&&<p className="wa-error" role="alert">{error}</p>}
    <p className="wa-hint">Einplanen erstellt nur einen privaten Entwurf. Garmin-Workout-Erstellung
