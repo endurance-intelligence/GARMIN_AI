@@ -46,3 +46,40 @@
 .p10-context-strip{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px;margin:12px 0}.p10-context-strip>div{background:#142434;border:1px solid #2b4154;border-radius:12px;padding:12px;display:grid;gap:6px;min-width:0}.p10-context-strip strong{font-size:18px;line-height:1.25}.p10-context-strip small{color:#adc0d3;font-size:12px}.p10-context-strip .p10-context-source{font-size:11px}
 
 .p10-short-reason{font-size:13px;line-height:1.55;color:#b9c9d4;max-width:60ch;margin:6px 0}.p10-context-strip:empty{display:none}
+
+/* Actual second visual pass: catalog before management, action before technical data. */
+.wa-product-library>.wa-toggle{display:none}
+.wa-product-library .wa-library-picker{margin:8px 0 20px;gap:12px}
+.wa-product-library .wa-orc-library{padding:0}
+.wa-product-library .wa-list-header{margin:0 0 4px}
+.wa-product-library .wa-list-header strong{font-size:18px}
+.wa-product-library .wa-orc-list button{min-height:145px;justify-content:initial;gap:10px}
+.wa-product-library .wa-orc-list .p10-library-symbol{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#a8e6c016;color:#a8e6c0;border:1px solid #a8e6c033;flex:none}
+.wa-product-library .p10-library-symbol svg{width:19px;height:19px}
+.wa-product-library .wa-orc-list .p10-library-card-title{flex:1}
+.wa-product-library .wa-orc-list button>small{display:flex;align-items:center;justify-content:space-between;width:100%;white-space:normal;gap:6px;line-height:1.35}
+.wa-product-library .wa-orc-list button>small svg{width:14px;height:14px;flex:none}
+.wa-root:not(.wa-product-library) .p10-library-symbol{display:none}
+.wa-root:not(.wa-product-library) .wa-orc-list button>small svg{display:none}
+.wa-root>.wa-content>.wa-library-select{min-height:44px;background:#a8e6c0;color:#142d25;border:0;border-radius:10px;font-weight:700;padding:10px 14px}
+.p10-library-import,.p10-weight-entry,.p10-target-details,.p10-factor-details{min-width:0}
+.p10-library-import,.p10-weight-entry{border:1px solid #304658;border-radius:14px;padding:0 14px;margin:12px 0;background:#142332}
+.p10-library-import>summary,.p10-weight-entry>summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-size:14px;font-weight:700;color:#c3e8d4}
+.p10-library-import .wa-header{margin:8px 0}.p10-library-import .wa-header h3{font-size:17px}
+.health-dashboard .health-metric-grid .health-history-chart svg{max-height:105px}
+.health-dashboard .sync-center.sync-center-weight .health-history-chart svg{max-height:180px}
+.health-dashboard .sync-weight-trend{margin:4px 0 12px}
+.health-dashboard .sync-weight-trend-cards{gap:8px}
+.health-dashboard .sync-weight-note{font-size:11px}
+.p10-target-details>summary,.p10-factor-details>summary{min-height:36px;cursor:pointer;align-content:center;color:#b1c5d6;font-size:12px}
+.p10-target-details>summary{font-size:13px;font-weight:650;min-height:44px}
+.lsa-coach-review .lsa-next-step{margin:12px 0 18px}
+.lsa-coach-review .lsa-evidence-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+.lsa-coach-review .lsa-evidence-card{gap:5px}
+.lsa-coach-review .p10-factor-details p{margin:4px 0}
+.p10-route-preview{margin:12px 0 14px;padding:16px;background:#132535;border:1px solid #2c4354;border-radius:16px;display:grid;gap:8px}
+.p10-route-preview figcaption{display:grid;gap:5px}.p10-route-preview figcaption strong{display:flex;gap:8px;align-items:center;font-size:15px}.p10-route-preview figcaption svg{width:17px;height:17px}
+.p10-route-preview>svg{display:block;width:100%;height:180px;color:#a8e6c0;background:radial-gradient(ellipse at center,#203b4c,#132535 72%);border-radius:8px}
+.p10-route-preview small,.p10-route-unavailable{font-size:12px;color:#a9bdd0}
+@media(min-width:1000px){.health-dashboard .health-metric-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr))}}
+@media(max-width:600px){.wa-product-library .wa-orc-list button{min-height:145px;gap:8px}.wa-product-library .wa-orc-list button>small{font-size:11px}.lsa-coach-review .lsa-evidence-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.lsa-coach-review .lsa-evidence-card{padding:10px;overflow-wrap:anywhere}.lsa-coach-review .lsa-evidence-value{font-size:20px}.health-dashboard .health-metric-grid article:last-child .health-history-chart{max-width:250px}.health-dashboard .health-metric-grid .health-history-chart svg{max-height:78px}}
