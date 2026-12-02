@@ -63,6 +63,7 @@ jobs:
       - name: Browser smoke against production build (isolated fixtures)
         env:
           SMOKE_TOOLS_DIR: ${{ runner.temp }}/garmin-smoke
+          SMOKE_VISUAL_DIR: ${{ runner.temp }}/garmin-visual
         run: |
           npm run preview -- --host 127.0.0.1 --port 4173 > "$RUNNER_TEMP/garmin-preview.log" 2>&1 &
           PREVIEW_PID=$!
@@ -79,6 +80,7 @@ jobs:
           VITE_GARMIN_INSTANCE: secondary
           VITE_GARMIN_SUPABASE_URL: https://abcdefghijklmnopqrst.supabase.co
           SMOKE_TOOLS_DIR: ${{ runner.temp }}/garmin-smoke
+          SMOKE_VISUAL_DIR: ${{ runner.temp }}/garmin-visual
           SMOKE_PORT: '4174'
         run: |
           export VITE_GARMIN_SUPABASE_PUBLISHABLE_KEY="$(printf '%s_%s_%s' sb publishable fixturefixturefixturefixture)"
@@ -93,6 +95,14 @@ jobs:
             sleep 1
           done
           node scripts/browser-smoke.mjs
+      - name: Preserve synthetic visual acceptance screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: garmin-visual-acceptance
+          path: ${{ runner.temp }}/garmin-visual
+          if-no-files-found: warn
+          retention-days: 7
       - name: Build and verify explicitly enabled secondary production app
         # Explicitly selected public client configuration. Owner authorization remains server-side.
         # An optional repository variable can disable the release in an emergency.
