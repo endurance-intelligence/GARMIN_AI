@@ -142,6 +142,11 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   mood={coachMood(dailyPlan,coachToday)} onDecision={openCoachDecision} supplement={trainingAlternativeForDate(dailyPlan,coachToday)||(dailyPlan?.supplement?.suggestion?.date===coachToday&&dailyPlan.supplement.suggestion.mode==='existing-slot'?dailyPlan.supplement.suggestion:null)}
   weather={<CoachTodayWeather active={active} snapshot={sharedSnapshot!} plan={dailyPlan!} onReport={setWeatherAnswer}/>}/>}
 
+ {nextDay&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup" aria-label="Ausblick auf morgen">
+  <header className="p10-tomorrow-head"><div><span className="co-eyebrow">{tomorrow.slice(8,10)}.{tomorrow.slice(5,7)}.</span><h2>Morgen</h2></div><button type="button" className="secondary" onClick={()=>onOpenCalendar(tomorrow)}>Kalender <Icon name="arrow-up-right"/></button></header>
+  <div className="p10-tomorrow-list">{tomorrowEntries.map(entry=><div className="p10-tomorrow-item" key={entry.key}><div><strong>{entry.title}</strong><small>{entry.meta}</small></div><span className="p10-focus">{entry.focus}</span></div>)}</div>
+ </section>}
+
  {(!snapshotLoading||sharedSnapshot||snapshotError)&&
   <CoachGlance active={active} onCalendar={()=>onOpenCalendar()} sharedSnapshot={snapshotError?null:sharedSnapshot} dailyPlan={snapshotLoading||snapshotError?null:dailyPlan} recoveryOnly metricsOnly compactToday={!!dailyBrief&&!snapshotLoading&&!snapshotError}>
    <span/>
@@ -149,10 +154,6 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
  {dailyBrief&&!snapshotLoading&&!snapshotError&&completedRuns.length>0&&<section className="co-daily-followup" aria-label="Absolvierte Laufeinheiten">
   <span className="co-eyebrow">TRAINING ERLEDIGT</span><h2>Lass uns deine Einheit analysieren.</h2>
   {completedRuns.map(([id,name])=><button type="button" className="secondary" key={id} onClick={()=>onOpenSession(id)}>{name} analysieren <Icon name="arrow-up-right"/></button>)}
- </section>}
- {nextDay&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup" aria-label="Ausblick auf morgen">
-  <header className="p10-tomorrow-head"><div><span className="co-eyebrow">{tomorrow.slice(8,10)}.{tomorrow.slice(5,7)}.</span><h2>Morgen</h2></div><button type="button" className="secondary" onClick={()=>onOpenCalendar(tomorrow)}>Kalender <Icon name="arrow-up-right"/></button></header>
-  <div className="p10-tomorrow-list">{tomorrowEntries.map(entry=><div className="p10-tomorrow-item" key={entry.key}><div><strong>{entry.title}</strong><small>{entry.meta}</small></div><span className="p10-focus">{entry.focus}</span></div>)}</div>
  </section>}
 
  <ManualCycleCard active={active&&!snapshotLoading&&!snapshotError} coach onHealth={()=>onGo('health')}/>
