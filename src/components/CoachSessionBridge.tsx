@@ -20,9 +20,9 @@ export function CoachSessionBridge({snapshot,today,onOpenSession}:{
  snapshot:CoachSnapshot;today:string;onOpenSession:(activityId:string)=>void
 }){
  const overview=useMemo(()=>buildCoachSessionBridge({
-  boards:snapshot.boards,plans:snapshot.plans.entries,today,limit:4
+  boards:snapshot.boards,plans:snapshot.plans.entries,today,limit:4,assignments:snapshot.life.sessionAssignments
  }),[snapshot,today])
- const structured=useMemo(()=>new Map(recentStructuredFeedback({today,boards:snapshot.boards,plans:snapshot.plans.entries,evidence:snapshot.life.purposeEvidence}).map(f=>[f.activityId,f])),[snapshot,today])
+ const structured=useMemo(()=>new Map(recentStructuredFeedback({today,boards:snapshot.boards,plans:snapshot.plans.entries,evidence:snapshot.life.purposeEvidence,assignments:snapshot.life.sessionAssignments}).map(f=>[f.activityId,f])),[snapshot,today])
  const recovery=useMemo(()=>new Map(recoveryResponsePairs({today,boards:snapshot.boards,health:snapshot.health}).map(p=>[p.activityId,p])),[snapshot,today])
  if(overview.status==='unavailable')return <section className="csb-root" aria-label="Coach und Session Daten">
   <p className="csb-info">Garmin-Einheiten oder Trainingsplan nicht vollständig verfügbar.
@@ -46,7 +46,7 @@ export function CoachSessionBridge({snapshot,today,onOpenSession}:{
    return <article className="csb-item" key={item.id}>
     <div className="csb-top">
      <span>{labelDate(item.date)} · {time(item.date)} Uhr</span>
-     <span className={matched||fit?'csb-tag is-matched':'csb-tag'}>{fit?'FIT-Sollfolge plausibel':matchLabel(item.match.status)}</span>
+     <span className={matched||fit?'csb-tag is-matched':'csb-tag'}>{fit?'FIT-Sollfolge plausibel':item.match.manual?'Von dir bestätigt':matchLabel(item.match.status)}</span>
     </div>
     <strong className="csb-title">{item.title}</strong>
     <div className="csb-stats">
@@ -56,9 +56,9 @@ export function CoachSessionBridge({snapshot,today,onOpenSession}:{
      {item.feeling&&<span>Gefühl: {item.feeling}</span>}
     </div>
     {fit?<div className="csb-plan"><strong>{fit.workCount} Belastungen · {fit.pauseCount} Pausen</strong><p>{fit.reason}</p><small>Nächste Empfehlung: {fit.tip}</small></div>:plan?<p className="csb-plan">
-     <strong>{plan.title}</strong> · {plan.plannedMinutes} Min. geplant
+     <strong>{plan.title}</strong> · {plan.plannedMinutes===null?'Keine feste Soll-Dauer':plan.plannedMinutes+' Min. geplant'}
      {plan.actualMinutes!==null?' / '+plan.actualMinutes+' Min. gemessen':''}.
-     {' '}Nur zeitlich plausibel – kein Beweis gleicher Intervalle oder Intensität.
+     {' '}{item.match.manual?'Von dir bestätigt – tatsächliche Ausführung separat prüfen.':'Nur zeitlich plausibel – kein Beweis gleicher Intervalle oder Intensität.'}
     </p>:item.match.status==='no-plan'?<p className="csb-subtle">
      Kein zugehöriges freigegebenes Coach-Workout gefunden. Das ist keine ausgelassene Einheit.
     </p>:<p className="csb-subtle">{item.match.reason}</p>}
