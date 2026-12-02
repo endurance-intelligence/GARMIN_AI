@@ -3,6 +3,7 @@
  * Supabase Auth is verified INSIDE the function; never turn this into an anonymous data API.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import {sessionAssignmentApi} from '../_shared/session-assignment-api.ts'
 import { normalizeGear, normalizeSchedule, validCalendarRange } from '../_shared/garmin-connect-context.mjs'
 
 // Read-only Garmin Connect context. Tokens remain server-side and are cached only in memory.
@@ -89,7 +90,7 @@ function cors(origin: string | null): Record<string, string> {
   return {
     ...(allow ? { 'Access-Control-Allow-Origin': origin, 'Vary': 'Origin' } : {}),
     'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
-    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'private, no-store',
     'X-Content-Type-Options': 'nosniff',
@@ -128,7 +129,7 @@ Deno.serve(async (req: Request) => {
   const headers = cors(origin)
   if (origin && !headers['Access-Control-Allow-Origin']) return json({ error: 'Origin not allowed' }, 403, headers)
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
-  if (req.method !== 'GET') return json({ error: 'Method not allowed' }, 405, headers)
+  if (req.method !== 'GET' && !(req.method==='POST' && new URL(req.url).searchParams.get('assignment')==='1')) return json({ error: 'Method not allowed' }, 405, headers)
   if (!projectUrl || !ownerEmail || !key('publishable') || !key('secret')) {
     return json({ error: 'Private analyst not configured' }, 503, headers)
   }
@@ -150,6 +151,8 @@ Deno.serve(async (req: Request) => {
     const url = new URL(req.url)
     const id = url.searchParams.get('id')
     if (id !== null && !/^\d{5,20}$/.test(id)) return json({ error: 'Invalid activity ID' }, 400, headers)
+
+    if(url.searchParams.get('assignment')==='1')return await sessionAssignmentApi(req,admin,user.id,id,headers)
 
     // Opt-in context API: ?context=1[&id=123][&startDate=YYYY-MM-DD&endDate=YYYY-MM-DD]
     // Authenticate owner BEFORE making any Garmin calls. Legacy activity routes are unchanged.

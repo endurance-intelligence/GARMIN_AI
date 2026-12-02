@@ -3,6 +3,7 @@
  * Garmin activity IDs are only used for explicit navigation to a private read API.
  */
 import {assessPlanActual} from './planActual.mjs'
+import {assignmentForActivity,manualPlanMatch,unclaimedPlans} from './sessionAssignment.mjs'
 import {normalizeGarminRpe,garminFeelingLabel} from './garminPerception.mjs'
 
 const SPORTS=new Set(['running','track_running','treadmill_running','ultra_run','trail_running'])
@@ -46,13 +47,13 @@ export function collectSessionActivities({boards,today}={}){
  }))
  return {source,activities}
 }
-export function buildCoachSessionBridge({boards,plans,today,limit=4}={}){
+export function buildCoachSessionBridge({boards,plans,today,limit=4,assignments}={}){
  const collected=collectSessionActivities({boards,today})
  if(!collected||!Array.isArray(plans))return {status:'unavailable',items:[],totalRuns:null,matchedCount:null}
  const {source,activities}=collected
  const prepared=source.map((row,i)=>{
   const activity=activities[i]
-  const match=assessPlanActual(activity,activities,plans)
+  const match=manualPlanMatch(activity,assignmentForActivity(assignments,activity))||assessPlanActual(activity,activities,unclaimedPlans(plans,assignments,activity))
   return {id:activity.id,title:activity.name,date:activity.date,
    durationMinutes:activity.durationS===null?null:Math.round(activity.durationS/60),
    distanceKm:activity.distanceM===null?null:Math.round(activity.distanceM/100)/10,

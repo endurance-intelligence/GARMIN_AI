@@ -14,11 +14,12 @@ export type PlanActualPlan={
 export type PlanActualMatch={
  status:'matched'|'no-plan'|'no-link'|'unavailable'|'ambiguous'|'possible'|'unsupported'
  reason:string
+ manual?:boolean
  plan:null|{
   id:string;title:string;day:string;coachKind:string;
-  plannedStart:string;actualStart:string;plannedSeconds:number;actualSeconds:number|null;
+  plannedStart:string|null;actualStart:string;plannedSeconds:number|null;actualSeconds:number|null;
   plannedMinutes:number|null;actualMinutes:number|null;durationDeltaMinutes:number|null;
-  avgHr:number|null;distanceM:number|null;activityId:string;startDeltaMinutes:number
+  avgHr:number|null;distanceM:number|null;activityId:string;startDeltaMinutes:number|null
  }
 }
 export function assessPlanActual(activity:PlanActualActivity|null,

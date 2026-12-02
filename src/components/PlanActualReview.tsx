@@ -28,12 +28,12 @@ export function PlanActualReview({match,loading,error}:{
   <div className="par-header">
    <div><span className="par-label">SESSION INTELLIGENCE / PLAN ↔ IST</span>
     <h3>Coach-Training und Garmin-Lauf</h3></div>
-   <span className="par-status">Plausibel zugeordnet</span>
+   <span className="par-status">{match.manual?'Von dir bestätigt':'Plausibel zugeordnet'}</span>
   </div>
   <p className="par-plan">{plan.title}</p>
   <div className="par-metrics">
-   <div><span>GEPLANT</span><strong>{plan.plannedMinutes} Min.</strong>
-    <small>Start {plan.plannedStart} Uhr</small></div>
+   <div><span>GEPLANT</span><strong>{plan.plannedMinutes===null?'Keine feste Dauer':plan.plannedMinutes+' Min.'}</strong>
+    <small>{plan.plannedStart?'Start '+plan.plannedStart+' Uhr':'Keine feste Startzeit'}</small></div>
    <div><span>GEMESSEN / GARMIN</span><strong>{plan.actualMinutes===null?'–':plan.actualMinutes+' Min.'}</strong>
     <small>Start {hhmm(plan.actualStart)} Uhr</small></div>
    <div><span>DIFFERENZ</span>
@@ -43,8 +43,7 @@ export function PlanActualReview({match,loading,error}:{
   <p className="par-evidence">Garmin-Aufzeichnung: {plan.distanceM===null?'Distanz nicht verfügbar':format(plan.distanceM/1000)+' km'}
    {' · '}Ø Herzfrequenz {plan.avgHr===null?'nicht verfügbar':Math.round(plan.avgHr)+' bpm'}.
    {' '}Das sind Messwerte, keine Qualitätsnote.</p>
-  <p className="par-caution">{match.reason} Der Plan gibt kein gemessenes Solltempo
-   und keine individuell bestätigte HF-Grenze vor. Ob der Lauf wirklich locker war,
+  <p className="par-caution">{match.reason} Solltempo und Pausen werden separat anhand der verfügbaren FIT-Abschnitte geprüft. Ob der Lauf wirklich locker war,
    lässt sich aus der Dauer allein nicht entscheiden.</p>
  </article>
 }

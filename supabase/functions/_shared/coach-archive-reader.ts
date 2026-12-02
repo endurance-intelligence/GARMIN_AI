@@ -72,13 +72,15 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  // Bound the read to the relevant planning horizon and scope it to the verified owner.
  const unitOverrides=await rows(db.from('garmin_coach_unit_overrides').select('training_date,unit_key,choice,updated_at').eq('user_id',userId).gte('training_date',today).lte('training_date',coachAddDays(today,13)).limit(500),'unit overrides',500)
  c.unit_overrides=unitOverrides
+ // Read confirmed targets independently of plan rows; no synthetic calendar entries.
+ const sessionAssignments=await rows(db.from('garmin_session_assignments').select('activity_id,training_date,source_kind,source_id,source_revision,title,target_snapshot,updated_at').eq('user_id',userId).gte('training_date',coachAddDays(today,-45)).lte('training_date',today).order('training_date',{ascending:false}).limit(180),'session assignments',180)
  const runs=c.illness_state==='returning'&&c.return_started_on?(await rows(db.from('garmin_activities').select(activityFields).gte('start_time_local',c.return_started_on).order('start_time_local',{ascending:true}).limit(150),'return runs',150)).filter(x=>/run|jog|trail|treadmill/i.test(x.sport_type||'')).slice(0,3):[]
  const research=goal?await rows(db.from('garmin_race_event_research').select('id,race_date,event_url,event_title,details,evidence,reviewed_at,checked_at').eq('user_id',userId).eq('race_date',goal.race_date).order('reviewed_at',{ascending:false}).limit(5),'race research'):[]
  // Read only recent, plausibly matched easy runs from existing local Garmin
  // records. No remote Garmin requests, no profile/record payload in response.
  // Optional evidence failures must never turn a missing measurement into a warning.
  const easyPurposeEvidence=await (async()=>{
-  const candidates=recentEasyCandidates({today,boards,plans:entries}).slice(0,4)
+  const candidates=recentEasyCandidates({today,boards,plans:entries,assignments:sessionAssignments}).slice(0,4)
   if(!candidates.length)return []
   const {data:profiles,error}=await db.from('garmin_hr_profile_snapshots').select('observed_at,profile').order('observed_at',{ascending:false}).limit(12)
   if(error||!profiles?.length)return []
@@ -102,15 +104,15 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  })().catch(()=>[])
  // Reuse already imported FIT laps for recent published structured workouts.
  // Optional evidence failures must not produce a negative grade or block reads.
- const structuredEvidence=await Promise.all(recentStructuredCandidates({today,boards,plans:entries}).map(async({activity,planId,revision}:any)=>{
+ const structuredEvidence=await Promise.all(recentStructuredCandidates({today,boards,plans:entries,assignments:sessionAssignments}).map(async({activity,planId,revision,assignment}:any)=>{
   try{
    const {data,error}=await db.from('garmin_activity_details').select('fit_status,fit_laps,fit_quality').eq('activity_id',activity.id).maybeSingle()
    if(error||!data)return null
    const orderedLaps=orderedFitLaps(data)
-   return orderedLaps?{source:'fit-published-steps',activityId:activity.id,planId,revision,orderedLaps}:null
+   return orderedLaps?{source:assignment?'fit-assigned-steps':'fit-published-steps',activityId:activity.id,planId,revision,orderedLaps,...(assignment?{assignmentUpdatedAt:assignment.updated_at}:{})}:null
   }catch{return null}
  })).then(a=>a.filter(Boolean)).catch(()=>[])
  const purposeEvidence=[...easyPurposeEvidence,...structuredEvidence]
  if(training.truncated)throw Error('Incomplete training evidence')
- return {health:{metrics:metrics.map(publicRecoveryRow),training,longRecoveryMetrics:longRecovery.map(publicRecoveryRow)},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,athleteProfile},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
+ return {health:{metrics:metrics.map(publicRecoveryRow),training,longRecoveryMetrics:longRecovery.map(publicRecoveryRow)},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,sessionAssignments,athleteProfile},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
 }

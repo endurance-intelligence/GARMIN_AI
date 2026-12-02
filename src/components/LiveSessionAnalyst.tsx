@@ -12,12 +12,16 @@ import type {SessionZoneSummary} from './SessionVisualInsights'
 import {completedWeeklyOption} from '../lib/weeklyOptionCompletion'
 import {buildSessionContext} from '../lib/sessionContext.mjs'
 import type {TerrainWindow} from '../lib/sessionContext.mjs'
-import {compareIntervalTargets} from '../lib/intervalTargetComparison.mjs'
+import {compareIntervalTargets,intervalNextAction} from '../lib/intervalTargetComparison.mjs'
 import type {IntervalTargetComparison} from '../lib/intervalTargetComparison.mjs'
 import type {PurposeReview} from '../lib/trainingPurposeAssessment.mjs'
 import type {PlanActualMatch} from '../lib/planActual.mjs'
 import { SessionGearEditor } from './SessionGearEditor'
 import {PlanActualReview} from './PlanActualReview'
+import {SessionAssignmentPicker} from './SessionAssignmentPicker'
+import {PrivateSessionMap} from './PrivateSessionMap'
+import {assignmentForActivity,manualPlanMatch,unclaimedPlans} from '../lib/sessionAssignment.mjs'
+import type {SessionAssignment} from '../lib/sessionAssignment.mjs'
 import {assessPlanActual} from '../lib/planActual.mjs'
 import type {PlanActualPlan} from '../lib/planActual.mjs'
 import type { SessionSample } from '../lib/sessionAnalysis'
@@ -93,7 +97,7 @@ function IntervalTargetReview({comparison:c}:{comparison:IntervalTargetCompariso
  </section>
 }
 
-function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,samples,planActual,planEntries}:{activity:SessionResponse['activity'];list:Activity[];terrain:TerrainWindow[];session:Session;active:boolean;zoneSummary:SessionZoneSummary|null;samples:SessionSample[];planActual:PlanActualMatch|null;planEntries:PlanActualPlan[]}){
+function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,samples,planActual,planEntries,assignments}:{activity:SessionResponse['activity'];list:Activity[];terrain:TerrainWindow[];session:Session;active:boolean;zoneSummary:SessionZoneSummary|null;samples:SessionSample[];planActual:PlanActualMatch|null;planEntries:PlanActualPlan[];assignments:SessionAssignment[]}){
  const [purposeReview,setPurposeReview]=useState<PurposeReview|null>(null)
  const [felt,setFelt]=useState('')
  const [weather,setWeather]=useState<HistoricalWeather|null>(null)
@@ -123,18 +127,21 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
   return ()=>{mounted=false;clearTimeout(timeout);controller.abort()}
  },[activity,list,session])
  const number= felt.trim()!==''?Number(felt.replace(',','.')):NaN
- const intervalComparison=useMemo(()=>compareIntervalTargets({activity,activities:list,plans:planEntries,review:purposeReview}),[activity,list,planEntries,purposeReview])
+ const intervalComparison=useMemo(()=>compareIntervalTargets({activity,activities:list,plans:planEntries,review:purposeReview,assignments}),[activity,list,planEntries,purposeReview,assignments])
+ const nextAction=intervalNextAction(intervalComparison)
  const context=buildSessionContext(activity,list,terrain,Number.isFinite(number)&&number>=-80&&number<=65?number:weather,{match:planActual,review:purposeReview,samples,zoneReference:zoneSummary?.reference??null,intervalComparison})
  return <article className={"cr-card lsa-coach-review lsa-coach-"+context.mode} aria-label="Persönliches Coach-Fazit">
   <div className="lsa-coach-hero"><div className="lsa-coach-copy"><div className="cr-label">DEIN COACH · TRAININGSBEWERTUNG</div><span className="lsa-coach-mode">{context.modeLabel}</span><h3>{context.verdict}</h3>{context.recommendation&&<details className="p10-recommendation-detail" open={context.mode==='caution'||undefined}><summary>Warum diese Bewertung?</summary><p>{context.recommendation}</p></details>}<small>Einordnung der verfügbaren Daten, keine medizinische Trainingsfreigabe.</small></div><CoachAvatar mood={context.mood}/></div>
   <div className="lsa-next-step"><Icon name="arrow-up-right"/><div><div className="cr-label">DEIN NÄCHSTER SCHRITT</div><h4>{context.mode==='caution'?'Regeneration und Belastung bewusst steuern':'So geht es weiter'}</h4><p>{context.next}</p></div></div>
-  {context.purpose?.kind==='intervals'&&<IntervalTargetReview comparison={intervalComparison}/>}
+  {nextAction&&<section className="sap-card" aria-label="Konkretes Coach-Feedback"><h3>Dein nächstes vergleichbares Training</h3><dl className="p11-feedback"><div><dt>Das lief gut</dt><dd>{nextAction.good}</dd></div><div><dt>Abweichungen</dt><dd>{nextAction.deviation}</dd></div><div><dt>Nächste Einheit</dt><dd>{nextAction.next}</dd></div><div><dt>Deine Trainingswoche</dt><dd>{nextAction.week}</dd></div></dl></section>}
+  {(context.purpose?.kind==='intervals'||assignmentForActivity(assignments,activity))&&<IntervalTargetReview comparison={intervalComparison}/>}
   <div className="lsa-evidence-head"><div><div className="cr-label">BEWERTUNGSGRUNDLAGEN</div><h4>Was meine Bewertung beeinflusst</h4></div><Icon name="layout-dashboard"/></div>
-  {routePreview&&<figure className="p10-route-preview" aria-label="Streckenverlauf aus Intervals.icu">
+  <PrivateSessionMap key={session.user.id+':'+activity.id} session={session} activityId={activity.id} date={activity.date}/>
+  {routePreview&&<details><summary>Streckenform ohne Kartenhintergrund (privat)</summary><figure className="p10-route-preview" aria-label="Streckenverlauf aus Intervals.icu">
    <figcaption><strong><Icon name="footprints"/> Gelaufene Strecke</strong><small>Intervals.icu · Streckenform ohne Kartenhintergrund</small></figcaption>
    <svg viewBox="0 0 1000 1000" role="img" aria-label="Relativer Verlauf der aufgezeichneten Strecke">{routePreview.paths.map((points,i)=><polyline key={i} points={points.map(p=>p.join(',')).join(' ')} fill="none" stroke="currentColor" strokeWidth="12" strokeLinecap="round" strokeLinejoin="round"/>)}<circle cx={routePreview.paths[0][0][0]} cy={routePreview.paths[0][0][1]} r="18" fill="#c7ed89"/>{(()=>{const end=routePreview.paths.at(-1)!.at(-1)!;return <circle cx={end[0]} cy={end[1]} r="18" fill="#fff" stroke="#142434" strokeWidth="7"/>})()}</svg>
    <small>Grün: Start · Weiß: Ziel. Keine absoluten GPS-Koordinaten im Browser.</small>
-  </figure>}
+  </figure></details>}
   <div className="p10-context-strip" aria-label="Strecke und historisches Trainingswetter">
    {typeof matchedContext?.elevationGainM==='number'&&Number.isFinite(matchedContext.elevationGainM)&&<div><small>Höhenmeter</small><strong>{Math.round(matchedContext.elevationGainM)} m</strong><small>Intervals.icu · zugeordnet</small></div>}
    {typeof matchedContext?.weatherTemperatureC==='number'&&Number.isFinite(matchedContext.weatherTemperatureC)&&<div><small>Historische Temperatur</small><strong>{matchedContext.weatherTemperatureC.toLocaleString('de-DE')} °C</strong><small>Intervals.icu · zugeordnet</small></div>}
@@ -210,6 +217,7 @@ export function LiveSessionAnalyst({ active, focus }: { active: boolean;
   const [selected,setSelected] = useState<string>('')
   const [loadedDetails,setDetails] = useState<SessionResponse | null>(null)
   const [planEntries,setPlanEntries]=useState<PlanActualPlan[]>([])
+  const [assignmentState,setAssignmentState]=useState<{id:string;owner:string;rows:SessionAssignment[]}|null>(null)
   const [plansLoaded,setPlansLoaded]=useState(false)
   const [planError,setPlanError]=useState('')
   const [loading,setLoading] = useState(false)
@@ -281,9 +289,9 @@ export function LiveSessionAnalyst({ active, focus }: { active: boolean;
   }, [active, session?.access_token, selected, refresh])
 
   const selectedActivity=useMemo(()=>list.find(a=>a.id===selected)||null,[list,selected])
-  const planActual=useMemo(()=>plansLoaded&&selectedActivity?
-   assessPlanActual(selectedActivity,list,planEntries):null,
-   [plansLoaded,selectedActivity,list,planEntries])
+  const assignments=useMemo(()=>assignmentState?.id===selected&&assignmentState.owner===session?.user.id?assignmentState.rows:[],[assignmentState,selected,session?.user.id])
+  const suggested=useMemo(()=>plansLoaded&&selectedActivity?assessPlanActual(selectedActivity,list,unclaimedPlans(planEntries,assignments,selectedActivity)):null,[plansLoaded,selectedActivity,list,planEntries,assignments])
+  const planActual=useMemo(()=>selectedActivity?manualPlanMatch(selectedActivity,assignmentForActivity(assignments,selectedActivity))||suggested:null,[selectedActivity,assignments,suggested])
   const details=loadedDetails?.activity.id===selected?loadedDetails:null
   const metricActivity=details?.activity??selectedActivity
   const metrics=summarizeRunMetrics(metricActivity)
@@ -315,9 +323,10 @@ export function LiveSessionAnalyst({ active, focus }: { active: boolean;
        </div>
        <small className="lsa-metric-note">Ø Pace aus Garmin-Dauer und Distanz; kein Nachweis von Bewegungszeit oder Trainingsintensität.</small>
       </div>}
+      {metricActivity&&<SessionAssignmentPicker key={session.user.id+':'+metricActivity.id} session={session} activity={metricActivity} suggestion={suggested} refresh={refresh} onAssignments={rows=>setAssignmentState({id:metricActivity.id,owner:session.user.id,rows})}/>}
       {loading && <p className="lsa-note">Lese Garmin-Aktivität …</p>}
       {details && analysis && <>
-        <SessionCoachContext key={details.activity.id} activity={details.activity} list={list} terrain={details.details.terrainWindows||[]} session={session} active={active} zoneSummary={zoneSummary?.activityId===details.activity.id?zoneSummary:null} samples={details.details.samples} planActual={planActual} planEntries={plansLoaded?planEntries:[]}/>
+        <SessionCoachContext key={details.activity.id} activity={details.activity} list={list} terrain={details.details.terrainWindows||[]} session={session} active={active} zoneSummary={zoneSummary?.activityId===details.activity.id?zoneSummary:null} samples={details.details.samples} planActual={planActual} planEntries={plansLoaded?planEntries:[]} assignments={assignments}/>
         <PlanActualReview match={planActual} loading={!plansLoaded&&!planError}
          error={planError}/>
         <SessionIntensityDetails key={details.activity.id} samples={details.details.samples}
