@@ -330,8 +330,7 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
       detail:'Optionaler Garmin-Connect-Snapshot: '+dateText(data?.sources.calendar.checkedAt)+
        '. Nicht die Coach-Übertragung via Intervals.icu.'}
   ]
-  return <section className={mode==='weight'?'sync-center sync-center-weight':'sync-center'} aria-label={mode==='weight'?'Tägliches Gewicht':'Synchronisierungsstatus'}>
-    {mode==='weight'?<>
+  const weightEntryForm=<>
       <div className="sync-top sync-weight-top">
         <div className="sync-weight-heading">
           <span className="micro-label">MORGENROUTINE / GARMIN_AI</span>
@@ -377,6 +376,10 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
           {busy?'Speichere …':'Gewicht speichern'}
         </button>
       </div>}
+  </>
+  return <section className={mode==='weight'?'sync-center sync-center-weight':'sync-center'} aria-label={mode==='weight'?'Tägliches Gewicht':'Synchronisierungsstatus'}>
+    {mode==='weight'?<>
+      {!expandedHealth&&weightEntryForm}
       {today&&<p className="sync-hint">Eintrag {shortWeightDate(today.weigh_date)}:
        <strong> {Number(today.weight_kg).toLocaleString('de-DE')} kg</strong> ·
        {today.intervals_sync_status==='confirmed'?' Intervals.icu bestätigt':
@@ -384,7 +387,7 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
         ' Nur in GARMIN_AI gespeichert'} · Garmin Connect nicht bestätigt.</p>}
       {notice&&<p className="sync-hint" role="status">{notice}</p>}
       {expandedHealth&&bmi!==null&&<p className="health-bmi-value"><strong>BMI {bmi.toLocaleString('de-DE',{minimumFractionDigits:1,maximumFractionDigits:1})}</strong> · Gewicht vom {shortWeightDate(trend!.latest![0])} · Orientierung, keine Körperfettmessung</p>}
-      {expandedHealth&&data&&<HealthHistoryChart points={weightHistory(data.weightEntries,trendDate)} end={trendDate} label="Gewicht" unit="kg"/>}
+      {expandedHealth&&data&&weightHistory(data.weightEntries,trendDate).length>1&&<HealthHistoryChart points={weightHistory(data.weightEntries,trendDate)} end={trendDate} label="Gewicht" unit="kg"/>}
       <details className="sync-weight-trend" open={expandedHealth||undefined}>
        <summary>Gewichtstrend · 7 und 28 Tage</summary>
        <div className="sync-weight-trend-cards">
@@ -402,6 +405,7 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
        <p>Tägliche Schwankungen hängen oft mit Flüssigkeit, Glykogen und Nahrungsaufnahme zusammen.
         Gewicht allein löst keine Trainingsentscheidung aus.</p>
       </details>
+      {expandedHealth&&<details className="p10-weight-entry"><summary>＋ Gewicht eintragen</summary>{weightEntryForm}</details>}
       <p className="sync-weight-note">Privat in GARMIN_AI gespeichert. Keine automatische Garmin-Connect-Gewichtsübertragung.</p>
     </>:<>
       <div className="sync-top"><div><span className="micro-label">DATA / INTEGRATION</span><h3>Synchronisierungsstatus.</h3>
