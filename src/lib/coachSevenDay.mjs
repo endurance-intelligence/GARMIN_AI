@@ -628,7 +628,20 @@ export function buildSevenDayCoach(input){
  const roadmap=buildLongTermCoachPlan({today,goal:input.goal,health,life:input.life,racePortfolio:input.racePortfolio,history:fourWeekReview,options,boards:input.boards,plans:input.plans?.entries})
  const raceDates=[raceDate,recoveryRaceDate,...history.map(g=>g.race_date)].filter(Boolean)
  const budgetFor=(weekDays,date)=>buildWeeklyBudget({today,start:coachMonday(date),days:weekDays,boards:input.boards,plans,roadmap:roadmap.weeks,protectedPhase:supplementInput.protectedPhase||hardCross,raceDates,rhythm:input.life?.trainingRhythm})
- const rhythmProposed=applyTrainingRhythm(polarized.days,input.life?.trainingRhythm,{today,protectedPhase:supplementInput.protectedPhase||hardCross,qualityDay:polarized.qualityDay,evidence:crossEvidence.rows,equipment:input.life?.equipmentProfile,options,choices})
+ // A fresh positive self-report can reopen a conservative complementary
+ // preference without bypassing the separate, evidence-based running return.
+ // Only the current day is eligible; missing morning evidence and every
+ // independent recovery, taper, symptom or load guard retain precedence.
+ const freshRaceReadiness=!!raceCheck&&checkAge!==null&&checkAge>=0&&checkAge<=1&&raceCheck.warning===false&&
+  Number.isFinite(raceCheck.fatigue)&&raceCheck.fatigue>=0&&raceCheck.fatigue<=2&&
+  Number.isFinite(raceCheck.soreness)&&raceCheck.soreness>=0&&raceCheck.soreness<=2
+ const raceSupplementDate=raceReturn.active&&recentRaceOffset!==null&&recentRaceOffset<=-7&&recentRaceOffset>=-21&&
+  freshRaceReadiness&&autoRaceRecovery.status==='matched'&&!autoRaceRecovery.recoveryCaution&&
+  !personalRecovery&&!ill&&!returning&&!postIllness&&!input.symptoms&&!caution&&!hardCross&&!feedbackCaution&&
+  !trendReducing&&!trendShortening&&!observationLimited&&!healthRisk.missingMorning.length&&healthRisk.mainCount===0&&
+  !archivedLearning.caution&&!allowWeekAdjustment&&adapted.impact.effect!=='shortened'&&!fourWeekReview.qualityCaution&&!typeCaution&&
+  !(raceOffset!==null&&raceOffset>=0&&raceOffset<=10)?today:null
+ const rhythmProposed=applyTrainingRhythm(polarized.days,input.life?.trainingRhythm,{today,protectedPhase:supplementInput.protectedPhase||hardCross,qualityDay:polarized.qualityDay,evidence:crossEvidence.rows,equipment:input.life?.equipmentProfile,options,choices,recoveryMovementDate:raceSupplementDate})
  const rhythmProtected=protectRhythmReplacements(polarized.days,rhythmProposed,budgetFor)
  const crossProposed=applyAthleteCrossPreferences(rhythmProtected,athlete,{today,protectedPhase:supplementInput.protectedPhase||hardCross,equipment:input.life?.equipmentProfile,rhythm:input.life?.trainingRhythm,evidence:crossEvidence.rows,qualityDay:polarized.qualityDay})
  const rhythmAdjusted=applyAthleteLimits(crossProposed,athlete,athleteContext)
