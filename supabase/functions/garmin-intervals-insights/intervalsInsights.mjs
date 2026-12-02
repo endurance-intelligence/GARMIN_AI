@@ -62,6 +62,34 @@ export function supplementalActivityContext(raw,match){
   weatherTemperatureC:field('average_weather_temp',-70,65),
   weatherWindMps:field('average_wind_speed',0,100)}
 }
+/** Owner-only relative route preview. GPS coordinates remain at the server.
+ * A normalized drawing is deliberately not a basemap or a source of location. */
+export function relativeActivityRoute(streams){
+ if(!Array.isArray(streams))return null
+ const stream=streams.find(s=>s?.type==='latlng')
+ const lat=stream?.data,lon=stream?.data2
+ if(!Array.isArray(lat)||!Array.isArray(lon)||lat.length!==lon.length||lat.length<2||lat.length>1000000)return null
+ const valid=(a,b)=>typeof a==='number'&&typeof b==='number'&&Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a)<=90&&Math.abs(b)<=180&&!(a===0&&b===0)
+ let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity,origin=null,cos=1
+ const segments=[];let segment=[];let count=0
+ const flush=()=>{if(segment.length>=2)segments.push(segment);segment=[]}
+ for(let i=0;i<lat.length;i++){
+  if(!valid(lat[i],lon[i])){flush();continue}
+  if(!origin){origin=[lat[i],lon[i]];cos=Math.cos(origin[0]*Math.PI/180)}
+  const x=(((lon[i]-origin[1]+540)%360)-180)*cos,y=lat[i]-origin[0]
+  minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y)
+  segment.push([x,y]);count++
+ }
+ flush()
+ const span=Math.max(maxX-minX,maxY-minY)
+ if(!segments.length||segments.length>64||!Number.isFinite(span)||span<=0||span>20||count<2)return null
+ // Cap total response size; preserve endpoints and never bridge missing GPS gaps.
+ const scale=900/span,cx=(minX+maxX)/2,cy=(minY+maxY)/2
+ const stride=Math.max(1,Math.ceil(count/200))
+ const paths=segments.map(points=>points.filter((_,i)=>i===0||i===points.length-1||i%stride===0).map(([x,y])=>[Math.round(500+(x-cx)*scale),Math.round(500-(y-cy)*scale)]))
+ if(paths.reduce((n,p)=>n+p.length,0)>330)return null
+ return {paths}
+}
 export function activityEvidence(match,detail){
  if(!match)return null
  const raw=detail&&typeof detail==='object'?detail:match
