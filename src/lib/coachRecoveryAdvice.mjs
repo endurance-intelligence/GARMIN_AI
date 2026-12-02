@@ -76,6 +76,7 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  const combined=mainCount>=2||(mainCount>=1&&(persistent||weekHrv||weekPulse||weekSleep||((elevatedStress||lowBattery)&&!lowHrv)||rising||risingMinutes||hardFeedback))
  const strong=combined||longTerm.persistentLow||poorFeedback||raceCaution||exhausted||day.selectedGroup?.advice==='skip'
  const protectedDay=['recovery','mobility','gym','illness','blocked','return_easy','rest'].includes(day.kind)||day.qualityBlocked||day.selectedGroup?.advice==='easy'||returning
+ if(day.recoverySupplement&&!strong&&!risk.restrict&&!day.selectedGroup&&['mobility','rowing','gym'].includes(day.kind))return result('caution','Heute bewusst leicht ergänzen.','Deine aktuelle Rückmeldung ist positiv. '+day.title+' ist ein verkürzter Vorschlag; die vorsichtige Laufprogression bleibt bestehen.','Nur beschwerdefrei und ohne Ausbelastung trainieren. Nichts nachholen; keine medizinische Freigabe.')
  if(['recovery','rest','mobility'].includes(day.kind)&&!day.selectedGroup){
   const explanation=currentPlan.personalRecovery&&today<=currentPlan.personalRecovery.until?currentPlan.personalRecovery.reason:currentPlan.raceReturn?.active&&raceRest?currentPlan.raceReturn.reason:raceRest?'Du bist noch in der Erholung nach dem Wettkampf. '+why('Gib deinem Körper die Zeit, die er braucht.',1):why('Heute steht Erholung auf dem Plan.')+otherValues
   return result('rest','Heute nicht auf Biegen und Brechen.',explanation,'Kein Zusatztraining. Nur locker bewegen, wenn es zum Plan passt und du dich gut fühlst.')

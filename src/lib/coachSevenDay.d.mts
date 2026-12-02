@@ -3,6 +3,7 @@ export type CoachDay={
  sport:string;approvable:boolean;decision?:'accepted'|'declined';
  selectedGroup?:{code:string;title:string;startTime:string|null;location:string|null;advice:'skip'|'easy'|'review';reason:string};
  recoveryMobility?:boolean;
+ recoverySupplement?:boolean;
  rhythm?:import('./trainingRhythm.mjs').RhythmEntry[];
  qualityIntent?:import('./trainingIntent.mjs').QualityIntent;
  qualityBlocked?:boolean;
