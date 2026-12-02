@@ -39,12 +39,12 @@ export function assessPlanActual(activity,allActivities,allPlans){
  if(!plans.length)return {status:'no-plan',reason:'Für diesen Lauf ist kein GARMIN_AI-Lauftraining am selben Tag gespeichert.',plan:null}
  if(plans.length>1)return {status:'ambiguous',reason:'Mehr als ein Lauftraining für diesen Tag gespeichert. Keine automatische Zuordnung.',plan:null}
  const plan=plans[0]
- const duration=expectedSeconds(plan)
- if(duration===null)return {status:'unsupported',reason:'Der gespeicherte Plan ist kein eindeutig zeitgesteuertes Coach-Workout.',plan:null}
  const sameDayRuns=allActivities.filter(a=>a&&typeof a.id==='string'&&
   RUN_SPORTS.has(a.sport)&&parseDate(a.date)===day)
  if(sameDayRuns.length!==1||sameDayRuns[0].id!==activity.id)
   return {status:'ambiguous',reason:'Mehrere Garmin-Läufe am selben Tag oder Aktivitätsliste unvollständig. Keine automatische Zuordnung.',plan:null}
+ const duration=expectedSeconds(plan)
+ if(duration===null)return {status:'unsupported',reason:'Der gespeicherte Plan ist kein eindeutig zeitgesteuertes Coach-Workout.',plan:null}
  const start=HM.exec(plan.archive_snapshot.startTime||'')
  const actualMinute=parseMinute(activity.date)
  if(!start||actualMinute===null)
