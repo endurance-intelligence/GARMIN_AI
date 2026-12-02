@@ -1,6 +1,7 @@
 import {collectSessionActivities} from './coachSessionBridge.mjs'
 import {compareIntervalTargets,intervalTargetVerdict} from './intervalTargetComparison.mjs'
 import {assessPlanActual} from './planActual.mjs'
+import {assignmentForActivity,manualPlanMatch,unclaimedPlans} from './sessionAssignment.mjs'
 import {normalizeGarminRpe} from './garminPerception.mjs'
 import {assessTrainingPurpose,measuredHrExposure} from './trainingPurposeAssessment.mjs'
 const low=new Set(['easy','long','return_easy','recovery'])
@@ -8,7 +9,7 @@ const finite=n=>typeof n==='number'&&Number.isFinite(n)
 const validDay=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T12:00:00Z'))&&new Date(s+'T12:00:00Z').toISOString().slice(0,10)===s
 const shift=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
 const day=a=>String(a.date||'').slice(0,10)
-export function recentEasyCandidates({today,boards,plans}={}){
+export function recentEasyCandidates({today,boards,plans,assignments}={}){
  if(!validDay(today)||!Array.isArray(boards)||!Array.isArray(plans))return []
  const unique=new Map()
  for(const b of boards)for(const a of b?.activities||[]){
@@ -18,7 +19,7 @@ export function recentEasyCandidates({today,boards,plans}={}){
  }
  const activities=[...unique.values()]
  return activities.filter(a=>day(a)>=shift(today,-2)&&day(a)<=today).flatMap(activity=>{
-  const match=assessPlanActual(activity,activities,plans)
+  const match=manualPlanMatch(activity,assignmentForActivity(assignments,activity))||assessPlanActual(activity,activities,unclaimedPlans(plans,assignments,activity))
   return match.status==='matched'&&low.has(match.plan.coachKind)?[{activity,match}]:[]
  }).sort((a,b)=>String(b.activity.date).localeCompare(String(a.activity.date)))
 }
@@ -46,12 +47,14 @@ export function compactPurposeExposure(activity,samples,upperBpm){
 }
 /** Select only recent unique published structured workouts. The full ordered
  * comparison below is the final linkage gate; no new fitness scoring. */
-export function recentStructuredCandidates({today,boards,plans}={}){
+export function recentStructuredCandidates({today,boards,plans,assignments}={}){
  const collected=collectSessionActivities({today,boards})
  if(!collected||!Array.isArray(plans))return []
  const {activities}=collected
  return activities.filter(a=>day(a)>=shift(today,-2)&&day(a)<=today).flatMap(activity=>{
-  const selected=plans.filter(p=>p?.training_date===day(activity)&&p.sport==='running'&&['pending','confirmed'].includes(p.state))
+  const manual=assignmentForActivity(assignments,activity)
+  if(manual){if(manual.target_snapshot.group.steps.filter(s=>s.kind==='run').length<2||low.has(manual.target_snapshot.coachKind))return [];return [{activity,planId:manual.source_id,revision:manual.source_revision,assignment:manual}]}
+  const selected=unclaimedPlans(plans,assignments,activity).filter(p=>p?.training_date===day(activity)&&p.sport==='running'&&['pending','confirmed'].includes(p.state))
   if(selected.length!==1||activities.filter(a=>day(a)===day(activity)).length!==1)return []
   const p=selected[0]
   if(p.archive_snapshot?.sourceKind==='coach'&&low.has(p.archive_snapshot.coachKind))return []
@@ -62,14 +65,14 @@ export function recentStructuredCandidates({today,boards,plans}={}){
 /** Reuse the same comparison on the current approved revision and activity.
  * Only repeated fast work intervals (not slower or unknown pace) support an
  * extra intensity warning. All other supported findings remain technique tips. */
-export function recentStructuredFeedback({today,boards,plans,evidence}={}){
- const candidates=recentStructuredCandidates({today,boards,plans})
+export function recentStructuredFeedback({today,boards,plans,evidence,assignments}={}){
+ const candidates=recentStructuredCandidates({today,boards,plans,assignments})
  const activities=collectSessionActivities({today,boards})?.activities??[]
  const findings=[]
- for(const {activity,planId,revision} of candidates){
-  const matches=Array.isArray(evidence)?evidence.filter(x=>x?.source==='fit-published-steps'&&x.activityId===activity.id&&x.planId===planId&&x.revision===revision):[]
+ for(const {activity,planId,revision,assignment} of candidates){
+  const matches=Array.isArray(evidence)?evidence.filter(x=>x?.source===(assignment?'fit-assigned-steps':'fit-published-steps')&&x.activityId===activity.id&&x.planId===planId&&x.revision===revision&&(!assignment||x.assignmentUpdatedAt===assignment.updated_at)):[]
   if(matches.length!==1||!Array.isArray(matches[0].orderedLaps))continue
-  const comparison=compareIntervalTargets({activity,activities,plans,review:{activityId:activity.id,orderedLaps:matches[0].orderedLaps}})
+  const comparison=compareIntervalTargets({activity,activities,plans,assignments,review:{activityId:activity.id,orderedLaps:matches[0].orderedLaps}})
   const ordered=comparison.ordered
   if(comparison.status!=='plausible'||ordered?.status!=='plausible')continue
   const verdict=intervalTargetVerdict(comparison)
@@ -82,14 +85,14 @@ export function recentStructuredFeedback({today,boards,plans,evidence}={}){
  }
  return findings.sort((a,b)=>b.date.localeCompare(a.date))
 }
-export function recentPurposeFeedback({today,boards,plans,evidence}={}){
- const rows=recentEasyCandidates({today,boards,plans})
+export function recentPurposeFeedback({today,boards,plans,evidence,assignments}={}){
+ const rows=recentEasyCandidates({today,boards,plans,assignments})
  const findings=rows.flatMap(({activity,match})=>{
   const x=Array.isArray(evidence)?evidence.find(e=>e?.activityId===activity.id&&e.source==='garmin-historical'&&finite(e.upperBpm)&&e.upperBpm>=70&&e.upperBpm<=220&&finite(e.aboveShare)&&e.aboveShare>=0&&e.aboveShare<=100&&finite(e.validSeconds)&&finite(e.aboveSeconds)&&e.aboveSeconds>=0&&e.aboveSeconds<=e.validSeconds&&Math.abs(e.aboveSeconds/e.validSeconds*100-e.aboveShare)<.1&&e.coverage>=.75&&finite(activity.durationS)&&e.validSeconds>=activity.durationS*.7&&e.validSeconds<=activity.durationS*1.25):null
   const assessed=assessTrainingPurpose({activity,match,rpe:normalizeGarminRpe(activity.rpeRaw),hrExposure:x||null})
   return assessed?.mode==='caution'?[{activityId:activity.id,date:day(activity),kind:assessed.kind,reason:assessed.recommendation,until:shift(day(activity),2),objective:!!x&&x.aboveShare>=40&&x.aboveSeconds>=600}]:[]
  })
- const structured=recentStructuredFeedback({today,boards,plans,evidence})
+ const structured=recentStructuredFeedback({today,boards,plans,evidence,assignments})
  const merged=[...findings,...structured.filter(f=>f.caution)].sort((a,b)=>b.date.localeCompare(a.date))
  return {active:merged.length>0,findings:merged,latest:merged[0]||null,structured}
 }
