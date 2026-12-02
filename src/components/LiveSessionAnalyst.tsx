@@ -81,12 +81,13 @@ function IntervalTargetReview({comparison:c}:{comparison:IntervalTargetCompariso
  return <section className="lsa-interval-targets" aria-label="Soll-Ist-Vergleich der Belastungsintervalle">
   <div className="cr-label">SOLL / IST · {c.group}</div><h4>{c.observed} / {c.expected} Belastungen</h4>
   <p>{c.planTitle}</p>
-  <div className="lsa-target-rows">{c.rows.map(row=><div className="lsa-target-row" key={row.repeat}>
+  <details className="p10-target-details"><summary>Belastungen im Detail · {c.rows.length} Wiederholungen</summary><div className="lsa-target-rows">{c.rows.map(row=><div className="lsa-target-row" key={row.repeat}>
    <div><strong>L{row.repeat} · {row.targetDistance===null?'nach Zeit':row.targetDistance+' m'}</strong><small>Ist {Math.round(row.actualDistance)} m · {intervalPace(row.actualDuration)} min</small></div>
    <div><small>Soll / Ist (min/km)</small><strong>{row.targetLow!=null&&row.targetHigh!=null?intervalPace(row.targetLow)+'–'+intervalPace(row.targetHigh):intervalPace(row.targetPace)} / {intervalPace(row.actualPace)}</strong></div>
    <div><span className={'lsa-target-status '+row.status}>{labels[row.status]}</span><small>{row.avgHr===null?'HF –':Math.round(row.avgHr)+' bpm'}</small></div>
   </div>)}</div>
   <small>{c.reason} {c.ordered?.status==='plausible'?'Veröffentlichte Zielbereiche; Bergabschnitte ohne flache Pace-Note.':'Vergleichsband ±3 %, mindestens 3 s/km. Ein-/Auslaufen sowie Trab-/Trinkpausen nicht in der Intervallnote.'}</small>
+  </details>
   {c.ordered&&<OrderedStepDetails comparison={c.ordered}/>}
  </section>
 }
@@ -120,6 +121,7 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
  const context=buildSessionContext(activity,list,terrain,Number.isFinite(number)&&number>=-80&&number<=65?number:weather,{match:planActual,review:purposeReview,samples,zoneReference:zoneSummary?.reference??null,intervalComparison})
  return <article className={"cr-card lsa-coach-review lsa-coach-"+context.mode} aria-label="Persönliches Coach-Fazit">
   <div className="lsa-coach-hero"><div className="lsa-coach-copy"><div className="cr-label">DEIN COACH · TRAININGSBEWERTUNG</div><span className="lsa-coach-mode">{context.modeLabel}</span><h3>{context.verdict}</h3>{context.recommendation&&<p>{context.recommendation}</p>}<small>Einordnung der verfügbaren Daten, keine medizinische Trainingsfreigabe.</small></div><CoachAvatar mood={context.mood}/></div>
+  <div className="lsa-next-step"><Icon name="arrow-up-right"/><div><div className="cr-label">DEIN NÄCHSTER SCHRITT</div><h4>{context.mode==='caution'?'Regeneration und Belastung bewusst steuern':'So geht es weiter'}</h4><p>{context.next}</p></div></div>
   {context.purpose?.kind==='intervals'&&<IntervalTargetReview comparison={intervalComparison}/>}
   <div className="lsa-evidence-head"><div><div className="cr-label">BEWERTUNGSGRUNDLAGEN</div><h4>Was meine Bewertung beeinflusst</h4></div><Icon name="layout-dashboard"/></div>
   <div className="p10-context-strip" aria-label="Strecke und historisches Trainingswetter">
@@ -131,13 +133,13 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
    <div className="lsa-evidence-label"><Icon name={f.icon}/><span>{f.label}</span></div>
    <div className="lsa-evidence-value">{f.value} <small>{f.unit}</small></div>
    <strong>{f.key==='hr'&&zoneSummary?zoneSummary.lowShare.toLocaleString('de-DE',{maximumFractionDigits:1})+' % in Intervals Z1 + Z2':f.status}</strong>
-   <p>{f.key==='hr'&&zoneSummary?'Anteil von '+zoneSummary.valid.toLocaleString('de-DE')+' gültigen HF-Messpunkten nach den aktuell verfügbaren Intervals-Grenzen. Kein Nachweis für LT1 oder vollständige Erholung.':f.detail}</p>
+   <details className="p10-factor-details"><summary>Einordnung</summary><p>{f.key==='hr'&&zoneSummary?'Anteil von '+zoneSummary.valid.toLocaleString('de-DE')+' gültigen HF-Messpunkten nach den aktuell verfügbaren Intervals-Grenzen. Kein Nachweis für LT1 oder vollständige Erholung.':f.detail}</p></details>
   </div>)}</div>
   <div className="lsa-evidence-pace"><Icon name="activity"/><span>{context.purpose?.kind==='intervals'?'Gesamtpace · nur Kontext':'Durchschnittspace'}</span><strong>{context.paceText} {context.paceText!=='–'?'min/km':''}</strong></div>
   {weatherPending||matchedPending?<small>Historische Kontextdaten werden geprüft …</small>:!weather&&matchedContext?.weatherTemperatureC==null&&<small>Historisches Wetter nicht verfügbar.</small>}
   {!weather&&<details className="p10-data-details"><summary>Gefühlte Temperatur ergänzen (optional)</summary><label className="lsa-picker">Eigene Angabe · nur für diese Ansicht<input type="number" min={-80} max={65} step="1" value={felt} placeholder="z. B. -6" onChange={e=>setFelt(e.target.value)}/></label></details>}
   <details className="lsa-coach-evidence"><summary>FIT-Abschnitte und Hauptziel · ergänzende Messdaten</summary><CoachEvidenceSummary active={active} mode="training" activityId={activity.id} embedded onReview={setPurposeReview}/></details>
-  <div className="lsa-next-step"><Icon name="arrow-up-right"/><div><div className="cr-label">DEIN NÄCHSTER SCHRITT</div><h4>{context.mode==='caution'?'Regeneration und Belastung bewusst steuern':'So geht es weiter'}</h4><p>{context.next}</p></div></div>
+
  </article>
 }
 
