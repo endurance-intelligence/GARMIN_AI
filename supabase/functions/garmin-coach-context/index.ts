@@ -3,6 +3,9 @@
  * No actions here create, approve or publish a training workout.
  */
 import {createClient} from 'npm:@supabase/supabase-js@2'
+import {readArchiveCoachInput} from '../_shared/coach-archive-reader.ts'
+import {buildSevenDayCoach,coachMonday} from '../../../src/lib/coachSevenDay.mjs'
+import {resolveOverrideTargets,overrideChoiceValid} from '../../../src/lib/coachUnitOverride.mjs'
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
 function key(kind:'public'|'secret'){
@@ -100,6 +103,26 @@ Deno.serve(async req=>{
   try{input=JSON.parse(raw)}catch{return respond(422,{error:'Ungültiges JSON'},h)}
   if(!input||typeof input!=='object'||Array.isArray(input))
    return respond(422,{error:'Ungültige Anfrage'},h)
+  if(input.action==='set_unit_override'){
+   const date=input.date,unitKey=input.unitKey,choice=input.choice
+   if(!day(date)||date<today||date>plusDays(today,13)||typeof unitKey!=='string'||unitKey.length<1||unitKey.length>500||!overrideChoiceValid(choice)||input.confirm!==true)
+    return respond(422,{error:'Ungültige Einheitenentscheidung oder Bestätigung fehlt'},h)
+   // Resolve the target against fresh canonical data, not a browser-supplied
+   // plan or identity. No training-plan or external workout writes here.
+   const snapshot=await readArchiveCoachInput(db,user.id,today,coachMonday(date))
+   const plan=buildSevenDayCoach({...snapshot,today,startDate:coachMonday(date)})
+   const target=resolveOverrideTargets({plan,snapshot,date}).find(t=>t.key===unitKey)
+   if(!target)return respond(409,{error:'Die Einheit hat sich geändert. Bitte neu laden und erneut entscheiden.'},h)
+   const table=db.from('garmin_coach_unit_overrides')
+   const saved=choice==='open'?
+    await table.delete().eq('user_id',user.id).eq('training_date',date).eq('unit_key',unitKey):
+    await table.upsert({user_id:user.id,training_date:date,unit_key:unitKey,choice,updated_at:new Date().toISOString()},{onConflict:'user_id,training_date,unit_key'})
+   if(saved.error)return respond(503,{error:'Einheitenentscheidung nicht gespeichert'},h)
+   const readback=await db.from('garmin_coach_unit_overrides').select('training_date,unit_key,choice,updated_at').eq('user_id',user.id).eq('training_date',date).eq('unit_key',unitKey).maybeSingle()
+   if(readback.error||(choice==='open'?readback.data!==null:readback.data?.choice!==choice))
+    return respond(409,{error:'Entscheidung nicht eindeutig bestätigt. Bitte aktualisieren.'},h)
+   return respond(200,{saved:true,unitOverride:readback.data,garminChanged:false,intervalsChanged:false},h)
+  }
   if(input.action==='start_illness'||input.action==='update_illness'){
    const updating=input.action==='update_illness'
    if(updating&&row.illness_state!=='sick')
