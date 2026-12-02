@@ -90,6 +90,23 @@ export function relativeActivityRoute(streams){
  if(paths.reduce((n,p)=>n+p.length,0)>330)return null
  return {paths}
 }
+/** Explicit owner-requested map geometry. Invalid points split paths; cap
+ * resolution and preserve segment endpoints. Never send this on legacy reads. */
+export function geographicActivityRoute(streams){
+ if(!relativeActivityRoute(streams))return null
+ const s=streams.find(x=>x?.type==='latlng'),paths=[]
+ let segment=[]
+ const flush=()=>{if(segment.length>=2)paths.push(segment);segment=[]}
+ for(let i=0;i<s.data.length;i++){
+  const a=s.data[i],b=s.data2[i]
+  if(typeof a!=='number'||typeof b!=='number'||!Number.isFinite(a)||!Number.isFinite(b)||Math.abs(a)>85.05112878||Math.abs(b)>180||a===0&&b===0){flush();continue}
+  segment.push([a,b])
+ }
+ flush()
+ const count=paths.reduce((n,p)=>n+p.length,0),stride=Math.max(1,Math.ceil(count/200))
+ const sampled=paths.map(p=>p.filter((_,i)=>i===0||i===p.length-1||i%stride===0))
+ return sampled.length&&sampled.length<=64&&sampled.reduce((n,p)=>n+p.length,0)<=330?{paths:sampled}:null
+}
 export function activityEvidence(match,detail){
  if(!match)return null
  const raw=detail&&typeof detail==='object'?detail:match
