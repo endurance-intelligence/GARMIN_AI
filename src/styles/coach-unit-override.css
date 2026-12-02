@@ -1,0 +1,13 @@
+.cuo-card{margin:12px 0;padding:14px;border:1px solid rgba(151,168,204,.25);border-radius:16px;min-width:0;background:rgba(127,151,192,.06)}
+.cuo-card header{display:flex;align-items:center;gap:12px}
+.cuo-card h4{margin:0;font-size:1.05rem!important;letter-spacing:normal!important;line-height:1.3!important}
+.cuo-card p{margin:5px 0;font-size:.82rem;line-height:1.45}
+.cuo-unit{display:grid;gap:8px;min-width:0;border-top:1px solid rgba(151,168,204,.2);padding:12px 0}
+.cuo-unit>strong,.cuo-unit p{overflow-wrap:break-word}
+.cuo-unit summary{cursor:pointer;font-size:.8rem}
+.cuo-buttons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.cuo-card .cuo-buttons button{font:inherit;font-size:.77rem;line-height:1.35;min-height:44px;padding:8px;border:1px solid rgba(151,168,204,.35);border-radius:9px;background:transparent;color:inherit;white-space:normal;overflow-wrap:normal}
+.cuo-card .cuo-buttons button[aria-pressed=true]{border-color:#9cce8b;background:rgba(156,206,139,.14);opacity:1}
+.cuo-card .cuo-reset{justify-self:start;min-height:40px;padding:6px 10px;font-size:.75rem}
+.cuo-card>small{display:block;font-size:.75rem;line-height:1.5;opacity:.82}
+@media(max-width:480px){.cuo-buttons{grid-template-columns:1fr}.cuo-card{padding:10px}}
