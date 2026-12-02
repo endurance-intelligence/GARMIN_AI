@@ -11,7 +11,7 @@ import type {QuickCoachAction,QuickDecisionChoice} from '../lib/calendarQuickAcc
 import {TrainingQualityMark} from './TrainingQualityMark'
 import {savedQualityIntent} from '../lib/trainingIntent.mjs'
 import {reconcileActualRows,sportGroup} from '../lib/trainingHistory.mjs'
-import {trainingFocusLabel} from '../lib/trainingFocusLabel'
+import {trainingFocusLabel,plannedTrainingFocus} from '../lib/trainingFocusLabel'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
 
 export type CalendarActivity={activity_id:string;activity_name:string|null;start_time_local:string;
@@ -159,7 +159,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,co
          <span className="hwb-card-label">◌ GARMIN_AI / {plan.state==='draft'?'ENTWURF':'GEPLANT'}</span>
          <strong>{plan.title}</strong>
          {day>=today&&<TrainingQualityMark compact intent={savedQualityIntent(plan)} blocked={dayIntent?.qualityBlocked}/>}
-         <small>{trainingFocusLabel({kind:plan.session_type})}</small>
+         <small>{plannedTrainingFocus(plan,dayIntent?.qualityBlocked)}</small>
         </button>)}
         {coach&&<div key={'coach-'+day} className="hwb-coach-stack"><button type="button" onClick={()=>onSelect(day)}
          className={'hwb-card is-coach'+(coach.kind==='race'?' is-race':coach.approvable?' is-coach-offer':' is-coach-info')+(coach.decision==='declined'?' is-rejected':'')}>
