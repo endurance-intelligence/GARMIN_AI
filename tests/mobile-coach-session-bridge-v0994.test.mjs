@@ -84,7 +84,7 @@ test('Coach displays recent Garmin sessions and deep-links exact activity throug
  const training=read('src/pages/TrainingPage.tsx')
  const analyst=read('src/components/LiveSessionAnalyst.tsx')
  const css=read('src/styles/coach-session-bridge.css')
- assert.match(pure,/assessPlanActual\(activity,activities,plans\)/)
+ assert.match(pure,/manualPlanMatch\(activity,assignmentForActivity\(assignments,activity\)\)\|\|assessPlanActual\(activity,activities,unclaimedPlans\(plans,assignments,activity\)\)/)
  assert.match(pure,/normalizeGarminRpe\(row\.rpe_raw\)/)
  assert.match(bridge,/onOpenSession\(item\.id\)/)
  assert.match(bridge,/Keine automatische Trainingsbewertung, Planänderung/)
