@@ -1,19 +1,17 @@
 import type {CSSProperties} from 'react'
 import type {CoachMood} from '../lib/coachPersonality.mjs'
-import {exerciseComicUrl} from './ExerciseComic'
 import '../styles/coach-avatar.css'
 
-// Use the actual approved raster artwork, never a reconstructed face.
-// The original 840 x 1050 illustration is displayed in a bounded portrait
-// window. Mood is textual until genuinely approved dedicated artwork exists.
+// Dedicated original Coach artwork, based on the Stabi comic character.
+// Nine individually illustrated portraits; a local 3×3 atlas, not exercise crops.
 const portraits={
- friendly:{label:'Offen für deine Fragen',asset:'single-leg-balance',x:284,y:274,w:168,h:181},
- neutral:{label:'Aufmerksam',asset:'single-leg-balance',x:284,y:274,w:168,h:181},
- firm:{label:'Sachlich besorgt',asset:'bodyweight-squat',x:224,y:290,w:190,h:205},
- supportive:{label:'An deiner Seite',asset:'single-leg-balance',x:284,y:274,w:168,h:181},
- focused:{label:'Fokussiert',asset:'bodyweight-squat',x:224,y:290,w:190,h:205},
- reflective:{label:'Nachdenklich',asset:'bodyweight-squat',x:224,y:290,w:190,h:205},
- celebrate:{label:'Stark umgesetzt',asset:'side-plank',x:23,y:391,w:187,h:201}
+ friendly:{label:'Offen für deine Fragen',cell:0},
+ neutral:{label:'Aufmerksam',cell:1},
+ firm:{label:'Sachlich besorgt',cell:2},
+ supportive:{label:'An deiner Seite',cell:3},
+ focused:{label:'Fokussiert',cell:4},
+ reflective:{label:'Nachdenklich',cell:5},
+ celebrate:{label:'Stark umgesetzt',cell:6}
 } as const
 const roles={
  training:{label:'Training',accent:'#8ecaf4'},
@@ -21,14 +19,16 @@ const roles={
  health:{label:'Erholung & Gesundheit',accent:'#a8e6c0'}
 } as const
 export type CoachAvatarRole=keyof typeof roles
+const base=import.meta.env.BASE_URL.endsWith('/')?import.meta.env.BASE_URL:import.meta.env.BASE_URL+'/'
+const url=base+'coach/coach-moods.webp'
 export function CoachAvatar({mood='neutral',small=false,health=false,role}:{mood?:CoachMood;small?:boolean;health?:boolean;role?:CoachAvatarRole}){
  const e=portraits[mood]||portraits.neutral
  const mode=health?'health':role||(mood==='celebrate'?'motivation':'training'),r=roles[mode]
- const url=exerciseComicUrl(e.asset)
- const style={width:(840/e.w*100)+'%',height:'auto',left:(-e.x/e.w*100)+'%',top:(-e.y/e.h*100)+'%'} as CSSProperties
+ const cell=mode==='health'?(mood==='firm'||mood==='reflective'?8:7):e.cell
+ const style={width:'300%',height:'auto',left:(-(cell%3)*100)+'%',top:(-Math.floor(cell/3)*100)+'%'} as CSSProperties
  return <div className={'coach-avatar mood-'+mood+' role-'+mode+(small?' is-small':'')} role="img" aria-label={'Coach · '+r.label+' · '+e.label}>
-  <div className="p10-original-portrait" style={{aspectRatio:e.w+'/'+e.h,borderColor:r.accent}} data-original-comic={e.asset} data-coach-portrait={mood}>
-   {url&&<img src={url} alt="" style={style} decoding="async"/>}
+  <div className="p10-coach-portrait" style={{aspectRatio:'1',borderColor:r.accent}} data-portrait-cell={cell} data-coach-portrait={mood}>
+   <img src={url} alt="" style={style} decoding="async"/>
   </div>{!small&&<span>{r.label}</span>}
  </div>
 }
