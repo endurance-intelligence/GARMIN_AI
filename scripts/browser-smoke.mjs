@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
-import {readFileSync} from 'node:fs'
+import {readFileSync,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {instanceStoragePrefix,PRIMARY_URL} from './validate-public-config.mjs'
 import {buildCoachStructuredSnapshot,coachWorkoutAllowed} from '../supabase/functions/_shared/coach-structured-workout.mjs'
@@ -30,6 +30,22 @@ const activities=['fixture-a','fixture-b'].map((id,i)=>({id,name:'Fixture Run '+
 const librarySource={id:'00000000-0000-4000-8000-000000000031',number:1,sourceImage:'images/fixture.png',sourceImageSha256:'a'.repeat(64),sourceKind:'orc_reference',category:'Fixture',reviewRequired:true,sourceNotes:'Original prüfen',individualRule:{},workout:{version:1,title:'Bibliothek Fixture 1000 m',trainer:'Fixture',sourceLabel:'Fixture',warmup:{distanceMeters:2000,durationSeconds:null,notes:'Einlaufen'},cooldown:{distanceMeters:null,durationSeconds:null,notes:'Auslaufen'},groups:['Wolf','Tiger'].map((name,i)=>({name,notes:'Fixture',steps:[{kind:'run',distanceMeters:1000,durationSeconds:null,paceSecondsPerKm:275+i*20,notes:''},{kind:'recovery',distanceMeters:200,durationSeconds:null,paceSecondsPerKm:300+i*20,notes:''}]}))}}
 const fixtureArchiveId='00000000-0000-4000-8000-000000000032'
 const browser=await chromium.launch({headless:true})
+// Only isolated synthetic browser fixtures are captured; never real accounts or data.
+const visualDir=process.env.SMOKE_VISUAL_DIR
+async function visual(page,name){
+ if(!visualDir)return
+ const dir=join(visualDir,secondary?'secondary':'primary')
+ mkdirSync(dir,{recursive:true})
+ const initial=page.viewportSize()
+ try{
+  for(const size of [{width:390,height:844},{width:1440,height:1000}]){
+   await page.setViewportSize(size)
+   await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].filter(img=>img.complete).map(img=>img.decode().catch(()=>{})))})
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'visual acceptance overflow '+name+' '+size.width)
+   await page.screenshot({path:join(dir,name+'-'+size.width+'.png'),fullPage:true,animations:'disabled'})
+  }
+ }finally{if(initial)await page.setViewportSize(initial)}
+}
 async function context(mode,width,height,flow=null){
  const ctx=await browser.newContext({viewport:{width,height},serviceWorkers:'block'})
  // No authenticated network request ever leaves this browser: all non-local
@@ -322,6 +338,8 @@ try{
  assert.equal(await healthSummary.locator('details > p').first().innerText(),recoveryAdvice,'same recovery advice across pages')
  assert.equal(await morning.page.locator('.page.active .co-recovery-insight').count(),0,'no duplicate full coaching card')
  assert.ok(await morning.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Health is responsive on mobile')
+ await healthSummary.locator('summary').click()
+ await visual(morning.page,'health-complete')
  await morning.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
  await morning.page.getByRole('button',{name:'Coach fragen',exact:true}).click()
  const askDialog=morning.page.getByRole('dialog',{name:'Coach fragen'})
@@ -335,6 +353,8 @@ try{
  const tomorrowCard=morning.page.getByRole('region',{name:'Ausblick auf morgen'})
  await tomorrowCard.waitFor()
  assert.equal(await tomorrowCard.locator('p').count(),0,'tomorrow is a compact agenda, not a planner essay')
+ await visual(morning.page,'coach')
+ if(visualDir)await tomorrowCard.screenshot({path:join(visualDir,secondary?'secondary':'primary','coach-tomorrow.png'),animations:'disabled'})
  await morning.page.getByRole('button',{name:'Woche besprechen'}).click()
  const weekDialog=morning.page.getByRole('dialog',{name:'Dein Wochenstart'})
  await weekDialog.getByText('Was haben wir gemacht?').waitFor()
@@ -361,6 +381,7 @@ try{
  await advanced.waitFor()
  assert.equal(await advanced.getAttribute('aria-expanded'),'false','advanced analysis is opt-in')
  assert.equal(await fitBrowser.page.locator('.sv-wrap').count(),0)
+ await visual(fitBrowser.page,'session-analysis')
  const stepDetails=fitBrowser.page.locator('.lsa-ordered-steps')
  await stepDetails.locator('summary').waitFor()
  await stepDetails.locator('summary').click()
@@ -369,6 +390,7 @@ try{
  await stepDetails.getByText('5:20–5:25 min/km',{exact:true}).waitFor()
  await stepDetails.getByText('0:40 / 1:30 Min.',{exact:true}).waitFor()
  await stepDetails.getByText('Aufstieg 18 m · Abstieg 0 m',{exact:true}).waitFor()
+ await visual(fitBrowser.page,'session-fit-details')
  assert.deepEqual(fitFlow.writes,[])
  assert.deepEqual(fitBrowser.errors,[])
  assert.ok(await fitBrowser.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'full FIT detail is usable on mobile')
@@ -459,10 +481,12 @@ try{
  await monthPanel.getByRole('button',{name:'Heute',exact:true}).click()
  for(const width of [320,390,820,1440]){await flowPage.setViewportSize({width,height:844});assert.ok(await flowPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'month grid fits '+width)}
  await flowPage.setViewportSize({width:390,height:844})
+ await visual(flowPage,'calendar-month')
  await flowPage.getByRole('button',{name:'Woche',exact:true}).click()
  assert.deepEqual(flow.writes,[],'month navigation never saves or publishes a workout')
  const accept=flowPage.getByRole('group',{name:'Entscheidung '+dayLabel,exact:true}).getByRole('button',{name:/^Annehmen/})
  await accept.waitFor()
+ await visual(flowPage,'calendar-week')
  assert.deepEqual(flow.writes,[],'no implicit draft, approval or publish')
  await accept.click()
  await flowPage.getByRole('button',{name:'Training freigeben',exact:true}).waitFor()
@@ -529,6 +553,17 @@ try{
 
  const libraryFlow={snapshot,plan:null,writes:[],library:true,savedArchive:{id:'00000000-0000-4000-8000-000000000099',title:librarySource.workout.title,workout:{...librarySource.workout,groups:[librarySource.workout.groups[0]]},coach_name:'Fixture',source_label:'Fixture',source_kind:'orc_reference',source_image_sha256:librarySource.sourceImageSha256,created_at:'2026-11-16T11:00:00Z'}}
  const library=await context('owner',390,844,libraryFlow)
+ if(visualDir){
+  await library.page.locator('.footmobile').getByRole('button',{name:'Bibliothek',exact:true}).click()
+  await library.page.getByRole('button',{name:'Stabi & Mobility',exact:true}).waitFor()
+  await visual(library.page,'library-strength-reference')
+  await library.page.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
+  await library.page.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m/}).waitFor()
+  await visual(library.page,'library-running')
+  await library.page.locator('.footmobile').getByRole('button',{name:'Mehr',exact:true}).click()
+  await library.page.getByRole('button',{name:/Equipment/}).waitFor()
+  await visual(library.page,'more-navigation')
+ }
  await library.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  await library.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
  await library.page.getByRole('button',{name:'Aus Bibliothek auswählen',exact:false}).click()
