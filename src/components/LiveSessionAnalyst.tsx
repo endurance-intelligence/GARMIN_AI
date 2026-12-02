@@ -126,7 +126,7 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
  const intervalComparison=useMemo(()=>compareIntervalTargets({activity,activities:list,plans:planEntries,review:purposeReview}),[activity,list,planEntries,purposeReview])
  const context=buildSessionContext(activity,list,terrain,Number.isFinite(number)&&number>=-80&&number<=65?number:weather,{match:planActual,review:purposeReview,samples,zoneReference:zoneSummary?.reference??null,intervalComparison})
  return <article className={"cr-card lsa-coach-review lsa-coach-"+context.mode} aria-label="Persönliches Coach-Fazit">
-  <div className="lsa-coach-hero"><div className="lsa-coach-copy"><div className="cr-label">DEIN COACH · TRAININGSBEWERTUNG</div><span className="lsa-coach-mode">{context.modeLabel}</span><h3>{context.verdict}</h3>{context.recommendation&&<p>{context.recommendation}</p>}<small>Einordnung der verfügbaren Daten, keine medizinische Trainingsfreigabe.</small></div><CoachAvatar mood={context.mood}/></div>
+  <div className="lsa-coach-hero"><div className="lsa-coach-copy"><div className="cr-label">DEIN COACH · TRAININGSBEWERTUNG</div><span className="lsa-coach-mode">{context.modeLabel}</span><h3>{context.verdict}</h3>{context.recommendation&&<details className="p10-recommendation-detail" open={context.mode==='caution'||undefined}><summary>Warum diese Bewertung?</summary><p>{context.recommendation}</p></details>}<small>Einordnung der verfügbaren Daten, keine medizinische Trainingsfreigabe.</small></div><CoachAvatar mood={context.mood}/></div>
   <div className="lsa-next-step"><Icon name="arrow-up-right"/><div><div className="cr-label">DEIN NÄCHSTER SCHRITT</div><h4>{context.mode==='caution'?'Regeneration und Belastung bewusst steuern':'So geht es weiter'}</h4><p>{context.next}</p></div></div>
   {context.purpose?.kind==='intervals'&&<IntervalTargetReview comparison={intervalComparison}/>}
   <div className="lsa-evidence-head"><div><div className="cr-label">BEWERTUNGSGRUNDLAGEN</div><h4>Was meine Bewertung beeinflusst</h4></div><Icon name="layout-dashboard"/></div>
@@ -140,12 +140,12 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
    {typeof matchedContext?.weatherTemperatureC==='number'&&Number.isFinite(matchedContext.weatherTemperatureC)&&<div><small>Historische Temperatur</small><strong>{matchedContext.weatherTemperatureC.toLocaleString('de-DE')} °C</strong><small>Intervals.icu · zugeordnet</small></div>}
    {typeof matchedContext?.weatherWindMps==='number'&&Number.isFinite(matchedContext.weatherWindMps)&&<div><small>Historischer Wind</small><strong>{Math.round(matchedContext.weatherWindMps*3.6)} km/h</strong><small>Intervals.icu · zugeordnet</small></div>}
   </div>
-  <div className="lsa-evidence-grid">{context.cards.filter(f=>f.key!=='weather'||f.value!=='–').filter(f=>f.key!=='terrain'||f.value!=='–').map(f=><div className={'lsa-evidence-card tone-'+f.tone} key={f.key}>
+  <details className="p10-evidence-details"><summary>Messwerte &amp; ausführliche Einordnung</summary><div className="lsa-evidence-grid">{context.cards.filter(f=>f.key!=='weather'||f.value!=='–').filter(f=>f.key!=='terrain'||f.value!=='–').map(f=><div className={'lsa-evidence-card tone-'+f.tone} key={f.key}>
    <div className="lsa-evidence-label"><Icon name={f.icon}/><span>{f.label}</span></div>
    <div className="lsa-evidence-value">{f.value} <small>{f.unit}</small></div>
    <strong>{f.key==='hr'&&zoneSummary?zoneSummary.lowShare.toLocaleString('de-DE',{maximumFractionDigits:1})+' % in Intervals Z1 + Z2':f.status}</strong>
    <details className="p10-factor-details"><summary>Einordnung</summary><p>{f.key==='hr'&&zoneSummary?'Anteil von '+zoneSummary.valid.toLocaleString('de-DE')+' gültigen HF-Messpunkten nach den aktuell verfügbaren Intervals-Grenzen. Kein Nachweis für LT1 oder vollständige Erholung.':f.detail}</p></details>
-  </div>)}</div>
+  </div>)}</div></details>
   <div className="lsa-evidence-pace"><Icon name="activity"/><span>{context.purpose?.kind==='intervals'?'Gesamtpace · nur Kontext':'Durchschnittspace'}</span><strong>{context.paceText} {context.paceText!=='–'?'min/km':''}</strong></div>
   {weatherPending||matchedPending?<small>Historische Kontextdaten werden geprüft …</small>:!weather&&matchedContext?.weatherTemperatureC==null&&<small>Historisches Wetter nicht verfügbar.</small>}
   {!routePreview&&!matchedPending&&<small className="p10-route-unavailable">Streckenverlauf nicht verfügbar.</small>}
