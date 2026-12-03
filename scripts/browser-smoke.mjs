@@ -95,6 +95,7 @@ async function context(mode,width,height,flow=null){
     return send(200,{...flow.cycle,saved:true})
    }
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
+   if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET'&&u.searchParams.get('assignment')==='1')return send(200,{assignments:[],options:flow.plan?[{source:'plan',id:flow.plan.id,title:flow.plan.title,revision:flow.plan.revision,groups:[flow.plan.archive_snapshot.group],warmup:flow.plan.archive_snapshot.warmup,cooldown:flow.plan.archive_snapshot.cooldown}]:[],activity:flow.sessionFixture.activity})
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
    if(flow.sessionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'){
     const streams=[{type:'latlng',data:[10,10.002,10.003,10.001,10],data2:[20,20.002,20.003,20.004,20]}]
@@ -385,10 +386,10 @@ try{
   const start=fitClock;fitClock+=elapsedS*1000
   return {index:i+1,intensity,distanceM,movingS,elapsedS,start,end:fitClock,avgSpeed:distanceM/movingS,avgHr:145,ascentM:i===3?18:null,descentM:i===3?0:null}
  })
- const fitActivity={id:'fixture-ordered',date:fitDay+' 19:00:00',sport:'track_running',name:'Fixture Berg und Float',distanceM:fitParts.reduce((s,p)=>s+p[1],0),durationS:fitParts.reduce((s,p)=>s+p[2],0),avgHr:145,rpeRaw:40,detailStatus:'complete',hrSamples:0,laps:9}
+ const fitActivity={id:'12345678901',date:fitDay+' 19:00:00',sport:'track_running',name:'Fixture Berg und Float',distanceM:fitParts.reduce((s,p)=>s+p[1],0),durationS:fitParts.reduce((s,p)=>s+p[2],0),avgHr:145,rpeRaw:40,detailStatus:'complete',hrSamples:0,laps:9}
  const runFit=(distanceMeters,paceSecondsPerKm,notes='')=>({kind:'run',endMode:'distance',distanceMeters,durationSeconds:null,paceSecondsPerKm,notes})
  const pauseFit=(distanceMeters,notes,extra={})=>({kind:'recovery',endMode:'lap',distanceMeters,durationSeconds:null,paceSecondsPerKm:null,notes,...extra})
- const fitPlan={id:'fixture-fit-plan',title:'Fixture Intervallplan',training_date:fitDay,sport:'running',state:'confirmed',revision:4,intervals_published_revision:4,intervals_sync_status:'confirmed',intervals_event_id:17,archive_snapshot:{startTime:'19:00',warmup:{},cooldown:{},group:{name:'Fixture',notes:'',steps:[
+ const fitPlan={id:'00000000-0000-4000-8000-000000000087',title:'Fixture Intervallplan',training_date:fitDay,sport:'running',state:'confirmed',revision:4,intervals_published_revision:4,intervals_sync_status:'confirmed',intervals_event_id:17,archive_snapshot:{startTime:'19:00',warmup:{},cooldown:{},group:{name:'Fixture',notes:'',steps:[
   runFit(400,300),pauseFit(400,'Float-Bereich 5:20–5:25 min/km; gewählt 5:23 min/km (+ 23 s/km). Exportbereich.',{paceSecondsPerKm:323}),runFit(200,null,'Bergauf, Zielzeit 60 s'),pauseFit(200,'Locker bergab zum Start'),pauseFit(null,'Trinkpause',{durationSeconds:60}),pauseFit(200,'Satzpause'),runFit(1000,300,'Schwelle')]}}}
  const fitFlow={snapshot,plan:fitPlan,writes:[],sessionFixture:{activity:fitActivity,detail:{activity:fitActivity,details:{status:'complete',hrSampleCount:0,lapCount:9,samples:[],fetchedAt:null}},review:{activityId:fitActivity.id,type:'intervals',quality:'fit-intervals',orderedLaps,intervals:[],positive:'Fixture',attention:'Fixture',goal:'Fixture'}}}
  const fitBrowser=await context('owner',390,844,fitFlow)
@@ -413,7 +414,27 @@ try{
  await privateMap.getByRole('button',{name:'Karte schließen'}).click()
  assert.equal(await privateMap.locator('svg image').count(),0)
  await fitBrowser.page.getByText('Historische Temperatur',{exact:true}).waitFor()
- assert.equal(await fitBrowser.page.locator('.p10-target-details').getAttribute('open'),null)
+ const flowLayout=fitBrowser.page.locator('.p113-analysis-flow')
+ const sections=await flowLayout.locator(':scope > *').evaluateAll(nodes=>nodes.map(el=>el.getAttribute('aria-label')))
+ assert.deepEqual(sections,['Persönliches Coach-Fazit','Soll-Ist und Trainingszuweisung','Kompakte Laufkennzahlen','Strecke und Bedingungen','Erweiterte Analyse'],'primary analysis information hierarchy')
+ const workRows=fitBrowser.page.locator('.p10-target-details .lsa-target-row')
+ await workRows.first().waitFor()
+ assert.equal(await workRows.count(),3)
+ assert.ok(await workRows.first().isVisible(),'actual efforts directly visible, not hidden in deep dive')
+ const kpis=fitBrowser.page.getByRole('region',{name:'Kompakte Laufkennzahlen'})
+ assert.equal(await kpis.locator('.p113-kpi-grid > div').count(),3)
+ assert.match(await kpis.innerText(),/5:06/)
+ assert.match(await kpis.innerText(),/145/)
+ assert.match(await kpis.innerText(),/4/)
+ for(const selector of ['.p10-evidence-details','.lsa-coach-evidence','.lsa-deep-dive','.lsa-ordered-steps'])assert.equal(await fitBrowser.page.locator(selector).getAttribute('open'),null,selector+' starts collapsed')
+ const assign=fitBrowser.page.getByRole('region',{name:'Manuelle Trainingszuweisung'})
+ await assign.getByRole('button',{name:'Training zuweisen',exact:true}).click()
+ await assign.getByLabel('Solltraining',{exact:true}).selectOption(fitPlan.id)
+ await assign.getByRole('button',{name:'Schließen',exact:true}).click()
+ assert.deepEqual(fitFlow.writes,[],'opening/closing a selector does not write')
+ await fitBrowser.page.setViewportSize({width:320,height:780})
+ assert.ok(await fitBrowser.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'analysis fits narrow mobile')
+ await fitBrowser.page.setViewportSize({width:390,height:844})
  await visual(fitBrowser.page,'session-analysis')
  const stepDetails=fitBrowser.page.locator('.lsa-ordered-steps')
  await stepDetails.locator('summary').waitFor()
@@ -424,6 +445,12 @@ try{
  await stepDetails.getByText('0:40 / 1:30 Min.',{exact:true}).waitFor()
  await stepDetails.getByText('Aufstieg 18 m · Abstieg 0 m',{exact:true}).waitFor()
  await visual(fitBrowser.page,'session-fit-details')
+ await stepDetails.locator('summary').click()
+ await advanced.click()
+ await fitBrowser.page.locator('.sv-wrap').waitFor()
+ assert.equal(await fitBrowser.page.locator('.sv-wrap').getByText('Historische Temperatur',{exact:true}).count(),0,'already visible weather not repeated in advanced panel')
+ await visual(fitBrowser.page,'session-advanced')
+ await advanced.click()
  assert.deepEqual(fitFlow.writes,[])
  assert.deepEqual(fitBrowser.errors,[])
  assert.ok(await fitBrowser.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'full FIT detail is usable on mobile')
