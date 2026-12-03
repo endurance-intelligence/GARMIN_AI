@@ -46,7 +46,8 @@ test('P7 same original comic component across training, motivation, health and d
  for(const path of ['CoachDailyBrief','CoachRecoverySummary','CoachDecisionLive','CoachProgressPulse','AskCoachCard'])assert.match(read('src/components/'+path+'.tsx'),/<CoachAvatar/)
  assert.match(read('src/components/CoachRecoverySummary.tsx'),/<CoachAvatar health/)
  assert.match(read('src/components/CoachGlance.tsx'),/<CoachRecoverySummary guidance=\{guidance\}/)
- assert.match(read('src/pages/HealthPage.tsx'),/<CoachRecoverySummary guidance=\{guidance\}/)
+ // Health is now an evidence-only workspace; Coach owns the recovery recommendation.
+ assert.doesNotMatch(read('src/pages/HealthPage.tsx'),/<CoachRecoverySummary|<CoachUnitOverride/)
  assert.match(read('src/components/CoachProgressPulse.tsx'),/role="motivation"/)
 })
 test('P7 details preserve evidence; presentation never writes training',()=>{

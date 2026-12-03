@@ -96,3 +96,32 @@
  .app .health-dashboard .health-metric-grid,.app .co-home .co-trend-grid,.app .page .wa-product-library .wa-orc-list{grid-template-columns:1fr}
  .app .page .page-intro h1,.app .page .co-header h1,.app .page .hc-intro h1{font-size:26px}
 }
+
+/* B1–B3: shared header action and read-only Health visual hierarchy. */
+.app .co-home .co-header-actions .co-weight-action{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:var(--ds-touch);padding:8px 12px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-button);background:var(--ds-tile);color:var(--ds-ink);font-size:12px;font-weight:800;line-height:1.35;box-shadow:none}
+.app .co-home .co-header-actions .co-weight-action .ic{width:17px;height:17px;flex:none;color:var(--ds-focus)}
+.app .co-home .co-header-actions .co-weight-action:hover{border-color:var(--ds-focus);background:var(--ds-panel)}
+.app .health-dashboard .health-metric-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}
+.app .health-dashboard .health-metric-grid article{display:flex;flex-direction:column;gap:6px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-card);background:var(--ds-raised);padding:var(--ds-pad);overflow-wrap:normal}
+.app .health-dashboard .p10-metric-label{min-height:32px;align-items:flex-start;font-weight:760;color:var(--ds-muted)}
+.app .health-dashboard .p10-metric-label .ic{width:19px;height:19px;color:var(--ds-focus)}
+.app .health-dashboard .health-metric-grid h3{margin:2px 0;font-size:clamp(23px,3vw,31px);letter-spacing:-.04em;line-height:1.15}
+.app .health-dashboard .health-unit{font-size:.52em;font-weight:650;color:var(--ds-muted);letter-spacing:0}
+.app .health-dashboard .health-compare{display:grid;gap:4px;padding:10px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);background:var(--ds-inset);color:var(--ds-muted);font-size:11px}
+.app .health-dashboard .health-compare strong{font-size:13px;font-weight:760;color:var(--ds-ink)}
+.app .health-dashboard .health-compare small{font-size:10px}
+.app .health-dashboard .health-history-chart{color:var(--ds-muted);padding:8px 0 0;min-width:0}
+.app .health-dashboard .health-history-chart svg{max-height:150px}
+.app .health-dashboard .health-history-chart figcaption{font-size:10px;line-height:1.4}
+.app .health-dashboard .health-sleep-summary{margin-top:var(--ds-gap)}
+.app .health-dashboard .sync-weight-trend{background:var(--ds-inset);border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);padding:12px}
+.app .health-dashboard .sync-weight-trend-cards>div{background:var(--ds-raised);border-color:var(--ds-border);border-radius:var(--ds-radius-inset);padding:14px}
+.app .health-dashboard .health-profile-link{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px;color:var(--ds-muted);font-size:12px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);background:var(--ds-inset)}
+.app .health-dashboard .health-profile-link>span{flex:1;min-width:150px}
+.app .health-dashboard .health-profile-link .ic{width:18px;height:18px;flex:none;color:var(--ds-focus)}
+.app .health-dashboard .health-disclaimer{font-size:11px;color:var(--ds-muted)}
+.app .page .health-profile-card{max-width:none;width:100%;box-sizing:border-box}
+.app .page .health-profile-card button.primary{min-height:var(--ds-touch);border-radius:var(--ds-radius-button);background:var(--ds-accent);color:var(--ds-on-accent);border:1px solid var(--ds-accent)}
+.app .page .health-profile-card button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:600px){.app .health-dashboard .health-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.app .health-dashboard .health-metric-grid article{padding:10px}.app .health-dashboard .health-metric-grid h3{font-size:24px}.app .health-dashboard .health-compare{padding:8px}.app .health-dashboard .health-profile-link button{width:100%}.app .co-home .co-header-actions .co-weight-action{font-size:11px;padding:7px 9px}}
+@media(max-width:350px){.app .health-dashboard .health-metric-grid{grid-template-columns:minmax(0,1fr)}}

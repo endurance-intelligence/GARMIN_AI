@@ -24,17 +24,19 @@ function CycleSummary({data}:{data:CycleData}){
   <p>Der Coach berücksichtigt diese Zusammenhänge als Kontext. Auffällige Werte, Beschwerden und Sicherheitsregeln werden dadurch nicht relativiert. Keine Aussage über Fruchtbarkeit.</p>
  </div>
 }
-export function ManualCycleCard({active,coach=false,onHealth}:{active:boolean;coach?:boolean;onHealth?:()=>void}){
+export function ManualCycleCard({active,coach=false,promptOnly=false,onHealth}:{active:boolean;coach?:boolean;promptOnly?:boolean;onHealth?:()=>void}){
+ // Explicit instance routing, not inferred sex or identity. Both use the same source.
+ const eligible=import.meta.env.VITE_GARMIN_INSTANCE==='secondary'
  const [data,setData]=useState<CycleData|null>(null),[consent,setConsent]=useState(false),[date,setDate]=useState(''),[busy,setBusy]=useState(false),[notice,setNotice]=useState(''),[revision,setRevision]=useState(0),[deleting,setDeleting]=useState(false)
  useEffect(()=>{const changed=()=>setRevision(n=>n+1);window.addEventListener('garmin-ai-manual-cycle-changed',changed);return()=>window.removeEventListener('garmin-ai-manual-cycle-changed',changed)},[])
- useEffect(()=>{setData(null);setConsent(false);setDeleting(false);setNotice('');if(!active)return;const c=new AbortController();void requestCycle(undefined,c.signal).then(d=>{if(!c.signal.aborted){setData(d);setDate(d.date)}}).catch(()=>{if(!c.signal.aborted&&!coach)setNotice('Zyklusdaten derzeit nicht erreichbar. Bitte erneut laden.')});return()=>c.abort()},[active,coach,revision])
+ useEffect(()=>{setData(null);setConsent(false);setDeleting(false);setNotice('');if(!active||!eligible)return;const c=new AbortController();void requestCycle(undefined,c.signal).then(d=>{if(!c.signal.aborted){setData(d);setDate(d.date)}}).catch(()=>{if(!c.signal.aborted&&!coach)setNotice('Zyklusdaten derzeit nicht erreichbar. Bitte erneut laden.')});return()=>c.abort()},[active,coach,revision,eligible])
  async function save(body:Record<string,unknown>){
   if(busy||!data)return
   setBusy(true);setNotice('')
   try{const d=await requestCycle(body);if(!d.saved)throw Error('Speicherung nicht bestätigt');setData(d);setDate(d.date);setConsent(false);setDeleting(false);window.dispatchEvent(new Event('garmin-ai-manual-cycle-changed'))}catch(e){setNotice(e instanceof Error?e.message:'Speicherung fehlgeschlagen.')}finally{setBusy(false)}
  }
- if(!active)return null
- if(coach)return data?.enabled&&data.context?<details className="co-saved-note" aria-label="Persönlicher Zykluskontext"><summary>Dein Zyklus · persönlicher Kontext</summary><CycleSummary data={data}/><button type="button" className="secondary" onClick={onHealth}>Zyklus im Gesundheitsbereich erfassen</button></details>:null
+ if(!active||!eligible||promptOnly&&(!data||data.enabled))return null
+ if(coach)return data?.enabled&&data.context?<details className="co-saved-note" aria-label="Persönlicher Zykluskontext"><summary>Dein Zyklus · persönlicher Kontext</summary><CycleSummary data={data}/><button type="button" className="secondary" onClick={onHealth}>Zyklus in Einstellungen erfassen</button></details>:null
  return <article className="health-profile-card manual-cycle-card" aria-label="Manueller Zyklus">
   <h3>Dein Zyklus <small>freiwillig</small></h3>
   <p>Nur wenn du selbst möchtest. Erfasst werden ausschließlich tatsächliche Starttage deiner Blutung. Keine automatische Garmin-Übernahme.</p>

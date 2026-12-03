@@ -89,7 +89,10 @@ test('AUDIT cross-page: shared objective recovery restriction prevents conflicti
  assert.notEqual(plan.days[0].selectedGroup?.advice,'review')
  assert.notEqual(coachRecoveryAdvice({today:date,history,plan,training:health.training,context:snapshot.life.context}).level,'balanced')
  const healthPage=read('src/pages/HealthPage.tsx'),glance=read('src/components/CoachGlance.tsx')
- assert.match(healthPage,/recoveryAdviceForSnapshot\(snapshot,plan,today\)/)
+ // Preserve all behavioral safety checks above; Health no longer renders a competing recommendation.
+ assert.doesNotMatch(healthPage,/recoveryAdviceForSnapshot|CoachUnitOverride|CoachRecoverySummary/)
+ assert.match(healthPage,/useCurrentCoachSnapshot\(\)/)
+ assert.match(read('src/pages/CalendarPage.tsx'),/<CoachUnitOverride/)
  assert.match(glance,/recoveryAdviceForSnapshot\(sharedSnapshot\?\?null,dailyPlan,date\)/)
  assert.match(read('src/components/CurrentCoachSnapshot.tsx'),/buildSevenDayCoach\(/)
 })

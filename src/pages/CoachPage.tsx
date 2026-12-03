@@ -126,7 +126,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
     onChanged={()=>window.dispatchEvent(new Event('garmin-ai-coach-changed'))}/>
    <button type="button" className="co-weight-action" aria-haspopup="dialog"
     onClick={()=>setWeightOpen(true)} title="Gewicht hinzufügen">
-    <span className="co-plus" aria-hidden="true">+</span> Gewicht
+    <Icon name="scale"/> Gewicht
    </button>
   </div>
  </header>
@@ -157,7 +157,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   {completedRuns.map(([id,name])=><button type="button" className="secondary" key={id} onClick={()=>onOpenSession(id)}>{name} analysieren <Icon name="arrow-up-right"/></button>)}
  </section>}
 
- <ManualCycleCard active={active&&!snapshotLoading&&!snapshotError} coach onHealth={()=>onGo('health')}/>
+ <ManualCycleCard active={active&&!snapshotLoading&&!snapshotError} coach onHealth={()=>onGo('settings')}/>
  <HealthCoachContextCard active={active&&!snapshotLoading&&!snapshotError} today={coachToday} health={sharedSnapshot?.health.metrics} onHealth={()=>onGo('health')}/>
  <CoachRecoveryResponseCard active={active&&!snapshotLoading&&!snapshotError} today={coachToday} boards={sharedSnapshot?.boards} health={sharedSnapshot?.health} onHealth={()=>onGo('health')}/>
  {dailyPlan?.archivedLearning&&!snapshotLoading&&!snapshotError&&showArchivedLearning(dailyPlan.archivedLearning,sharedSnapshot?.health.metrics,sharedSnapshot?.boards,coachToday)&&<ArchivedWeekLearningCard review={dailyPlan.archivedLearning}/>}

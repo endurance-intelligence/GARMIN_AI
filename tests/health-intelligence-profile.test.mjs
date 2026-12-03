@@ -20,5 +20,6 @@ test('both manual probes use the shared guarded client and cycle consent',()=>{
  const ui=read('src/components/HealthDataAvailability.tsx')
  assert.match(ui,/action==='check_cycle'&&!cycle/)
  assert.match(ui,/Noch keine Werte importiert/)
- assert.match(read('src/pages/SettingsPage.tsx'),/<HealthDataAvailability active=/)
+ assert.match(read('src/pages/SettingsPage.tsx'),/<HealthProfileCard active=/)
+ assert.doesNotMatch(read('src/pages/HealthPage.tsx'),/<HealthProfileCard/)
 })

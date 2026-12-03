@@ -11,7 +11,7 @@ export function HealthHistoryChart({points,end,days=28,label,unit}:{points:Healt
  return <figure className="health-history-chart">
   <svg viewBox="0 0 310 120" role="img" aria-label={label+' · '+shown.length+' Messungen · '+fmt(low)+' bis '+fmt(high)+' '+unit}>
    {[high,low].map((n,i)=><g key={i}><line x1="42" x2="294" y1={y(n)} y2={y(n)} stroke="currentColor" strokeOpacity=".14"/>{(i===0||low!==high)&&<text x="36" y={y(n)+3} textAnchor="end" fontSize="9" fill="currentColor">{fmt(n)}</text>}</g>)}
-   {shown.map(p=><circle key={p.date} cx={x(p.date)} cy={y(p.value)} r="3.1" fill="var(--a, currentColor)"><title>{p.date}: {fmt(p.value)} {unit}</title></circle>)}
+   {shown.map(p=><circle key={p.date} cx={x(p.date)} cy={y(p.value)} r="3.1" fill="var(--ds-focus, currentColor)"><title>{p.date}: {fmt(p.value)} {unit}</title></circle>)}
    <text x="42" y="114" fontSize="9" fill="currentColor">{start.slice(8)}.{start.slice(5,7)}.</text><text x="294" y="114" textAnchor="end" fontSize="9" fill="currentColor">{end.slice(8)}.{end.slice(5,7)}.</text>
   </svg><figcaption>{shown.length} tatsächliche Messungen · Fehlende Tage bleiben frei</figcaption>
  </figure>
