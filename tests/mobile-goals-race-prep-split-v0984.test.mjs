@@ -11,7 +11,7 @@ test('Goals appears in desktop and mobile nav with its own persistent route',()=
  assert.match(app,/\{id:'goals',name:'Goals',icon:'target',mobile:'Goals'\}/)
  assert.match(app,/<GoalsPage active=\{page==='goals'\} onGo=\{go\}/)
  assert.ok(app.includes("(['home','goals','calendar','training','race'"))
- assert.match(nav,/grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/)
+ assert.match(nav,/grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/)
  assert.match(nav,/safe-area-inset-left/)
  assert.match(nav,/@media\(max-width:360px\)/)
 })
