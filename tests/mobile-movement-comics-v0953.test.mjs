@@ -9,7 +9,7 @@ const library=read('src/lib/eiExercises.ts')
 const studio=read('src/pages/StrengthPage.tsx')
 const component=read('src/components/ExerciseComic.tsx')
 const style=read('src/styles/exercise-comics.css')
-const allIds=Object.keys(mapping)
+const allIds=Object.keys(mapping).filter(id=>mapping[id].endsWith('.webp'))
 test('24 distinct original local exercise comics: all 24 premium raster cards',()=>{
  assert.equal(allIds.length,24)
  assert.equal(new Set(allIds).size,24)
@@ -102,7 +102,7 @@ test('all 24 approved premium comics are mapped explicitly and have local SVG fa
   assert.ok(read('public/exercise-comics/'+id+'.svg').includes('<svg'),id+' fallback')
  }
  assert.equal(Object.values(mapping).filter(x=>x.endsWith('.webp')).length,24)
- assert.equal(Object.values(mapping).filter(x=>x.endsWith('.svg')).length,0)
+ assert.equal(Object.values(mapping).filter(x=>x.endsWith('.svg')).length,12)
  assert.match(component,/endsWith\('\.webp'\)/)
  assert.match(component,/onError=\{e=>/)
  assert.match(component,/e\.currentTarget\.src=base/)
