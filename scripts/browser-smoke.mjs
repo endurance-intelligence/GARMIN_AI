@@ -773,7 +773,7 @@ try{
  const profileNav=profileBrowser.page.locator('.footmobile')
  await profileNav.getByRole('button',{name:'Mehr',exact:true}).click()
  await profileBrowser.page.getByRole('button',{name:/Einstellungen/}).click()
- const profileCard=profileBrowser.page.locator('.page.active .health-profile-card')
+ const profileCard=profileBrowser.page.locator('.page.active .health-profile-card').filter({has:profileBrowser.page.getByRole('heading',{name:'Dein Gesundheitsprofil',exact:true})})
  await profileCard.getByText(/Bisher gespeichert: nur Jahr 1984/).waitFor()
  const birthday=profileCard.getByLabel('Geburtsdatum (freiwillig)')
  assert.equal(await birthday.inputValue(),'','legacy year does not fabricate a date')
@@ -787,11 +787,17 @@ try{
  }
  await profileBrowser.page.setViewportSize({width:390,height:844})
  await profileNav.getByRole('button',{name:'Health',exact:true}).click()
- assert.equal(await profileBrowser.page.locator('.page.active .health-profile-card,.page.active .health-profile-link').count(),0)
+ await profileBrowser.page.locator('.page.active .health-measurements').waitFor()
+ assert.equal(await profileCard.count(),0,'no duplicate personal profile editor in Health')
+ assert.equal(await profileBrowser.page.locator('.page.active .health-profile-link').count(),0,'confirmed BMI profile has no missing-input link')
+ if(secondary){
+  // The unconsented secondary fixture still legitimately displays a cycle prompt.
+  await profileBrowser.page.locator('.page.active .manual-cycle-card').getByRole('button',{name:'Zykluserfassung aktivieren'}).waitFor()
+ }else assert.equal(await profileBrowser.page.locator('.page.active .manual-cycle-card').count(),0,'primary has no cycle prompt')
  await profileNav.getByRole('button',{name:'Mehr',exact:true}).click()
  await profileBrowser.page.getByRole('button',{name:/Einstellungen/}).click()
  await profileCard.getByRole('button',{name:'Profil speichern',exact:true}).waitFor()
- await profileBrowser.page.waitForFunction(()=>document.querySelector('.page.active .health-profile-card input[type=date]')?.value==='1984-05-17')
+ await profileBrowser.page.waitForFunction(()=>document.querySelector('.page.active .health-profile-fields input[type=date]')?.value==='1984-05-17')
  assert.deepEqual(profileFlow.writes,['health-profile-save'])
  assert.deepEqual(profileBrowser.errors,[])
  await profileBrowser.ctx.close()
