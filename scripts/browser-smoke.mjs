@@ -648,7 +648,7 @@ try{
  await design.page.locator('.goals-page .cg-root').getByText('Synthetic race',{exact:false}).first().waitFor()
  await designSurface('.goals-page .cg-root','design-goals')
  await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
- await design.page.locator('.red-header h2').getByText(/Synthetic race/).waitFor()
+ await design.page.locator('.red-header h2').filter({hasText:'Synthetic race'}).waitFor()
  await designSurface('.race-prep-page .red-root','design-race-prep')
  await designNav.getByRole('button',{name:'Mehr',exact:true}).click()
  await design.page.getByRole('button',{name:/Equipment/}).click()
