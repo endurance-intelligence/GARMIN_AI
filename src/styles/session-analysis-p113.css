@@ -16,7 +16,7 @@
 .p113-analysis-flow>*{min-width:0;margin:0}
 .p113-section{background:#14213a;border:1px solid rgba(161,174,225,.19);border-radius:15px;padding:clamp(12px,2vw,18px);min-width:0}
 .p113-section>h3,.p113-feedback>h4{font-size:17px;font-weight:800;letter-spacing:-.02em;color:#f3f5ff;line-height:1.35;margin:0 0 10px}
-.p113-analysis-flow h3,.p113-analysis-flow h4,.p113-analysis-flow p,.p113-analysis-flow small,.p113-analysis-flow dt,.p113-analysis-flow dd,.p113-analysis-flow strong,.p113-analysis-flow summary{word-break:normal;overflow-wrap:break-word;hyphens:auto}
+.p113-analysis-flow h3,.p113-analysis-flow h4,.p113-analysis-flow p,.p113-analysis-flow small,.p113-analysis-flow dt,.p113-analysis-flow dd,.p113-analysis-flow strong,.p113-analysis-flow summary{word-break:normal;overflow-wrap:break-word;hyphens:manual}
 .p113-analysis-flow .lsa-coach-review{padding:clamp(12px,2vw,19px);margin:0;background:linear-gradient(130deg,#263554,#18263f 70%);border:1px solid rgba(151,174,246,.31);border-radius:16px}
 .p113-analysis-flow .lsa-coach-hero{grid-template-columns:minmax(0,1fr) clamp(92px,17%,152px);gap:14px;padding:0;align-items:center}
 .p113-analysis-flow .lsa-coach-hero .coach-avatar{width:100%;max-width:152px;min-width:0;align-self:start}
@@ -54,7 +54,7 @@
 .p113-comparison .lsa-target-row strong{font-size:12px;font-variant-numeric:tabular-nums;line-height:1.4}
 .p113-comparison .lsa-target-row small{font-size:11px;color:#aab9d4;line-height:1.5}
 .p113-comparison .lsa-target-row small,.p113-comparison .lsa-target-row strong{overflow-wrap:break-word;word-break:normal}
-.p113-comparison .lsa-ordered-steps{margin-top:9px;padding-top:9px;border-top:1px solid rgba(161,174,225,.18)}
+.p113-pause-glance{font-size:12px;line-height:1.45;color:#c5d0e7;margin:8px 0 0}.p113-comparison .lsa-ordered-steps{margin-top:9px;padding-top:9px;border-top:1px solid rgba(161,174,225,.18)}
 .p113-kpi-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
 .p113-kpi-grid>div{min-width:0;padding:10px;border:1px solid rgba(151,174,246,.2);border-radius:11px;background:linear-gradient(135deg,#263554,#1d2a44)}
 .p113-kpi-grid dt{font-size:11px;color:#b9c9e6;line-height:1.35;font-weight:700}
