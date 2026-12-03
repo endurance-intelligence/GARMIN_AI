@@ -704,6 +704,18 @@ try{
  assert.equal(await progress.locator('.cpp-head .coach-avatar').count(),0,'progress header prioritizes metrics, not artwork')
  assert.ok(await progress.locator('.cpp-metrics').isVisible())
  await assertPortraits(design.page,'Development',true)
+ for(const width of [320,390,1440]){
+  await design.page.setViewportSize({width,height:844})
+  const clipped=await progress.locator('.cpp-metric').evaluateAll(cards=>cards.flatMap(card=>{
+   const box=card.getBoundingClientRect()
+   return [...card.querySelectorAll('span,strong,small')].filter(el=>{
+    const range=document.createRange();range.selectNodeContents(el)
+    return [...range.getClientRects()].some(r=>r.right>box.right+1||r.left<box.left-1)
+   }).map(el=>el.textContent)
+  }))
+  assert.deepEqual(clipped,[],'progress KPI text fits inside each card at '+width)
+ }
+ await design.page.setViewportSize({width:390,height:844})
  await visual(design.page,'design-development')
  await design.page.getByRole('button',{name:'Historie Wochen & Monate'}).click()
  await design.page.getByRole('heading',{name:'Meine Trainingshistorie'}).waitFor()
