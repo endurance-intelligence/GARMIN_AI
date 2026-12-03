@@ -246,11 +246,14 @@ try{
  assert.equal(await denied.page.locator('.app').count(),0,'denied must not mount private app')
  assert.deepEqual(denied.errors,[])
  await denied.ctx.close()
- for(const [width,height] of [[390,844],[820,1180],[1440,900]]){
+ for(const [width,height] of [[320,740],[390,844],[820,1180],[1440,900]]){
   const {ctx,page,errors}=await context('owner',width,height)
   const nav=page.locator(width<=1024?'.footmobile':'.sidebar .nav')
   await nav.waitFor()
-  assert.equal(await nav.getByRole('button').count(),6)
+  assert.equal(await nav.getByRole('button').count(),7)
+  const names=await nav.getByRole('button').allTextContents()
+  assert.deepEqual(names.map(n=>n.trim()),['Coach','Health','Goals','Kalender','Analyse','Bibliothek','Mehr'])
+  assert.equal(await nav.getByRole('button').evaluateAll(nodes=>new Set(nodes.map(n=>n.querySelector('svg')?.innerHTML)).size),7,'seven meaningful distinct navigation symbols')
   const version=page.locator('.topbar .app-version')
   await version.waitFor({state:'visible'})
   assert.equal((await version.innerText()).replace(/\s/g,''),'v'+expectedVersion+'·'+expectedBuild.slice(0,7))
@@ -262,6 +265,14 @@ try{
    const rect=await button.boundingBox()
    assert.ok(rect&&rect.height>=44&&rect.x>=-1&&rect.x+rect.width<=width+1,'reachable navigation at '+width)
   }
+  const labelsFit=await nav.locator('button span').evaluateAll(nodes=>nodes.every(el=>el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().width<=el.parentElement.getBoundingClientRect().width+1))
+  assert.ok(labelsFit,'navigation labels fit without breaking at '+width)
+  await nav.getByRole('button',{name:'Health',exact:true}).click()
+  await page.getByRole('heading',{name:'Health',exact:true}).waitFor()
+  assert.equal(await nav.getByRole('button',{name:'Health',exact:true}).getAttribute('aria-current'),'page')
+  assert.equal(await nav.locator('[aria-current="page"]').count(),1)
+  assert.equal(await page.locator('.workspace-back:visible').count(),0,'Health is a main destination, not a subpage')
+  await nav.getByRole('button',{name:'Analyse',exact:true}).click()
   const picker=page.locator('.lsa-picker select')
   await picker.locator('option[value="fixture-b"]').waitFor({state:'attached'})
   await picker.selectOption('fixture-b')
@@ -349,8 +360,7 @@ try{
  assert.ok(canonical)
  const recoveryTitle=canonical.title
  const recoveryAdvice=canonical.advice
- await morning.page.locator('.footmobile').getByRole('button',{name:'Analyse',exact:true}).click()
- await morning.page.getByRole('button',{name:/Health/}).first().click()
+ await morning.page.locator('.footmobile').getByRole('button',{name:'Health',exact:true}).click()
  const healthSummary=morning.page.locator('.page.active .health-recovery-evidence')
  await healthSummary.waitFor()
  assert.equal(await healthSummary.locator('> strong').innerText(),recoveryTitle,'same recovery title across pages')
@@ -478,8 +488,7 @@ try{
  const cycleFlow={snapshot:cycleSnapshot,plan:null,writes:[]}
  const cycleBrowser=await context('owner',390,844,cycleFlow)
  const cycleNav=cycleBrowser.page.locator('.footmobile')
- await cycleNav.getByRole('button',{name:'Analyse',exact:true}).click()
- await cycleBrowser.page.getByRole('button',{name:/Health/}).first().click()
+ await cycleNav.getByRole('button',{name:'Health',exact:true}).click()
  // A named article has the article role, not region, in Chromium.
  const manualCard=cycleBrowser.page.locator('.manual-cycle-card')
  const enable=manualCard.getByRole('button',{name:'Zykluserfassung aktivieren'})
