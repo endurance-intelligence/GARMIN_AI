@@ -75,9 +75,9 @@ Deno.serve(async req=>{
    return reply(422,{error:'Ungültige Aktion'})
   }
   const readHealth=async()=>{
-   const {data:row,error}=await db.from('garmin_health_preferences').select('height_cm,birth_year,adult_confirmed,weigh_reminder,dismissed_date').eq('user_id',user.id).maybeSingle()
+   const {data:row,error}=await db.from('garmin_health_preferences').select('height_cm,birth_year,birth_date,adult_confirmed,weigh_reminder,dismissed_date').eq('user_id',user.id).maybeSingle()
    if(error)throw Error('health_preferences_read')
-   const preferences=row?normalizeHealthPreferences({heightCm:row.height_cm===null?null:Number(row.height_cm),birthYear:row.birth_year,adultConfirmed:row.adult_confirmed,weighReminder:row.weigh_reminder},todayHealth):emptyHealthPreferences()
+   const preferences=row?normalizeHealthPreferences({heightCm:row.height_cm===null?null:Number(row.height_cm),birthYear:row.birth_year,birthDate:row.birth_date,adultConfirmed:row.adult_confirmed,weighReminder:row.weigh_reminder},todayHealth):emptyHealthPreferences()
    if(!preferences)throw Error('health_preferences_invalid')
    // Existing single-athlete weight store, read only whether today is present.
    const {data:weigh,error:weightError}=await db.from('garmin_weight_outbox').select('weigh_date').eq('weigh_date',todayHealth).maybeSingle()
@@ -96,9 +96,19 @@ Deno.serve(async req=>{
   let input;try{input=JSON.parse(raw)}catch{return reply(422,{error:'Ungültiges JSON'})}
   if(!input||input.confirm!==true)return reply(422,{error:'Bestätigung erforderlich'})
   if(input.action==='save_health'){
-   const next=normalizeHealthPreferences(input.preferences,todayHealth)
+   // A cached older frontend may still send only birthYear. Never erase a
+   // previously confirmed exact date from an old client's reminder/height save.
+   let incoming=input.preferences
+   if(incoming&&typeof incoming==='object'&&!Array.isArray(incoming)&&!Object.hasOwn(incoming,'birthDate')){
+    const prior=await readHealth()
+    if(prior.preferences.birthDate!==null){
+     if(incoming.birthYear!==prior.preferences.birthYear)return reply(409,{error:'Bitte die App aktualisieren, um das Geburtsdatum zu ändern.'})
+     incoming={...incoming,birthDate:prior.preferences.birthDate}
+    }
+   }
+   const next=normalizeHealthPreferences(incoming,todayHealth)
    if(!next)return reply(422,{error:'Gesundheitsprofil ungültig'})
-   const {error}=await db.from('garmin_health_preferences').upsert({user_id:user.id,height_cm:next.heightCm,birth_year:next.birthYear,adult_confirmed:next.adultConfirmed,weigh_reminder:next.weighReminder,updated_at:new Date().toISOString()},{onConflict:'user_id',defaultToNull:false})
+   const {error}=await db.from('garmin_health_preferences').upsert({user_id:user.id,height_cm:next.heightCm,birth_year:next.birthYear,birth_date:next.birthDate,adult_confirmed:next.adultConfirmed,weigh_reminder:next.weighReminder,updated_at:new Date().toISOString()},{onConflict:'user_id',defaultToNull:false})
    if(error)return reply(503,{error:'Gesundheitsprofil nicht gespeichert'})
    return reply(200,{saved:true,...await readHealth()})
   }
@@ -125,7 +135,7 @@ Deno.serve(async req=>{
     if(r.status===429)return reply(200,{status:'garmin-rate-limited'})
     if(!r.ok||r.status===204)return reply(200,{status:'garmin-unavailable'})
     const rawProfile=await r.json()
-    if(input.action==='prefill_health')return reply(200,{status:'profile-prefill',candidate:explicitGarminProfile(rawProfile)})
+    if(input.action==='prefill_health')return reply(200,{status:'profile-prefill',candidate:explicitGarminProfile(rawProfile,todayHealth)})
     return reply(200,{status:'profile-checked',fields:profileFieldAvailability(rawProfile)})
    }catch(e){return reply(200,{status:e instanceof GarminPersonalDeferred&&e.status===429?'garmin-rate-limited':'garmin-unavailable'})}
   }

@@ -125,3 +125,12 @@
 .app .page .health-profile-card button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:600px){.app .health-dashboard .health-metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.app .health-dashboard .health-metric-grid article{padding:10px}.app .health-dashboard .health-metric-grid h3{font-size:24px}.app .health-dashboard .health-compare{padding:8px}.app .health-dashboard .health-profile-link button{width:100%}.app .co-home .co-header-actions .co-weight-action{font-size:11px;padding:7px 9px}}
 @media(max-width:350px){.app .health-dashboard .health-metric-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* B3: central, responsive personal profile, same design system. */
+.app .page .health-profile-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--ds-gap);min-width:0;border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);padding:var(--ds-pad)}
+.app .page .health-profile-fields>label{min-width:0;display:grid;gap:6px;color:var(--ds-muted)}
+.app .page .health-profile-fields>label:has(input[type=checkbox]),.app .page .health-legacy-year{grid-column:1/-1}
+.app .page .health-profile-fields input:not([type=checkbox]),.app .page .health-profile-fields select{width:100%;min-width:0;min-height:var(--ds-touch);box-sizing:border-box;border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);background:var(--ds-inset);color:var(--ds-ink);padding:8px;color-scheme:dark}
+.app .page .health-legacy-year{display:flex;align-items:center;gap:10px;flex-wrap:wrap;color:var(--ds-muted)}
+.app .page .health-profile-fields>label:has(input[type=checkbox]){display:flex;align-items:flex-start;gap:8px}
+@media(max-width:600px){.app .page .health-profile-fields{grid-template-columns:minmax(0,1fr)}}
