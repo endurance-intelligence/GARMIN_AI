@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, useRef } from 'react'
 import type { Session } from '@supabase/supabase-js'
+import type {ReactNode} from 'react'
 import { garminPublishableKey, garminSupabase, garminSupabaseReady, garminSupabaseUrl } from '../lib/garminSupabase'
 import { analyzeSession } from '../lib/sessionAnalysis'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
@@ -26,6 +27,7 @@ import {assessPlanActual} from '../lib/planActual.mjs'
 import type {PlanActualPlan} from '../lib/planActual.mjs'
 import type { SessionSample } from '../lib/sessionAnalysis'
 import '../styles/session-live.css'
+import '../styles/session-analysis-p113.css'
 
 type Activity = {
   id: string; name: string; date: string; sport: string
@@ -86,18 +88,37 @@ function IntervalTargetReview({comparison:c}:{comparison:IntervalTargetCompariso
  return <section className="lsa-interval-targets" aria-label="Soll-Ist-Vergleich der Belastungsintervalle">
   <div className="cr-label">SOLL / IST · {c.group}</div><h4>{c.observed} / {c.expected} Belastungen</h4>
   <p>{c.planTitle}</p>
-  <details className="p10-target-details"><summary>Belastungen im Detail · {c.rows.length} Wiederholungen</summary><div className="lsa-target-rows">{c.rows.map(row=><div className="lsa-target-row" key={row.repeat}>
+  <div className="p113-target-totals" aria-label="Tempovergleich"><span>{c.near} im Zielbereich</span><span>{c.fast} schneller</span><span>{c.slow} langsamer</span>{c.rows.length>c.judged&&<span>{c.rows.length-c.judged} nach Gefühl / Richtwert</span>}</div>
+  <div className="p10-target-details" aria-label="Belastungen im Detail"><div className="lsa-target-rows">{c.rows.map(row=><div className="lsa-target-row" key={row.repeat}>
    <div><strong>L{row.repeat} · {row.targetDistance===null?'nach Zeit':row.targetDistance+' m'}</strong><small>Ist {Math.round(row.actualDistance)} m · {intervalPace(row.actualDuration)} min</small></div>
    <div><small>Soll / Ist (min/km)</small><strong>{row.targetLow!=null&&row.targetHigh!=null?intervalPace(row.targetLow)+'–'+intervalPace(row.targetHigh):intervalPace(row.targetPace)} / {intervalPace(row.actualPace)}</strong></div>
    <div><span className={'lsa-target-status '+row.status}>{labels[row.status]}</span><small>{row.avgHr===null?'HF –':Math.round(row.avgHr)+' bpm'}</small></div>
   </div>)}</div>
   <small>{c.reason} {c.ordered?.status==='plausible'?'Veröffentlichte Zielbereiche; Bergabschnitte ohne flache Pace-Note.':'Vergleichsband ±3 %, mindestens 3 s/km. Ein-/Auslaufen sowie Trab-/Trinkpausen nicht in der Intervallnote.'}</small>
-  </details>
+  </div>
   {c.ordered&&<OrderedStepDetails comparison={c.ordered}/>}
  </section>
 }
 
-function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,samples,planActual,planEntries,assignments}:{activity:SessionResponse['activity'];list:Activity[];terrain:TerrainWindow[];session:Session;active:boolean;zoneSummary:SessionZoneSummary|null;samples:SessionSample[];planActual:PlanActualMatch|null;planEntries:PlanActualPlan[];assignments:SessionAssignment[]}){
+/** Presentation only: use confirmed, measured effort segments; never substitute total-run pace. */
+function SessionHeadlineMetrics({activity,comparison,isIntervals}:{activity:SessionResponse['activity'];comparison:IntervalTargetComparison;isIntervals:boolean}){
+ const all=summarizeRunMetrics(activity)
+ const positive=(n:number|null)=>typeof n==='number'&&Number.isFinite(n)&&n>0
+ const rows=comparison.status==='plausible'?comparison.rows:[]
+ const usable=rows.length>=2&&rows.every(r=>positive(r.actualDistance)&&positive(r.actualDuration)&&positive(r.actualPace))
+ const distance=usable?rows.reduce((n,r)=>n+r.actualDistance,0):0
+ const duration=usable?rows.reduce((n,r)=>n+r.actualDuration,0):0
+ const pace=usable?intervalPace(duration*1000/distance):'–'
+ const overall=all.find(m=>m.key==='pace')!
+ const heart=all.find(m=>m.key==='hr')!,rpe=all.find(m=>m.key==='rpe')!
+ const items=[{key:'pace',label:isIntervals?'Ø Intervallpace':'Ø Laufpace',value:isIntervals?pace:overall.value,unit:isIntervals?(usable?'min/km':''):overall.unit},{key:'hr',label:'Ø HF · Lauf',value:heart.value,unit:heart.unit},{key:'rpe',label:'RPE · Gefühl',value:rpe.value,unit:rpe.unit}]
+ return <section className="p113-section p113-metrics" aria-label="Kompakte Laufkennzahlen">
+  <h3>Kennzahlen</h3><dl className="p113-kpi-grid">{items.map(m=><div key={m.key}><dt>{m.label}</dt><dd>{m.value}{m.unit&&<small> {m.unit}</small>}</dd></div>)}</dl>
+  <p className="lsa-metric-note">{isIntervals?(usable?rows.length+' zugeordnete Belastungen · distanzgewichtete Pace, ohne Pausen und Ein-/Auslaufen.':'Intervallpace nicht eindeutig messbar; keine Gesamtpace als Ersatz.')+' Gesamtpace des Laufs: '+overall.value+(overall.unit?' '+overall.unit:'')+'.':'Pace aus Garmin-Dauer und Distanz, keine nachgewiesene Bewegungszeit.'} Ø HF und RPE beziehen sich auf die gesamte Aktivität.</p>
+ </section>
+}
+
+function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,samples,planActual,planEntries,assignments,assignmentPanel,planLoading,planError,renderAdvanced}:{activity:SessionResponse['activity'];list:Activity[];terrain:TerrainWindow[];session:Session;active:boolean;zoneSummary:SessionZoneSummary|null;samples:SessionSample[];planActual:PlanActualMatch|null;planEntries:PlanActualPlan[];assignments:SessionAssignment[];assignmentPanel:ReactNode;planLoading:boolean;planError:string;renderAdvanced:(omitRouteFields:string[])=>ReactNode}){
  const [purposeReview,setPurposeReview]=useState<PurposeReview|null>(null)
  const [felt,setFelt]=useState('')
  const [weather,setWeather]=useState<HistoricalWeather|null>(null)
@@ -130,12 +151,25 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
  const intervalComparison=useMemo(()=>compareIntervalTargets({activity,activities:list,plans:planEntries,review:purposeReview,assignments}),[activity,list,planEntries,purposeReview,assignments])
  const nextAction=intervalNextAction(intervalComparison)
  const context=buildSessionContext(activity,list,terrain,Number.isFinite(number)&&number>=-80&&number<=65?number:weather,{match:planActual,review:purposeReview,samples,zoneReference:zoneSummary?.reference??null,intervalComparison})
- return <article className={"cr-card lsa-coach-review lsa-coach-"+context.mode} aria-label="Persönliches Coach-Fazit">
+ const isIntervals=context.purpose?.kind==='intervals'||intervalComparison.status==='plausible'||!!assignmentForActivity(assignments,activity)&&intervalComparison.expected!==null
+ const primaryGuard=context.purpose&&context.verdict!==context.purpose.verdict
+ const hasNumber=(v:unknown):v is number=>typeof v==='number'&&Number.isFinite(v)
+ const routeFields=[...(hasNumber(matchedContext?.elevationGainM)?['elevationGainM']:[]),...(hasNumber(matchedContext?.weatherTemperatureC)?['weatherTemperatureC']:[]),...(hasNumber(matchedContext?.weatherWindMps)?['weatherWindMps']:[])]
+ return <div className="p113-analysis-flow">
+ <article className={"cr-card lsa-coach-review lsa-coach-"+context.mode} aria-label="Persönliches Coach-Fazit">
   <div className="lsa-coach-hero"><div className="lsa-coach-copy"><div className="cr-label">DEIN COACH · TRAININGSBEWERTUNG</div><span className="lsa-coach-mode">{context.modeLabel}</span><h3>{context.verdict}</h3>{context.recommendation&&<details className="p10-recommendation-detail" open={context.mode==='caution'||undefined}><summary>Warum diese Bewertung?</summary><p>{context.recommendation}</p></details>}<small>Einordnung der verfügbaren Daten, keine medizinische Trainingsfreigabe.</small></div><CoachAvatar mood={context.mood}/></div>
-  <div className="lsa-next-step"><Icon name="arrow-up-right"/><div><div className="cr-label">DEIN NÄCHSTER SCHRITT</div><h4>{context.mode==='caution'?'Regeneration und Belastung bewusst steuern':'So geht es weiter'}</h4><p>{context.next}</p></div></div>
-  {nextAction&&<section className="sap-card" aria-label="Konkretes Coach-Feedback"><h3>Dein nächstes vergleichbares Training</h3><dl className="p11-feedback"><div><dt>Das lief gut</dt><dd>{nextAction.good}</dd></div><div><dt>Abweichungen</dt><dd>{nextAction.deviation}</dd></div><div><dt>Nächste Einheit</dt><dd>{nextAction.next}</dd></div><div><dt>Deine Trainingswoche</dt><dd>{nextAction.week}</dd></div></dl></section>}
+  {(!nextAction||primaryGuard)&&<div className="lsa-next-step"><Icon name="arrow-up-right"/><div><div className="cr-label">DEIN NÄCHSTER SCHRITT</div><h4>{context.mode==='caution'?'Regeneration und Belastung bewusst steuern':'So geht es weiter'}</h4><p>{context.next}</p></div></div>}
+  {nextAction&&<section className="p113-feedback" aria-label="Konkretes Coach-Feedback"><h4>Dein nächstes vergleichbares Training</h4><dl className="p11-feedback"><div><dt>Das lief gut</dt><dd>{nextAction.good}</dd></div><div><dt>Abweichungen</dt><dd>{nextAction.deviation}</dd></div><div><dt>Nächste Einheit</dt><dd>{nextAction.next}</dd></div><div><dt>Deine Trainingswoche</dt><dd>{nextAction.week}</dd></div></dl></section>}
+ </article>
+ <section className="p113-section p113-comparison" aria-label="Soll-Ist und Trainingszuweisung">
+  <h3>Soll-Ist-Vergleich</h3>
+  {assignmentPanel}
+  <PlanActualReview match={planActual} loading={planLoading} error={planError} compact/>
   {(context.purpose?.kind==='intervals'||assignmentForActivity(assignments,activity))&&<IntervalTargetReview comparison={intervalComparison}/>}
-  <div className="lsa-evidence-head"><div><div className="cr-label">BEWERTUNGSGRUNDLAGEN</div><h4>Was meine Bewertung beeinflusst</h4></div><Icon name="layout-dashboard"/></div>
+ </section>
+ <SessionHeadlineMetrics activity={activity} comparison={intervalComparison} isIntervals={isIntervals}/>
+ <section className="p113-section p113-route" aria-label="Strecke und Bedingungen">
+  <h3>Strecke &amp; Bedingungen</h3>
   <PrivateSessionMap key={session.user.id+':'+activity.id} session={session} activityId={activity.id} date={activity.date}/>
   {routePreview&&<details><summary>Streckenform ohne Kartenhintergrund (privat)</summary><figure className="p10-route-preview" aria-label="Streckenverlauf aus Intervals.icu">
    <figcaption><strong><Icon name="footprints"/> Gelaufene Strecke</strong><small>Intervals.icu · Streckenform ohne Kartenhintergrund</small></figcaption>
@@ -147,19 +181,23 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
    {typeof matchedContext?.weatherTemperatureC==='number'&&Number.isFinite(matchedContext.weatherTemperatureC)&&<div><small>Historische Temperatur</small><strong>{matchedContext.weatherTemperatureC.toLocaleString('de-DE')} °C</strong><small>Intervals.icu · zugeordnet</small></div>}
    {typeof matchedContext?.weatherWindMps==='number'&&Number.isFinite(matchedContext.weatherWindMps)&&<div><small>Historischer Wind</small><strong>{Math.round(matchedContext.weatherWindMps*3.6)} km/h</strong><small>Intervals.icu · zugeordnet</small></div>}
   </div>
-  <details className="p10-evidence-details"><summary>Messwerte &amp; ausführliche Einordnung</summary><div className="lsa-evidence-grid">{context.cards.filter(f=>f.key!=='weather'||f.value!=='–').filter(f=>f.key!=='terrain'||f.value!=='–').map(f=><div className={'lsa-evidence-card tone-'+f.tone} key={f.key}>
-   <div className="lsa-evidence-label"><Icon name={f.icon}/><span>{f.label}</span></div>
-   <div className="lsa-evidence-value">{f.value} <small>{f.unit}</small></div>
-   <strong>{f.key==='hr'&&zoneSummary?zoneSummary.lowShare.toLocaleString('de-DE',{maximumFractionDigits:1})+' % in Intervals Z1 + Z2':f.status}</strong>
-   <details className="p10-factor-details"><summary>Einordnung</summary><p>{f.key==='hr'&&zoneSummary?'Anteil von '+zoneSummary.valid.toLocaleString('de-DE')+' gültigen HF-Messpunkten nach den aktuell verfügbaren Intervals-Grenzen. Kein Nachweis für LT1 oder vollständige Erholung.':f.detail}</p></details>
-  </div>)}</div></details>
-  <div className="lsa-evidence-pace"><Icon name="activity"/><span>{context.purpose?.kind==='intervals'?'Gesamtpace · nur Kontext':'Durchschnittspace'}</span><strong>{context.paceText} {context.paceText!=='–'?'min/km':''}</strong></div>
+  {weather&&<p className="p113-weather-model"><Icon name="thermometer"/> {weather.temperature} °C, gefühlt {weather.felt} °C · {weather.location}, {weather.hour} Uhr <small>Open-Meteo · historisches Modell am zugeordneten Gruppentermin</small></p>}
   {weatherPending||matchedPending?<small>Historische Kontextdaten werden geprüft …</small>:!weather&&matchedContext?.weatherTemperatureC==null&&<small>Historisches Wetter nicht verfügbar.</small>}
   {!routePreview&&!matchedPending&&<small className="p10-route-unavailable">Streckenverlauf nicht verfügbar.</small>}
   {!weather&&<details className="p10-data-details"><summary>Gefühlte Temperatur ergänzen (optional)</summary><label className="lsa-picker">Eigene Angabe · nur für diese Ansicht<input type="number" min={-80} max={65} step="1" value={felt} placeholder="z. B. -6" onChange={e=>setFelt(e.target.value)}/></label></details>}
+ </section>
+ <section className="p113-section p113-advanced" aria-label="Erweiterte Analyse">
+  <h3>Erweiterte Analyse</h3><p className="lsa-metric-note">FIT-Details, Zonen und Messverlauf bei Bedarf öffnen.</p>
+  <details className="p10-evidence-details"><summary>Bewertungsgrundlagen &amp; Einordnung</summary><div className="lsa-evidence-grid">{context.cards.filter(f=>f.key!=='weather'||f.value!=='–').filter(f=>f.key!=='terrain'||f.value!=='–').map(f=><div className={'lsa-evidence-card tone-'+f.tone} key={f.key}>
+   <div className="lsa-evidence-label"><Icon name={f.icon}/><span>{f.label}</span></div>
+   { !['effort','hr','duration'].includes(f.key)&&!f.key.startsWith('purpose-')&&<div className="lsa-evidence-value">{f.value} <small>{f.unit}</small></div>}
+   <strong>{f.key==='hr'&&zoneSummary?zoneSummary.lowShare.toLocaleString('de-DE',{maximumFractionDigits:1})+' % in Intervals Z1 + Z2':f.status}</strong>
+   <details className="p10-factor-details"><summary>Einordnung</summary><p>{f.key==='hr'&&zoneSummary?'Anteil von '+zoneSummary.valid.toLocaleString('de-DE')+' gültigen HF-Messpunkten nach den aktuell verfügbaren Intervals-Grenzen. Kein Nachweis für LT1 oder vollständige Erholung.':f.detail}</p></details>
+  </div>)}</div></details>
   <details className="lsa-coach-evidence"><summary>FIT-Abschnitte und Hauptziel · ergänzende Messdaten</summary><CoachEvidenceSummary active={active} mode="training" activityId={activity.id} embedded onReview={setPurposeReview}/></details>
-
- </article>
+  {renderAdvanced(routeFields)}
+ </section>
+ </div>
 }
 
 function heartPath(samples: SessionSample[]): string {
@@ -295,6 +333,7 @@ export function LiveSessionAnalyst({ active, focus }: { active: boolean;
   const details=loadedDetails?.activity.id===selected?loadedDetails:null
   const metricActivity=details?.activity??selectedActivity
   const metrics=summarizeRunMetrics(metricActivity)
+  const assignmentPanel=metricActivity&&session?<SessionAssignmentPicker key={session.user.id+':'+metricActivity.id} session={session} activity={metricActivity} suggestion={suggested} refresh={refresh} compact={!!details} onAssignments={rows=>setAssignmentState({id:metricActivity.id,owner:session.user.id,rows})}/>:null
   const analysis = useMemo(() => details ? analyzeSession(details.details.samples) : null, [details])
   const path = useMemo(() => details ? heartPath(details.details.samples) : '', [details])
   if (!active) return null
@@ -318,18 +357,14 @@ export function LiveSessionAnalyst({ active, focus }: { active: boolean;
       {error && <div className="lsa-error" role="alert">{error}</div>}
       {metricActivity&&<div className="lsa-run-summary" aria-label="Garmin-Kerndaten des ausgewählten Laufs">
        <div className="lsa-run-heading"><strong>{metricActivity.name}</strong><small>{metricActivity.date?.slice(0,10).split('-').reverse().join('.')} · Garmin</small></div>
-       <div className="lsa-stat-grid lsa-run-metrics">
-        {metrics.map(metric=><div key={metric.key}><span>{metric.label}</span><strong>{metric.value} {metric.unit&&<small>{metric.unit}</small>}</strong></div>)}
-       </div>
-       <small className="lsa-metric-note">Ø Pace aus Garmin-Dauer und Distanz; kein Nachweis von Bewegungszeit oder Trainingsintensität.</small>
+       <div className="p113-run-glance">{metrics.filter(metric=>!details||['distance','duration'].includes(metric.key)).map(metric=><div key={metric.key}><span>{metric.label}</span><strong>{metric.value} {metric.unit&&<small>{metric.unit}</small>}</strong></div>)}</div>
+       {!details&&<small className="lsa-metric-note">Ø Pace aus Garmin-Dauer und Distanz; kein Nachweis von Bewegungszeit oder Trainingsintensität.</small>}
       </div>}
-      {metricActivity&&<SessionAssignmentPicker key={session.user.id+':'+metricActivity.id} session={session} activity={metricActivity} suggestion={suggested} refresh={refresh} onAssignments={rows=>setAssignmentState({id:metricActivity.id,owner:session.user.id,rows})}/>}
+      {!details&&assignmentPanel}
       {loading && <p className="lsa-note">Lese Garmin-Aktivität …</p>}
       {details && analysis && <>
-        <SessionCoachContext key={details.activity.id} activity={details.activity} list={list} terrain={details.details.terrainWindows||[]} session={session} active={active} zoneSummary={zoneSummary?.activityId===details.activity.id?zoneSummary:null} samples={details.details.samples} planActual={planActual} planEntries={plansLoaded?planEntries:[]} assignments={assignments}/>
-        <PlanActualReview match={planActual} loading={!plansLoaded&&!planError}
-         error={planError}/>
-        <SessionIntensityDetails key={details.activity.id} samples={details.details.samples}
+        <SessionCoachContext key={session.user.id+':'+details.activity.id} activity={details.activity} list={list} terrain={details.details.terrainWindows||[]} session={session} active={active} zoneSummary={zoneSummary?.activityId===details.activity.id?zoneSummary:null} samples={details.details.samples} planActual={planActual} planEntries={plansLoaded?planEntries:[]} assignments={assignments} assignmentPanel={assignmentPanel} planLoading={!plansLoaded&&!planError} planError={planError} renderAdvanced={omitRouteFields=><>
+        <SessionIntensityDetails key={details.activity.id} omitRouteFields={omitRouteFields} samples={details.details.samples}
           activityDate={details.activity.date} activityId={details.activity.id} active={active} avgHr={details.activity.avgHr} averagePace={summarizeRunMetrics(details.activity).find(m=>m.key==='pace')?.value} onZoneSummary={setZoneSummary}/>
         <details className="lsa-deep-dive">
           <summary>HF-Verlauf, Messwerte und technische Beobachtungen <span>Optional ansehen</span></summary>
@@ -358,6 +393,7 @@ export function LiveSessionAnalyst({ active, focus }: { active: boolean;
         </div>
           </div>
         </details>
+        </>}/>
         <p className="lsa-foot">Der Coach erkennt den Trainingstyp aus Garmin-Aktivität und FIT-Belastungen.
           Die Intensitätszonen sind optionale Zusatzinformationen, keine Voraussetzung für ein Fazit.
           Keine automatischen Änderungen am Trainingsplan.</p>
