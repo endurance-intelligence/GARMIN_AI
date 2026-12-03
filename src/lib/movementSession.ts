@@ -129,3 +129,41 @@ export function buildMovementPlan(day:string,rotation=0):MovementPlan{
  const exerciseIds=[...new Set([...warm,...strengthIds,...cooldown])]
  return {steps,exerciseIds,minutes:MOVEMENT_MINUTES,strengthIds,mobilityIds:[...warm,...cooldown]}
 }
+
+/** Four studio focuses share the original movement timer. Weighted plans stay
+ * unavailable until the verified exercise and equipment integration is ready. */
+export const MOVEMENT_FOCUSES=[
+ {id:'stabi',name:'Stabi',description:'Stabilität & Körpermitte'},
+ {id:'mobility',name:'Mobility',description:'Beweglichkeit & Mobilisation'},
+ {id:'kettlebell',name:'Kettlebell',description:'Kraft & Laufstabilität'},
+ {id:'combined',name:'Kombiniert',description:'Individuell zusammengestellt'}
+] as const
+export type MovementFocus=typeof MOVEMENT_FOCUSES[number]['id']
+const stabiPools=[
+ ['dead-bug','forearm-plank'],['side-plank','bird-dog'],
+ ['glute-bridge','single-leg-glute-bridge'],['clamshell','reverse-lunge'],
+ ['single-leg-balance','short-foot'],['calf-raise','single-leg-calf-raise'],
+ ['bodyweight-squat'],['prone-ytw','reverse-snow-angel']
+] as const
+const mobilityPools=['cat-cow','thoracic-rotation','knee-to-wall','adductor-rockback','hip-flexor-stretch','child-pose-breathing'] as const
+export function movementFocusKind(focus:Exclude<MovementFocus,'kettlebell'>):'strength'|'mobility'{
+ return focus==='mobility'?'mobility':'strength'
+}
+export function buildFocusedMovementPlan(day:string,rotation:number,focus:MovementFocus):MovementPlan|null{
+ if(focus==='kettlebell')return null
+ const original=buildMovementPlan(day,rotation)
+ if(focus==='combined')return original
+ const seed=dateSeed(day)+rotation
+ const strengthIds=focus==='stabi'?stabiPools.map((pool,i)=>choose(pool,seed,i)):[]
+ const steps:MovementStep[]=focus==='stabi'?original.steps.map((step,i)=>{
+  if(step.part!=='strength')return step
+  const exerciseId=strengthIds[(i-4)%strengthIds.length]
+  return {...step,exerciseId,pattern:'stability',sideSwitch:unilateralIds.has(exerciseId)}
+ }):Array.from({length:30},(_,i)=>{
+  const exerciseId=choose(mobilityPools,seed,i)
+  return {exerciseId,part:i===29?'cooldown':'warmup',round:0,workSeconds:i===29?60:55,
+   restSeconds:i===29?0:5,pattern:'mobility',sideSwitch:unilateralIds.has(exerciseId)}
+ })
+ return {steps,minutes:original.minutes,exerciseIds:[...new Set(steps.map(s=>s.exerciseId))],
+  strengthIds,mobilityIds:[...new Set(steps.filter(s=>s.part!=='strength').map(s=>s.exerciseId))]}
+}

@@ -3,8 +3,8 @@ import {Icon} from '../components/Icon'
 import {ExerciseComic} from '../components/ExerciseComic'
 import {EI_EXERCISES} from '../lib/eiExercises'
 import type {EIExercise} from '../lib/eiExercises'
-import {buildMovementPlan,MOVEMENT_MINUTES,MOVEMENT_PATTERNS,MOVEMENT_PREP_SECONDS,advanceMovementPlayer,movementPlayerCue,movementSideSwitchMoment,movementPlayerPhase,startMovementPlayer,tickMovementPlayer} from '../lib/movementSession'
-import type {MovementPlayer,MovementStep} from '../lib/movementSession'
+import {buildMovementPlan,MOVEMENT_MINUTES,MOVEMENT_PATTERNS,MOVEMENT_PREP_SECONDS,advanceMovementPlayer,buildFocusedMovementPlan,MOVEMENT_FOCUSES,movementFocusKind,movementPlayerCue,movementSideSwitchMoment,movementPlayerPhase,startMovementPlayer,tickMovementPlayer} from '../lib/movementSession'
+import type {MovementPlayer,MovementStep,MovementFocus} from '../lib/movementSession'
 import {berlinDate,crossKind,loadCrossTraining,saveCrossTraining} from '../lib/crossTrainingClient'
 import type {CrossResponse} from '../lib/crossTrainingClient'
 import '../styles/strength-studio.css'
@@ -72,6 +72,7 @@ export function StrengthPage({active}:{active:boolean}){
  const [date,setDate]=useState(DAY)
  const [rotation,setRotation]=useState(0)
  const [focus,setFocus]=useState('all')
+ const [trainingFocus,setTrainingFocus]=useState<MovementFocus>('combined')
  const [search,setSearch]=useState('')
  const [detail,setDetail]=useState<EIExercise|null>(null)
  const [player,setPlayer]=useState<MovementPlayer|null>(null)
@@ -90,7 +91,17 @@ export function StrengthPage({active}:{active:boolean}){
  const [additional,setAdditional]=useState(false)
  const idempotency=useRef(crypto.randomUUID())
  const today=DAY()
- const plan=useMemo(()=>buildMovementPlan(date,rotation),[date,rotation])
+ const selectedFocus=MOVEMENT_FOCUSES.find(x=>x.id===trainingFocus)!
+ const selectedPlan=useMemo(()=>trainingFocus==='combined'?buildMovementPlan(date,rotation):buildFocusedMovementPlan(date,rotation,trainingFocus),[date,rotation,trainingFocus])
+ // No player or save action is exposed for an unavailable weighted plan.
+ const plan=selectedPlan||buildMovementPlan(date,rotation)
+ const planName=trainingFocus==='combined'?'Stabi & Mobility':selectedFocus.name
+ const focusLabel=trainingFocus==='combined'?'Stabi + Mobility':selectedFocus.name
+ function selectTrainingFocus(next:MovementFocus){
+  if(player||saving)return
+  setTrainingFocus(next);setRotation(0);setAdditional(false);setRpe('');setNotice('');setError('')
+  idempotency.current=crypto.randomUUID()
+ }
  const exercises=useMemo(()=>BODYWEIGHT_EXERCISES.filter(x=>{
   if(focus!=='all'&&!x.focusAreas?.includes(focus))return false
   const text=(x.name+' '+x.group+' '+(x.purpose||'')).toLocaleLowerCase('de-DE')
@@ -189,27 +200,27 @@ export function StrengthPage({active}:{active:boolean}){
   }catch{setAudioState('blocked')}
  }
  function mixAgain(){
-  if(player?.running)return
+  if(player||!selectedPlan||saving)return
   setRotation(x=>x+1);setPlayer(null);setNotice('')
  }
  function begin(){
-  if(player?.running)return
+  if(player||!selectedPlan||saving)return
   lastCueRef.current=''
   if(soundOn)unlockAudio()
   setPlayer(startMovementPlayer())
   setError('');setNotice('')
  }
  async function save(){
-  if(saving||date>today)return
+  if(saving||date>today||!selectedPlan||trainingFocus==='kettlebell'||(player&&!player.done))return
   setSaving(true);setNotice('');setError('')
   try{
    const res=await saveCrossTraining({clientRequestId:idempotency.current,
-    kind:'strength',date,durationMinutes:MOVEMENT_MINUTES,
+    kind:movementFocusKind(trainingFocus),date,durationMinutes:plan.minutes,
     distanceMeters:null,rpe:rpe?Number(rpe):null,exerciseIds:plan.exerciseIds,
-    note:'Stabi & Mobility · 30 Min. · 4 Min. Mobility, 24 Min. Kraft/Stabi, 2 Min. Lockerung',
+    note:planName+' · '+plan.minutes+' Min.',
     confirmAdditional:additional})
    if(!res.saved)throw Error('Einheit nicht bestätigt')
-   setNotice('30 Minuten Stabi & Mobility gespeichert. Coach berücksichtigt die Belastung.')
+   setNotice(plan.minutes+' Minuten '+planName+' gespeichert. Coach berücksichtigt die Belastung.')
    setAdditional(false);idempotency.current=crypto.randomUUID()
    setHistory(await loadCrossTraining())
   }catch(e){
@@ -224,7 +235,7 @@ export function StrengthPage({active}:{active:boolean}){
    date:a.start_time_local.slice(0,10),name:a.activity_name||a.sport_type,
    kind:crossKind(a.sport_type),minutes:Math.round((a.duration_s||0)/60),source:'Garmin'}))
   const m=history.manual.map(a=>({id:'m-'+a.id,date:a.session_date,
-   name:a.kind==='strength'?'Stabi & Mobility':a.kind==='mobility'?'Mobility':'Rudern',
+   name:a.kind==='strength'?(a.note?.startsWith('Stabi ·')?'Stabi':'Stabi & Mobility'):a.kind==='mobility'?'Mobility':'Rudern',
    kind:a.kind,minutes:a.duration_minutes,source:'Manuell'}))
   return [...g,...m].filter(x=>x.kind==='strength'||x.kind==='mobility')
    .sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6)
@@ -243,50 +254,63 @@ export function StrengthPage({active}:{active:boolean}){
   <header className="ss-hero ms-hero">
    <div><span className="ss-kicker">GARMIN_AI / MOVEMENT STUDIO</span>
     <h1>Stark laufen.<br/><em>Stabil bleiben.</em></h1>
-    <p>Kraft und Mobility in einer Einheit, nur mit deinem Körpergewicht. Der Coach stellt die Übungen
-     nach Bewegungsmustern zusammen – ohne Hanteln, Bänder oder künstliche Fitness-Scores.</p></div>
+    <p>Dein Ergänzungstraining fürs Laufen. Wähle Stabilität, Beweglichkeit, Kraft oder eine Mischung – alles im selben Studio.</p></div>
    <div className="ms-hero-time"><strong>30<span>min</span></strong><small>DEIN STANDARD</small></div>
   </header>
-  <section className="ss-session ms-session">
+  <section className="ss-session ms-focus-section" aria-label="Trainingsschwerpunkt">
+   <div className="ss-section-title"><div><span>DEIN ERGÄNZUNGSTRAINING</span><h2>Wähle deinen Trainingsschwerpunkt</h2></div></div>
+   <div className="ms-focus-grid" role="group" aria-label="Trainingsschwerpunkt auswählen">
+    {MOVEMENT_FOCUSES.map(item=><button type="button" key={item.id} className={'ms-focus-option'+(item.id===trainingFocus?' is-selected':'')}
+     aria-pressed={item.id===trainingFocus} disabled={!!player||saving} onClick={()=>selectTrainingFocus(item.id)}>
+      <Icon name={item.id==='stabi'?'shield-check':item.id==='mobility'?'activity':item.id==='kettlebell'?'dumbbell':'activity'}/>
+      <span><strong>{item.name}</strong><small>{item.description}</small>{item.id==='kettlebell'&&<small>Übungen folgen in 12.2</small>}</span>
+      {item.id===trainingFocus&&<span className="ms-focus-check" aria-hidden="true">✓</span>}
+    </button>)}
+   </div>
+  </section>
+  {!selectedPlan?<section className="ss-session ms-session" aria-label="Kettlebell noch nicht verfügbar">
+   <div className="ss-section-title"><div><span>KRAFT & LAUFSTABILITÄT</span><h2>Kettlebell</h2><p>Die zwölf Übungsanleitungen und Comics werden in 12.2 ergänzt. Bis dahin steht kein Kettlebell-Workout zum Start oder Speichern bereit.</p></div></div>
+  </section>:<section className="ss-session ms-session">
    <div className="ss-section-title">
     <div><span>DEIN MIX / AUSGEWOGEN STATT BELIEBIG</span>
-     <h2>Stabi + Mobility</h2>
-     <p>8 Kraftbewegungen, 3 Runden · Mobilität am Anfang und Ende.
-      Die Reihenfolge ist bewusst gewählt; die Varianten wechseln.</p></div>
+     <h2>{focusLabel}</h2>
+     <p>{trainingFocus==='mobility'?'Ruhige Mobilisation ohne Kraftintervalle. Bewegungsumfang kontrollieren, nicht erzwingen.':trainingFocus==='stabi'?'8 Stabilitätsbewegungen, 3 Runden · Fokus auf Körpermitte, Hüfte und Beinachse.':'8 Kraftbewegungen, 3 Runden · Mobilität am Anfang und Ende. Die Varianten wechseln.'}</p></div>
     <div className="ss-session-stat"><strong>{MOVEMENT_MINUTES}</strong><small>Minuten</small></div>
    </div>
    <div className="ms-structure" aria-label="Aufteilung der 30 Minuten">
+    {trainingFocus==='mobility'?<div style={{flex:30}}><b>30'</b><small>Mobility</small></div>:<>
     <div style={{flex:4}}><b>4'</b><small>Warm-up</small></div>
-    <div style={{flex:24}}><b>24'</b><small>Kraft / Stabi</small></div>
-    <div style={{flex:2}}><b>2'</b><small>Mobility</small></div>
+    <div style={{flex:24}}><b>24'</b><small>{trainingFocus==='stabi'?'Stabi':'Kraft / Stabi'}</small></div>
+    <div style={{flex:2}}><b>2'</b><small>Mobility</small></div></>}
    </div>
    <div className="ms-plan-preview">
     {(['warmup','strength','cooldown'] as const).map(part=>{
      const steps=plan.steps.filter(x=>x.part===part)
-     const unique=part==='strength'?steps.slice(0,8):steps
+     if(!steps.length)return null
+     const unique=part==='strength'?steps.slice(0,8):steps.filter((s,i)=>steps.findIndex(x=>x.exerciseId===s.exerciseId)===i)
      return <div className="ms-plan-section" key={part}>
       <div className="ms-plan-heading"><strong>{movementLabel(part)}</strong>
-       <span>{part==='warmup'?'4 × (55 + 5 Sek.)':part==='strength'?'3 × 8 × (40 + 20 Sek.)':'55 + 5 / 60 Sek.'}</span></div>
+       <span>{trainingFocus==='mobility'?steps.length+' Min.':part==='warmup'?'4 × (55 + 5 Sek.)':part==='strength'?'3 × 8 × (40 + 20 Sek.)':'55 + 5 / 60 Sek.'}</span></div>
       <div className="ms-plan-exercises">{unique.map((s,i)=>{
        const e=byId.get(s.exerciseId)
        return <button type="button" key={s.exerciseId+'-'+i}
         onClick={()=>e&&setDetail(e)} title="Übungsanleitung öffnen">
-        <span>{e?.name||s.exerciseId}</span><small>{part==='strength'?MOVEMENT_PATTERNS[i].id.replace('-',' '):'Mobility'}</small>
+        <span>{e?.name||s.exerciseId}</span><small>{part==='strength'?(trainingFocus==='stabi'?'Stabilität':MOVEMENT_PATTERNS[i].id.replace('-',' ')):'Mobility'}</small>
        </button>
       })}</div>
      </div>
     })}
    </div>
    <div className="ss-actions">
-    <button className="ss-main-action" type="button" onClick={begin}>
+    <button className="ss-main-action" type="button" onClick={begin} disabled={!!player||saving}>
      <Icon name="play"/> 30-Minuten-Einheit starten</button>
-    <button className="ss-alt-action" type="button" onClick={mixAgain} disabled={!!player?.running}>
+    <button className="ss-alt-action" type="button" onClick={mixAgain} disabled={!!player||saving}>
      Neu zusammenstellen</button>
    </div>
    <p className="ms-caption">Die Mischung ist ein Vorschlag, keine automatische Trainingsfreigabe.
     Für echten Zugkraftaufbau im oberen Rücken wäre später ein Widerstand nötig – Bodenübungen trainieren hier vor allem die Schulterblätter.
     Vor harten Einheiten kann der Coach leichtere Varianten empfehlen. Start mit 5-Sekunden-Countdown, 3‑2‑1-Tönen, Halbzeit-Signal für einseitige Übungen und aktiviertem Bildschirm-Wachhalten (wenn unterstützt).</p>
-  </section>
+  </section>}
   <section className="ss-library">
    <div className="ss-section-title"><div>
     <span>DEINE ÜBUNGSBIBLIOTHEK</span><h2>Alle Übungen, ein Studio.</h2>
@@ -309,30 +333,30 @@ export function StrengthPage({active}:{active:boolean}){
      <div className="ss-exercise-art"><ExerciseComic id={exercise.id} name={exercise.name} compact/></div>
      <div className="ss-exercise-buttons">
       <button type="button" onClick={()=>setDetail(exercise)}>Anleitung öffnen</button>
-      {plan.exerciseIds.includes(exercise.id)&&
+      {selectedPlan&&plan.exerciseIds.includes(exercise.id)&&
        <span className="ms-in-session">✓ Im heutigen Mix</span>}
      </div>
     </article>)}</div>
   </section>
-  <section className="ss-log">
+  {selectedPlan&&<section className="ss-log">
    <div className="ss-section-title"><div><span>ABGESCHLOSSENES TRAINING</span>
     <h2>Einheit dokumentieren</h2>
     <p>Nur speichern, wenn du die Einheit wirklich durchgeführt hast.
      Garmin-Aufzeichnungen werden nicht doppelt übernommen.</p></div></div>
    <div className="ss-log-fields ms-log-fields">
     <label>Datum<input type="date" max={today} value={date}
-     onChange={e=>{setDate(e.target.value);setRotation(0);setPlayer(null);setAdditional(false)}}/></label>
-    <label>Umfang<input value="30 Minuten · Stabi & Mobility" readOnly/></label>
+     disabled={!!player||saving} onChange={e=>{setDate(e.target.value);setRotation(0);setPlayer(null);setAdditional(false)}}/></label>
+    <label>Umfang<input value={plan.minutes+' Minuten · '+planName} readOnly/></label>
     <label>Empfundene Anstrengung<select value={rpe} onChange={e=>setRpe(e.target.value)}>
      <option value="">Nicht angegeben</option>
      {Array.from({length:10},(_,i)=>i+1).map(i=><option key={i} value={i}>RPE {i}/10</option>)}
     </select></label>
    </div>
-   <button type="button" className="ss-main-action" disabled={saving||date>today}
+   <button type="button" className="ss-main-action" disabled={saving||date>today||!!player&&!player.done}
     onClick={()=>void save()}>{saving?'Speichere …':additional?'Trotz Garmin-Eintrag zusätzlich speichern':'Absolvierte Einheit speichern'}</button>
    {error&&<p className="ss-error" role="alert">{error}</p>}
    {notice&&<p className="ss-notice" role="status">{notice}</p>}
-  </section>
+  </section>}
   <section className="ss-history">
    <div className="ss-section-title"><div><span>DEINE LETZTEN EINHEITEN</span>
     <h2>Konstanz statt Punktesammeln.</h2><p>Garmin und bestätigte, manuelle Stabi-/Mobility-Einheiten.</p></div></div>
@@ -413,7 +437,7 @@ export function StrengthPage({active}:{active:boolean}){
      {!player.done&&<button type="button" onClick={()=>setPlayer(p=>p?advanceMovementPlayer(p,plan):p)}>Nächster Abschnitt</button>}
      <button type="button" onClick={()=>setPlayer(null)}>Schließen</button>
     </div>
-    <p>Eigene Comic-Illustrationen · Technik vor Tempo. 40 Sekunden Arbeit / 20 Sekunden Wechsel im Kraftteil (15 Sekunden Erholung + 5 Sekunden Vorbereitung). Einseitige Übungen: zur Halbzeit fünf Sekunden Seitenwechselpause; Dauer bleibt 30 Minuten.
+    <p>Eigene Comic-Illustrationen · Technik vor Tempo. {trainingFocus==='mobility'?'55 Sekunden Mobilisation und 5 Sekunden Wechsel (letzter Schritt 60 Sekunden).':'40 Sekunden Arbeit / 20 Sekunden Wechsel im Kraftteil (15 Sekunden Erholung + 5 Sekunden Vorbereitung).'} Einseitige Übungen: zur Halbzeit fünf Sekunden Seitenwechselpause; Dauer bleibt 30 Minuten.
      Keine automatische Übertragung an Garmin.</p>
    </section></div>}
  </section>
