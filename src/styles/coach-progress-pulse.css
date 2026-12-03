@@ -37,7 +37,7 @@
 .cpp-week>strong{font-size:11px;color:#e5f3fb;font-variant-numeric:tabular-nums}
 .cpp-week>small{font-size:9px;color:#95b1ca}
 .cpp-trend{margin:4px 0 0;font-size:10px;color:#bfd3e5;line-height:1.6}
-.cpp-interpretation>strong,.cpp-performance strong{font-size:10px;display:flex;align-items:center;gap:7px;color:#c0e0d9}
+.cpp-coach-head{display:flex;align-items:center;gap:9px;min-width:0}.cpp-coach-head>strong{min-width:0;flex:1;line-height:1.45;overflow-wrap:break-word}.cpp-coach-head>strong,.cpp-performance strong{font-size:10px;display:flex;align-items:center;gap:7px;color:#c0e0d9}
 .cpp-interpretation .ic,.cpp-performance .ic{width:15px;height:15px;flex:0 0 15px}
 .cpp-interpretation p{margin:9px 0 0;font-size:11px;color:#c4d6e4;line-height:1.65}
 .cpp-performance{border:1px solid rgba(164,204,167,.3);background:rgba(79,128,97,.12);
