@@ -54,7 +54,7 @@ test('studio is one 40/20 player, no separate rowing or mobility studio',()=>{
  assert.match(studio,/40 Sekunden Arbeit \/ 20 Sekunden Wechsel/)
  assert.match(studio,/30-Minuten-Einheit starten/)
  assert.match(studio,/Neu zusammenstellen/)
- assert.match(studio,/kind:'strength'/)
+ assert.match(studio,/kind:movementFocusKind\(trainingFocus\)/)
  assert.doesNotMatch(studio,/topic==='rowing'|topic==='mobility'/)
  assert.doesNotMatch(studio,/scheduleWorkout\(|garmin-cloud-worker|uploadWorkout\(/)
 })
