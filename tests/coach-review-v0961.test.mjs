@@ -54,7 +54,7 @@ test('real reviews are visible in day calendar, coach week and session analyst',
  assert.ok(fs.calendar.includes('showDayEvidence&&<CoachEvidenceSummary active={active&&showDayEvidence}'))
  assert.ok(fs.coach.includes('<CoachEvidenceSummary active={active&&evidenceOpen} mode="weekly"'))
  assert.ok(fs.analyst.includes('<CoachEvidenceSummary active={active} mode="training" activityId={activity.id} embedded onReview={setPurposeReview}/>'))
- assert.ok(fs.analyst.includes('<SessionCoachContext key={details.activity.id}'))
+ assert.ok(fs.analyst.includes("<SessionCoachContext key={session.user.id+':'+details.activity.id}"))
  assert.ok(fs.component.includes("embedded&&mode==='training'"))
  assert.ok(fs.component.includes("onReview?.(active&&activityId?result?.reviews.find(r=>r.activityId===activityId)??null:null)"))
  assert.ok(fs.component.includes("garmin-coach-review"))
