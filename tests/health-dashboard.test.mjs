@@ -26,5 +26,7 @@ test('health workspace reuses authenticated reads and canonical weight entry, He
  assert.match(page,/read-garmin-health/)
  assert.match(page,/<SyncCenter active=\{active\} mode="weight" expandedHealth/)
  assert.match(page,/bestätigte Körpergröße/)
+ assert.doesNotMatch(page,/CoachRecoverySummary|CoachUnitOverride|HealthProfileCard/)
+ assert.match(page,/healthPreferencesRequest/)
  assert.doesNotMatch(page,/method:'POST'/)
 })
