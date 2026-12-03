@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {emptyHealthPreferences,normalizeHealthPreferences,adultBmi,weighReminderDue,explicitGarminProfile} from '../src/lib/healthPreferences.mjs'
+import {emptyHealthPreferences,normalizeHealthPreferences,adultBmi,weighReminderDue,explicitGarminProfile,ageOnDate} from '../src/lib/healthPreferences.mjs'
 const today='2026-11-28',base={heightCm:177,birthYear:1990,adultConfirmed:true,weighReminder:'daily'}
 test('BMI is optional, adult-confirmed, calculated solely from height and weight',()=>{
  assert.equal(adultBmi(77.8,base,today),24.8)
@@ -20,10 +20,10 @@ test('weigh reminders default off, respect the requested days and skip already m
  assert.equal(weighReminderDue({...base,weighReminder:'three-weekly'},'2026-11-27',[],null),true)
  assert.equal(weighReminderDue({...base,adultConfirmed:false},today,[],null),false)
 })
-test('Garmin prefill does not guess units, resolve conflicting heights or expose raw birth dates',()=>{
- assert.deepEqual(explicitGarminProfile({userData:{height:177,weight:78000,birthDate:'1990-01-01',gender:'FEMALE'}}),{heightCm:null,birthYear:1990})
- assert.deepEqual(explicitGarminProfile({heightCm:177,profile:{heightCm:178}}),{heightCm:null,birthYear:null})
- assert.deepEqual(explicitGarminProfile({heightCm:177,birthYear:1990}),{heightCm:177,birthYear:1990})
+test('Garmin prefill accepts only explicit unambiguous date fields, not guessed units or dates',()=>{
+ assert.deepEqual(explicitGarminProfile({userData:{height:177,weight:78000,birthDate:'1990-01-01',gender:'FEMALE'}}),{heightCm:null,birthYear:1990,birthDate:'1990-01-01'})
+ assert.deepEqual(explicitGarminProfile({heightCm:177,profile:{heightCm:178}}),{heightCm:null,birthYear:null,birthDate:null})
+ assert.deepEqual(explicitGarminProfile({heightCm:177,birthYear:1990,birthDate:null}),{heightCm:177,birthYear:1990})
 })
 test('separate health preferences remain owner only and never change the training profile',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
@@ -36,4 +36,35 @@ test('separate health preferences remain owner only and never change the trainin
  assert.match(api,/input.action==='prefill_health'/)
  assert.match(read('src/pages/CoachPage.tsx'),/<WeighReminder/)
  assert.match(read('src/components/SyncCenter.tsx'),/adultBmi\(trend.latest\[1\]/)
+})
+
+test('B3 optional date preserves legacy year, validates exact birthday and rejects conflicts',()=>{
+ assert.deepEqual(normalizeHealthPreferences(base,today),{...base,birthDate:null})
+ assert.equal(normalizeHealthPreferences({...base,birthDate:'1990-02-28'},today).birthDate,'1990-02-28')
+ assert.equal(ageOnDate('2008-11-29',today),17)
+ assert.equal(ageOnDate('2008-11-28',today),18)
+ assert.equal(ageOnDate('2008-02-29','2026-02-28'),17)
+ for(const birthDate of ['1990-02-30','2027-01-01','1899-12-31','1991-01-01'])assert.equal(normalizeHealthPreferences({...base,birthDate},today),null)
+ assert.equal(normalizeHealthPreferences({...base,birthYear:2008,birthDate:'2008-11-29'},today),null)
+ assert.equal(adultBmi(70,{...base,birthYear:2008,birthDate:'2008-11-29'},today),null)
+ assert.equal(normalizeHealthPreferences({...base,birthYear:2008,birthDate:'2008-11-28'},today).adultConfirmed,true)
+ assert.equal(normalizeHealthPreferences({...base,birthYear:null,birthDate:null},today).birthYear,null)
+ assert.equal(explicitGarminProfile({birthDate:'1990-02-01',profile:{dateOfBirth:'1990-02-02'}},today).birthDate,null)
+ assert.equal(explicitGarminProfile({birthDate:'1990-02-01',profile:{birthYear:1991}},today).birthDate,null)
+})
+test('B3 date remains in authenticated health preferences only, with legacy client protection',()=>{
+ const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
+ const api=read('supabase/functions/garmin-athlete-profile/index.ts'),sql=read('docs/HEALTH_PROFILE_BIRTH_DATE.sql')
+ assert.match(api,/birth_date:next.birthDate/)
+ assert.match(api,/!Object.hasOwn\(incoming,'birthDate'\)/)
+ assert.match(api,/incoming.birthYear!==prior.preferences.birthYear/)
+ assert.match(sql,/add column birth_date date/)
+ assert.match(sql,/birth_date is null/)
+ assert.doesNotMatch(sql,/update public|grant |disable row level security/i)
+ const card=read('src/components/HealthProfileCard.tsx')
+ assert.match(card,/Geburtsdatum \(freiwillig\)/)
+ assert.match(card,/type="date"/)
+ assert.doesNotMatch(card,/Geburtsjahr <input/)
+ assert.match(card,/Tag und Monat werden nicht geschätzt/)
+ assert.doesNotMatch(read('src/pages/HealthPage.tsx'),/Geburtsdatum|HealthProfileCard/)
 })

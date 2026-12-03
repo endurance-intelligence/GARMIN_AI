@@ -103,6 +103,16 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1){
   if(flow){
    const name=u.pathname.split('/').at(-1)
    const body=req.method()==='POST'?req.postDataJSON():null
+   if(flow.healthProfile&&name==='garmin-athlete-profile'&&u.searchParams.get('health')==='1'){
+    if(req.method()==='GET')return send(200,{preferences:flow.healthProfile,date:flow.snapshot.today,reminderDue:false})
+    assert.equal(body.confirm,true)
+    assert.equal(body.action,'save_health')
+    assert.equal(body.preferences.birthDate,'1984-05-17')
+    assert.equal(body.preferences.birthYear,1984)
+    flow.writes.push('health-profile-save')
+    flow.healthProfile=body.preferences
+    return send(200,{saved:true,preferences:flow.healthProfile,date:flow.snapshot.today,reminderDue:false})
+   }
    if(name==='garmin-athlete-profile'&&u.searchParams.get('cycle')==='1'){
     const empty={enabled:false,date:flow.snapshot.today,starts:[],revision:null,context:null,contextAvailable:true}
     if(req.method()==='GET')return send(200,flow.cycle??empty)
@@ -757,6 +767,33 @@ try{
  assert.deepEqual(designFlow.writes,[],'design navigation is read only')
  assert.deepEqual(design.errors,[])
  await design.ctx.close()
+ // B3 synthetic owner-only settings workflow, including persistence on re-entry.
+ const profileFlow={snapshot,plan:null,writes:[],healthProfile:{heightCm:172,birthYear:1984,adultConfirmed:true,weighReminder:'off'}}
+ const profileBrowser=await context('owner',390,844,profileFlow)
+ const profileNav=profileBrowser.page.locator('.footmobile')
+ await profileNav.getByRole('button',{name:'Mehr',exact:true}).click()
+ await profileBrowser.page.getByRole('button',{name:/Einstellungen/}).click()
+ const profileCard=profileBrowser.page.locator('.page.active .health-profile-card')
+ await profileCard.getByText(/Bisher gespeichert: nur Jahr 1984/).waitFor()
+ const birthday=profileCard.getByLabel('Geburtsdatum (freiwillig)')
+ assert.equal(await birthday.inputValue(),'','legacy year does not fabricate a date')
+ await birthday.fill('1984-05-17')
+ await profileCard.getByRole('button',{name:'Profil speichern',exact:true}).click()
+ await profileCard.getByText('Gesundheitsprofil gespeichert.',{exact:true}).waitFor()
+ for(const width of [320,390,820,1440]){
+  await profileBrowser.page.setViewportSize({width,height:844})
+  assert.ok(await profileCard.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'profile card fits '+width)
+  if(visualDir&&(width===390||width===1440))await visual(profileBrowser.page,'b3-health-profile-'+width)
+ }
+ await profileNav.getByRole('button',{name:'Health',exact:true}).click()
+ assert.equal(await profileBrowser.page.locator('.page.active .health-profile-card,.page.active .health-profile-link').count(),0)
+ await profileNav.getByRole('button',{name:'Mehr',exact:true}).click()
+ await profileBrowser.page.getByRole('button',{name:/Einstellungen/}).click()
+ await profileCard.getByRole('button',{name:'Profil speichern',exact:true}).waitFor()
+ await profileBrowser.page.waitForFunction(()=>document.querySelector('.page.active .health-profile-card input[type=date]')?.value==='1984-05-17')
+ assert.deepEqual(profileFlow.writes,['health-profile-save'])
+ assert.deepEqual(profileBrowser.errors,[])
+ await profileBrowser.ctx.close()
  const retina=await context('owner',390,844,{snapshot,plan:null,writes:[]},2)
  await retina.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
  await retina.page.locator('.cdb-root .coach-avatar').waitFor()

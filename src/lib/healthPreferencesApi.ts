@@ -1,6 +1,6 @@
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from './garminSupabase'
 import type {HealthPreferences} from './healthPreferences.mjs'
-export type HealthPreferencesResponse={preferences:HealthPreferences;reminderDue:boolean;date:string;saved?:boolean;status?:string;candidate?:Pick<HealthPreferences,'heightCm'|'birthYear'>}
+export type HealthPreferencesResponse={preferences:HealthPreferences;reminderDue:boolean;date:string;saved?:boolean;status?:string;candidate?:Pick<HealthPreferences,'heightCm'|'birthYear'|'birthDate'>}
 export async function healthPreferencesRequest(body?:Record<string,unknown>,signal?:AbortSignal){
  const session=(await garminSupabase?.auth.getSession())?.data.session
  if(!session)throw Error('Anmeldung erforderlich')
