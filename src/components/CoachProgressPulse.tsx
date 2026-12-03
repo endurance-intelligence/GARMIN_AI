@@ -18,7 +18,7 @@ export function CoachProgressPulse({today,snapshot,onOpenLongTerm,onGoals}:{
  const maxKm=Math.max(1,...available)
  return <section className="cpp-root" aria-label="Deine Entwicklung – Garmin-Fortschritt mit überprüfbaren Daten">
   <header className="cpp-head">
-   <div>
+   <div className="cpp-header-copy">
     <span className="cpp-eyebrow"><Icon name="activity"/> DEINE ENTWICKLUNG · GARMIN</span>
     <h2>Was dein Training bisher zeigt.</h2>
     <p>Vier abgeschlossene Wochen. Kein erfundener Fitnesswert.</p>
