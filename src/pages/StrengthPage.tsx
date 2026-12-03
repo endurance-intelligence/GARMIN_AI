@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {Icon} from '../components/Icon'
 import {ExerciseComic} from '../components/ExerciseComic'
-import {EI_EXERCISES} from '../lib/eiExercises'
+import {EI_EXERCISES,KETTLEBELL_EXERCISES,kettlebellDoseLabel} from '../lib/eiExercises'
 import type {EIExercise} from '../lib/eiExercises'
 import {buildMovementPlan,MOVEMENT_MINUTES,MOVEMENT_PATTERNS,MOVEMENT_PREP_SECONDS,advanceMovementPlayer,buildFocusedMovementPlan,MOVEMENT_FOCUSES,movementFocusKind,movementPlayerCue,movementSideSwitchMoment,movementPlayerPhase,startMovementPlayer,tickMovementPlayer} from '../lib/movementSession'
 import type {MovementPlayer,MovementStep,MovementFocus} from '../lib/movementSession'
@@ -19,7 +19,8 @@ const categories=[
 const BODYWEIGHT_EXERCISES=EI_EXERCISES.filter(x=>
  !x.equipment?.some(item=>!['mat'].includes(item))&&
  !(x.equipmentAny?.length))
-const byId=new Map(BODYWEIGHT_EXERCISES.map(x=>[x.id,x]))
+const STUDIO_EXERCISES=[...BODYWEIGHT_EXERCISES,...KETTLEBELL_EXERCISES]
+const byId=new Map(STUDIO_EXERCISES.map(x=>[x.id,x]))
 const formatClock=(n:number)=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0')
 const short=(n:string)=>n.slice(8,10)+'.'+n.slice(5,7)+'.'
 const movementLabel=(part:MovementStep['part'])=>part==='warmup'?'Mobilisieren':part==='strength'?'Kraft & Stabilität':'Auslockern'
@@ -99,14 +100,15 @@ export function StrengthPage({active}:{active:boolean}){
  const focusLabel=trainingFocus==='combined'?'Stabi + Mobility':selectedFocus.name
  function selectTrainingFocus(next:MovementFocus){
   if(player||saving)return
-  setTrainingFocus(next);setRotation(0);setAdditional(false);setRpe('');setNotice('');setError('')
+  setTrainingFocus(next);setFocus('all');setSearch('');setRotation(0);setAdditional(false);setRpe('');setNotice('');setError('')
   idempotency.current=crypto.randomUUID()
  }
- const exercises=useMemo(()=>BODYWEIGHT_EXERCISES.filter(x=>{
+ const catalogue=trainingFocus==='kettlebell'?KETTLEBELL_EXERCISES:trainingFocus==='combined'?STUDIO_EXERCISES:BODYWEIGHT_EXERCISES
+ const exercises=useMemo(()=>catalogue.filter(x=>{
   if(focus!=='all'&&!x.focusAreas?.includes(focus))return false
   const text=(x.name+' '+x.group+' '+(x.purpose||'')).toLocaleLowerCase('de-DE')
   return text.includes(search.trim().toLocaleLowerCase('de-DE'))
- }),[focus,search])
+ }),[catalogue,focus,search])
  useEffect(()=>{
   if(!active)return
   let mounted=true
@@ -263,13 +265,13 @@ export function StrengthPage({active}:{active:boolean}){
     {MOVEMENT_FOCUSES.map(item=><button type="button" key={item.id} className={'ms-focus-option'+(item.id===trainingFocus?' is-selected':'')}
      aria-pressed={item.id===trainingFocus} disabled={!!player||saving} onClick={()=>selectTrainingFocus(item.id)}>
       <Icon name={item.id==='stabi'?'shield-check':item.id==='mobility'?'activity':item.id==='kettlebell'?'dumbbell':'activity'}/>
-      <span><strong>{item.name}</strong><small>{item.description}</small>{item.id==='kettlebell'&&<small>Übungen folgen in 12.2</small>}</span>
+      <span><strong>{item.name}</strong><small>{item.description}</small>{item.id==='kettlebell'&&<small>12 Übungen · Technik</small>}</span>
       {item.id===trainingFocus&&<span className="ms-focus-check" aria-hidden="true">✓</span>}
     </button>)}
    </div>
   </section>
-  {!selectedPlan?<section className="ss-session ms-session" aria-label="Kettlebell noch nicht verfügbar">
-   <div className="ss-section-title"><div><span>KRAFT & LAUFSTABILITÄT</span><h2>Kettlebell</h2><p>Die zwölf Übungsanleitungen und Comics werden in 12.2 ergänzt. Bis dahin steht kein Kettlebell-Workout zum Start oder Speichern bereit.</p></div></div>
+  {!selectedPlan?<section className="ss-session ms-session" aria-label="Kettlebell Übungsbibliothek">
+   <div className="ss-section-title"><div><span>KRAFT & LAUFSTABILITÄT</span><h2>Kettlebell</h2><p>Entdecke zwölf Übungen mit eigenen Comics, Technikhinweisen und Ausgangsdosierung. Wähle eine Übung in der Bibliothek. Der individuelle Trainingsmix mit bestätigten Gewichten und Erfahrung folgt in 12.3.</p></div></div>
   </section>:<section className="ss-session ms-session">
    <div className="ss-section-title">
     <div><span>DEIN MIX / AUSGEWOGEN STATT BELIEBIG</span>
@@ -315,8 +317,8 @@ export function StrengthPage({active}:{active:boolean}){
    <div className="ss-section-title"><div>
     <span>DEINE ÜBUNGSBIBLIOTHEK</span><h2>Alle Übungen, ein Studio.</h2>
     <p>Technik, häufige Fehler und leichtere/schwerere Varianten aus Endurance Intelligence.
-     Nur Körpergewichtsübungen – keine vorausgesetzten Hanteln, Bänder oder Geräte.</p></div>
-    <span className="ss-count">{BODYWEIGHT_EXERCISES.length} Übungen ohne Geräte</span></div>
+     Körpergewichtsübungen ohne Geräte und Kettlebell-Technik mit klarer Ausrüstungsangabe. Ausgangsdosierungen sind Richtwerte, keine persönliche Trainingsvorgabe.</p></div>
+    <span className="ss-count">{catalogue.length} Übungen</span></div>
    <div className="ss-filters">
     <input type="search" value={search} onChange={e=>setSearch(e.target.value)}
      placeholder="Übung suchen …" aria-label="Übungen suchen"/>
@@ -328,8 +330,8 @@ export function StrengthPage({active}:{active:boolean}){
     <article className="ss-exercise" key={exercise.id}>
      <div className="ss-exercise-icon"><Icon name={exercise.focusAreas?.includes('core')?'shield-check':exercise.focusAreas?.includes('ankle')?'footprints':'activity'}/></div>
      <div className="ss-exercise-info">
-      <span>{exercise.group} · {exercise.seconds||60} Sek.</span>
-      <h3>{exercise.name}</h3><p>{exercise.purpose||exercise.instruction}</p></div>
+      <span>{exercise.group} · {exercise.kettlebellDose?kettlebellDoseLabel(exercise):(exercise.seconds||60)+' Sek.'}</span>
+      <h3>{exercise.name}</h3><p>{exercise.purpose||exercise.instruction}</p>{exercise.kettlebellDose&&<small>{exercise.kettlebellDose.bells===2?'2 gleich schwere Kettlebells':'1 Kettlebell'}{exercise.kettlebellDose.techniqueRequired?' · Nur bei sicherer Technik':''}</small>}</div>
      <div className="ss-exercise-art"><ExerciseComic id={exercise.id} name={exercise.name} compact/></div>
      <div className="ss-exercise-buttons">
       <button type="button" onClick={()=>setDetail(exercise)}>Anleitung öffnen</button>
@@ -376,8 +378,9 @@ export function StrengthPage({active}:{active:boolean}){
     <div className="ss-detail-illustration">
      <ExerciseComic id={detail.id} name={detail.name} priority/>
     </div>
-    <div className="ss-detail-meta"><span>{detail.seconds||60} Sekunden</span>
-     <span>Ohne Geräte · ggf. weiche Unterlage</span></div>
+    <div className="ss-detail-meta"><span>{detail.kettlebellDose?kettlebellDoseLabel(detail):(detail.seconds||60)+' Sekunden'}</span>
+     <span>{detail.kettlebellDose?(detail.kettlebellDose.bells===2?'2 gleich schwere Kettlebells':'1 Kettlebell'):'Ohne Geräte · ggf. weiche Unterlage'}</span></div>
+    {detail.kettlebellDose&&<p className="ms-caption">Ausgangsdosierung: Gewicht und Wiederholungen an Erfahrung und Belastbarkeit anpassen. Technik vor Last; bei Schmerzen abbrechen. {detail.kettlebellDose.techniqueRequired?'Swing nur bei sicher erlernter Technik; sonst Deadlift.':''}</p>}
     <h3>So geht's</h3><ol>{(detail.steps||[]).map((s,i)=><li key={i}>{s}</li>)}</ol>
     <div className="ss-guide-grid">
      <div><h3>Darauf achten</h3><ul>{(detail.cues||[]).map((s,i)=><li key={i}>{s}</li>)}</ul></div>
