@@ -9,7 +9,7 @@
 .coach-avatar.role-training>span{color:#abd5f8}.coach-avatar.role-motivation>span{color:#d8c6ff}.coach-avatar.role-health>span{color:#b4edcf}
 .co-home .cdb-hero-main{align-items:center}.co-home .cdb-hero-main .cdb-context{flex:1;min-width:0}.co-home .cdb-hero-duration{padding:6px 12px}
 .cdl-comic-heading{display:flex;align-items:center;gap:10px;min-width:0}.cdl-comic-heading>div:last-child{min-width:0;flex:1}.cdl-comic-heading h4{margin-bottom:4px}
-.cpp-head>div{flex:1;min-width:0}
+.cpp-head>.cpp-header-copy{flex:1;min-width:0}
 .cdb-guidance,.co-recovery-lead{max-width:70ch;overflow-wrap:break-word}
 .cdb-next,.co-recovery-next{border-left:3px solid #a8e6c0}
 .cdb-reason-detail,.co-recovery-why,.cdl-why-detail{overflow-wrap:break-word}
