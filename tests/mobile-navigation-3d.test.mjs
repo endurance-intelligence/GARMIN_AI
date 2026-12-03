@@ -3,17 +3,23 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
 const app=read('src/App.tsx'),css=read('src/styles/navigation-mobile.css'),analyst=read('src/components/LiveSessionAnalyst.tsx')
-test('six consistent mobile destinations with safe areas, accessible controls and no fake bell',()=>{
- assert.match(app,/name:'Analyse',icon:'activity',mobile:'Analyse'/)
+test('seven consistent mobile destinations with safe areas, accessible controls and no fake bell',()=>{
+ assert.match(app,/name:'Analyse',icon:'chart-no-axes-combined',mobile:'Analyse'/)
  assert.match(app,/\['gear','settings'\].includes\(page\)&&<button[^>]*onClick=\{\(\)=>go\('more'\)\}/)
- assert.match(app,/id:'strength',name:'Bibliothek'/)
+ assert.match(app,/id:'strength',name:'Bibliothek',icon:'library'/)
+ assert.match(app,/id:'health',name:'Health',icon:'heart-pulse',mobile:'Health'/)
+ const nav=app.slice(app.indexOf('const navigation:'),app.indexOf('const navActive='))
+ assert.deepEqual([...nav.matchAll(/name:'([^']+)'/g)].map(m=>m[1]),['Coach','Health','Goals','Kalender','Analyse','Bibliothek','Mehr'])
+ assert.doesNotMatch(app,/id==='training'&&page==='health'/)
+ assert.doesNotMatch(app,/Zurück zur Analyse/)
+ for(const branding of ['GARMIN','EAT YOUR MILES','WORKSPACE'])assert.ok(app.includes(branding))
  assert.match(app,/page==='race'&&<button[^>]*onClick=\{\(\)=>go\('goals'\)\}/)
  assert.doesNotMatch(app,/<Icon name="bell"\/>/)
- assert.match(css,/grid-template-columns:repeat\(6,minmax\(0,1fr\)\)/)
+ assert.match(css,/grid-template-columns:repeat\(7,minmax\(0,1fr\)\)/)
  assert.match(css,/env\(safe-area-inset-left\)/)
  assert.match(css,/env\(safe-area-inset-right\)/)
  assert.match(css,/min-height:48px/)
- assert.match(css,/\.footmobile button span\{[^}]*overflow-wrap:anywhere/)
+ assert.match(css,/\.footmobile button span\{[^}]*overflow-wrap:normal[^}]*white-space:nowrap/)
 })
 test('explicit activity focus is consumed once and manual selection survives refresh and tab changes',()=>{
  assert.match(analyst,/if\(focus&&consumedFocus.current!==focus.token\)/)
