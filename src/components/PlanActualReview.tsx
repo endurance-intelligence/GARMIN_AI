@@ -3,8 +3,8 @@ import '../styles/plan-actual-review.css'
 
 const format=(n:number)=>n.toLocaleString('de-DE',{maximumFractionDigits:1})
 const hhmm=(s:string)=>s.replace('T',' ').slice(11,16)
-export function PlanActualReview({match,loading,error}:{
- match:PlanActualMatch|null;loading:boolean;error:string
+export function PlanActualReview({match,loading,error,compact=false}:{
+ match:PlanActualMatch|null;loading:boolean;error:string;compact?:boolean
 }){
  if(loading)return <div className="par-card par-muted" role="status">
   <span className="par-label">PLAN ↔ IST / GARMIN_AI COACH</span>
@@ -24,10 +24,10 @@ export function PlanActualReview({match,loading,error}:{
  </div>
  const plan=match.plan
  const deviation=plan.durationDeltaMinutes
- return <article className="par-card par-matched" aria-label="Plan-Ist-Vergleich der ausgewählten Garmin-Aktivität">
+ return <article className={'par-card par-matched'+(compact?' par-compact':'')} aria-label="Plan-Ist-Vergleich der ausgewählten Garmin-Aktivität">
   <div className="par-header">
    <div><span className="par-label">SESSION INTELLIGENCE / PLAN ↔ IST</span>
-    <h3>Coach-Training und Garmin-Lauf</h3></div>
+    <h3>{compact?'Zugeordnetes Training':'Coach-Training und Garmin-Lauf'}</h3></div>
    <span className="par-status">{match.manual?'Von dir bestätigt':'Plausibel zugeordnet'}</span>
   </div>
   <p className="par-plan">{plan.title}</p>
@@ -40,7 +40,7 @@ export function PlanActualReview({match,loading,error}:{
     <strong>{deviation===null?'Nicht messbar':deviation===0?'0 Min.':(deviation>0?'+':'')+deviation+' Min.'}</strong>
     <small>Gemessene Dauer gegenüber Plan</small></div>
   </div>
-  <p className="par-evidence">Garmin-Aufzeichnung: {plan.distanceM===null?'Distanz nicht verfügbar':format(plan.distanceM/1000)+' km'}
+  <p className="par-evidence" hidden={compact}>Garmin-Aufzeichnung: {plan.distanceM===null?'Distanz nicht verfügbar':format(plan.distanceM/1000)+' km'}
    {' · '}Ø Herzfrequenz {plan.avgHr===null?'nicht verfügbar':Math.round(plan.avgHr)+' bpm'}.
    {' '}Das sind Messwerte, keine Qualitätsnote.</p>
   <p className="par-caution">{match.reason} Solltempo und Pausen werden separat anhand der verfügbaren FIT-Abschnitte geprüft. Ob der Lauf wirklich locker war,
