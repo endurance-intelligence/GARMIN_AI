@@ -207,12 +207,13 @@ export function buildSevenDayCoach(input){
  if(purposeCaution)flags.push('Trainingsziel verfehlt ('+purposeFeedback.latest.date+'): '+purposeFeedback.latest.reason+' Keine zusätzliche Intensität oder Umfangssteigerung erzwingen.')
  if(hardCross)flags.push('Ergänzende Belastung: '+crossLoad.description+' ('+crossLoad.date+'). Keine zusätzliche Intensität oder Umfangssteigerung erzwingen.')
  if(personalRecovery)flags.push('Persönliche Regeneration: '+personalRecovery.reason)
- if(raceReturn.active||raceReturn.status==='routine')flags.push('Wiedereinstieg: '+raceReturn.reason)
+ if(raceReturn.active)flags.push('Wiedereinstieg: '+raceReturn.reason)
+ if(raceReturn.status==='routine')flags.push('Trainingsroutine: '+raceReturn.reason)
  if(activeRaceRecovery)flags.push(
   'Wettkampfnachbereitung: '+(autoRaceRecovery.status==='matched'?
    'Eindeutig passende Garmin-Aufzeichnung zugeordnet. ':
    'Garmin-Rennaufzeichnung noch nicht eindeutig zugeordnet. ')+
-  autoRaceRecovery.next)
+  (raceReturn.status==='routine'?raceReturn.reason:autoRaceRecovery.next))
  if(fourWeekReview.qualityCaution)flags.push('Vierwochen-Verlauf: '+
   fourWeekReview.explanation+' '+fourWeekReview.suggestion)
  if(completedWeek.status==='ready')flags.push(
@@ -316,7 +317,7 @@ export function buildSevenDayCoach(input){
    }
    return make(day,'recovery','Wettkampf-Wiedereinstieg · Erholung prüfen',null,(raceReturn.minutes!==null&&raceCandidateUsed?'Erst die vorgeschlagene kurze Einheit absolvieren und am Folgetag die Verträglichkeit prüfen.':raceReturn.reason)+' Keine weitere Laufeinheit vor der Neubewertung.')
   }
-  if(daysPostRace!==null&&daysPostRace>0&&daysPostRace<=14){
+  if(raceReturn.status!=='routine'&&daysPostRace!==null&&daysPostRace>0&&daysPostRace<=14){
    // The optional athlete warning check remains higher priority than Garmin
    // metrics. Other subjective ratings retain their original numeric advice.
    if(raceCheck?.warning)
@@ -712,7 +713,7 @@ export function buildSevenDayCoach(input){
   garminPerception,purposeFeedback,
   completedWeek,
   fourWeekReview,
-  autoRaceRecovery,raceReturn,personalRecovery,
+  autoRaceRecovery:raceReturn.status==='routine'?{...autoRaceRecovery,title:'Trainingsroutine wieder aufgenommen',next:raceReturn.reason}:autoRaceRecovery,raceReturn,personalRecovery,
   nextImpact:adapted.impact,
   trainingGoalMode,
   adaptiveVolume:{...effectiveVolume,appliedDate:volumeStep.appliedDate},
