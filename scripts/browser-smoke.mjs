@@ -554,9 +554,17 @@ try{
   await enable.click()
   await manualCard.waitFor({state:'hidden'})
   await cycleNav.getByRole('button',{name:'Mehr',exact:true}).click()
-  // Cycle management remains owner-bound and accessible in settings after consent.
-  // The actual write path is exercised through the isolated settings fixture below.
-  assert.deepEqual(cycleFlow.writes,['cycle-enable'])
+  await cycleBrowser.page.getByRole('button',{name:/Einstellungen/}).click()
+  const settingsCycle=cycleBrowser.page.locator('.page.active .manual-cycle-card')
+  const saveStart=settingsCycle.getByRole('button',{name:'Beginn speichern'})
+  await saveStart.waitFor()
+  await settingsCycle.getByLabel('Erster Blutungstag',{exact:true}).fill(today)
+  await saveStart.click()
+  await settingsCycle.getByText('Gespeicherte Starttage (1/24)').waitFor()
+  await settingsCycle.getByRole('button',{name:'Zykluserfassung deaktivieren'}).click()
+  await settingsCycle.getByRole('button',{name:'Deaktivieren und Daten löschen'}).click()
+  await settingsCycle.getByRole('button',{name:'Zykluserfassung aktivieren'}).waitFor()
+  assert.deepEqual(cycleFlow.writes,['cycle-enable','cycle-save','cycle-delete'])
  }else{
   assert.equal(await cycleBrowser.page.locator('.page.active .manual-cycle-card').count(),0,'primary instance never renders cycle prompt')
   assert.deepEqual(cycleFlow.writes,[])
