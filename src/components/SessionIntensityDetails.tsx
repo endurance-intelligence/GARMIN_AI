@@ -5,8 +5,8 @@ import type {SessionZoneSummary} from './SessionVisualInsights'
 import '../styles/session-live.css'
 
 /** One visual deep dive, not a second Coach verdict. Only read data while visible. */
-export function SessionIntensityDetails({samples,activityDate,activityId,active,avgHr,averagePace,onZoneSummary}:{
- samples:SessionSample[];activityDate:string|null;activityId:string;active:boolean;avgHr?:number|null;averagePace?:string;onZoneSummary?:(summary:SessionZoneSummary|null)=>void
+export function SessionIntensityDetails({samples,activityDate,activityId,active,avgHr,averagePace,onZoneSummary,omitRouteFields=[]}:{
+ samples:SessionSample[];activityDate:string|null;activityId:string;active:boolean;avgHr?:number|null;averagePace?:string;onZoneSummary?:(summary:SessionZoneSummary|null)=>void;omitRouteFields?:string[]
 }){
  const [open,setOpen]=useState(false)
  return <section className="lsa-intensity-expand lsa-intensity-visual" aria-label="Grafische Laufanalyse">
@@ -17,7 +17,7 @@ export function SessionIntensityDetails({samples,activityDate,activityId,active,
    <small>{open?'− Einklappen':'+ Öffnen'}</small>
   </button>
   {open&&<div className="lsa-intensity-content">
-   <SessionVisualInsights active={active&&open} activityId={activityId} samples={samples} activityDate={activityDate} avgHr={avgHr} averagePace={averagePace} onZoneSummary={onZoneSummary}/>
+   <SessionVisualInsights active={active&&open} activityId={activityId} samples={samples} activityDate={activityDate} avgHr={avgHr} averagePace={averagePace} onZoneSummary={onZoneSummary} omitRouteFields={omitRouteFields}/>
   </div>}
  </section>
 }
