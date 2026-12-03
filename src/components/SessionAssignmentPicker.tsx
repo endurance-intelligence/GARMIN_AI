@@ -11,9 +11,9 @@ import {individualOrcGroup,orcAdaptationBlock} from '../lib/orcIndividualPace.mj
 import '../styles/session-assignment.css'
 type Option={source:AssignmentSource;id:string;title:string;revision?:number;groups:TrainerGroup[];warmup:TrainerSegment;cooldown:TrainerSegment;reviewRequired?:boolean}
 type Response={assignments:SessionAssignment[];options:Option[];saved?:boolean;workoutsChanged?:boolean;error?:string}
-type Props={session:Session;activity:PlanActualActivity&{rpeRaw?:number|null;name?:string};suggestion:PlanActualMatch|null;onAssignments:(rows:SessionAssignment[])=>void;refresh:number}
+type Props={session:Session;activity:PlanActualActivity&{rpeRaw?:number|null;name?:string};suggestion:PlanActualMatch|null;onAssignments:(rows:SessionAssignment[])=>void;refresh:number;compact?:boolean}
 const labels={plan:'Geplant',archive:'Archiv',library:'Bibliothek'}
-export function SessionAssignmentPicker({session,activity,suggestion,onAssignments,refresh}:Props){
+export function SessionAssignmentPicker({session,activity,suggestion,onAssignments,refresh,compact=false}:Props){
  const [rows,setRows]=useState<SessionAssignment[]>([]),[options,setOptions]=useState<Option[]>([]),[status,setStatus]=useState<'loading'|'ready'|'error'>('loading')
  const [open,setOpen]=useState(false),[source,setSource]=useState<AssignmentSource>('plan'),[chosen,setChosen]=useState(''),[group,setGroup]=useState(0),[personal,setPersonal]=useState(false),[pace,setPace]=useState(''),[jog,setJog]=useState(''),[anchor,setAnchor]=useState(0),[error,setError]=useState(''),[busy,setBusy]=useState(false)
  const lock=useRef(false),alive=useRef(true)
@@ -51,7 +51,7 @@ export function SessionAssignmentPicker({session,activity,suggestion,onAssignmen
  }
  const fmt=(n:number|null)=>n===null?'–':n.toLocaleString('de-DE',{maximumFractionDigits:1})
  return <section className="sap-card" aria-label="Manuelle Trainingszuweisung">
-  <header><div><h3>Training zuweisen</h3><p>{activity.name||'Garmin-Lauf'} · {activity.distanceM===null?'Distanz –':fmt(activity.distanceM/1000)+' km'} · {activity.durationS===null?'Dauer –':Math.round(activity.durationS/60)+' Min.'} · RPE {normalizeGarminRpe(activity.rpeRaw)??'–'}</p></div><button type="button" className="secondary" disabled={status!=='ready'||busy} onClick={()=>setOpen(!open)}>{open?'Schließen':current?'Ändern':'Training zuweisen'}</button></header>
+  <header><div><h3>Training zuweisen</h3>{(!compact||open)&&<p>{activity.name||'Garmin-Lauf'} · {activity.distanceM===null?'Distanz –':fmt(activity.distanceM/1000)+' km'} · {activity.durationS===null?'Dauer –':Math.round(activity.durationS/60)+' Min.'} · RPE {normalizeGarminRpe(activity.rpeRaw)??'–'}</p>}</div><button type="button" className="secondary" disabled={status!=='ready'||busy} onClick={()=>setOpen(!open)}>{open?'Schließen':current?'Ändern':'Training zuweisen'}</button></header>
   {status==='loading'&&<p role="status">Prüfe gespeicherte Zuordnung …</p>}
   {status==='error'&&<p>Manuelle Zuordnung derzeit nicht verfügbar. Automatische Analyse bleibt unverändert.</p>}
   {current?<div><strong>Von dir bestätigt: {current.title} · {current.target_snapshot.group?.name}</strong><p>{labels[current.source_kind]} · gespeicherte Sollvorgabe</p><button type="button" className="secondary" disabled={busy||status!=='ready'} onClick={()=>void save(true)}>Zuordnung aufheben</button></div>:suggestion?.plan?<p>Vorschlag: {suggestion.plan.title}. Bitte bestätigen, falls dies dein Solltraining war.</p>:suggestion?.status==='ambiguous'?<p>{suggestion.reason} Wähle die tatsächlich gemeinte Vorgabe.</p>:null}
