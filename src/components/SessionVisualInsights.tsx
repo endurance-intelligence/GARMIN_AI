@@ -34,8 +34,8 @@ async function readPrivate(path:string,token:string,signal:AbortSignal){
 }
 
 /** Private, on-demand visual deep dive. It supplements but never changes the Coach verdict. */
-export function SessionVisualInsights({active,activityId,samples,activityDate,avgHr,averagePace,onZoneSummary}:{
- active:boolean;activityId:string;samples:SessionSample[];activityDate?:string|null;avgHr?:number|null;averagePace?:string;onZoneSummary?:(summary:SessionZoneSummary|null)=>void
+export function SessionVisualInsights({active,activityId,samples,activityDate,avgHr,averagePace,onZoneSummary,omitRouteFields=[]}:{
+ active:boolean;activityId:string;samples:SessionSample[];activityDate?:string|null;avgHr?:number|null;averagePace?:string;onZoneSummary?:(summary:SessionZoneSummary|null)=>void;omitRouteFields?:string[]
 }){
  const [tab,setTab]=useState<'hr'|'pace'|'info'>('hr')
  const [source,setSource]=useState<'intervals'|'garmin'>('intervals')
@@ -80,14 +80,14 @@ export function SessionVisualInsights({active,activityId,samples,activityDate,av
  const trainingLoad=typeof extra?.activity?.load==='number'&&Number.isFinite(extra.activity.load)&&extra.activity.load>=0?
   extra.activity.load:null
  const supplemental=extra?.activity?.context
- const supplementalRows:[string,number|null|undefined,string][]=[
-  ['Höhenmeter',supplemental?.elevationGainM,'m'],
-  ['Bewegungszeit',supplemental?.movingSeconds==null?null:supplemental.movingSeconds/60,'min'],
-  ['Gesamtzeit',supplemental?.elapsedSeconds==null?null:supplemental.elapsedSeconds/60,'min'],
-  ['Historische Temperatur',supplemental?.weatherTemperatureC,'°C'],
-  ['Historischer Wind',supplemental?.weatherWindMps==null?null:supplemental.weatherWindMps*3.6,'km/h']
+ const supplementalRows:[string,number|null|undefined,string,string][]=[
+  ['Höhenmeter',supplemental?.elevationGainM,'m','elevationGainM'],
+  ['Bewegungszeit',supplemental?.movingSeconds==null?null:supplemental.movingSeconds/60,'min','movingSeconds'],
+  ['Gesamtzeit',supplemental?.elapsedSeconds==null?null:supplemental.elapsedSeconds/60,'min','elapsedSeconds'],
+  ['Historische Temperatur',supplemental?.weatherTemperatureC,'°C','weatherTemperatureC'],
+  ['Historischer Wind',supplemental?.weatherWindMps==null?null:supplemental.weatherWindMps*3.6,'km/h','weatherWindMps']
  ]
- const knownSupplemental=supplementalRows.filter(row=>typeof row[1]==='number'&&Number.isFinite(row[1]))
+ const knownSupplemental=supplementalRows.filter(row=>!omitRouteFields.includes(row[3])&&typeof row[1]==='number'&&Number.isFinite(row[1]))
  const comparison=extra?.loadContext?.activity
  const finding=extra?.loadContext?.activityFinding
  const personalLoad=comparison?.available===true&&typeof comparison.median==='number'&&
