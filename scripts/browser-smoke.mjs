@@ -94,6 +94,13 @@ async function context(mode,width,height,flow=null){
     }else throw Error('unexpected cycle action')
     return send(200,{...flow.cycle,saved:true})
    }
+   if(flow.designFixture&&req.method()==='GET'){
+    const goal={...flow.snapshot.goal.goal,target_hours:8,race_location:'Fixture City',race_start_time:'09:00',coach_note:'Synthetische Designprüfung',updated_at:flow.snapshot.today+'T10:00:00Z'}
+    if(name==='garmin-coach-goal')return send(200,{goal})
+    if(name==='garmin-race-goals')return send(200,{others:[]})
+    if(name==='garmin-race-research')return send(200,{goal:{raceName:goal.race_name,raceDate:goal.race_date,raceLocation:goal.race_location,raceStartTime:goal.race_start_time},saved:[]})
+    if(name==='garmin-connect-snapshot')return send(200,{snapshot:{gear:[{id:'fixture-shoe',name:'Fixture Laufschuh',brand:'Fixture',model:'Road',type:'shoes',status:'active'}],schedule:[],activity_gear:[],activity_gear_scope:'complete',checked_at:goal.updated_at,synced_at:goal.updated_at},usage:[{gearId:'fixture-shoe',linkedActivities:2,missingActivities:0,knownDistanceKm:42}]})
+   }
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET'&&u.searchParams.get('assignment')==='1')return send(200,{assignments:[],options:flow.plan?[{source:'plan',id:flow.plan.id,title:flow.plan.title,revision:flow.plan.revision,groups:[flow.plan.archive_snapshot.group],warmup:flow.plan.archive_snapshot.warmup,cooldown:flow.plan.archive_snapshot.cooldown}]:[],activity:flow.sessionFixture.activity})
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
@@ -354,6 +361,10 @@ try{
  await healthSummary.locator('summary').click()
  assert.equal(await morning.page.locator('.p10-weight-entry').getAttribute('open'),null,'weight entry is secondary')
  await morning.page.locator('.health-sleep-summary').getByText('Garmin Sleep Score',{exact:false}).waitFor()
+ const metricIcons=morning.page.locator('.health-metric-grid .p10-metric-label > svg')
+ assert.equal(await metricIcons.count(),5,'all five health metrics have icons')
+ const distinctHealthIcons=await metricIcons.evaluateAll(nodes=>new Set(nodes.map(n=>n.innerHTML)).size)
+ assert.equal(distinctHealthIcons,5,'health icons represent different metrics')
  await visual(morning.page,'health-complete')
  await morning.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
  await morning.page.getByRole('button',{name:'Coach fragen',exact:true}).click()
@@ -617,6 +628,46 @@ try{
  await flowCtx.close()
  console.log('Coach browser workflow passed: proposal, explicit draft, separate approval, publish reconciliation, no duplicate and measured plan-actual.')
 
+ // P11.4: verify real computed tokens and take populated, isolated captures of
+ // every remaining main workspace. These are fixture data, not owner data.
+ const designFlow={snapshot,plan:null,writes:[],designFixture:true}
+ const design=await context('owner',390,844,designFlow)
+ const designNav=design.page.locator('.footmobile')
+ async function designSurface(selector,name){
+  const card=design.page.locator(selector).first()
+  await card.waitFor()
+  const styles=await card.evaluate(el=>{
+   const style=getComputedStyle(el),root=getComputedStyle(document.documentElement)
+   return {radius:style.borderTopLeftRadius,expected:root.getPropertyValue('--ds-radius-card').trim(),width:el.getBoundingClientRect().width}
+  })
+  assert.equal(styles.radius,styles.expected,name+' uses shared card radius')
+  assert.ok(styles.width>0,name+' has a rendered surface')
+  await visual(design.page,name)
+ }
+ await designNav.getByRole('button',{name:'Goals',exact:true}).click()
+ await design.page.locator('.goals-page .cg-root').getByText('Synthetic race',{exact:false}).first().waitFor()
+ await designSurface('.goals-page .cg-root','design-goals')
+ await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
+ await design.page.locator('.red-header h2').getByText(/Synthetic race/).waitFor()
+ await designSurface('.race-prep-page .red-root','design-race-prep')
+ await designNav.getByRole('button',{name:'Mehr',exact:true}).click()
+ await design.page.getByRole('button',{name:/Equipment/}).click()
+ await design.page.getByText('Fixture Laufschuh',{exact:true}).waitFor()
+ await designSurface('.page.active .gcs-card','design-equipment')
+ await design.page.getByRole('button',{name:'Zurück zu Mehr'}).click()
+ await design.page.getByRole('button',{name:/Einstellungen/}).click()
+ await design.page.locator('.page.active .sub-grid > article').first().waitFor()
+ await designSurface('.page.active .sub-grid > article','design-settings')
+ await designNav.getByRole('button',{name:'Analyse',exact:true}).click()
+ await design.page.getByRole('button',{name:'Entwicklung Fortschritt & Trends'}).click()
+ await design.page.getByRole('heading',{name:'Meine Entwicklung'}).waitFor()
+ await visual(design.page,'design-development')
+ await design.page.getByRole('button',{name:'Historie Wochen & Monate'}).click()
+ await design.page.getByRole('heading',{name:'Meine Trainingshistorie'}).waitFor()
+ await designSurface('.page.active .th-history','design-history')
+ assert.deepEqual(designFlow.writes,[],'design navigation is read only')
+ assert.deepEqual(design.errors,[])
+ await design.ctx.close()
  const libraryFlow={snapshot,plan:null,writes:[],library:true,savedArchive:{id:'00000000-0000-4000-8000-000000000099',title:librarySource.workout.title,workout:{...librarySource.workout,groups:[librarySource.workout.groups[0]]},coach_name:'Fixture',source_label:'Fixture',source_kind:'orc_reference',source_image_sha256:librarySource.sourceImageSha256,created_at:'2026-11-16T11:00:00Z'}}
  const library=await context('owner',390,844,libraryFlow)
  if(visualDir){
