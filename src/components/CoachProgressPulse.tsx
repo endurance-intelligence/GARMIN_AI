@@ -18,7 +18,7 @@ export function CoachProgressPulse({today,snapshot,onOpenLongTerm,onGoals}:{
  const maxKm=Math.max(1,...available)
  return <section className="cpp-root" aria-label="Deine Entwicklung – Garmin-Fortschritt mit überprüfbaren Daten">
   <header className="cpp-head">
-   <CoachAvatar small role="motivation" mood="supportive"/><div>
+   <div>
     <span className="cpp-eyebrow"><Icon name="activity"/> DEINE ENTWICKLUNG · GARMIN</span>
     <h2>Was dein Training bisher zeigt.</h2>
     <p>Vier abgeschlossene Wochen. Kein erfundener Fitnesswert.</p>
@@ -70,8 +70,8 @@ export function CoachProgressPulse({today,snapshot,onOpenLongTerm,onGoals}:{
     <p className="cpp-trend">{progress.trendText}</p>
    </div>
    <div className="cpp-interpretation">
-    <strong><Icon name={progress.loadCaution?'heart-pulse':'check-circle'}/>
-     WAS DER COACH DARAUS ABLEITET</strong>
+    <div className="cpp-coach-head"><CoachAvatar small role="motivation" mood={progress.loadCaution?'reflective':progress.status==='complete'?'supportive':'neutral'}/><strong><Icon name={progress.loadCaution?'heart-pulse':'check-circle'}/>
+     WAS DER COACH DARAUS ABLEITET</strong></div>
     <p>{progress.loadNote}</p>
     <p>{progress.next}</p>
    </div>
