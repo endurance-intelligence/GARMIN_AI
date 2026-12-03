@@ -151,3 +151,37 @@ test('server candidate is exact and race authorization is separate from illness 
  assert.match(publish,/await currentRaceReturnCandidate\(db,user.id,plan.training_date/)
  assert.match(publish,/plan.state!=='pending'\|\|!plan.approved_at/)
 })
+
+// Regression: already resumed training is not a new trial programme.
+test('B1: positive check after three real running days recognizes resumed routine, including a longer run',()=>{
+ const x=raceCase('2026-10-22')
+ addRun(x,'2026-10-16','routine-a',{duration_s:2700})
+ addRun(x,'2026-10-18','routine-b',{duration_s:3000,rpe_raw:50})
+ addRun(x,'2026-10-20','routine-c',{duration_s:2400,rpe_raw:null,feeling_raw:null})
+ const state=returnState(x)
+ assert.equal(state.status,'routine')
+ assert.equal(state.active,false)
+ assert.equal(state.count,3)
+ const p=buildSevenDayCoach(x)
+ assert.equal(p.raceReturn.status,'routine')
+ assert.ok(!p.days.some(d=>d.kind==='return_easy'||/Wettkampf-Wiedereinstieg/.test(d.title)))
+ // Keep the existing early-race quality guard: no new interval authorization.
+ assert.ok(!p.days.some(d=>d.kind==='intervals'))
+ const shortSleep=structuredClone(x)
+ shortSleep.health.metrics.at(-1).sleep_seconds=20160
+ assert.equal(returnState(shortSleep).status,'routine')
+ const sleepPlan=buildSevenDayCoach(shortSleep)
+ const advice=coachRecoveryAdvice({today:x.today,history:shortSleep.health.metrics,plan:sleepPlan,training:shortSleep.health.training,context:shortSleep.life.context})
+ assert.notEqual(advice.level,'balanced')
+ assert.ok(!sleepPlan.days.some(d=>d.kind==='intervals'))
+ for(const mutate of [
+  y=>{y.life.context.race_recovery_checks[0].warning=true},
+  y=>{y.life.context.race_recovery_checks[0].reportedOn='2026-10-19'},
+  y=>{y.health.metrics.at(-1).hrv_ms=25},
+  y=>{y.health.metrics.at(-1).resting_heart_rate=55},
+  y=>{y.health.metrics.at(-1).sleep_seconds=null},
+  y=>{y.health.training.truncated=true},
+  y=>{y.life.context.illness_state='sick'},
+  y=>{y.life.context.post_workout_feedback=[{activityId:'routine-c',symptoms:'clear',rpe:8}]}
+ ]){const y=structuredClone(x);mutate(y);assert.notEqual(returnState(y).status,'routine')}
+})

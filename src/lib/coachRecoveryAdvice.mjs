@@ -13,7 +13,7 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  const poorFeedback=recentFeedback&&feedback.needsRecovery===true
  const hardFeedback=recentFeedback&&feedback.qualityCaution===true
  const race=currentPlan?.autoRaceRecovery
- const raceCaution=!!race&&race.recoveryCaution===true
+ const raceCaution=!!race&&race.recoveryCaution===true&&currentPlan?.raceReturn?.status!=='routine'
  const exhausted=!!currentPlan?.checkedRecently&&finite(currentPlan?.reportedExhaustion)&&currentPlan.reportedExhaustion>=7
  const blocked=!!context?.blocked_periods?.some(b=>b.start<=today&&b.end>=today)
  const sick=context?.illness_state==='sick'||currentPlan?.ill||day?.kind==='illness'
@@ -56,7 +56,7 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  if(exhausted)plain.push('Du hast angegeben, dass du noch ziemlich erschöpft bist.')
  if(elevatedStress||lowBattery)plain.push(elevatedStress?'Gestern hattest du mehr Stress als sonst.':'Gestern waren deine Energiereserven niedriger als sonst.')
  if(!plain.length&&(persistent||weekHrv||weekPulse||weekSleep))plain.push('Deine Werte waren in den letzten Tagen wiederholt auffällig.')
- const raceRest=Number.isInteger(race?.daysSince)&&race.daysSince>=0&&race.daysSince<=21&&['matched','ambiguous','awaiting-sync'].includes(race.status)&&day?.kind==='recovery'&&/wettkampf|renn/i.test(day.title||'')
+ const raceRest=currentPlan?.raceReturn?.status!=='routine'&&Number.isInteger(race?.daysSince)&&race.daysSince>=0&&race.daysSince<=21&&['matched','ambiguous','awaiting-sync'].includes(race.status)&&day?.kind==='recovery'&&/wettkampf|renn/i.test(day.title||'')
  const why=(fallback,limit=2)=>plain.slice(0,limit).join(' ')||fallback
  const canSayOtherValuesOkay=fresh&&finite(hrv?.difference)&&finite(pulse?.difference)&&!lowHrv&&!highPulse&&Math.abs(pulse.difference)<5&&!longTerm.persistentLow&&hrv.median>0&&Math.abs(hrv.difference/hrv.median)<.25
  const otherValues=canSayOtherValuesOkay&&(lowSleep||shortSleep)&&plain.length===1?' HRV und Ruhepuls sind im kurzfristigen Vergleich unauffällig.':''

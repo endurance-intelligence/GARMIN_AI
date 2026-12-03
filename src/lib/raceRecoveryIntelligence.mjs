@@ -159,6 +159,46 @@ export function assessRaceReturn({today,race,boards,health,life}={}){
  const running=records.filter(a=>['running','track_running','treadmill_running','trail_running','ultra_run'].includes(a.sport_type)).sort((a,b)=>String(a.start_time_local).localeCompare(String(b.start_time_local)))
  const latest=running.at(-1),latestDate=latest?String(latest.start_time_local).slice(0,10):null
  const result=(status,reason,count=0,minutes=null)=>({status,active:true,count,latestDate,reason,minutes})
+ // A return can already have taken place outside our suggested trial sequence.
+ // Do not demand retroactive daily check-ins or count missing ratings as good.
+ // A recent explicit positive report AFTER actual resumed running, complete
+ // activity history and observed recovery evidence can establish a routine.
+ const recentRuns=running.filter(a=>{
+  const d=String(a.start_time_local).slice(0,10)
+  return d>=shift(today,-7)&&d>=shift(start,minDays)&&d<today
+ })
+ const recentFeedback=Array.isArray(life?.context?.post_workout_feedback)?life.context.post_workout_feedback:[]
+ const reportAfterRunning=check&&isDate(check.reportedOn)&&check.reportedOn>=shift(today,-2)&&
+  check.reportedOn<=today&&check.reportedOn>(recentRuns.at(-1)?.start_time_local||'').slice(0,10)&&
+  check.warning===false&&numeric(check.fatigue)&&numeric(check.soreness)&&Math.min(check.fatigue,check.soreness)>=0&&Math.max(check.fatigue,check.soreness)<=2
+ const recentIds=new Set(recentRuns.map(a=>String(a.activity_id)))
+ const recentDates=new Set(recentRuns.map(a=>String(a.start_time_local).slice(0,10)))
+ const noAdverseRun=recentRuns.every(a=>['string','number'].includes(typeof a.activity_id)&&String(a.activity_id).trim()&&
+  numeric(a.duration_s)&&a.duration_s>=600&&a.duration_s<=5400&&
+  (a.rpe_raw==null||[10,20,30,40,50,60].includes(a.rpe_raw))&&
+  (a.feeling_raw==null||[50,75,100].includes(a.feeling_raw))&&
+  running.filter(x=>String(x.activity_id)===String(a.activity_id)).length===1)&&
+  !recentFeedback.some(x=>recentIds.has(String(x.activityId))&&(x.symptoms==='clear'||x.symptoms==='light'||x.rpe>=7||['heavy','destroyed'].includes(x.legs)))
+ const metricPair=d=>{
+  const a=metrics.filter(m=>m.metric_date===d),b=metrics.filter(m=>m.metric_date===shift(d,1))
+  if(a.length!==1||b.length!==1)return false
+  const [x,y]=[a[0],b[0]]
+  return [x,y].every(m=>numeric(m.hrv_ms)&&m.hrv_ms>=10&&m.hrv_ms<=250&&numeric(m.resting_heart_rate)&&m.resting_heart_rate>=25&&m.resting_heart_rate<=110&&numeric(m.sleep_seconds)&&m.sleep_seconds>=10800&&m.sleep_seconds<=57600)&&
+   y.hrv_ms>=x.hrv_ms*.8&&y.resting_heart_rate<x.resting_heart_rate+7&&y.sleep_seconds>x.sleep_seconds-3600
+ }
+ const stableDays=[...recentDates].filter(metricPair).length
+ // Only the historical race rating and a single current sleep deficit may be
+ // separated from the race phase. Today's sleep still drives recoveryRisk.
+ const onlyHistoricalOrSleep=Array.isArray(race.signals)&&race.signals.every(s=>
+  s==='Wettkampf in Garmin als sehr anstrengend bewertet'||s==='Garmin-Gefühl nach dem Wettkampf schwach'||s.startsWith('Schlafdauer gegenüber den 14 Tagen vor dem Rennen deutlich kürzer'))
+ const sleepRows=metrics.filter(m=>m.metric_date>=shift(today,-2)&&m.metric_date<today&&numeric(m.sleep_seconds)&&m.sleep_seconds>=21600)
+ const isolatedSleep= !race.signals?.some(s=>s.startsWith('Schlafdauer'))||new Set(sleepRows.map(m=>m.metric_date)).size===2
+ if(race.daysSince>=(minDays===6?10:7)&&currentComplete&&fullHistory&&race.healthEvidence===3&&
+  reportAfterRunning&&recentDates.size>=3&&recentIds.size===recentRuns.length&&recentDates.size===recentRuns.length&&
+  latestDate&&latestDate>=shift(today,-3)&&noAdverseRun&&stableDays>=2&&onlyHistoricalOrSleep&&isolatedSleep&&
+  life?.context?.illness_state==='well'){
+  return {...result('routine',recentDates.size+' tatsächliche Lauftage in den letzten sieben Tagen, '+stableDays+' beobachtete stabile Folgetagsverläufe und deine anschließende positive Rückmeldung sprechen für die Rückkehr zur normalen Planung. Aktuelle Erholungswerte und Warnsignale haben weiterhin Vorrang; keine automatische Freigabe für harte Einheiten.',recentDates.size),active:false}
+ }
  if(!freshCheck||!currentComplete||!fullHistory||race.healthEvidence!==3||race.recoveryCaution){
   const reasons=[]
   if(freshCheck)reasons.push('Deine aktuelle Rückmeldung ist positiv: Müdigkeit und Muskelbeschwerden liegen bei höchstens 2/10, keine gemeldeten Warnzeichen.')
