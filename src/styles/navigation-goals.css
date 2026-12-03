@@ -1,6 +1,6 @@
-/* Six equally sized destinations including Goals, without clipping narrow iPhones. */
+/* Seven equally sized destinations including Goals, without clipping narrow iPhones. */
 @media(max-width:1024px){
- .footmobile{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
+ .footmobile{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));
   justify-content:stretch;gap:1px;padding-left:max(5px,env(safe-area-inset-left));
   padding-right:max(5px,env(safe-area-inset-right))}
  .footmobile button{min-width:0;width:100%;padding:7px 2px;gap:5px;
