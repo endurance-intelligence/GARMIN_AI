@@ -96,6 +96,7 @@ function IntervalTargetReview({comparison:c}:{comparison:IntervalTargetCompariso
   </div>)}</div>
   <small>{c.reason} {c.ordered?.status==='plausible'?'Veröffentlichte Zielbereiche; Bergabschnitte ohne flache Pace-Note.':'Vergleichsband ±3 %, mindestens 3 s/km. Ein-/Auslaufen sowie Trab-/Trinkpausen nicht in der Intervallnote.'}</small>
   </div>
+  {c.ordered?.status==='plausible'&&<p className="p113-pause-glance">{c.ordered.pauseCount} Pausen separat zugeordnet · {c.ordered.rows.filter(r=>['jog','drink','set','float'].includes(r.role)&&(r.status==='fast'||r.status==='slow'||r.timeStatus==='shorter'||r.timeStatus==='longer')).length} mit erkennbarer Abweichung</p>}
   {c.ordered&&<OrderedStepDetails comparison={c.ordered}/>}
  </section>
 }
@@ -165,7 +166,7 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
   <h3>Soll-Ist-Vergleich</h3>
   {assignmentPanel}
   <PlanActualReview match={planActual} loading={planLoading} error={planError} compact/>
-  {(context.purpose?.kind==='intervals'||assignmentForActivity(assignments,activity))&&<IntervalTargetReview comparison={intervalComparison}/>}
+  {(isIntervals||assignmentForActivity(assignments,activity))&&<IntervalTargetReview comparison={intervalComparison}/>}
  </section>
  <SessionHeadlineMetrics activity={activity} comparison={intervalComparison} isIntervals={isIntervals}/>
  <section className="p113-section p113-route" aria-label="Strecke und Bedingungen">
@@ -181,7 +182,7 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
    {typeof matchedContext?.weatherTemperatureC==='number'&&Number.isFinite(matchedContext.weatherTemperatureC)&&<div><small>Historische Temperatur</small><strong>{matchedContext.weatherTemperatureC.toLocaleString('de-DE')} °C</strong><small>Intervals.icu · zugeordnet</small></div>}
    {typeof matchedContext?.weatherWindMps==='number'&&Number.isFinite(matchedContext.weatherWindMps)&&<div><small>Historischer Wind</small><strong>{Math.round(matchedContext.weatherWindMps*3.6)} km/h</strong><small>Intervals.icu · zugeordnet</small></div>}
   </div>
-  {weather&&<p className="p113-weather-model"><Icon name="thermometer"/> {weather.temperature} °C, gefühlt {weather.felt} °C · {weather.location}, {weather.hour} Uhr <small>Open-Meteo · historisches Modell am zugeordneten Gruppentermin</small></p>}
+  {weather&&<p className="p113-weather-model"><Icon name="thermometer"/> {routeFields.includes('weatherTemperatureC')?'Modell: ':weather.temperature+' °C, '}gefühlt {weather.felt} °C · {weather.location}, {weather.hour} Uhr <small>Open-Meteo · historisches Modell am zugeordneten Gruppentermin</small></p>}
   {weatherPending||matchedPending?<small>Historische Kontextdaten werden geprüft …</small>:!weather&&matchedContext?.weatherTemperatureC==null&&<small>Historisches Wetter nicht verfügbar.</small>}
   {!routePreview&&!matchedPending&&<small className="p10-route-unavailable">Streckenverlauf nicht verfügbar.</small>}
   {!weather&&<details className="p10-data-details"><summary>Gefühlte Temperatur ergänzen (optional)</summary><label className="lsa-picker">Eigene Angabe · nur für diese Ansicht<input type="number" min={-80} max={65} step="1" value={felt} placeholder="z. B. -6" onChange={e=>setFelt(e.target.value)}/></label></details>}
@@ -190,7 +191,7 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
   <h3>Erweiterte Analyse</h3><p className="lsa-metric-note">FIT-Details, Zonen und Messverlauf bei Bedarf öffnen.</p>
   <details className="p10-evidence-details"><summary>Bewertungsgrundlagen &amp; Einordnung</summary><div className="lsa-evidence-grid">{context.cards.filter(f=>f.key!=='weather'||f.value!=='–').filter(f=>f.key!=='terrain'||f.value!=='–').map(f=><div className={'lsa-evidence-card tone-'+f.tone} key={f.key}>
    <div className="lsa-evidence-label"><Icon name={f.icon}/><span>{f.label}</span></div>
-   { !['effort','hr','duration'].includes(f.key)&&!f.key.startsWith('purpose-')&&<div className="lsa-evidence-value">{f.value} <small>{f.unit}</small></div>}
+   { !['effort','hr','duration','weather'].includes(f.key)&&!f.key.startsWith('purpose-')&&<div className="lsa-evidence-value">{f.value} <small>{f.unit}</small></div>}
    <strong>{f.key==='hr'&&zoneSummary?zoneSummary.lowShare.toLocaleString('de-DE',{maximumFractionDigits:1})+' % in Intervals Z1 + Z2':f.status}</strong>
    <details className="p10-factor-details"><summary>Einordnung</summary><p>{f.key==='hr'&&zoneSummary?'Anteil von '+zoneSummary.valid.toLocaleString('de-DE')+' gültigen HF-Messpunkten nach den aktuell verfügbaren Intervals-Grenzen. Kein Nachweis für LT1 oder vollständige Erholung.':f.detail}</p></details>
   </div>)}</div></details>
@@ -360,7 +361,7 @@ export function LiveSessionAnalyst({ active, focus }: { active: boolean;
        <div className="p113-run-glance">{metrics.filter(metric=>!details||['distance','duration'].includes(metric.key)).map(metric=><div key={metric.key}><span>{metric.label}</span><strong>{metric.value} {metric.unit&&<small>{metric.unit}</small>}</strong></div>)}</div>
        {!details&&<small className="lsa-metric-note">Ø Pace aus Garmin-Dauer und Distanz; kein Nachweis von Bewegungszeit oder Trainingsintensität.</small>}
       </div>}
-      {!details&&assignmentPanel}
+      {!details&&!loading&&error&&assignmentPanel}
       {loading && <p className="lsa-note">Lese Garmin-Aktivität …</p>}
       {details && analysis && <>
         <SessionCoachContext key={session.user.id+':'+details.activity.id} activity={details.activity} list={list} terrain={details.details.terrainWindows||[]} session={session} active={active} zoneSummary={zoneSummary?.activityId===details.activity.id?zoneSummary:null} samples={details.details.samples} planActual={planActual} planEntries={plansLoaded?planEntries:[]} assignments={assignments} assignmentPanel={assignmentPanel} planLoading={!plansLoaded&&!planError} planError={planError} renderAdvanced={omitRouteFields=><>
