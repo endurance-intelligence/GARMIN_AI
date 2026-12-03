@@ -785,6 +785,7 @@ try{
   assert.ok(await profileCard.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'profile card fits '+width)
   if(visualDir&&(width===390||width===1440))await visual(profileBrowser.page,'b3-health-profile-'+width)
  }
+ await profileBrowser.page.setViewportSize({width:390,height:844})
  await profileNav.getByRole('button',{name:'Health',exact:true}).click()
  assert.equal(await profileBrowser.page.locator('.page.active .health-profile-card,.page.active .health-profile-link').count(),0)
  await profileNav.getByRole('button',{name:'Mehr',exact:true}).click()
