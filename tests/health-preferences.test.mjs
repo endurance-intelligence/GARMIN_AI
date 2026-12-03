@@ -23,7 +23,7 @@ test('weigh reminders default off, respect the requested days and skip already m
 test('Garmin prefill accepts only explicit unambiguous date fields, not guessed units or dates',()=>{
  assert.deepEqual(explicitGarminProfile({userData:{height:177,weight:78000,birthDate:'1990-01-01',gender:'FEMALE'}}),{heightCm:null,birthYear:1990,birthDate:'1990-01-01'})
  assert.deepEqual(explicitGarminProfile({heightCm:177,profile:{heightCm:178}}),{heightCm:null,birthYear:null,birthDate:null})
- assert.deepEqual(explicitGarminProfile({heightCm:177,birthYear:1990,birthDate:null}),{heightCm:177,birthYear:1990})
+ assert.deepEqual(explicitGarminProfile({heightCm:177,birthYear:1990}),{heightCm:177,birthYear:1990,birthDate:null})
 })
 test('separate health preferences remain owner only and never change the training profile',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
