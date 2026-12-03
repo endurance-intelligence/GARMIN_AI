@@ -1,0 +1,98 @@
+/* P11.4: shared design language derived from the existing Stabi & Mobility
+   reference. Loaded last so feature CSS retains layout/behaviour but inherits
+   the same visual hierarchy. Explicit surface list, not wildcard card styling:
+   warning, eligibility, training state, chart and avatar treatments stay intact. */
+.app .main-in{max-width:1160px}
+.app .page.active{min-width:0}
+.app .page .page-intro,.app .page .co-header,.app .page .hc-intro{padding-top:clamp(16px,3vw,30px);margin-bottom:var(--ds-page-gap);gap:12px}
+.app .page .page-intro h1,.app .page .co-header h1,.app .page .hc-intro h1{font-size:var(--ds-title);line-height:1.13;letter-spacing:-.045em;font-weight:820;margin:8px 0 7px;word-break:normal;overflow-wrap:break-word}
+.app .page .page-intro p,.app .page .co-header p,.app .page .hc-intro p{font-size:var(--ds-body);line-height:1.55;color:var(--ds-muted);max-width:68ch}
+.app .page .eyebrow,.app .page .co-eyebrow,.app .page .hc-eyebrow{font-size:10px;font-weight:800;letter-spacing:.105em}
+.app .page .section-title h3,.app .page .settings-section-title,.app .health-dashboard .health-section>h2,.app .co-home .co-recovery-heading h2,.app .page .hc-toolbar h2,.app .page .cltp-roadmap-head h2,.app .page .cpp-head h2{font-size:var(--ds-heading);line-height:1.25;letter-spacing:-.035em;font-weight:820;color:var(--ds-ink)}
+.app .page .settings-section-title{margin:var(--ds-page-gap) 0 10px}
+.app .page :is(.ss-library,.ss-log,.ss-history,.ss-rowing,.co-daily-followup,.hc-weekpanel,.lsa-wrap,.lsa-development,.th-history,.wti-card,.gpg-root,.cpp-root,.cltp-root,.rgp-root,.rfc-root,.red-root,.gcs-card,.eq-profile,.sync-center,.health-profile-card,.manual-cycle-card,.challenge-setup,.sub-grid>article){
+ background:var(--ds-panel);border-color:var(--ds-border);border-radius:var(--ds-radius-card);padding:var(--ds-pad);color:var(--ds-ink);box-shadow:none;min-width:0
+}
+.app .co-home .cdb-root:not(.cdb-cautious){background:radial-gradient(ellipse at 92% 0,rgba(132,100,255,.16),transparent 56%),var(--ds-hero);border-color:var(--ds-border)}
+.app .co-home .cdb-root,.app .goals-page .cg-root:not(.cg-compact),.app .page .ss-hero{border-radius:var(--ds-radius-card);padding:var(--ds-pad);margin-bottom:var(--ds-page-gap)}
+.app .goals-page .cg-root:not(.cg-compact){background:radial-gradient(ellipse at 92% 0,rgba(132,100,255,.16),transparent 56%),var(--ds-hero);border-color:var(--ds-border)}
+.app .co-home .cdb-context h2,.app .goals-page .cg-summary h2{font-size:clamp(21px,2.7vw,32px);line-height:1.18}
+.app .co-home .co-recovery-glance{padding:0;border:0;background:transparent;box-shadow:none}
+.app .co-home .co-daily-followup{margin:var(--ds-page-gap) 0}
+.app .co-home .co-trend-tile,.app .health-dashboard .health-metric-grid article{background:var(--ds-raised);border-color:var(--ds-border);border-radius:var(--ds-radius-inset);padding:12px;min-width:0;box-shadow:none}
+.app .co-home .co-trend-grid,.app .health-dashboard .health-metric-grid,.app .page .sub-grid{gap:var(--ds-gap)}
+.app .co-home .co-trend-value,.app .health-dashboard .health-metric-grid h3{font-size:clamp(20px,2.5vw,28px);font-variant-numeric:tabular-nums;line-height:1.25;margin:8px 0 5px}
+.app .health-dashboard .health-section{background:transparent;border:0;padding:0;margin:var(--ds-page-gap) 0}
+.app .health-dashboard .health-coach-evidence{background:var(--ds-panel);border:1px solid var(--ds-border);border-radius:var(--ds-radius-card);padding:var(--ds-pad)}
+.app .health-dashboard .p10-metric-label{display:flex;align-items:center;gap:7px;line-height:1.3;font-size:12px;font-weight:720;color:var(--ds-muted);min-width:0}
+.app .health-dashboard .p10-metric-label .ic{width:17px;height:17px;flex:none;color:var(--ds-focus)}
+.app .health-dashboard .p10-metric-label span{min-width:0;word-break:normal;overflow-wrap:break-word}
+.app .health-dashboard .health-metric-grid p{font-size:12px;line-height:1.45;margin:5px 0;color:var(--ds-muted)}
+.app .health-dashboard .health-metric-grid .p10-median{gap:3px}
+.app .health-dashboard .health-metric-grid .health-history-chart{margin-top:7px}
+.app .health-dashboard .health-metric-grid .health-history-chart svg{max-height:92px}
+.app .health-dashboard .health-metric-grid article:last-child .health-history-chart{max-width:none}
+.app .health-dashboard .sync-center.sync-center-weight{max-width:none;margin:10px 0}
+.app .health-dashboard .health-freshness,.app .health-dashboard .health-profile-settings{border-color:var(--ds-border);border-radius:var(--ds-radius-inset)}
+.app .page .hc-weekpanel{margin-bottom:var(--ds-page-gap)}
+.app .page .hc-entry{border-radius:var(--ds-radius-inset);background:var(--ds-inset);padding:12px;gap:10px;min-width:0}
+.app .page .hc-entry-symbol,.app .page .hc-more-symbol{border-radius:var(--ds-radius-button);width:38px;height:38px;flex:0 0 38px}
+.app .page .hc-entry-copy{min-width:0}
+.app .page .hc-entry-copy strong,.app .page .p10-tomorrow-item strong{overflow-wrap:break-word;word-break:normal;line-height:1.35}
+.app .page .hwb-summary{background:var(--ds-inset);border-color:var(--ds-border);border-radius:var(--ds-radius-inset)}
+.app .page .hc-more-grid{gap:var(--ds-gap)}
+.app .page .hc-more-link{background:var(--ds-raised);border-color:var(--ds-border);border-radius:var(--ds-radius-card);min-width:0;padding:var(--ds-pad);gap:12px}
+.app .page .hc-more-link strong{font-size:16px;line-height:1.3}
+.app .page .hc-more-link small{font-size:12px;line-height:1.45;color:var(--ds-muted)}
+.app .page .p113-section{background:var(--ds-inset);border-color:var(--ds-border);border-radius:var(--ds-radius-card);padding:var(--ds-pad)}
+.app .page .p113-analysis-flow .lsa-coach-review{background:var(--ds-raised);border-radius:var(--ds-radius-card);border-color:var(--ds-border);padding:var(--ds-pad)}
+.app .page .p113-kpi-grid>div{background:var(--ds-raised);border-color:var(--ds-border);border-radius:var(--ds-radius-inset)}
+.app .page .p113-section>h3,.app .page .p113-feedback>h4{font-size:18px;line-height:1.3}
+.app .page .lsa-wrap{container-type:inline-size}
+.app .page .library-tabs,.app .page .training-view-nav{margin-bottom:var(--ds-page-gap);gap:7px}
+.app .page .library-tabs button,.app .page .training-view-nav button,.app .page .ss-tabs button{min-height:var(--ds-touch);min-width:0;border-radius:var(--ds-radius-button);line-height:1.35}
+.app .page .library-tabs button{background:var(--ds-inset);color:var(--ds-muted);border-color:var(--ds-border)}
+.app .page .library-tabs button[aria-pressed=true],.app .page .training-view-nav button[aria-pressed=true]{background:linear-gradient(125deg,var(--ds-selection),#283c67);color:var(--ds-ink);border-color:var(--ds-focus)}
+.app .page .wa-product-library.wa-root{background:transparent;border:0;padding:0;box-shadow:none}
+.app .page .wa-product-library .wa-orc-list{gap:var(--ds-gap)}
+.app .page .wa-product-library .wa-orc-list button{min-height:112px;padding:13px;border-radius:var(--ds-radius-inset);background:var(--ds-raised);border-color:var(--ds-border);gap:8px;min-width:0}
+.app .page .wa-product-library .wa-orc-list button .p10-library-symbol{background:rgba(143,132,252,.18);border-color:rgba(161,145,255,.32);color:var(--ds-focus);width:32px;height:32px;border-radius:10px}
+.app .page .wa-product-library .wa-orc-list button>span{font-size:14px;line-height:1.35;overflow-wrap:break-word;word-break:normal}
+.app .page .wa-product-library .wa-orc-list button>small{font-size:11px;line-height:1.4}
+.app .page .wa-product-library .wa-orc-list button:hover:not(:disabled){border-color:var(--ds-focus);background:var(--ds-tile)}
+.app .page .wa-product-library .wa-orc-detail,.app .page .p10-library-import,.app .page .p10-weight-entry{background:var(--ds-inset);border-color:var(--ds-border);border-radius:var(--ds-radius-inset)}
+.app .page .ss-plan-preview,.app .page .ms-plan-preview{gap:var(--ds-gap)}
+.app .page .gcs-visual-card,.app .page .cpp-metric,.app .page .th-metrics>div,.app .page .wti-kpis>div,.app .page .gpg-metrics>div,.app .page .rfc-summary>.rfc-metric,.app .page .sync-source{background:var(--ds-inset);border-color:var(--ds-border);border-radius:var(--ds-radius-inset);min-width:0}
+.app .page .gcs-visual-card{padding:0}
+.app .page .gcs-visual-info{padding:12px}
+.app .page .sub-grid>article p,.app .page .sub-grid>article small,.app .page .settings-anchor .sync-top p{color:var(--ds-muted);line-height:1.55}
+.app .page .sub-grid>article .empty-line{background:var(--ds-inset);border-color:var(--ds-border);border-radius:var(--ds-radius-inset)}
+/* Secondary actions share shape and surface. Primary approvals and caution
+   actions retain their original semantics; selected tabs use violet. */
+.app .page button.secondary,.app .page .ss-alt-action{min-height:var(--ds-touch);border-radius:var(--ds-radius-button);border-color:var(--ds-border);background:var(--ds-tile);color:var(--ds-ink);font-size:12px;line-height:1.35}
+.app .page .library-tabs button .ic,.app .page .training-view-nav button .ic,.app .page .hc-more-symbol .ic{flex:none}
+.app .page button:focus-visible,.app .page input:focus-visible,.app .page select:focus-visible,.app .page textarea:focus-visible,.app .page summary:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
+.app .page :is(.co-dialog,.goals-portfolio-dialog,.ss-player,.ss-detail){border-radius:var(--ds-radius-card)}
+.app .page :is(.co-dialog-head,.ss-section-title,.cltp-roadmap-head,.hc-day-heading,.par-header,.rgp-head,.gcs-title)>div{min-width:0}
+.app .page :is(.th-metrics strong,.cpp-metric>strong,.gpg-metrics strong,.wti-kpis strong,.cltp-step>strong,.hc-entry-copy strong,.co-trend-value,.health-metric-grid h3){overflow-wrap:break-word;word-break:normal;hyphens:manual}
+.app .page :is(.p10-focus,.co-trend-label,.co-trend-diff,.hc-entry-state,.p113-kpi-grid dt,.hc-more-link small){word-break:normal;overflow-wrap:break-word;hyphens:manual}
+@media(max-width:600px){
+ .app .page .page-intro,.app .page .co-header,.app .page .hc-intro{padding-top:16px;margin-bottom:14px}
+ .app .page .page-intro h1,.app .page .co-header h1,.app .page .hc-intro h1{font-size:29px}
+ .app .page .page-intro p,.app .page .co-header p,.app .page .hc-intro p{font-size:12px}
+ .app .co-home .co-trend-grid{gap:6px}
+ .app .co-home .co-trend-tile{padding:9px 7px}
+ .app .co-home .co-trend-value{font-size:21px}
+ .app .health-dashboard .health-metric-grid{gap:8px}
+ .app .health-dashboard .health-metric-grid article{padding:11px}
+ .app .health-dashboard .health-metric-grid h3{font-size:22px}
+ .app .page .wa-product-library .wa-orc-list{gap:8px}
+ .app .page .wa-product-library .wa-orc-list button{padding:11px}
+ .app .page .p113-section,.app .page .p113-analysis-flow .lsa-coach-review{padding:12px}
+ .app .page .hc-weekpanel{padding:12px}
+ .app .page .hc-more-link{padding:13px}
+}
+@media(max-width:350px){
+ .app .health-dashboard .health-metric-grid,.app .co-home .co-trend-grid,.app .page .wa-product-library .wa-orc-list{grid-template-columns:1fr}
+ .app .page .page-intro h1,.app .page .co-header h1,.app .page .hc-intro h1{font-size:26px}
+}
