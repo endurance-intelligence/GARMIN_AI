@@ -1,3 +1,38 @@
-.coach-avatar{width:clamp(88px,12vw,144px);flex:0 0 auto;display:grid;gap:6px;text-align:center;align-self:center}.coach-avatar svg{width:100%;height:auto;display:block;filter:drop-shadow(0 6px 12px #0004)}.coach-avatar>span{font-size:10px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:#d1e0e8}.coach-avatar.is-small{width:42px;align-self:start}.coach-avatar.is-small svg{filter:none}.co-home .cdb-hero-main{align-items:center}.co-home .cdb-hero-main .cdb-context{flex:1}.co-home .cdb-hero-duration{padding:6px 12px}@media(max-width:680px){.coach-avatar{width:82px}.coach-avatar>span{font-size:8px}.co-home .cdb-hero-main{flex-wrap:wrap}.co-home .cdb-hero-main .cdb-context{flex:1 1 calc(100% - 100px)}.co-home .cdb-hero-main .cdb-hero-duration{border-left:0;padding:0;display:flex;align-items:baseline;gap:10px;flex:1 0 100%}.co-home .cdb-hero-duration strong{font-size:28px}.co-home .cdb-hero-duration small{max-width:none}}
-/* Shared comic identity, not a medical rating: three named roles, one face. */
-.coach-avatar{width:clamp(96px,12vw,144px);min-width:0;gap:4px}.coach-avatar>span{font-size:10px;letter-spacing:.04em;line-height:1.2}.coach-avatar.role-training>span{color:#abd5f8}.coach-avatar.role-motivation>span{color:#d8c6ff}.coach-avatar.role-health>span{color:#b4edcf}.coach-avatar.is-small{width:44px}.cdl-comic-heading{display:flex;align-items:center;gap:10px;min-width:0}.cdl-comic-heading>div:last-child{min-width:0;flex:1}.cdl-comic-heading h4{margin-bottom:4px}.cpp-head>.coach-avatar{flex-shrink:0}.cpp-head>div{flex:1;min-width:0}.cdb-guidance,.co-recovery-lead{max-width:70ch;overflow-wrap:anywhere}.cdb-next,.co-recovery-next{border-left:3px solid #a8e6c0}.cdb-reason-detail,.co-recovery-why,.cdl-why-detail{overflow-wrap:anywhere}.cdb-reason-detail summary,.co-recovery-why summary,.cdl-why-detail summary{min-height:44px;align-content:center;cursor:pointer}.cdb-reason-detail summary:focus-visible,.co-recovery-why summary:focus-visible,.cdl-why-detail summary:focus-visible{outline:2px solid #a8e6c0;outline-offset:2px}.ask-welcome{min-height:0;padding:6px 0}.ask-welcome p{margin:0}@media(max-width:680px){.coach-avatar{width:88px}.coach-avatar.is-small{width:42px}.coach-avatar>span{font-size:9px}.co-home .cdb-hero-main .cdb-context{flex:1 1 calc(100% - 104px);min-width:0}.co-home .cdb-hero-main .cdb-hero-duration{flex:1 0 100%}.co-home .co-recovery-insight{display:flex;align-items:flex-start;flex-wrap:wrap;gap:10px}.co-home .co-recovery-insight>.coach-avatar{width:88px}.co-home .co-recovery-coach-copy{min-width:0;flex:1 1 calc(100% - 104px)}.co-recovery-coach-copy .co-recovery-guidance>strong{font-size:19px;overflow-wrap:anywhere}.cpp-head{flex-wrap:wrap}.cpp-head .cpp-coverage{flex:0 0 100%}}@media(max-width:350px){.co-home .cdb-hero-main,.co-home .co-recovery-insight{gap:8px}.coach-avatar,.co-home .co-recovery-insight>.coach-avatar{width:72px}.coach-avatar.is-small{width:38px}.co-home .cdb-hero-main .cdb-context,.co-home .co-recovery-coach-copy{flex-basis:calc(100% - 88px)}}
+/* P11.6: one bounded square per original 112px mood cell. The atlas is
+   painted, not rendered as a 300%-wide layout element. No interpolation
+   beyond native source size at ordinary or 2x display density. */
+.coach-avatar{--coach-portrait-size:80px;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr);inline-size:var(--coach-portrait-size);max-inline-size:var(--coach-portrait-size);min-inline-size:0;flex:0 0 var(--coach-portrait-size);gap:4px;text-align:center;align-self:start;justify-self:end}
+.coach-avatar.is-small{--coach-portrait-size:44px}
+.coach-avatar .p10-coach-portrait{box-sizing:border-box;width:100%;aspect-ratio:1;min-width:0;border:1px solid;border-radius:12px;background-color:#213b52;background-repeat:no-repeat;background-size:300% 300%;background-origin:padding-box;background-clip:padding-box;overflow:hidden}
+.coach-avatar.is-small .p10-coach-portrait{border-radius:8px}
+.coach-avatar>span{display:block;font-size:10px;font-weight:750;letter-spacing:0;line-height:1.3;overflow-wrap:normal;word-break:normal;color:#d1e0e8}
+.coach-avatar.role-training>span{color:#abd5f8}.coach-avatar.role-motivation>span{color:#d8c6ff}.coach-avatar.role-health>span{color:#b4edcf}
+.co-home .cdb-hero-main{align-items:center}.co-home .cdb-hero-main .cdb-context{flex:1;min-width:0}.co-home .cdb-hero-duration{padding:6px 12px}
+.cdl-comic-heading{display:flex;align-items:center;gap:10px;min-width:0}.cdl-comic-heading>div:last-child{min-width:0;flex:1}.cdl-comic-heading h4{margin-bottom:4px}
+.cpp-head>.cpp-header-copy{flex:1;min-width:0}
+.cdb-guidance,.co-recovery-lead{max-width:70ch;overflow-wrap:break-word}
+.cdb-next,.co-recovery-next{border-left:3px solid #a8e6c0}
+.cdb-reason-detail,.co-recovery-why,.cdl-why-detail{overflow-wrap:break-word}
+.cdb-reason-detail summary,.co-recovery-why summary,.cdl-why-detail summary{min-height:44px;align-content:center;cursor:pointer}
+.cdb-reason-detail summary:focus-visible,.co-recovery-why summary:focus-visible,.cdl-why-detail summary:focus-visible{outline:2px solid #a8e6c0;outline-offset:2px}
+.ask-welcome{min-height:0;padding:6px 0}.ask-welcome p{margin:0}
+@media(max-width:680px){
+ .co-home .cdb-hero-main{flex-wrap:wrap}
+ .co-home .cdb-hero-main .cdb-context{flex:1 1 calc(100% - 96px);min-width:0}
+ .co-home .cdb-hero-duration{border-left:0;padding:0;display:flex;align-items:baseline;gap:10px;flex:1 0 100%}
+ .co-home .cdb-hero-duration strong{font-size:28px}.co-home .cdb-hero-duration small{max-width:none}
+ .co-home .co-recovery-insight{display:flex;align-items:flex-start;flex-wrap:wrap;gap:10px}
+ .co-home .co-recovery-coach-copy{min-width:0;flex:1 1 calc(100% - 96px)}
+ .co-recovery-coach-copy .co-recovery-guidance>strong{font-size:19px;overflow-wrap:break-word}
+ .cpp-head{flex-wrap:wrap}.cpp-head .cpp-coverage{flex:0 0 100%}
+}
+@media(max-width:350px){
+ .coach-avatar{--coach-portrait-size:64px}.coach-avatar.is-small{--coach-portrait-size:40px}
+ .co-home .cdb-hero-main,.co-home .co-recovery-insight{gap:8px}
+ .co-home .cdb-hero-main .cdb-context,.co-home .co-recovery-coach-copy{flex-basis:calc(100% - 80px)}
+}
+@media(min-resolution:2dppx){
+ .coach-avatar{--coach-portrait-size:56px}
+ .coach-avatar.is-small{--coach-portrait-size:40px}
+ .co-home .cdb-hero-main .cdb-context,.co-home .co-recovery-coach-copy{flex-basis:calc(100% - 72px)}
+}

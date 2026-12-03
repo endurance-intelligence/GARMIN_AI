@@ -22,7 +22,7 @@ test('ordinary low effort is positive without pretending medical clearance',()=>
  assert.equal(missing.mode,'review')
  assert.equal(missing.mood,'focused')
 })
-test('one visible verdict with large avatar, embedded evidence and unchanged weekly review',()=>{
+test('one visible verdict with bounded avatar, embedded evidence and unchanged weekly review',()=>{
  const view=read('src/components/LiveSessionAnalyst.tsx')
  const evidence=read('src/components/CoachEvidenceSummary.tsx')
  const css=read('src/styles/session-live.css')
@@ -35,5 +35,11 @@ test('one visible verdict with large avatar, embedded evidence and unchanged wee
  assert.ok(evidence.includes('r.goal'))
  assert.ok(evidence.includes('result&&showWeek'))
  assert.match(css,/\.lsa-coach-hero\s*\{display:grid/)
- assert.ok(css.includes('224px'))
+ assert.match(css,/\.lsa-coach-hero\{display:grid;grid-template-columns:minmax\(0,1fr\) auto/)
+ assert.doesNotMatch(css,/\.lsa-coach-hero \.coach-avatar\{[^}]*224px/)
+ const avatarCss=read('src/styles/coach-avatar.css')
+ assert.match(avatarCss,/--coach-portrait-size:80px/)
+ assert.match(avatarCss,/max-inline-size:var\(--coach-portrait-size\)/)
+ assert.match(avatarCss,/\.p10-coach-portrait\{[^}]*aspect-ratio:1/)
+ assert.match(avatarCss,/@media\(min-resolution:2dppx\)\{\s*\.coach-avatar\{--coach-portrait-size:56px\}/)
 })

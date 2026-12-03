@@ -263,7 +263,7 @@ body > .co-dialog-backdrop > .co-dialog{position:absolute;top:50%;left:50%;
 
 /* Morning coach uses the same full-size avatar and hierarchy as the daily brief. */
 .co-home .co-recovery-insight{padding:clamp(14px,2.4vw,26px);gap:clamp(14px,3vw,28px);align-items:center}
-.co-recovery-insight>.coach-avatar{width:clamp(88px,12vw,144px);flex:0 0 auto}
+
 .co-recovery-coach-copy{flex:1;min-width:0}
 .co-recovery-insight .co-recovery-guidance{border:0;padding:0;margin:7px 0 0!important}
 .co-recovery-insight .co-recovery-guidance>strong{display:block;font-size:clamp(21px,3vw,30px);line-height:1.15;letter-spacing:-.035em}
@@ -291,8 +291,8 @@ body > .co-dialog-backdrop > .co-dialog{position:absolute;top:50%;left:50%;
 .co-sleep-detail p{font-size:12px;color:#b9c9db;line-height:1.5}
 .co-energy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
 .co-trend-stress{--spark:#f0c78b}.co-trend-battery{--spark:#a8e6c0}
-@media(max-width:760px){.co-recovery-secondary{grid-template-columns:1fr}.co-home .co-recovery-insight{align-items:flex-start;flex-wrap:wrap}.co-recovery-insight>.coach-avatar{width:82px}.co-recovery-coach-copy{flex:1 1 calc(100% - 100px)}.co-recovery-insight .co-recovery-lead{font-size:13px}.co-recovery-insight .co-recovery-next p{font-size:12px}.co-energy-grid .co-trend-tile{padding:10px}.co-energy-grid .co-trend-value{font-size:24px}}
-@media(max-width:420px){.co-home .co-recovery-insight{display:grid;grid-template-columns:1fr;gap:12px}.co-recovery-insight>.coach-avatar{width:88px;justify-self:start}.co-recovery-coach-copy{width:100%}.co-recovery-next{padding:9px 11px}.co-sleep-detail,.co-energy-detail{padding:12px}}
+@media(max-width:760px){.co-recovery-secondary{grid-template-columns:1fr}.co-home .co-recovery-insight{align-items:flex-start;flex-wrap:wrap}.co-recovery-coach-copy{flex:1 1 calc(100% - 100px)}.co-recovery-insight .co-recovery-lead{font-size:13px}.co-recovery-insight .co-recovery-next p{font-size:12px}.co-energy-grid .co-trend-tile{padding:10px}.co-energy-grid .co-trend-value{font-size:24px}}
+@media(max-width:420px){.co-home .co-recovery-insight{display:grid;grid-template-columns:1fr;gap:12px}.co-recovery-insight>.coach-avatar{justify-self:start}.co-recovery-coach-copy{width:100%}.co-recovery-next{padding:9px 11px}.co-sleep-detail,.co-energy-detail{padding:12px}}
 
 /* Subtle status below the measured value; text makes emoji/color optional. */
 .co-metric-status{display:flex;align-items:center;gap:5px;flex-wrap:wrap;min-width:0;font-size:11px;line-height:1.35;font-weight:650;margin:6px 0;color:#afc0d1}

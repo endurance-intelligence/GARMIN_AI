@@ -15,7 +15,7 @@
 .cpp-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:15px 0 11px}
 .cpp-metric{display:grid;align-content:start;gap:7px;padding:11px 12px;
  background:rgba(11,25,40,.38);border:1px solid rgba(149,177,214,.16);border-radius:11px;min-width:0}
-.cpp-metric>span{display:flex;gap:6px;align-items:center;color:#b7cadb;font-size:9px;font-weight:820;letter-spacing:.045em}
+.cpp-metric>span{display:flex;gap:6px;align-items:center;color:#b7cadb;font-size:11px;font-weight:750;letter-spacing:0}
 .cpp-metric .ic{height:14px;width:14px;flex:0 0 14px}
 .cpp-metric>strong{font-size:clamp(18px,2.7vw,25px);line-height:1.18;font-weight:850;color:#edf7ff;overflow-wrap:anywhere}
 .cpp-metric>small{color:#a8bfd0;line-height:1.45;font-size:10px}
@@ -37,7 +37,7 @@
 .cpp-week>strong{font-size:11px;color:#e5f3fb;font-variant-numeric:tabular-nums}
 .cpp-week>small{font-size:9px;color:#95b1ca}
 .cpp-trend{margin:4px 0 0;font-size:10px;color:#bfd3e5;line-height:1.6}
-.cpp-interpretation>strong,.cpp-performance strong{font-size:10px;display:flex;align-items:center;gap:7px;color:#c0e0d9}
+.cpp-coach-head{display:flex;align-items:center;gap:9px;min-width:0}.cpp-coach-head>strong{min-width:0;flex:1;line-height:1.45;overflow-wrap:break-word}.cpp-coach-head>strong,.cpp-performance strong{font-size:10px;display:flex;align-items:center;gap:7px;color:#c0e0d9}
 .cpp-interpretation .ic,.cpp-performance .ic{width:15px;height:15px;flex:0 0 15px}
 .cpp-interpretation p{margin:9px 0 0;font-size:11px;color:#c4d6e4;line-height:1.65}
 .cpp-performance{border:1px solid rgba(164,204,167,.3);background:rgba(79,128,97,.12);
@@ -64,13 +64,23 @@
  .cpp-metric>small{font-size:9px}
  .cpp-performance button{width:100%}
 }
+/* Keep full metric labels readable within the nested development card. */
+.cpp-metric>span,.cpp-metric>small{min-width:0;word-break:normal;overflow-wrap:break-word}
+.cpp-metric>span{display:grid;grid-template-columns:14px minmax(0,1fr);line-height:1.35;align-items:start}
+@media(max-width:600px){
+ .cpp-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .cpp-metric:last-child{grid-column:1/-1}
+}
+@media(max-width:360px){
+ .cpp-metrics{grid-template-columns:minmax(0,1fr)}
+}
 @media(max-width:430px){
  .cpp-head{gap:9px}
  .cpp-metrics{gap:6px}
- .cpp-metric>span{font-size:8px;letter-spacing:0}
+ .cpp-metric>span{font-size:10px;letter-spacing:0}
  .cpp-metric>span .ic{height:12px;width:12px;flex:0 0 12px}
  .cpp-metric>strong{font-size:16px}
- .cpp-metric>small{font-size:9px}
+ .cpp-metric>small{font-size:11px}
  .cpp-week-panel,.cpp-interpretation{padding:11px}
  .cpp-footer{display:grid;grid-template-columns:1fr}
  .cpp-root .cpp-goals{width:100%}

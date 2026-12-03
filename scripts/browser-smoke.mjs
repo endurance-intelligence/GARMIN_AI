@@ -33,6 +33,32 @@ const fixtureArchiveId='00000000-0000-4000-8000-000000000032'
 const browser=await chromium.launch({headless:true})
 // Only isolated synthetic browser fixtures are captured; never real accounts or data.
 const visualDir=process.env.SMOKE_VISUAL_DIR
+// Check real layout and decoded local artwork, not just class names.
+async function assertPortraits(page,name,required=false){
+ const rows=await page.locator('.coach-avatar:visible').evaluateAll(async avatars=>Promise.all(avatars.map(async avatar=>{
+  const portrait=avatar.querySelector('[data-portrait-cell]')
+  if(!portrait)return {error:'missing portrait'}
+  const style=getComputedStyle(portrait),outer=getComputedStyle(avatar),box=portrait.getBoundingClientRect()
+  const cell=Number(portrait.dataset.portraitCell)
+  const expectedPosition=(cell%3)*50+'% '+Math.floor(cell/3)*50+'%'
+  const src=style.backgroundImage.slice(4,-1).replace(/^["']|["']$/g,'')
+  const image=new Image();image.src=src;await image.decode()
+  return {cell,expectedPosition,position:style.backgroundPosition,backgroundSize:style.backgroundSize,sourceWidth:image.naturalWidth,sourceHeight:image.naturalHeight,width:box.width,height:box.height,outerWidth:avatar.getBoundingClientRect().width,limit:parseFloat(outer.getPropertyValue('--coach-portrait-size')),small:avatar.classList.contains('is-small'),images:portrait.querySelectorAll('img').length,local:new URL(src,location.href).origin===location.origin,ratio:devicePixelRatio}
+ })))
+ if(required)assert.ok(rows.length>0,name+' has a rendered coach')
+ for(const r of rows){
+  assert.ok(!r.error,name+': '+r.error)
+  assert.ok(r.cell>=0&&r.cell<=8,name+' valid mood cell')
+  assert.equal(r.position,r.expectedPosition,name+' correct atlas cell')
+  assert.equal(r.backgroundSize,'300% 300%',name+' exact atlas geometry')
+  assert.equal(r.sourceWidth,336);assert.equal(r.sourceHeight,336)
+  assert.equal(r.local,true);assert.equal(r.images,0,'no oversized image in the layout')
+  assert.ok(r.width>0&&Math.abs(r.width-r.height)<=1&&r.outerWidth<=r.limit+1&&r.width<=r.limit+1,name+' bounded square '+JSON.stringify(r))
+  assert.ok(r.width<=(r.small?44:80)+1,name+' no enlarged portrait')
+  if(r.ratio===2)assert.ok(r.width<=56+1,name+' retina source-aware size')
+ }
+ return rows
+}
 async function visual(page,name){
  if(!visualDir)return
  const dir=join(visualDir,secondary?'secondary':'primary')
@@ -43,12 +69,13 @@ async function visual(page,name){
    await page.setViewportSize(size)
    await page.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].filter(img=>img.complete).map(img=>img.decode().catch(()=>{})))})
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'visual acceptance overflow '+name+' '+size.width)
+   await assertPortraits(page,name+' '+size.width)
    await page.screenshot({path:join(dir,name+'-'+size.width+'.png'),fullPage:true,animations:'disabled'})
   }
  }finally{if(initial)await page.setViewportSize(initial)}
 }
-async function context(mode,width,height,flow=null){
- const ctx=await browser.newContext({viewport:{width,height},serviceWorkers:'block'})
+async function context(mode,width,height,flow=null,deviceScaleFactor=1){
+ const ctx=await browser.newContext({viewport:{width,height},deviceScaleFactor,serviceWorkers:'block'})
  // No authenticated network request ever leaves this browser: all non-local
  // traffic is intercepted, including Garmin, Supabase, weather and Intervals.
  await ctx.route('**/*',async route=>{
@@ -326,14 +353,14 @@ try{
  assert.ok(await panel.getByText('Smileys: Vergleich mit deinen eigenen Werten der vorherigen 14 Tage. Kein allgemeiner Gesundheitswert.',{exact:true}).isVisible(),'personal 14-day reference is visible')
  assert.equal(await morning.page.locator('.cav-root').count(),0,'no premature weekly learning card')
  const avatar=await morning.page.locator('.cdb-root .coach-avatar').boundingBox()
- assert.ok(avatar&&avatar.width>=80,'morning coach avatar full size')
+ assert.ok(avatar&&avatar.width>=56&&avatar.width<=81,'morning coach avatar visible, bounded by artwork resolution')
  assert.ok(await morning.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'morning mobile layout has no horizontal overflow')
  assert.equal(await morning.page.locator('.cdb-reason').getAttribute('open'),null)
  assert.equal(await panel.locator('.co-recovery-insight').count(),0,'no duplicate Coach verdict in metrics')
  await morning.page.locator('.cdb-root .coach-avatar').waitFor()
- const portrait=morning.page.locator('.cdb-root .coach-avatar [data-portrait-cell] img')
+ const portrait=morning.page.locator('.cdb-root .coach-avatar [data-portrait-cell]')
  await portrait.waitFor()
- assert.ok(await portrait.evaluate(img=>img.complete&&img.naturalWidth===336&&img.naturalHeight===336),'dedicated nine-portrait Coach artwork loaded')
+ await assertPortraits(morning.page,'morning Coach',true)
  assert.equal(await morning.page.locator('.cdb-root .coach-avatar svg').count(),0,'no reconstructed face')
  await morning.page.locator('.cdb-reason summary').click()
  assert.notEqual(await morning.page.locator('.cdb-reason').getAttribute('open'),null,'full decision evidence remains available')
@@ -383,6 +410,7 @@ try{
  assert.equal(await morning.page.locator('.ask-coach').count(),1)
  await askDialog.locator('.ask-questions button').first().click()
  await askDialog.locator('.ask-reply-title').waitFor()
+ await assertPortraits(morning.page,'Coach questions and answer',true)
  await morning.page.keyboard.press('Escape')
  assert.equal(await askDialog.count(),0,'Escape dismisses the coach modal')
  assert.ok(await morning.page.getByRole('button',{name:'Coach fragen',exact:true}).evaluate(el=>document.activeElement===el),'focus returns to the opener')
@@ -462,6 +490,7 @@ try{
  await fitBrowser.page.setViewportSize({width:320,height:780})
  assert.ok(await fitBrowser.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'analysis fits narrow mobile')
  await fitBrowser.page.setViewportSize({width:390,height:844})
+ await assertPortraits(fitBrowser.page,'Session analysis',true)
  await visual(fitBrowser.page,'session-analysis')
  const stepDetails=fitBrowser.page.locator('.lsa-ordered-steps')
  await stepDetails.locator('summary').waitFor()
@@ -670,6 +699,23 @@ try{
  await designNav.getByRole('button',{name:'Analyse',exact:true}).click()
  await design.page.getByRole('button',{name:'Entwicklung Fortschritt & Trends'}).click()
  await design.page.getByRole('heading',{name:'Meine Entwicklung'}).waitFor()
+ const progress=design.page.locator('.cpp-root')
+ await progress.locator('.cpp-coach-head .coach-avatar').waitFor()
+ assert.equal(await progress.locator('.cpp-head .coach-avatar').count(),0,'progress header prioritizes metrics, not artwork')
+ assert.ok(await progress.locator('.cpp-metrics').isVisible())
+ await assertPortraits(design.page,'Development',true)
+ for(const width of [320,390,1440]){
+  await design.page.setViewportSize({width,height:844})
+  const clipped=await progress.locator('.cpp-metric').evaluateAll(cards=>cards.flatMap(card=>{
+   const box=card.getBoundingClientRect()
+   return [...card.querySelectorAll('span,strong,small')].filter(el=>{
+    const range=document.createRange();range.selectNodeContents(el)
+    return [...range.getClientRects()].some(r=>r.right>box.right+1||r.left<box.left-1)
+   }).map(el=>el.textContent)
+  }))
+  assert.deepEqual(clipped,[],'progress KPI text fits inside each card at '+width)
+ }
+ await design.page.setViewportSize({width:390,height:844})
  await visual(design.page,'design-development')
  await design.page.getByRole('button',{name:'Historie Wochen & Monate'}).click()
  await design.page.getByRole('heading',{name:'Meine Trainingshistorie'}).waitFor()
@@ -677,6 +723,12 @@ try{
  assert.deepEqual(designFlow.writes,[],'design navigation is read only')
  assert.deepEqual(design.errors,[])
  await design.ctx.close()
+ const retina=await context('owner',390,844,{snapshot,plan:null,writes:[]},2)
+ await retina.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
+ await retina.page.locator('.cdb-root .coach-avatar').waitFor()
+ await assertPortraits(retina.page,'2x display',true)
+ assert.deepEqual(retina.errors,[])
+ await retina.ctx.close()
  const libraryFlow={snapshot,plan:null,writes:[],library:true,savedArchive:{id:'00000000-0000-4000-8000-000000000099',title:librarySource.workout.title,workout:{...librarySource.workout,groups:[librarySource.workout.groups[0]]},coach_name:'Fixture',source_label:'Fixture',source_kind:'orc_reference',source_image_sha256:librarySource.sourceImageSha256,created_at:'2026-11-16T11:00:00Z'}}
  const library=await context('owner',390,844,libraryFlow)
  if(visualDir){

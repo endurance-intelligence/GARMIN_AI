@@ -25,10 +25,10 @@ export function CoachAvatar({mood='neutral',small=false,health=false,role}:{mood
  const e=portraits[mood]||portraits.neutral
  const mode=health?'health':role||(mood==='celebrate'?'motivation':'training'),r=roles[mode]
  const cell=mode==='health'?(mood==='firm'||mood==='reflective'?8:7):e.cell
- const style={width:'300%',height:'auto',left:(-(cell%3)*100)+'%',top:(-Math.floor(cell/3)*100)+'%'} as CSSProperties
+ // A 336×336 atlas has only 112×112 source pixels per face. Paint one
+ // cell into a bounded square; never place an oversized raster img in layout.
+ const style={backgroundImage:`url("${url}")`,backgroundPosition:`${(cell%3)*50}% ${Math.floor(cell/3)*50}%`,borderColor:r.accent} as CSSProperties
  return <div className={'coach-avatar mood-'+mood+' role-'+mode+(small?' is-small':'')} role="img" aria-label={'Coach · '+r.label+' · '+e.label}>
-  <div className="p10-coach-portrait" style={{aspectRatio:'1',borderColor:r.accent}} data-portrait-cell={cell} data-coach-portrait={mood}>
-   <img src={url} alt="" style={style} decoding="async"/>
-  </div>{!small&&<span>{r.label}</span>}
+  <div className="p10-coach-portrait" style={style} data-portrait-cell={cell} data-coach-portrait={mood} aria-hidden="true"/>{!small&&<span>{r.label}</span>}
  </div>
 }

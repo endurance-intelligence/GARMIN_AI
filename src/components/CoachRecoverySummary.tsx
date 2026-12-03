@@ -8,7 +8,7 @@ export function CoachRecoverySummary({guidance,narrative,onDetails,compact=false
   {onDetails&&<button type="button" className="secondary" onClick={onDetails}>Zum Morgencheck</button>}
  </div>
  return <div className="co-recovery-insight" aria-label="Gemeinsame Coach-Einschätzung">
-  <CoachAvatar health mood={guidance.level==='pause'||guidance.level==='caution'?'focused':guidance.level==='balanced'?'friendly':'supportive'}/>
+  <CoachAvatar health mood={guidance.level==='pause'?'firm':guidance.level==='caution'?'reflective':guidance.level==='balanced'?'friendly':'supportive'}/>
   <div className="co-recovery-coach-copy">
    <span className="co-eyebrow">DEIN COACH · GESUNDHEIT</span>
    <div className={'co-recovery-reading co-recovery-guidance '+guidance.level}>

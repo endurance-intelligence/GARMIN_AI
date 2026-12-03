@@ -18,7 +18,7 @@ export function CoachProgressPulse({today,snapshot,onOpenLongTerm,onGoals}:{
  const maxKm=Math.max(1,...available)
  return <section className="cpp-root" aria-label="Deine Entwicklung – Garmin-Fortschritt mit überprüfbaren Daten">
   <header className="cpp-head">
-   <CoachAvatar small role="motivation" mood="supportive"/><div>
+   <div className="cpp-header-copy">
     <span className="cpp-eyebrow"><Icon name="activity"/> DEINE ENTWICKLUNG · GARMIN</span>
     <h2>Was dein Training bisher zeigt.</h2>
     <p>Vier abgeschlossene Wochen. Kein erfundener Fitnesswert.</p>
@@ -29,19 +29,19 @@ export function CoachProgressPulse({today,snapshot,onOpenLongTerm,onGoals}:{
   </header>
   <div className="cpp-metrics">
    <div className="cpp-metric">
-    <span><Icon name="calendar-days"/> REGELMÄSSIGKEIT</span>
+    <span><Icon name="calendar-days"/><span>Regelmäßigkeit</span></span>
     <strong>{progress.activeWeeks===null?'–':progress.activeWeeks+' / 4'}</strong>
     <small>{progress.activeWeeks===null?'Unvollständige Historie':
      'Wochen mit echten Garmin-Läufen'}</small>
    </div>
    <div className="cpp-metric">
-    <span><Icon name="footprints"/> LAUFUMFANG</span>
+    <span><Icon name="footprints"/><span>Laufumfang</span></span>
     <strong>{fmt(progress.totalKm)}{progress.totalKm===null?'':' km'}</strong>
     <small>{progress.totalKm===null?'Vollständige Distanz noch nicht belegbar':
      'Summe der vier vollständigen Wochen'}</small>
    </div>
    <div className="cpp-metric">
-    <span><Icon name="activity"/> LÄNGSTER BELEGTER LAUF</span>
+    <span><Icon name="activity"/><span>Längster belegter Lauf</span></span>
     <strong>{progress.longest?progress.longest.minutes+' Min.':'–'}</strong>
     <small>{progress.longest?
      (progress.longest.distanceKm===null?'Distanz nicht verfügbar':
@@ -70,8 +70,8 @@ export function CoachProgressPulse({today,snapshot,onOpenLongTerm,onGoals}:{
     <p className="cpp-trend">{progress.trendText}</p>
    </div>
    <div className="cpp-interpretation">
-    <strong><Icon name={progress.loadCaution?'heart-pulse':'check-circle'}/>
-     WAS DER COACH DARAUS ABLEITET</strong>
+    <div className="cpp-coach-head"><CoachAvatar small role="motivation" mood={progress.loadCaution?'reflective':progress.status==='complete'?'supportive':'neutral'}/><strong><Icon name={progress.loadCaution?'heart-pulse':'check-circle'}/>
+     WAS DER COACH DARAUS ABLEITET</strong></div>
     <p>{progress.loadNote}</p>
     <p>{progress.next}</p>
    </div>
