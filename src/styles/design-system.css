@@ -1,11 +1,22 @@
 /* GARMIN_AI 3C — shared visual language. Imported after feature styles.
    Do not encode eligibility in CSS or collapse measured, planned and suggested data. */
 :root{
- --ds-panel:#151f2e;
- --ds-inset:#101c2a;
- --ds-border:#344354;
- --ds-ink:#f2f6fc;
- --ds-muted:#a8b8cc;
+ --ds-panel:#172137;
+ --ds-inset:#14213a;
+ --ds-border:#354361;
+ --ds-ink:#f3f5ff;
+ --ds-muted:#b3c2dd;
+ --ds-tile:#1b2842;
+ --ds-raised:linear-gradient(135deg,#263554,#1d2a44);
+ --ds-hero:linear-gradient(135deg,#1b2743,#11182c 72%);
+ --ds-focus:#b1a3ff;
+ --ds-selection:#534c8f;
+ --ds-pad:clamp(14px,2.1vw,21px);
+ --ds-page-gap:clamp(14px,2vw,20px);
+ --ds-title:clamp(26px,3.8vw,40px);
+ --ds-heading:clamp(19px,2.3vw,25px);
+ --ds-body:13px;
+ --ds-small:11px;
  --ds-accent:#a8e6c0;
  --ds-on-accent:#152b21;
  --ds-actual:#a8e6c0;
@@ -17,7 +28,7 @@
  --ds-error:#f3bbad;
  --ds-radius-card:18px;
  --ds-radius-inset:12px;
- --ds-radius-button:10px;
+ --ds-radius-button:11px;
  --ds-touch:44px;
  --ds-gap:12px;
 }
@@ -33,7 +44,7 @@
  background:var(--ds-inset);border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);min-width:0;
 }
 .th-metrics strong,.wti-kpis strong,.gpg-metrics strong,.cpp-metric>strong,.lsa-stat-grid strong,.wpa-stats strong,.rfc-metric strong{
- color:var(--ds-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+ color:var(--ds-ink);font-variant-numeric:tabular-nums;overflow-wrap:break-word;
 }
 .th-metrics small,.wti-kpis small,.gpg-metrics span,.cpp-metric>span,.lsa-stat-grid span,.wpa-stats span,.rfc-metric small,.training-view-heading p{color:var(--ds-muted)}
 .wti-card{--wti-text:var(--ds-ink);--wti-muted:var(--ds-muted);--wti-line:var(--ds-border);--wti-green:var(--ds-actual);--wti-blue:var(--ds-plan)}
@@ -64,6 +75,6 @@
  min-height:var(--ds-touch);border-radius:var(--ds-radius-button);touch-action:manipulation;
 }
 .training-view-nav{background:var(--ds-inset);border-color:var(--ds-border);color:var(--ds-muted)}
-.training-view-nav button[aria-pressed=true]{background:#29413e;border-color:var(--ds-accent);color:var(--ds-ink)}
+.training-view-nav button[aria-pressed=true]{background:linear-gradient(125deg,var(--ds-selection),#283c67);border-color:var(--ds-focus);color:var(--ds-ink)}
 .training-view-nav button:focus-visible,.co-home .cdb-actions button:focus-visible,.hc-coach-accept:focus-visible,.hc-refresh:focus-visible,.hc-intervals-button:focus-visible,.cdl-root .cdl-actions button:focus-visible,.th-secondary:focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.page{animation:none}}
