@@ -1,0 +1,1 @@
+Temporary transfer staging for approved #294 premium Kettlebell WebP assets. Remove before merge.
