@@ -29,19 +29,19 @@ export function CoachProgressPulse({today,snapshot,onOpenLongTerm,onGoals}:{
   </header>
   <div className="cpp-metrics">
    <div className="cpp-metric">
-    <span><Icon name="calendar-days"/> REGELMÄSSIGKEIT</span>
+    <span><Icon name="calendar-days"/><span>Regelmäßigkeit</span></span>
     <strong>{progress.activeWeeks===null?'–':progress.activeWeeks+' / 4'}</strong>
     <small>{progress.activeWeeks===null?'Unvollständige Historie':
      'Wochen mit echten Garmin-Läufen'}</small>
    </div>
    <div className="cpp-metric">
-    <span><Icon name="footprints"/> LAUFUMFANG</span>
+    <span><Icon name="footprints"/><span>Laufumfang</span></span>
     <strong>{fmt(progress.totalKm)}{progress.totalKm===null?'':' km'}</strong>
     <small>{progress.totalKm===null?'Vollständige Distanz noch nicht belegbar':
      'Summe der vier vollständigen Wochen'}</small>
    </div>
    <div className="cpp-metric">
-    <span><Icon name="activity"/> LÄNGSTER BELEGTER LAUF</span>
+    <span><Icon name="activity"/><span>Längster belegter Lauf</span></span>
     <strong>{progress.longest?progress.longest.minutes+' Min.':'–'}</strong>
     <small>{progress.longest?
      (progress.longest.distanceKm===null?'Distanz nicht verfügbar':
