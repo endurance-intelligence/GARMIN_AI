@@ -14,8 +14,12 @@ test('actual Garmin summary derives pace and normalizes RPE without inventing mi
 test('run summary and coach conclusion precede optional technical details; stale run detail cannot leak',()=>{
  const s=read('src/components/LiveSessionAnalyst.tsx')
  assert.ok(s.indexOf('className="lsa-run-summary"')<s.indexOf('<SessionCoachContext key='))
- assert.ok(s.indexOf('<SessionCoachContext key=')<s.indexOf('<PlanActualReview match='))
- assert.ok(s.indexOf('<PlanActualReview match=')<s.indexOf('<details className="lsa-deep-dive">'))
+ const flow=s.slice(s.indexOf('return <div className="p113-analysis-flow">'),s.indexOf('function heartPath'))
+ const hierarchy=['aria-label="Persönliches Coach-Fazit"','aria-label="Soll-Ist und Trainingszuweisung"','<PlanActualReview match=','<SessionHeadlineMetrics activity=','aria-label="Strecke und Bedingungen"','aria-label="Erweiterte Analyse"','{renderAdvanced(routeFields)}']
+ let previous=-1
+ for(const marker of hierarchy){const i=flow.indexOf(marker);assert.ok(i>previous,marker+' in primary analysis order');previous=i}
+ assert.ok(s.indexOf('<SessionCoachContext key=')<s.indexOf('<details className="lsa-deep-dive">'))
+ assert.ok(s.includes("<SessionCoachContext key={session.user.id+':'+details.activity.id}"))
  assert.match(s,/<CoachEvidenceSummary active=\{active\} mode="training" activityId=\{activity.id\} embedded onReview=\{setPurposeReview\}\/>/)
  assert.match(s,/loadedDetails\?\.activity.id===selected\?loadedDetails:null/)
  assert.doesNotMatch(s,/Garmin-RPE Rohwert/)
