@@ -5,8 +5,9 @@ import {EI_EXERCISES,KETTLEBELL_EXERCISES,kettlebellDoseLabel} from '../lib/eiEx
 import type {EIExercise} from '../lib/eiExercises'
 import {MOVEMENT_DURATIONS,MOVEMENT_PREP_SECONDS,advanceMovementPlayer,buildSmartMovementPlan,MOVEMENT_FOCUSES,movementPlayerCue,movementSideSwitchMoment,movementPlayerPhase,startMovementPlayer,tickMovementPlayer} from '../lib/movementSession'
 import type {MovementPlayer,MovementStep,MovementFocus,MovementDuration} from '../lib/movementSession'
-import {berlinDate,crossKind,daysSince,loadCrossTraining} from '../lib/crossTrainingClient'
-import type {CrossResponse} from '../lib/crossTrainingClient'
+import {berlinDate,crossKind,daysSince,loadCrossTraining,saveCrossTraining} from '../lib/crossTrainingClient'
+import type {CrossResponse,ExercisePerformance} from '../lib/crossTrainingClient'
+import {completionPerformanceSummary,isKettlebellCompletionExercise} from '../lib/movementCompletion.mjs'
 import {hasConfirmedKettlebell} from '../lib/equipmentProfile.mjs'
 import type {EquipmentProfile} from '../lib/equipmentProfile.mjs'
 import {loadEquipmentProfile} from '../lib/equipmentProfileClient'
@@ -95,6 +96,11 @@ export function StrengthPage({active}:{active:boolean}){
  const [equipmentLoading,setEquipmentLoading]=useState(false)
  const [error,setError]=useState('')
  const [equipmentError,setEquipmentError]=useState('')
+ const [completionRpe,setCompletionRpe]=useState<number|null>(null)
+ const [completionActuals,setCompletionActuals]=useState<Record<string,{weightKg:string;volume:string}>>({})
+ const [completionState,setCompletionState]=useState<'idle'|'saving'|'saved'>('idle')
+ const [completionError,setCompletionError]=useState('')
+ const completionRequestRef=useRef('')
  const selectedFocus=MOVEMENT_FOCUSES.find(x=>x.id===trainingFocus)!
  const equipmentConfirmed=hasConfirmedKettlebell(equipment)
  const includeKettlebell=trainingFocus==='kettlebell'||(trainingFocus==='combined'&&combinedKettlebell)
@@ -109,6 +115,13 @@ export function StrengthPage({active}:{active:boolean}){
  // a requested weighted plan remains explicitly unavailable.
  const plan=selectedPlan||buildSmartMovementPlan({day:date,rotation:0,focus:'combined',durationMinutes,includeKettlebell:false,recentExerciseIds})!
  const focusLabel=trainingFocus==='combined'?(combinedKettlebell?'Stabi + Mobility + Kettlebell':'Stabi + Mobility'):selectedFocus.name
+ const plannedKettlebellExercises=useMemo(()=>{
+  const seen=new Set<string>()
+  return plan.exerciseIds.map(id=>byId.get(id)).filter((exercise):exercise is EIExercise=>{
+   if(!exercise?.kettlebellDose||seen.has(exercise.id))return false
+   seen.add(exercise.id);return true
+  })
+ },[plan.exerciseIds])
  function selectTrainingFocus(next:MovementFocus){
   if(player)return
   setTrainingFocus(next);setFocus('all');setSearch('');setRotation(0);setCombinedKettlebell(false);setLibraryOpen(next==='kettlebell');setError('')
@@ -225,9 +238,49 @@ export function StrengthPage({active}:{active:boolean}){
  function begin(){
   if(player||!selectedPlan)return
   lastCueRef.current=''
+  completionRequestRef.current=crypto.randomUUID()
+  setCompletionRpe(null);setCompletionActuals({});setCompletionState('idle');setCompletionError('')
   if(soundOn)unlockAudio()
   setPlayer(startMovementPlayer())
   setError('')
+ }
+ function completionPerformance():ExercisePerformance[]|null{
+  const rows:ExercisePerformance[]=[]
+  for(const exercise of plannedKettlebellExercises){
+   const actual=completionActuals[exercise.id]
+   const weight=Number(actual?.weightKg),volume=Number(actual?.volume)
+   if(!actual||!equipment?.kettlebellWeightsKg.includes(weight)||!Number.isSafeInteger(volume)||volume<1)return null
+   const timed=exercise.kettlebellDose?.unit==='seconds'
+   if((timed&&volume>600)||(!timed&&volume>200))return null
+   rows.push({exerciseId:exercise.id,weightKg:weight,reps:timed?null:volume,seconds:timed?volume:null})
+  }
+  return rows
+ }
+ async function saveCompletedPlayerSession(){
+  if(!player?.done||completionState==='saving'||completionState==='saved')return
+  if(!completionRpe){setCompletionError('Bitte Belastung von 1 bis 10 angeben.');return}
+  const performance=completionPerformance()
+  if(plannedKettlebellExercises.length&&!performance){
+   setCompletionError('Bitte für jede Kettlebell-Übung tatsächliches Gewicht und Wiederholungen bzw. Zeit eintragen.')
+   return
+  }
+  if(!completionRequestRef.current)completionRequestRef.current=crypto.randomUUID()
+  setCompletionState('saving');setCompletionError('')
+  try{
+   await saveCrossTraining({
+    clientRequestId:completionRequestRef.current,
+    kind:trainingFocus==='mobility'?'mobility':'strength',
+    date,durationMinutes:plan.minutes,distanceMeters:null,rpe:completionRpe,
+    exerciseIds:[...new Set(plan.exerciseIds)],note:'Player · '+focusLabel,
+    recordingSource:'movement_player',exercisePerformance:performance||[]
+   })
+   const refreshed=await loadCrossTraining()
+   setHistory(refreshed);setCompletionState('saved')
+   window.dispatchEvent(new Event('garmin-ai-coach-changed'))
+  }catch(e){
+   setCompletionState('idle')
+   setCompletionError(e instanceof Error?e.message:'Einheit konnte nicht gespeichert werden.')
+  }
  }
  const records=useMemo(()=>{
   if(!history)return []
@@ -235,8 +288,9 @@ export function StrengthPage({active}:{active:boolean}){
    date:a.start_time_local.slice(0,10),name:a.activity_name||a.sport_type,
    kind:crossKind(a.sport_type),minutes:Math.round((a.duration_s||0)/60),source:'Garmin'}))
   const m=history.manual.map(a=>({id:'m-'+a.id,date:a.session_date,
-   name:a.kind==='strength'?(a.note?.startsWith('Stabi ·')?'Stabi':'Stabi & Mobility'):a.kind==='mobility'?'Mobility':'Rudern',
-   kind:a.kind,minutes:a.duration_minutes,source:'Manuell'}))
+   name:a.kind==='strength'?(a.exercise_ids?.some(isKettlebellCompletionExercise)?'Kettlebell':a.note?.startsWith('Stabi ·')?'Stabi':'Stabi & Mobility'):a.kind==='mobility'?'Mobility':'Rudern',
+   kind:a.kind,minutes:a.duration_minutes,source:a.recording_source==='movement_player'?'Player':'Manuell',
+   actuals:completionPerformanceSummary(a.exercise_performance)}))
   return [...g,...m].filter(x=>x.kind==='strength'||x.kind==='mobility')
    .sort((a,b)=>b.date.localeCompare(a.date)).slice(0,6)
  },[history])
@@ -373,7 +427,7 @@ export function StrengthPage({active}:{active:boolean}){
    {loading&&<p>Lade Verlauf …</p>}
    {error&&<p className="ss-error" role="alert">{error}</p>}
    <div className="ss-history-list">{records.map(r=><div className="ss-history-item" key={r.id}>
-    <span>🧘</span><div><strong>{r.name}</strong><small>{short(r.date)} · {r.source}</small></div>
+    <span>🧘</span><div><strong>{r.name}</strong><small>{short(r.date)} · {r.source}{r.actuals?' · '+r.actuals:''}</small></div>
     <b>{r.minutes} Min.</b></div>)}</div>
    {!loading&&!records.length&&<p className="ss-info">Noch keine Einträge vorhanden.</p>}
    <p className="ms-caption">Weitere Ausdauerbelastungen fließen über Garmin in den Coach ein – ohne künstliche Umrechnung in Laufkilometer.</p>
@@ -437,6 +491,32 @@ export function StrengthPage({active}:{active:boolean}){
      {soundOn&&<small>{audioState==='ready'?'Audio aktiviert':audioState==='blocked'?
       'Ton blockiert: Handylautstärke und Lautlosmodus prüfen':'Ton mit „Ton testen“ prüfen'}</small>}
     </div>}
+    {player.done&&<section className="ms-completion" aria-label="Training abschließen">
+     <div className="ms-completion-head"><span>ABSCHLUSS</span><strong>Ist-Daten speichern</strong>
+      <small>Nichts wird aus Sollwerten übernommen. Trage ein, was du tatsächlich gemacht hast.</small></div>
+     {plannedKettlebellExercises.length>0&&<div className="ms-completion-list">
+      {plannedKettlebellExercises.map(exercise=>{const actual=completionActuals[exercise.id]||{weightKg:'',volume:''};const timed=exercise.kettlebellDose?.unit==='seconds';return <div className="ms-completion-row" key={exercise.id}>
+       <strong>{exercise.name}</strong>
+       <label>Gewicht
+        <select aria-label={'Tatsächliches Gewicht '+exercise.name} value={actual.weightKg}
+         disabled={completionState!=='idle'} onChange={e=>setCompletionActuals(all=>({...all,[exercise.id]:{...actual,weightKg:e.target.value}}))}>
+         <option value="">– kg</option>{(equipment?.kettlebellWeightsKg||[]).map(kg=><option key={kg} value={kg}>{kg} kg</option>)}
+        </select></label>
+       <label>{timed?'Zeit':'Wiederholungen'+(exercise.kettlebellDose?.per==='side'?' / Seite':exercise.kettlebellDose?.per==='direction'?' / Richtung':'')}
+        <input aria-label={(timed?'Tatsächliche Zeit ':'Tatsächliche Wiederholungen ')+exercise.name} type="number" inputMode="numeric"
+         min="1" max={timed?600:200} value={actual.volume} disabled={completionState!=='idle'}
+         onChange={e=>setCompletionActuals(all=>({...all,[exercise.id]:{...actual,volume:e.target.value}}))}/>
+       </label>
+      </div>})}
+     </div>}
+     <div className="ms-completion-rpe"><span>EMPFUNDENE ANSTRENGUNG / RPE</span><strong>Wie fordernd war die Einheit?</strong>
+      <div role="group" aria-label="Empfundene Anstrengung RPE">{Array.from({length:10},(_,i)=>i+1).map(value=><button type="button" key={value}
+       aria-pressed={completionRpe===value} disabled={completionState!=='idle'} onClick={()=>setCompletionRpe(value)}>{value}</button>)}</div>
+      <small>1 = sehr leicht · 10 = maximal</small>
+     </div>
+     {completionError&&<p className="ss-error" role="alert">{completionError}</p>}
+     {completionState==='saved'&&<p className="ms-completion-saved" role="status">✓ Gespeichert. Kalender und Coach verwenden diese Ist-Daten.</p>}
+    </section>}
     {!player.done&&shownExercise&&<div className="ss-player-guide">
      <small>{phase==='prepare'?'STARTVORBEREITUNG':phase==='rest'?'ALS NÄCHSTES – NOCH NICHT STARTEN':phase==='switch'?'NÄCHSTE ÜBUNG JETZT VORBEREITEN':phase==='side-change'?'ANDERE SEITE VORBEREITEN':phase==='paused'?'TRAINING ANGEHALTEN':'SAUBERE AUSFÜHRUNG'}</small>
      <span>{shownExercise.quickStart||shownExercise.instruction}</span>
@@ -448,7 +528,9 @@ export function StrengthPage({active}:{active:boolean}){
      {!player.done&&<button type="button" onClick={()=>{if(!player.running&&soundOn)unlockAudio();setPlayer(p=>p?{...p,running:!p.running}:p)}}>
       {player.running?'Training anhalten':'Fortsetzen'}</button>}
      {!player.done&&<button type="button" onClick={()=>setPlayer(p=>p?advanceMovementPlayer(p,plan):p)}>Nächster Abschnitt</button>}
-     <button type="button" onClick={()=>setPlayer(null)}>Schließen</button>
+     {player.done&&completionState!=='saved'&&<button type="button" disabled={completionState==='saving'} onClick={()=>void saveCompletedPlayerSession()}>
+      {completionState==='saving'?'Wird gespeichert …':'Einheit & Ist-Daten speichern'}</button>}
+     <button type="button" onClick={()=>setPlayer(null)}>{player.done&&completionState!=='saved'?'Ohne Speichern schließen':player.done?'Fertig':'Schließen'}</button>
     </div>
     <p>Eigene Comic-Illustrationen · Technik vor Tempo. {trainingFocus==='mobility'?'55 Sekunden Mobilisation und 5 Sekunden Wechsel (letzter Schritt 60 Sekunden).':'40 Sekunden Arbeit / 20 Sekunden Wechsel im Kraftteil (15 Sekunden Erholung + 5 Sekunden Vorbereitung).'} Einseitige Übungen: zur Halbzeit fünf Sekunden Seitenwechselpause; Gesamtdauer bleibt exakt {plan.minutes} Minuten.
      Keine automatische Übertragung an Garmin.</p>

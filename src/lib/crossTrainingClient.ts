@@ -1,12 +1,16 @@
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from './garminSupabase'
 export type CrossKind='strength'|'mobility'|'rowing'
+export type ExercisePerformance={
+ exerciseId:string;weightKg:number;reps:number|null;seconds:number|null
+}
 export type GarminCrossActivity={
  activity_id:string;activity_name:string;start_time_local:string;sport_type:string;
  duration_s:number|null;distance_m:number|null;average_heart_rate:number|null;rpe_raw:number|null
 }
 export type CrossSession={
  id:string;session_date:string;kind:CrossKind;duration_minutes:number;
- rowing_distance_m:number|null;rpe:number|null;exercise_ids:string[];note:string;created_at:string
+ rowing_distance_m:number|null;rpe:number|null;exercise_ids:string[];note:string;created_at:string;
+ exercise_performance:ExercisePerformance[];recording_source:'manual'|'movement_player';garmin_activity_id:string|null
 }
 export type CrossResponse={
  manual:CrossSession[];garmin:GarminCrossActivity[];
@@ -36,7 +40,8 @@ export async function loadCrossTraining():Promise<CrossResponse>{
 export async function saveCrossTraining(body:{
  clientRequestId:string;kind:CrossKind;date:string;durationMinutes:number;
  distanceMeters:number|null;rpe:number|null;exerciseIds:string[];
- note:string;confirmAdditional?:boolean
+ note:string;confirmAdditional?:boolean;recordingSource?:'manual'|'movement_player';
+ exercisePerformance?:ExercisePerformance[]
 }):Promise<{saved:boolean}>{
  return await fetchCross({action:'log',...body}) as {saved:boolean}
 }

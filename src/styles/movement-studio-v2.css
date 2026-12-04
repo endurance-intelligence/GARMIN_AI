@@ -73,3 +73,16 @@
 .ms-player-load{color:#c6bcff!important;font-weight:720}
 @media(max-width:900px){.ms-config-grid{grid-template-columns:1fr 1fr}.ms-equipment-state{grid-column:1/-1}}
 @media(max-width:560px){.ms-config-grid{grid-template-columns:1fr}.ms-equipment-state{grid-column:auto}.ms-duration-options button{flex:1 1 92px}}
+
+/* P12.5 – completion belongs to the existing workout player, never a second page-level form. */
+.ms-completion{display:grid;gap:14px;margin:12px 0;padding:16px;border:1px solid var(--border);border-radius:16px;background:var(--surface-2)}
+.ms-completion-head{display:grid;gap:4px}.ms-completion-head>span,.ms-completion-rpe>span{font-size:.72rem;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.72}
+.ms-completion-head>strong,.ms-completion-rpe>strong{font-size:1rem}.ms-completion-head small,.ms-completion-rpe small{opacity:.76}
+.ms-completion-list{display:grid;gap:9px}.ms-completion-row{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(100px,.7fr) minmax(120px,.8fr);gap:10px;align-items:end;padding:10px;border:1px solid var(--border);border-radius:12px}
+.ms-completion-row>strong{align-self:center;overflow-wrap:anywhere}.ms-completion-row label{display:grid;gap:5px;font-size:.74rem;font-weight:700}
+.ms-completion-row select,.ms-completion-row input{width:100%;min-height:42px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:inherit;padding:8px 10px}
+.ms-completion-rpe{display:grid;gap:7px}.ms-completion-rpe [role="group"]{display:grid;grid-template-columns:repeat(10,minmax(34px,1fr));gap:5px}
+.ms-completion-rpe button{min-height:40px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:inherit;font-weight:800}
+.ms-completion-rpe button[aria-pressed="true"]{outline:2px solid currentColor;outline-offset:1px}
+.ms-completion-saved{margin:0;padding:10px 12px;border:1px solid var(--border);border-radius:10px;font-weight:800}
+@media(max-width:620px){.ms-completion{padding:12px}.ms-completion-row{grid-template-columns:1fr 1fr}.ms-completion-row>strong{grid-column:1/-1}.ms-completion-rpe [role="group"]{grid-template-columns:repeat(5,1fr)}}
