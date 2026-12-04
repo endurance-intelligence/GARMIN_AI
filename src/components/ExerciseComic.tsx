@@ -5,7 +5,7 @@ import '../styles/exercise-comics.css'
 const IMAGE_BY_ID:Readonly<Record<string,string>>=assets
 const KETTLEBELL_IDS=new Set([
  'goblet-squat','kettlebell-deadlift','kettlebell-swing',
- 'single-leg-romanian-deadlift','suitcase-carry','farmer-carry',
+ 'single-leg-romanian-deadlift','suitcase-carry',
  'kettlebell-reverse-lunge','kettlebell-split-squat',
  'kettlebell-single-arm-row','kettlebell-halo','half-kneeling-press',
  'kettlebell-around-the-world'
