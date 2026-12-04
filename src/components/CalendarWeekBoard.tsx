@@ -14,6 +14,7 @@ import {reconcileActualRows} from '../lib/trainingHistory.mjs'
 import {trainingFocusLabel,plannedTrainingFocus} from '../lib/trainingFocusLabel'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
 import {complementarySessionLoad} from '../lib/goalTrainingFocus.mjs'
+import type {TrackPlanLink} from '../lib/trackPlanLink.mjs'
 import {isRecordedRestDay} from '../lib/calendarMonth.mjs'
 import {completionPerformanceSummary} from '../lib/movementCompletion.mjs'
 
@@ -28,7 +29,7 @@ type Opportunity={code:string;weekday:number;start_time:string;title:string;loca
 type Choice={option_code:string;training_date:string;choice:string}
 export type BoardPlan={id:string;training_date:string;title:string;state:string;session_type:string;archive_snapshot?:unknown}
 type Props={active:boolean;start:string;selected:string;today:string;
- onSelect:(day:string)=>void;plans:BoardPlan[];planHistoryFrom?:string|null;coachDays?:CoachDay[];refreshKey?:number;quickAction?:(date:string)=>QuickCoachAction;quickDecision?:(date:string)=>boolean;onQuickAccept?:(day:CoachDay,choice:QuickDecisionChoice)=>void;quickBusy?:boolean;onActivities?:(value:{start:string;activities:CalendarActivity[];manualDates:string[]}|null)=>void}
+ onSelect:(day:string)=>void;plans:BoardPlan[];planHistoryFrom?:string|null;trackLinks?:TrackPlanLink[];coachDays?:CoachDay[];refreshKey?:number;quickAction?:(date:string)=>QuickCoachAction;quickDecision?:(date:string)=>boolean;onQuickAccept?:(day:CoachDay,choice:QuickDecisionChoice)=>void;quickBusy?:boolean;onActivities?:(value:{start:string;activities:CalendarActivity[];manualDates:string[]}|null)=>void}
 const plusDay=(date:string,n:number)=>
  new Date(Date.parse(date+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
 function weekNumber(date:string){
@@ -54,7 +55,7 @@ async function read(endpoint:string){
  if(!response.ok)throw Error('Kalenderdaten derzeit nicht erreichbar ('+response.status+')')
  return await response.json() as Record<string,unknown>
 }
-export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,planHistoryFrom=null,coachDays=[],refreshKey=0,quickAction,quickDecision,onQuickAccept,quickBusy=false,onActivities}:Props){
+export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,planHistoryFrom=null,trackLinks=[],coachDays=[],refreshKey=0,quickAction,quickDecision,onQuickAccept,quickBusy=false,onActivities}:Props){
  const [data,setData]=useState<WeekResponse|null>(null)
  const [options,setOptions]=useState<Opportunity[]>([])
  const [choices,setChoices]=useState<Choice[]>([])
@@ -91,14 +92,15 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
   const manual=actualRows.manual.filter(x=>x.session_date===day)
   const local=plans.filter(p=>p.training_date===day&&p.state!=='cancelled')
   const candidate=coachDays.find(x=>x.date===day)
+  const linked=candidate?.kind==='race'?null:trackLinks.find(l=>l.date===day&&local.some(p=>p.id===l.planId))
   // The recorded race takes precedence over the regular Saturday club slot.
   const slot=options.filter(x=>x.enabled!==false&&x.weekday===index+1&&day>=today&&
-    candidate?.kind!=='race'&&!completedWeeklyOption(x,day,acts,options))
+    candidate?.kind!=='race'&&x.code!==linked?.code&&!completedWeeklyOption(x,day,acts,options))
   // Even a conflicting local plan must never hide the real race goal.
   const coach=day>=today&&candidate&&
    (candidate.kind==='race'||(!candidate.selectedGroup&&!local.length&&!acts.length&&!manual.length&&
     !['existing','completed','chosen','option'].includes(candidate.kind)))?candidate:null
-  return {day,index,acts,manual,local,slot,coach,groupAdvice:candidate?.selectedGroup,dayIntent:candidate,rhythm:candidate?.rhythm||[]}
+  return {day,index,acts,manual,local,slot,linked,coach,groupAdvice:candidate?.selectedGroup,dayIntent:candidate,rhythm:candidate?.rhythm||[]}
  })
  return <section className="hwb-root" aria-label="Wochenübersicht mit echten Garmin-Aktivitäten und Gesundheitsdaten">
   <div className="hwb-title">
@@ -109,7 +111,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
   <div className="hwb-layout">
    <div className="hwb-scroll" role="region" aria-label="Sieben Wochentage" tabIndex={0}>
     <div className="hwb-days">
-     {calendarDays.map(({day,acts,manual,local,slot,coach,groupAdvice,dayIntent,rhythm})=>
+     {calendarDays.map(({day,acts,manual,local,slot,linked,coach,groupAdvice,dayIntent,rhythm})=>
       <section key={day} className={'hwb-day'+(day===selected?' is-selected':'')+(day===today?' is-today':'')}
        aria-label={shortDay(day)+' '+dayLabel(day)}>
        <button type="button" className="hwb-day-header"
@@ -145,8 +147,9 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
          </button>})}
         {local.map(plan=><button type="button" className="hwb-card is-planned"
           key={'p-'+plan.id} onClick={()=>onSelect(day)}>
-         <span className="hwb-card-label">◌ GARMIN_AI / {plan.state==='draft'?'ENTWURF':'GEPLANT'}</span>
+         <span className="hwb-card-label">◌ {linked?.planId===plan.id?'ORC TRACK':'GARMIN_AI'} / {plan.state==='draft'?'ENTWURF':'GEPLANT'}</span>
          <strong>{plan.title}</strong>
+         {linked?.planId===plan.id&&<><span>{linked.startTime} Uhr · {linked.location}</span><FixedTrainingWeather active={active} compact date={day} time={linked.startTime} location={linked.location} latitude={linked.latitude} longitude={linked.longitude}/></>}
          {day>=today&&<TrainingQualityMark compact intent={savedQualityIntent(plan)} blocked={dayIntent?.qualityBlocked}/>}
          <small>{plannedTrainingFocus(plan,dayIntent?.qualityBlocked)}</small>
         </button>)}

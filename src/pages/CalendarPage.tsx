@@ -2,6 +2,8 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import type {Session} from '@supabase/supabase-js'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {Icon} from '../components/Icon'
+import {trackLinksForSnapshot} from '../lib/trackPlanLink.mjs'
+import {FixedTrainingWeather} from '../components/FixedTrainingWeather'
 import {TrainingWeekArchive} from '../components/TrainingWeekArchive'
 import {makePlanSnapshot} from '../lib/trainingHistory.mjs'
 import {TrainingQualityMark} from '../components/TrainingQualityMark'
@@ -156,6 +158,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   sub:p.title.startsWith('ORC · ')?'ORC Bahntraining':eligiblePlanIds.includes(p.id)?'Strukturiertes Lauftraining · Intervals.icu bereit':p.session_type==='workout'?'Strukturiertes Training':'GARMIN_AI Planung',
   note:p.notes||'',source:'plan' as const,status:p.state
  })),[plans,eligiblePlanIds])
+ const trackLinks=useMemo(()=>trackLinksForSnapshot(coachSnapshot,plans),[coachSnapshot,plans])
  const matching=entries.filter(e=>e.date===selected)
  const completedActivities=weekActivities?.start===start?weekActivities.activities.filter(a=>a.start_time_local?.slice(0,10)===selected):[]
  const manualOnSelected=weekActivities?.start===start&&weekActivities.manualDates.includes(selected)
@@ -577,10 +580,10 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     <span><i className="hc-key-coach"/> Coach · Vorschlag</span>
     <span><i className="hc-key-option"/> ORC · optional</span>
    </div>
-   {calendarView==='month'&&<CalendarMonthBoard active={active} month={visibleMonth} selected={selected} today={today} plans={plans} planHistoryFrom={planHistoryFrom} coachDays={coachPlan?.days||[]} options={Array.isArray(coachSnapshot?.options.options)?coachSnapshot.options.options:[]} choices={Array.isArray(coachSnapshot?.options.choices)?coachSnapshot.options.choices:[]} refreshKey={refresh} onMonth={setVisibleMonth} onSelect={selectMonthDay}/>}
+   {calendarView==='month'&&<CalendarMonthBoard active={active} month={visibleMonth} selected={selected} today={today} plans={plans} planHistoryFrom={planHistoryFrom} trackLinks={trackLinks} coachDays={coachPlan?.days||[]} options={Array.isArray(coachSnapshot?.options.options)?coachSnapshot.options.options:[]} choices={Array.isArray(coachSnapshot?.options.choices)?coachSnapshot.options.choices:[]} refreshKey={refresh} onMonth={setVisibleMonth} onSelect={selectMonthDay}/>}
    <div hidden={calendarView==='month'}><CalendarWeekBoard active={active} start={start} selected={selected}
     today={today} onSelect={selectCalendarDay}
-    onActivities={setWeekActivities} plans={plans} planHistoryFrom={planHistoryFrom} coachDays={coachPlan?.days||[]} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/></div>
+    onActivities={setWeekActivities} plans={plans} planHistoryFrom={planHistoryFrom} trackLinks={trackLinks} coachDays={coachPlan?.days||[]} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/></div>
    <div className="hc-day-content" ref={dayDetail}>
     <div className="hc-day-heading">
      <div><span>AUSGEWÄHLTER TAG</span><h3>{longDate(selected)}</h3></div>
@@ -640,6 +643,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
      <div className="hc-entries">
       {matching.map(entry=>{
        const plan=plans.find(p=>'p-'+p.id===entry.key)
+       const trackLink=trackLinks.find(l=>l.planId===plan?.id&&l.date===selected)
        // The owner calendar is the canonical confirmation. An optional
        // Intervals status GET may fail after a successful POST; never show
        // "unsent" solely because that second endpoint was unreachable.
@@ -661,7 +665,8 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
         <div className="hc-entry-symbol"><Icon name="calendar-days"/></div>
         <div className="hc-entry-copy">
          <strong>{entry.title}</strong>
-         <small>{entry.sub}</small>
+         <small>{trackLink?trackLink.title+' · '+trackLink.startTime+' Uhr · '+trackLink.location:entry.sub}</small>
+         {trackLink&&<FixedTrainingWeather active={active} date={selected} time={trackLink.startTime} location={trackLink.location} latitude={trackLink.latitude} longitude={trackLink.longitude}/>}
          <span className={'hc-entry-state '+state.type}>{state.text}</span>
          {plan&&eligible&&<div className="hc-publish-steps" aria-label="Workout-Freigabeschritte">
           <span className="is-done">1 · Entwurf</span>

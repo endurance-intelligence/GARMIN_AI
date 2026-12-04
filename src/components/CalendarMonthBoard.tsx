@@ -1,13 +1,14 @@
 import {useEffect,useMemo,useState} from 'react'
 import {readTrainingMonth} from '../lib/trainingHistoryApi'
 import {calendarMonthDays,shiftCalendarMonth,calendarWeekOffset} from '../lib/calendarMonth.mjs'
+import type {TrackPlanLink} from '../lib/trackPlanLink.mjs'
 import type {CoachDay} from '../lib/coachSevenDay.mjs'
 import '../styles/calendar-month-board.css'
 type MonthData=Awaited<ReturnType<typeof readTrainingMonth>>
-type Props={active:boolean;month:string;selected:string;today:string;plans:{id:string;training_date:string;title:string;state:string;sport:string}[];planHistoryFrom?:string|null;coachDays:CoachDay[];options?:unknown[];choices?:unknown[];refreshKey:number;onMonth:(month:string)=>void;onSelect:(date:string)=>void}
+type Props={active:boolean;month:string;selected:string;today:string;plans:{id:string;training_date:string;title:string;state:string;sport:string}[];planHistoryFrom?:string|null;trackLinks?:TrackPlanLink[];coachDays:CoachDay[];options?:unknown[];choices?:unknown[];refreshKey:number;onMonth:(month:string)=>void;onSelect:(date:string)=>void}
 const label=(date:string)=>new Intl.DateTimeFormat('de-DE',{timeZone:'UTC',dateStyle:'full'}).format(new Date(date+'T12:00:00Z'))
 const title=(month:string)=>new Intl.DateTimeFormat('de-DE',{timeZone:'UTC',month:'long',year:'numeric'}).format(new Date(month+'-01T12:00:00Z'))
-export function CalendarMonthBoard({active,month,selected,today,plans,planHistoryFrom=null,coachDays,options,choices,refreshKey,onMonth,onSelect}:Props){
+export function CalendarMonthBoard({active,month,selected,today,plans,planHistoryFrom=null,trackLinks=[],coachDays,options,choices,refreshKey,onMonth,onSelect}:Props){
  const [data,setData]=useState<MonthData|null>(null)
  const [error,setError]=useState('')
  const [loading,setLoading]=useState(false)
@@ -20,7 +21,7 @@ export function CalendarMonthBoard({active,month,selected,today,plans,planHistor
   return ()=>{live=false;controller.abort()}
  },[active,month,refreshKey])
  const visible=data?.month===month?data:null
- const cells=useMemo(()=>calendarMonthDays(month,{today,activities:visible?.activities,manual:visible?.manual,plans,coachDays,options,choices,actualAvailable:!!visible,planHistoryFrom}),[month,today,visible,plans,planHistoryFrom,coachDays,options,choices])
+ const cells=useMemo(()=>calendarMonthDays(month,{today,activities:visible?.activities,manual:visible?.manual,plans,coachDays,options,choices,actualAvailable:!!visible,planHistoryFrom,trackLinks}),[month,today,visible,plans,planHistoryFrom,trackLinks,coachDays,options,choices])
  const lower=new Date(Date.parse(today+'T12:00:00Z')-175*86400000).toISOString().slice(0,7)
  const upper=new Date(Date.parse(today+'T12:00:00Z')+41*86400000).toISOString().slice(0,7)
  const prev=shiftCalendarMonth(month,-1),next=shiftCalendarMonth(month,1)
