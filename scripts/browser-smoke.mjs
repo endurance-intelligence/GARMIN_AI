@@ -460,10 +460,10 @@ try{
    const view=await context('owner',width,height,p124Flow)
    const page=view.page
    await page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
-   const preload=page.locator('.cdl-context-line').filter({hasText:'MUSKULÄRE VORBELASTUNG'})
+   const preload=page.locator('.co-load-context').filter({hasText:'MUSKULÄRE VORBELASTUNG'})
    await preload.waitFor()
    assert.match(await preload.innerText(),/Kettlebell · 30 Min\. · RPE 6\/10 · muskulär moderat/)
-   assert.match(await preload.innerText(),/keine automatische Sperre/i)
+   assert.match(await preload.innerText(),/Keine automatische Sperre/i)
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P12.4 Coach fits '+width)
    if(visualDir)await page.screenshot({path:join(visualDir,secondary?'secondary':'primary','p124-coach-load-'+width+'.png'),fullPage:true,animations:'disabled'})
    await page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
