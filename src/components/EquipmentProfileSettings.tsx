@@ -4,7 +4,7 @@ import type {EquipmentId,EquipmentProfile,KettlebellExperience} from '../lib/equ
 import {loadEquipmentProfile,saveEquipmentProfile} from '../lib/equipmentProfileClient'
 import '../styles/equipment-profile.css'
 
-function weightText(profile:EquipmentProfile|null){return profile?.kettlebellWeightsKg.join(', ')||''}
+function weightText(profile:EquipmentProfile|null){return profile?.kettlebellWeightsKg.join(' ')||''}
 function parseWeights(value:string){
  const parts=value.split(/[;\s]+/).map(x=>x.trim()).filter(Boolean)
  if(!parts.length)return []
