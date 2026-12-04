@@ -830,9 +830,7 @@ try{
   if(width<=1366){
    assert.ok(rows.every((row,i)=>i===0||row.y>rows[i-1].y&&Math.abs(row.x-rows[0].x)<2),'vertical tablet agenda at '+width)
    assert.ok(await flowPage.locator('.hwb-scroll').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'tablet agenda fits width at '+width)
-   const metrics=await flowPage.locator('.hwb-summary-metrics > div:visible').evaluateAll(items=>items.map(el=>({label:el.querySelector('span').textContent,x:el.getBoundingClientRect().x,w:el.getBoundingClientRect().width,labelY:el.querySelector('span').getBoundingClientRect().y,valueY:el.querySelector('b').getBoundingClientRect().y})))
-   assert.deepEqual(metrics.map(m=>m.label),['Trainingszeit','Laufen','Einheiten'])
-   assert.ok(metrics.every(m=>Math.abs(m.w-metrics[0].w)<2&&Math.abs(m.labelY-metrics[0].labelY)<2&&Math.abs(m.valueY-metrics[0].valueY)<2),'equal aligned weekly metric columns at '+width)
+   assert.equal(await flowPage.locator('.hwb-summary:visible').count(),0,'calendar has no duplicate weekly summary')
    const quick=flowPage.locator('.hwb-quick-segment button').first()
    if(await quick.count())assert.ok((await quick.boundingBox()).height>=44,'tablet touch targets')
   }else assert.ok(rows.every((row,i)=>i===0||row.x>rows[i-1].x&&Math.abs(row.y-rows[0].y)<2),'desktop week retains columns')
@@ -990,8 +988,7 @@ try{
   await visual(library.page,'more-navigation')
  }
  await library.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
- await library.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
- await library.page.getByRole('button',{name:'Workout auswählen',exact:false}).click()
+ await library.page.getByRole('button',{name:'Workout planen',exact:true}).click()
  // The reviewed archive and immutable originals load independently.
  // Wait for both lists, then select the ORIGINAL, not a same-title reviewed copy.
  await library.page.locator('.wa-orc-library .wa-list-header').getByText('1 Vorlagen',{exact:true}).waitFor()
@@ -1024,7 +1021,7 @@ try{
  assert.ok(await confirmation.isVisible(),'explicit acknowledgement required')
  await confirmation.getByRole('button',{name:'OK',exact:true}).click()
  await confirmation.waitFor({state:'hidden'})
- await library.page.getByText('Als Entwurf eingetragen: Bibliothek Fixture 1000 m · Tiger.',{exact:false}).waitFor()
+ await library.page.locator('.hc-entry').filter({hasText:'Bibliothek Fixture 1000 m'}).first().waitFor()
  assert.deepEqual(libraryFlow.writes,['archive-save','archive-plan'])
  assert.equal(librarySource.workout.groups.length,2,'source fixture never changed')
  assert.deepEqual(library.errors,[])
@@ -1032,8 +1029,7 @@ try{
  const safeFlow={...libraryFlow,plan:null,writes:[],reviewRequired:false,savedArchive:null}
  const safe=await context('owner',390,844,safeFlow)
  await safe.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
- await safe.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
- await safe.page.getByRole('button',{name:'Workout auswählen',exact:false}).click()
+ await safe.page.getByRole('button',{name:'Workout planen',exact:true}).click()
  await safe.page.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m.*Auswählen/}).click()
  await safe.page.getByLabel('Trainingsgruppe',{exact:true}).selectOption('1')
  await safe.page.getByLabel('Tempo auswählen',{exact:true}).selectOption('own')
@@ -1060,8 +1056,7 @@ try{
  const variantFlow={...libraryFlow,plan:null,writes:[],savedArchive:null,librarySource:variantSource}
  const variant=await context('owner',390,844,variantFlow)
  await variant.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
- await variant.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
- await variant.page.getByRole('button',{name:'Workout auswählen',exact:false}).click()
+ await variant.page.getByRole('button',{name:'Workout planen',exact:true}).click()
  await variant.page.locator('.wa-orc-list').getByRole('button',{name:/Variant Fixture.*Prüfung offen/}).click()
  const variantSelect=variant.page.getByLabel('Trainingsvariante',{exact:true})
  await variantSelect.waitFor()
@@ -1099,8 +1094,7 @@ try{
  const rangeFlow={...libraryFlow,plan:null,writes:[],savedArchive:null,librarySource:rangeSource}
  const range=await context('owner',390,844,rangeFlow)
  await range.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
- await range.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
- await range.page.getByRole('button',{name:'Workout auswählen',exact:false}).click()
+ await range.page.getByRole('button',{name:'Workout planen',exact:true}).click()
  await range.page.locator('.wa-orc-list').getByRole('button',{name:/Range Fixture.*Prüfung offen/}).click()
  await range.page.getByLabel('Tempo auswählen',{exact:true}).selectOption('own')
  await range.page.getByLabel('Eigene Belastungs-Pace (min/km)',{exact:true}).fill('5:30')
@@ -1128,8 +1122,7 @@ try{
  const terrainFlow={...libraryFlow,plan:null,writes:[],savedArchive:null,librarySource:terrainSource}
  const hill=await context('owner',390,844,terrainFlow)
  await hill.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
- await hill.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
- await hill.page.getByRole('button',{name:'Workout auswählen',exact:false}).click()
+ await hill.page.getByRole('button',{name:'Workout planen',exact:true}).click()
  await hill.page.locator('.wa-orc-list').getByRole('button',{name:/Hill Fixture.*Prüfung offen/}).click()
  const hillTake=hill.page.getByRole('button',{name:/Wolf prüfen & für/})
  assert.ok(await hillTake.isDisabled(),'terrain choice explicit')
@@ -1156,8 +1149,7 @@ try{
  const pauseFlow={...libraryFlow,plan:null,writes:[],savedArchive:null,librarySource:pauseSource}
  const pause=await context('owner',390,844,pauseFlow)
  await pause.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
- await pause.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
- await pause.page.getByRole('button',{name:'Workout auswählen',exact:false}).click()
+ await pause.page.getByRole('button',{name:'Workout planen',exact:true}).click()
  await pause.page.locator('.wa-orc-list').getByRole('button',{name:/Pause Fixture.*Prüfung offen/}).click()
  const pauseTake=pause.page.getByRole('button',{name:/Tiger prüfen & für/})
  assert.ok(await pauseTake.isDisabled())

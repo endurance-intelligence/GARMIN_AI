@@ -2,32 +2,25 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import type {Session} from '@supabase/supabase-js'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {Icon} from '../components/Icon'
-import {WorkoutArchivePanel} from '../components/WorkoutArchivePanel'
-import {TrainingWeekArchive} from '../components/TrainingWeekArchive'
 import {makePlanSnapshot} from '../lib/trainingHistory.mjs'
 import {TrainingQualityMark} from '../components/TrainingQualityMark'
-import {WeeklyTrainingCard} from '../components/WeeklyTrainingCard'
-import {replacementImpact} from '../lib/weeklyTraining.mjs'
 import {WeeklyTrainingOptions} from '../components/WeeklyTrainingOptions'
-import {SupplementSessionDetails} from '../components/SupplementSessionDetails'
 import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
 import {quickCoachAction,quickDecisionAvailable} from '../lib/calendarQuickAccept.mjs'
 import type {QuickDecisionChoice} from '../lib/calendarQuickAccept.mjs'
 import type {CoachContextPayload} from '../components/CoachLifeContext'
 import {CalendarMonthBoard} from '../components/CalendarMonthBoard'
-import {calendarWeekOffset} from '../lib/calendarMonth.mjs'
+import {calendarWeekOffset,isRecordedRestDay} from '../lib/calendarMonth.mjs'
 import {saveTrainingWeek} from '../lib/trainingHistoryApi'
 import {CalendarWeekBoard} from '../components/CalendarWeekBoard'
 import type {CalendarActivity} from '../components/CalendarWeekBoard'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
 import {CoachSevenDay} from '../components/CoachSevenDay'
 import type {Page} from '../navigation'
-import {CoachEvidenceSummary} from '../components/CoachEvidenceSummary'
 import {loadCoachSnapshot} from '../lib/coachSnapshot'
 import {CoachUnitOverride} from '../components/CoachUnitOverride'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
 import {buildSevenDayCoach} from '../lib/coachSevenDay.mjs'
-import {trainingFocusLabel} from '../lib/trainingFocusLabel'
 import {boundedCoachReason} from '../lib/coachMemory.mjs'
 import type {CoachDay} from '../lib/coachSevenDay.mjs'
 import {canMoveCalendarPlan,validCalendarMove} from '../lib/calendarMove.mjs'
@@ -98,11 +91,12 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
 }){
  const today=useMemo(todayBerlin,[])
  const [selected,setSelected]=useState(today)
- const [weekActivities,setWeekActivities]=useState<{start:string;activities:CalendarActivity[]}|null>(null)
+ const [weekActivities,setWeekActivities]=useState<{start:string;activities:CalendarActivity[];manualDates:string[]}|null>(null)
  const [week,setWeek]=useState(0)
  const [calendarView,setCalendarView]=useState<'week'|'month'>('week')
  const [visibleMonth,setVisibleMonth]=useState(today.slice(0,7))
  const [plans,setPlans]=useState<Plan[]>([])
+ const [planHistoryFrom,setPlanHistoryFrom]=useState<string|null>(null)
  const [intervalsConnected,setIntervalsConnected]=useState(false)
  const [eligiblePlanIds,setEligiblePlanIds]=useState<string[]>([])
  const [published,setPublished]=useState<Record<string,IntervalsPublication>>({})
@@ -125,7 +119,6 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const [coachLoading,setCoachLoading]=useState(false)
  const [coachReview,setCoachReview]=useState<string|null>(null)
  const [coachStartTime,setCoachStartTime]=useState('18:00')
- const [showDayEvidence,setShowDayEvidence]=useState(false)
  const [showWeekOptions,setShowWeekOptions]=useState(false)
  const groupDialog=useRef<HTMLDialogElement>(null)
  const openGroupWeek=()=>{const el=groupDialog.current;if(el&&!el.open){setShowWeekOptions(true);el.showModal()}}
@@ -134,7 +127,6 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const decisionDialog=useRef<HTMLDialogElement>(null)
  const lastDecisionToken=useRef<number|null>(null)
  useEffect(()=>{if(!active){decisionDialog.current?.close();setDecisionOpen(false);return}if(decisionFocus&&lastDecisionToken.current!==decisionFocus.token){lastDecisionToken.current=decisionFocus.token;setDecisionOpen(true);if(decisionDialog.current&&!decisionDialog.current.open)decisionDialog.current.showModal()}},[active,decisionFocus])
- const [showWorkoutArchive,setShowWorkoutArchive]=useState(false)
  const coachRequestIds=useRef<Record<string,string>>({})
  const quickLock=useRef(false)
  const lastFocusToken=useRef<number|null>(null)
@@ -151,10 +143,6 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const raceInWeek=coachPlan?.days.find(d=>d.kind==='race')||null
  const coachDay=coachPlan?.days.find(d=>d.date===selected)||null
  const alternative=trainingAlternativeForDate(coachPlan,selected)
- const visibleBudget=coachPlan?.weeklyBudgets?.find(w=>w.start===start)
- const archiveSnapshot=visibleBudget&&coachPlan&&coachSnapshot?makePlanSnapshot({budget:visibleBudget,days:coachPlan.days,plans:coachSnapshot.plans.entries,options:coachSnapshot.options.options,choices:coachSnapshot.options.choices,today,goalName:coachPlan.goalProfile?.name??null}):null
- const alternativeImpact=alternative&&coachDay?.kind==='easy'?replacementImpact(visibleBudget,selected):null
- const daySupplement=alternative||(coachPlan?.supplement?.suggestion?.date===selected&&coachPlan.supplement.suggestion.mode==='existing-slot'?coachPlan.supplement.suggestion:null)
  const canReviewSelected=selected>=today&&selected<=moveDay(today,13)
  const decisionReady=!!coachSnapshot&&!coachLoading&&!coachError&&snapshotStart===start&&!!coachPlan?.days.some(d=>d.date===decisionFocus?.date)
  const coachPreview=coachDay&&(coachDay.selectedGroup||(!['existing','completed','chosen','option'].includes(coachDay.kind)&&
@@ -167,6 +155,8 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  })),[plans,eligiblePlanIds])
  const matching=entries.filter(e=>e.date===selected)
  const completedActivities=weekActivities?.start===start?weekActivities.activities.filter(a=>a.start_time_local?.slice(0,10)===selected):[]
+ const manualOnSelected=weekActivities?.start===start&&weekActivities.manualDates.includes(selected)
+ const restDay=isRecordedRestDay(selected,today,weekActivities?.start===start,planHistoryFrom,completedActivities.length+(manualOnSelected?1:0),matching.length)
  const cleanupPending=plans.filter(p=>p.state==='cancelled'&&p.intervals_event_id&&p.intervals_sync_status==='needs_review')
  const countInWeek=entries.filter(e=>e.date>=start&&e.date<=days[6]).length
  const suggestionsInWeek=coachPlan?.days.filter(d=>d.date>=start&&d.date<=days[6]&&
@@ -210,6 +200,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  useEffect(()=>{
   if(!active||!garminSupabase)return
   const client=garminSupabase
+  setPlanHistoryFrom(null)
   let mounted=true
   async function load(){
    setBusy(true)
@@ -217,11 +208,15 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     const {data:{session}}=await client.auth.getSession()
     if(!session)throw Error('Bitte zuerst anmelden')
     const outcomes=await Promise.allSettled([
-     ownerGet<{entries:Plan[]}>(session,'garmin-training-plan'),
+     ownerGet<{entries:Plan[];historyFrom?:string}>(session,'garmin-training-plan'),
      ownerGet<{configured:boolean;eligiblePlanIds:string[];publications:IntervalsPublication[]}>(session,'garmin-intervals')
     ])
     if(!mounted)return
-    if(outcomes[0].status==='fulfilled')setPlans(outcomes[0].value.entries||[])
+    if(outcomes[0].status==='fulfilled'){
+     const result=outcomes[0].value
+     setPlans(result.entries||[])
+     setPlanHistoryFrom(Array.isArray(result.entries)&&result.entries.length<180&&typeof result.historyFrom==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(result.historyFrom)?result.historyFrom:null)
+    }
     if(outcomes[1].status==='fulfilled'){
      const status=outcomes[1].value
      setIntervalsConnected(status.configured===true)
@@ -579,10 +574,10 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     <span><i className="hc-key-coach"/> Coach · Vorschlag</span>
     <span><i className="hc-key-option"/> ORC · optional</span>
    </div>
-   {calendarView==='month'&&<CalendarMonthBoard active={active} month={visibleMonth} selected={selected} today={today} plans={plans} coachDays={coachPlan?.days||[]} options={Array.isArray(coachSnapshot?.options.options)?coachSnapshot.options.options:[]} choices={Array.isArray(coachSnapshot?.options.choices)?coachSnapshot.options.choices:[]} refreshKey={refresh} onMonth={setVisibleMonth} onSelect={selectMonthDay}/>}
+   {calendarView==='month'&&<CalendarMonthBoard active={active} month={visibleMonth} selected={selected} today={today} plans={plans} planHistoryFrom={planHistoryFrom} coachDays={coachPlan?.days||[]} options={Array.isArray(coachSnapshot?.options.options)?coachSnapshot.options.options:[]} choices={Array.isArray(coachSnapshot?.options.choices)?coachSnapshot.options.choices:[]} refreshKey={refresh} onMonth={setVisibleMonth} onSelect={selectMonthDay}/>}
    <div hidden={calendarView==='month'}><CalendarWeekBoard active={active} start={start} selected={selected}
     today={today} onSelect={selectCalendarDay}
-    onActivities={setWeekActivities} plans={plans} coachDays={coachPlan?.days||[]} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/></div>
+    onActivities={setWeekActivities} plans={plans} planHistoryFrom={planHistoryFrom} coachDays={coachPlan?.days||[]} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/></div>
    <div className="hc-day-content" ref={dayDetail}>
     <div className="hc-day-heading">
      <div><span>AUSGEWÄHLTER TAG</span><h3>{longDate(selected)}</h3></div>
@@ -605,31 +600,8 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     </p>}
     {!coachLoading&&!coachError&&<CoachUnitOverride plan={coachPlan} snapshot={coachSnapshot} date={selected} disabled={acting!==null||busy} compact/>}
     {!coachPreview&&coachDay?.qualityIntent&&<TrainingQualityMark intent={coachDay.qualityIntent} blocked={coachDay.qualityBlocked} today={selected===today}/>}
-    {coachPreview&&<article className={'hc-coach-proposal'+(coachPreview.approvable?' is-actionable':' is-rest')}
-      aria-label="Coach-Empfehlung für diesen Kalendertag">
-     <div className="hc-coach-proposal-top">
-      <span><Icon name="sparkles"/> COACH / EMPFEHLUNG</span>
-      <small>{coachPreview.selectedGroup?'Teilnahme bestätigt · '+(coachPreview.selectedGroup.advice==='skip'?'Coach rät ab':coachPreview.selectedGroup.advice==='easy'?'Verkürzt & locker':'Hinweise beachten'):coachPreview.approvable?'Noch nicht gespeichert · freiwillig':
-       'Nur Orientierung · keine automatische Planung'}</small>
-     </div>
-     <h4>{coachPreview.selectedGroup?.title||coachPreview.title}</h4>
-     <TrainingQualityMark intent={coachPreview.qualityIntent} blocked={coachPreview.qualityBlocked} compact today={selected===today}/>
-     {coachPreview.selectedGroup&&<small>{[coachPreview.selectedGroup.startTime?coachPreview.selectedGroup.startTime+' Uhr':'',coachPreview.selectedGroup.location].filter(Boolean).join(' · ')}</small>}
-     <div className="p10-calendar-focus"><span>Trainingsfokus</span><strong>{trainingFocusLabel(coachPreview)}</strong></div>
-     <details className="p10-data-details"><summary>Coach-Begründung</summary><p>{coachPreview.reason}</p></details>
-     {coachPreview.recoveryMobility&&<div className="cdb-supplement"><small>OPTIONALE REGENERATION</small><strong>5–10 Min. sanfte Mobility</strong><p>Schmerzfreie Beweglichkeit, ohne Widerstand und ohne Ermüdung. Kein zusätzliches Krafttraining; bei Beschwerden auslassen.</p></div>}
-     {daySupplement&&<div className="cdb-supplement"><small>{alternative?'ODER · TRAININGSALTERNATIVE':'ZIELGERICHTETER SCHWERPUNKT'}</small><strong>{daySupplement.title} · {daySupplement.minutes} Min.</strong><p>{daySupplement.reason}</p><SupplementSessionDetails suggestion={daySupplement}/>{alternativeImpact?.allowed&&<p className="wti-alternative-impact">Wochenprognose mit dieser Alternative: {alternativeImpact.afterKm?.toLocaleString('de-DE')} km statt {visibleBudget?.forecastKm?.toLocaleString('de-DE')} km. Nur eine Variante.</p>}<small>{daySupplement.intensity} · {alternative?'Über „Vorschlag prüfen“ eine Variante auswählen.':'Keine zweite Einheit.'}</small></div>}
-     {coachPreview.selectedGroup?<small>Deine Teilnahme änderst du über „Gruppentermine planen“. Kein zusätzliches Workout wird angelegt.</small>:<small>Du kannst sie hier im Kalender annehmen, ablehnen oder ändern.</small>}
-     {(coachPreview.selectedGroup||coachPreview.approvable&&!coachPreview.decision)&&canReviewSelected&&
-      <button type="button" className="hc-coach-accept" onClick={()=>onOpenCoach(selected)}>
-       <Icon name="arrow-up-right"/> {coachPreview.selectedGroup?'Coach-Hinweise ansehen':'Vorschlag prüfen'}
-      </button>}
-     {coachPreview.approvable&&!coachPreview.decision&&<small className="hc-move-hint">Zum Verschieben den Vorschlag zuerst als Entwurf übernehmen.</small>}
-     {coachPreview.qualityArchive&&<span className="hc-coach-minutes">{(coachPreview.qualityArchive.totalMeters/1000).toLocaleString('de-DE')} km · Archiv · {coachPreview.qualityArchive.group}</span>}
-     {coachPreview.minutes!==null&&!coachPreview.selectedGroup&&<span className="hc-coach-minutes">
-      {coachPreview.minutes} Minuten · {coachPreview.kind==='gym'?'Fitnessstudio · Krafttraining':coachPreview.kind==='mobility'?'Stabi/Mobility':coachPreview.kind==='rowing'?'Rudern · locker':coachPreview.kind==='intervals'?'4 × 2 Min. kontrolliert · Trabpausen':
-       'Sprechtempo · ohne Pace- oder HF-Zwang'}
-     </span>}
+    {coachPreview?.approvable&&!coachPreview.decision&&canReviewSelected&&<button type="button" className="hc-coach-accept" onClick={()=>onOpenCoach(selected)}><Icon name="arrow-up-right"/> Vorschlag prüfen</button>}
+     {coachPreview&&<>
      {coachPreview.approvable&&coachPreview.kind!=='intervals'&&!alternative&&selected>=today&&!canReviewSelected&&
      <details className="hc-coach-manual">
       <summary>Spätere Woche: Entwurf im Kalender vorbereiten</summary>
@@ -660,7 +632,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
         <Icon name="check"/> Vorschlag übernehmen
        </button>}
      </details>}
-    </article>}
+    </>}
     {matching.length?
      <div className="hc-entries">
       {matching.map(entry=>{
@@ -748,28 +720,11 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
      </div>:
      !coachPreview&&!coachLoading&&!completedActivities.length&&<div className="hc-empty">
       <div className="hc-empty-icon"><Icon name="calendar-days"/></div>
-      <strong>Noch kein eigener Trainingsplan.</strong>
-      <span>Kein eigener Termin oder Coach-Vorschlag für diesen Tag.
-       Freiwillige ORC-Angebote findest du in der Wochenübersicht.</span>
+      <strong>{restDay?'Erholung / Regeneration':manualOnSelected?'Ergänzungstraining erfasst':selected<today?'Keine weiteren bestätigten Daten':'Noch kein eigener Trainingsplan.'}</strong>
+      <span>{restDay?'Keine Aktivität oder Planung für diesen vergangenen Tag erfasst.':manualOnSelected?'Das absolvierte Ergänzungstraining steht in der Wochenübersicht.':selected<today?'Fehlende Daten werden nicht als Ruhetag gewertet.':'Freiwillige Gruppentermine findest du in der Wochenübersicht.'}</span>
      </div>}
    </div>
-    {(visibleBudget&&week>=0||archiveSnapshot&&week===0)&&<details className="hc-day-extra hc-week-extras"><summary><Icon name="activity"/> Wochenbilanz &amp; Verlauf <small>Optional</small></summary>
-     {visibleBudget&&week>=0&&<WeeklyTrainingCard budget={visibleBudget}/>}
-     {archiveSnapshot&&week===0&&<TrainingWeekArchive key={start} active={active} snapshot={archiveSnapshot} onHistory={()=>{onGo('training');window.dispatchEvent(new Event('garmin-ai-open-training-history'))}}/>}
-    </details>}
-    <details className="hc-day-extra" onToggle={event=>setShowDayEvidence(event.currentTarget.open)}>
-     <summary><Icon name="activity"/> Analyse des ausgewählten Tages <small>Optional</small></summary>
-     {showDayEvidence&&<CoachEvidenceSummary active={active&&showDayEvidence}
-      mode="calendar" weekStart={start} selectedDate={selected}/>}
-    </details>
-   <details className="hc-day-extra" onToggle={event=>setShowWorkoutArchive(event.currentTarget.open)}>
-    <summary><Icon name="folder-open"/> Trainingsbibliothek <small>Training auswählen</small></summary>
-    <button type="button" className="secondary" onClick={()=>onOpenLibrary(selected)}>Gesamte Bibliothek öffnen</button>
-    {showWorkoutArchive&&<WorkoutArchivePanel active={active&&showWorkoutArchive} date={selected} today={today}
-     coachSnapshot={coachSnapshot} coachPaceAllowed={Boolean(coachPlan&&!coachPlan.attention&&coachPlan.basedOnActual&&snapshotStart===start&&selected>=today&&coachDay?.qualityIntent&&!coachDay.qualityBlocked&&!coachDay.decision&&coachDay.kind!=='existing')}
-     onPlanned={()=>setRefresh(n=>n+1)}
-     onPlanAcknowledged={(date,id)=>{setSelected(date);setCoachReview(null);requestAnimationFrame(()=>{const target=document.getElementById('calendar-plan-'+id)||dayDetail.current;target?.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'})})}}/>}
-   </details>
+    {selected>=today&&<button type="button" className="hc-coach-accept" onClick={()=>onOpenLibrary(selected)}><Icon name="calendar-days"/> Workout planen</button>}
   </div>
   <dialog className="hc-group-dialog" ref={groupDialog} aria-labelledby="hc-group-title" onClose={()=>setShowWeekOptions(false)}>
    <header><div><small>GRUPPENTERMINE</small><h2 id="hc-group-title">{monthTitle(start)}</h2></div><button type="button" aria-label="Gruppenplanung schließen" onClick={()=>groupDialog.current?.close()}><Icon name="x"/></button></header>
