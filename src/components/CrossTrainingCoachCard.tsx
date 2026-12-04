@@ -31,7 +31,7 @@ export function CrossTrainingCoachCard({active,onOpen}:{active:boolean;onOpen:()
   }
   const matched=new Set<string>()
   const garminRows=relevantGarmin.map(x=>{
-   const kind=crossKind(x.sport_type),date=x.start_time_local.slice(0,10),key=kind+'|'+date
+   const kind=crossKind(x.sport_type)||'other',date=x.start_time_local.slice(0,10),key=kind+'|'+date
    const candidates=(manualByKey.get(key)||[]).filter(m=>Math.abs((x.duration_s||0)/60-m.duration_minutes)<=5)
    const m=candidates.length===1?candidates[0]:null
    if(m)matched.add(m.id)
