@@ -57,3 +57,14 @@ test('Kettlebell profile requires confirmed weights, count and experience and ne
  assert.match(source,/kettlebell_weights_kg/)
  assert.match(source,/kettlebell_swing_confirmed/)
 })
+
+test('P12.3 schema stays additive and browser roles keep no direct table grants',()=>{
+ const sql=readFileSync(new URL('../supabase/migrations/20261204085045_p12_3_kettlebell_equipment_profile.sql',import.meta.url),'utf8')
+ assert.match(sql,/add column if not exists kettlebell_weights_kg/)
+ assert.match(sql,/add column if not exists kettlebell_count/)
+ assert.match(sql,/equipment_kettlebell_profile/)
+ assert.match(sql,/alter table public\.garmin_equipment_profile enable row level security/)
+ assert.match(sql,/revoke all on table public\.garmin_equipment_profile from public, anon, authenticated/)
+ assert.doesNotMatch(sql,/grant\s+.+\s+to\s+(anon|authenticated)/i)
+ assert.doesNotMatch(sql,/insert into|update\s+public\.garmin_equipment_profile|delete from/i)
+})
