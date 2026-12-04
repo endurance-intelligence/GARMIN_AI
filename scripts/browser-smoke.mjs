@@ -343,20 +343,42 @@ try{
   await focusGrid.getByRole('button',{name:/Kettlebell/}).click()
   const kbCards=page.locator('.ss-library .ss-exercise')
   assert.equal(await kbCards.count(),12,'twelve distinct kettlebell exercises')
+  const approvedKettlebell=new Set(['Goblet Squat','Kettlebell Deadlift','Kettlebell Swing',
+   'Single Leg Romanian Deadlift','Suitcase Carry','Reverse Lunge','Split Squat',
+   'Single Arm Row','Kettlebell Halo'])
+  const pendingKettlebell=new Set(['Farmer Carry','Half Kneeling Press','Around the World'])
+  let approvedCount=0,pendingCount=0
+  if(visualDir&&width===390)await visual(page,'p122-kettlebell-library')
   for(const card of await kbCards.all()){
    const name=await card.locator('h3').innerText()
    await card.scrollIntoViewIfNeeded()
-   await card.locator('img').evaluate(async img=>{await img.decode();if(!img.naturalWidth)throw Error('missing comic')})
+   if(approvedKettlebell.has(name)){
+    approvedCount++
+    assert.equal(await card.locator('.ec-missing').count(),0,'approved premium card is present '+name)
+    await card.locator('img').evaluate(async img=>{await img.decode();if(!img.naturalWidth)throw Error('missing comic')})
+   }else{
+    assert.ok(pendingKettlebell.has(name),'only explicitly pending Kettlebell cards may lack art: '+name)
+    pendingCount++
+    assert.equal(await card.locator('img').count(),0,'pending card has no legacy image '+name)
+    await card.locator('.ec-missing').getByText('Illustration noch nicht verfügbar.',{exact:false}).waitFor()
+   }
    await card.getByRole('button',{name:'Anleitung öffnen'}).click()
    const guide=page.getByRole('dialog',{name:'Anleitung '+name})
    await guide.waitFor()
-   await guide.locator('img').evaluate(async img=>{await img.decode();if(!img.naturalWidth)throw Error('missing detailed comic')})
+   if(approvedKettlebell.has(name)){
+    await guide.locator('img').evaluate(async img=>{await img.decode();if(!img.naturalWidth)throw Error('missing detailed comic')})
+   }else{
+    assert.equal(await guide.locator('img').count(),0,'pending guide has no legacy image '+name)
+    await guide.locator('.ec-missing').getByText('Illustration noch nicht verfügbar.',{exact:false}).waitFor()
+   }
    assert.ok((await guide.locator('.ss-detail-meta').innerText()).includes('Kettlebell'))
    assert.ok((await guide.locator('.ss-detail-meta').innerText()).includes('×'))
    assert.ok(await guide.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'detail fits '+name+' '+width)
-   if(visualDir&&name==='Goblet Squat'&&(width===390||width===1440))await visual(page,'p122-goblet-'+width)
+   if(visualDir&&name==='Goblet Squat'&&width===390)await visual(page,'p122-goblet-detail')
    await guide.getByRole('button',{name:'Schließen',exact:true}).click()
   }
+  assert.equal(approvedCount,9,'nine approved premium Kettlebell cards render')
+  assert.equal(pendingCount,3,'three pending Kettlebell cards remain neutral')
   assert.equal(await page.getByRole('button',{name:'30-Minuten-Einheit starten'}).count(),0)
   assert.equal(await page.getByRole('button',{name:'Absolvierte Einheit speichern'}).count(),0)
   await focusGrid.getByRole('button',{name:/Stabi/}).click()
