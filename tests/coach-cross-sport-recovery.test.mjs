@@ -46,7 +46,7 @@ test('easy cycling, unknown rowing exertion, old and invalid ratings do not inve
 test('unrated football is a potential hard session, not an invented rating; preserve saved plan',()=>{
  const f=fixture(activity('soccer',null))
  const c=recentCrossSportLoad({today,evidence:crossTrainingEvidence(f)})
- assert.equal(c.rpe,null);assert.match(c.description,/unbekannt/)
+ assert.equal(c.rpe,null);assert.match(c.description,/RPE nicht erfasst/)
  f.plans.entries=[{training_date:today,state:'confirmed',title:'Bestehender Lauf',sport:'running'}]
  const p=buildSevenDayCoach(f)
  assert.equal(p.days[0].kind,'existing')

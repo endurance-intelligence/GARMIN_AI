@@ -43,7 +43,7 @@ test('calendar prefs, shared coach snapshot and day-only review are wired',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
  assert.match(read('src/lib/coachSnapshot.ts'),/loadTrainingRhythm\(signal\)/)
  assert.match(read('src/lib/coachSevenDay.mjs'),/applyTrainingRhythm\(polarized.days/)
- assert.match(read('src/lib/coachSevenDay.mjs'),/qualityLocked:.*\|\|hardCross\|\|/)
+ assert.match(read('src/lib/coachSevenDay.mjs'),/qualityLocked:.*\|\|globalCrossProtection\|\|/)
  assert.match(read('src/pages/SettingsPage.tsx'),/<TrainingRhythmSettings/)
  assert.match(read('src/components/CalendarWeekBoard.tsx'),/WUNSCHTAG · PAUSIERT/)
  assert.match(read('src/components/CoachEvidenceSummary.tsx'),/const showWeek=mode==='weekly'/)
