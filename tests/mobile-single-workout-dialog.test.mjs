@@ -68,7 +68,7 @@ test('archived training preview opens same dialog rather than an inline expanded
 })
 
 test('library selection uses a reviewed group and acknowledged archive ID before creating a calendar draft',()=>{
- assert.match(page,/Aus Bibliothek auswählen/)
+ assert.match(page,/Workout auswählen/)
  assert.doesNotMatch(page,/Extensiv &amp; zügig · 1000 m/)
  assert.match(page,/groups:\[structuredClone\(selected\)\]/)
  assert.match(page,/await plan\(record,selected.name\)/)
