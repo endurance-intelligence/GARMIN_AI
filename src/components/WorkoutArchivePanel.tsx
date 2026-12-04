@@ -311,7 +311,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   const sharedPhoto=sourceKind==='trainer_photo'&&!libraryPlan
   const workout={...editing,groups:editing.groups.map(g=>({...g,steps:withNumberedSplitNotes(g.steps)}))}
   if(sharedPhoto&&(!originalPhoto.current||!imageHash)){
-   setError('Bitte das Originalfoto erneut auswählen. Ein Fotoimport muss in beiden Bibliotheken vollständig mit Bild vorliegen.')
+   setError('Bitte das Originalfoto erneut auswählen. Ein Fotoimport muss bei beiden Nutzern vollständig mit Bild vorliegen.')
    return
   }
   setBusy(true);setError('');setSuccess('')
@@ -339,7 +339,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    if(planAfter&&selected){
     // After the acknowledged save, a failed plan is retried from preview, never saved twice.
     await plan(record,selected.name)
-   }else setSuccess(sharedPhoto?'Training und Originalbild gespeichert. Automatische Spiegelung in beide Bibliotheken vorgemerkt.':'Trainertraining im Archiv gespeichert.')
+   }else setSuccess(sharedPhoto?'Training und Originalbild gespeichert. Automatische Spiegelung für beide Nutzer vorgemerkt.':'Trainertraining im Archiv gespeichert.')
   }catch(e){setError(e instanceof Error?e.message:'Vorlage nicht gespeichert')}
   finally{setBusy(false)}
  }
@@ -367,13 +367,13 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   onToggle={e=>{if(!showLibrary)setOpen(e.currentTarget.open)}}>
   <summary className="wa-toggle">
    <span className="wa-icon">↗</span>
-   <span><strong>Trainingsbibliothek</strong>
+   <span><strong>Workouts</strong>
     <small>Trainer-Foto importieren · für später archivieren · jederzeit wiederholen</small></span>
    <span className="wa-count">{open?'Auswahl':'Öffnen'}</span>
   </summary>
   {(open||showLibrary)&&<div className="wa-content">
-   {!showLibrary&&<button type="button" className="wa-library-select" aria-expanded={libraryOpen} disabled={busy||localBusy} onClick={()=>setLibraryOpen(v=>!v)}>Aus Bibliothek auswählen {libraryOpen?'▴':'▾'}</button>}
-   {(showLibrary||libraryOpen)&&<section className="wa-library-picker" aria-label="Training aus Bibliothek auswählen">
+   {!showLibrary&&<button type="button" className="wa-library-select" aria-expanded={libraryOpen} disabled={busy||localBusy} onClick={()=>setLibraryOpen(v=>!v)}>Workout auswählen {libraryOpen?'▴':'▾'}</button>}
+   {(showLibrary||libraryOpen)&&<section className="wa-library-picker" aria-label="Workout auswählen">
    <h3>Training auswählen · {date.split('-').reverse().join('.')}</h3>
    <p className="wa-hint">Wähle ein Original oder ein bereits geprüftes Training. Gruppe prüfen und direkt für diesen Kalendertag übernehmen.</p>
    <OrcPrivateLibrary key={originalRevision} date={date} coachSnapshot={coachSnapshot} coachPaceAllowed={coachPaceAllowed} today={today} disabled={busy||localBusy||reviewOpen} onReview={reviewLibrarySource}
@@ -404,7 +404,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    </div>
    {localBusy&&<p className="wa-ocr-progress" role="status">{ocrProgress}</p>}
    <p className="wa-hint">Kostenlose Texterkennung auf deinem Gerät – ohne API-Guthaben.
-    Nur nach deiner ausdrücklichen Freigabe wird das vollständige Originalbild mit den geprüften Trainingsdaten in beiden privaten Bibliotheken gespeichert. Die benötigte OCR-Software wird beim ersten Import geladen.</p>
+    Nur nach deiner ausdrücklichen Freigabe wird das vollständige Originalbild mit den geprüften Trainingsdaten bei beiden Nutzern im privaten Workout-Bereich gespeichert. Die benötigte OCR-Software wird beim ersten Import geladen.</p>
    {configured&&<details className="wa-paid-alternative">
     <summary>Optional: externe KI-Bildanalyse (kostenpflichtige API)</summary>
     <p>Diese Option sendet das Bild an OpenAI und benötigt verfügbares API-Guthaben.</p>

@@ -77,7 +77,10 @@ export function reconcileActualRows(activities=[],manual=[],today){
   const date=a.session_date,id=a.id==null?'':String(a.id),kind=sportGroup(a.kind)
   if(!id||manualSeen.has(id)||!valid(date)||date>today)continue
   manualSeen.add(id)
-  // A same-kind manual log close in duration is likely a duplicate. Match at most once.
+  const linked=typeof a.garmin_activity_id==='string'&&a.garmin_activity_id?actual.find(r=>!matched.has(String(r.activity_id))&&String(r.activity_id)===a.garmin_activity_id&&String(r.start_time_local).slice(0,10)===date):null
+  if(linked){const key=String(linked.activity_id);matched.add(key);matchedManual.set(key,a);continue}
+  // Legacy/manual rows without an explicit link still use the conservative
+  // same-kind + same-day + close-duration reconciliation.
   const candidates=actual.filter(r=>!matched.has(String(r.activity_id))&&String(r.start_time_local).slice(0,10)===date&&sportGroup(r.sport_type)===kind&&num(r.duration_s)&&num(a.duration_minutes)&&Math.abs(r.duration_s/60-a.duration_minutes)<=5)
   // Ambiguous candidates stay visible rather than silently deleting a real log.
   if(candidates.length===1){const key=String(candidates[0].activity_id);matched.add(key);matchedManual.set(key,a);continue}

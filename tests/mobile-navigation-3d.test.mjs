@@ -6,10 +6,10 @@ const app=read('src/App.tsx'),css=read('src/styles/navigation-mobile.css'),analy
 test('seven consistent mobile destinations with safe areas, accessible controls and no fake bell',()=>{
  assert.match(app,/name:'Analyse',icon:'chart-no-axes-combined',mobile:'Analyse'/)
  assert.match(app,/\['gear','settings'\].includes\(page\)&&<button[^>]*onClick=\{\(\)=>go\('more'\)\}/)
- assert.match(app,/id:'strength',name:'Bibliothek',icon:'library'/)
+ assert.match(app,/id:'strength',name:'Workouts',icon:'library'/)
  assert.match(app,/id:'health',name:'Health',icon:'heart-pulse',mobile:'Health'/)
  const nav=app.slice(app.indexOf('const navigation:'),app.indexOf('const navActive='))
- assert.deepEqual([...nav.matchAll(/name:'([^']+)'/g)].map(m=>m[1]),['Coach','Health','Goals','Kalender','Analyse','Bibliothek','Mehr'])
+ assert.deepEqual([...nav.matchAll(/name:'([^']+)'/g)].map(m=>m[1]),['Coach','Health','Goals','Kalender','Analyse','Workouts','Mehr'])
  assert.doesNotMatch(app,/id==='training'&&page==='health'/)
  assert.doesNotMatch(app,/Zurück zur Analyse/)
  for(const branding of ['GARMIN','EAT YOUR MILES','WORKSPACE'])assert.ok(app.includes(branding))

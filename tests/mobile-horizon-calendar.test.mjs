@@ -10,7 +10,7 @@ test('production app remains owner-gated and adds calendar as a real main tab',(
  assert.match(app,/<MorePage active=\{page==='more'\}/)
  assert.match(app,/id:'calendar',name:'Kalender'/)
  assert.match(app,/id:'more',name:'Mehr'/)
- assert.match(app,/id:'strength',name:'Bibliothek'/)
+ assert.match(app,/id:'strength',name:'Workouts'/)
  assert.match(app,/id==='goals'&&page==='race'/)
  assert.match(app,/id==='more'&&\(page==='gear'\|\|page==='settings'\)/)
  assert.match(app,/id:'health',name:'Health',icon:'heart-pulse'/)

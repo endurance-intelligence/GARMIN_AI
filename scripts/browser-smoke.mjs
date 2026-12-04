@@ -178,6 +178,18 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    }
    if(name==='garmin-coach-archive'&&req.method()==='GET'){flow.snapshotReads=(flow.snapshotReads||0)+1;return send(200,{...flow.snapshot,plans:{entries:flow.plan?[flow.plan]:[]}})}
    if(name==='garmin-cross-training'&&req.method()==='GET'&&flow.crossTraining)return send(200,flow.crossTraining)
+   if(name==='garmin-cross-training'&&req.method()==='POST'&&flow.crossTraining){
+    flow.writes.push('cross-player-completion');flow.lastCrossTrainingBody=body
+    assert.equal(body.action,'log');assert.equal(body.recordingSource,'movement_player');assert.equal(body.rpe,6)
+    assert.ok(Array.isArray(body.exercisePerformance)&&body.exercisePerformance.length>0)
+    assert.ok(body.exercisePerformance.every(x=>x.weightKg===8&&(Number.isInteger(x.reps)||Number.isInteger(x.seconds))))
+    const session={id:'p125-player',session_date:body.date,kind:body.kind,duration_minutes:body.durationMinutes,
+     rowing_distance_m:null,rpe:body.rpe,exercise_ids:body.exerciseIds,note:body.note,created_at:body.date+'T20:00:00Z',
+     exercise_performance:body.exercisePerformance,recording_source:'movement_player',garmin_activity_id:null}
+    flow.crossTraining.manual=[session,...(flow.crossTraining.manual||[])]
+    if(flow.weekBoard)flow.weekBoard.manual=[session,...(flow.weekBoard.manual||[])]
+    return send(200,{saved:true,session,garminChanged:false,intervalsChanged:false})
+   }
    if(name==='garmin-week-board'&&req.method()==='GET'){
     const fixture=flow.weekBoard||{}
     return send(200,{start:u.searchParams.get('start'),endExclusive:coachAddDays(u.searchParams.get('start'),7),
@@ -295,7 +307,7 @@ try{
   await nav.waitFor()
   assert.equal(await nav.getByRole('button').count(),7)
   const names=await nav.getByRole('button').allTextContents()
-  assert.deepEqual(names.map(n=>n.trim()),['Coach','Health','Goals','Kalender','Analyse','Bibliothek','Mehr'])
+  assert.deepEqual(names.map(n=>n.trim()),['Coach','Health','Goals','Kalender','Analyse','Workouts','Mehr'])
   assert.equal(await nav.getByRole('button').evaluateAll(nodes=>new Set(nodes.map(n=>n.querySelector('svg')?.innerHTML)).size),7,'seven meaningful distinct navigation symbols')
   const version=page.locator('.topbar .app-version')
   await version.waitFor({state:'visible'})
@@ -335,7 +347,7 @@ try{
   await page.getByRole('button',{name:'Zurück zu Mehr'}).click()
   const morePage=page.locator('.page.active')
   assert.equal(await morePage.getByRole('button',{name:/Stabi Studio|Health|Race Prep/}).count(),0,'no duplicate or misplaced destinations in More')
-  await nav.getByRole('button',{name:'Bibliothek',exact:true}).click()
+  await nav.getByRole('button',{name:'Workouts',exact:true}).click()
   await page.getByRole('button',{name:'Stabi & Mobility',exact:true}).click()
   const focusGrid=page.getByRole('group',{name:'Trainingsschwerpunkt auswählen'})
   await focusGrid.waitFor()
@@ -411,7 +423,7 @@ try{
   const equipmentFixture={available:['bodyweight','kettlebell'],treadmillMaxInclinePct:null,kettlebellWeightsKg:[8,12],kettlebellCount:1,kettlebellExperience:'beginner',kettlebellSwingConfirmed:true}
   const smart=await context('owner',390,844,null,1,equipmentFixture)
   const page=smart.page
-  await page.locator('.footmobile').getByRole('button',{name:'Bibliothek',exact:true}).click()
+  await page.locator('.footmobile').getByRole('button',{name:'Workouts',exact:true}).click()
   await page.getByRole('button',{name:'Stabi & Mobility',exact:true}).click()
   const focusGrid=page.getByRole('group',{name:'Trainingsschwerpunkt auswählen'})
   await focusGrid.getByRole('button',{name:/Kettlebell/}).click()
@@ -432,6 +444,57 @@ try{
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P12.3 smart planner fits mobile')
   assert.deepEqual(smart.errors,[],'P12.3 smart planner has no browser errors')
   await smart.ctx.close()
+ }
+
+// P12.5: completion remains inside the existing Player; actuals are explicit and isolated.
+ {
+  const equipmentFixture={available:['bodyweight','kettlebell'],treadmillMaxInclinePct:null,kettlebellWeightsKg:[8,12],kettlebellCount:1,kettlebellExperience:'experienced',kettlebellSwingConfirmed:true}
+  const today='2026-12-04',start='2026-11-30'
+  const snapshot={today,health:{metrics:[],training:{runKm7:0,previousRunKm7:0,truncated:false,historyStatus:'complete'}},
+   boards:[{start,activities:[],manual:[]}],options:{options:[],choices:[]},plans:{entries:[]},goal:{goal:null},
+   life:{context:{illness_state:'well',blocked_periods:[],run_reviews:[],day_decisions:[],race_recovery_checks:[],post_workout_feedback:[]},runs:[],trainingRhythm:{rowing:{days:[],minutes:30},strength:{days:[],minutes:30}}}}
+  for(const [width,height] of [[390,844],[1440,1000]]){
+   const flow={snapshot,plan:null,writes:[],weekBoard:{activities:[],manual:[],health:[]},
+    crossTraining:{manual:[],garmin:[],source:'fixture',automaticTrainingChanges:false}}
+   const view=await context('owner',width,height,flow,1,equipmentFixture)
+   const page=view.page,nav=width>1366?page.locator('.sidebar .nav'):page.locator('.footmobile')
+   await nav.getByRole('button',{name:'Workouts',exact:true}).click()
+   await page.getByRole('heading',{name:'Deine Workouts.'}).waitFor()
+   await page.getByRole('button',{name:'Stabi & Mobility',exact:true}).click()
+   const focus=page.getByRole('group',{name:'Trainingsschwerpunkt auswählen'})
+   await focus.getByRole('button',{name:/Kettlebell/}).click()
+   await page.getByRole('button',{name:'15 Min.',exact:true}).click()
+   await page.getByRole('button',{name:'15-Minuten-Einheit starten',exact:true}).click()
+   for(let guard=0;guard<80;guard++){
+    if(await page.getByText('EINHEIT GESCHAFFT',{exact:true}).count())break
+    const next=page.locator('.ss-player-actions').getByRole('button',{name:'Nächster Abschnitt',exact:true})
+    if(await next.count())await next.click()
+    else await page.waitForTimeout(20)
+   }
+   await page.getByText('Ist-Daten speichern',{exact:true}).waitFor()
+   const rows=page.locator('.ms-completion-row')
+   assert.ok(await rows.count()>0,'weighted Player shows actual rows')
+   for(const row of await rows.all()){
+    await row.locator('select').selectOption('8')
+    await row.locator('input').fill('10')
+   }
+   await page.getByRole('group',{name:'Empfundene Anstrengung RPE'}).getByRole('button',{name:'6',exact:true}).click()
+   if(visualDir)await page.screenshot({path:join(visualDir,secondary?'secondary':'primary','p125-player-completion-'+width+'.png'),fullPage:true,animations:'disabled'})
+   await page.getByRole('button',{name:'Einheit & Ist-Daten speichern',exact:true}).click()
+   await page.getByText('Gespeichert. Kalender und Coach verwenden diese Ist-Daten.',{exact:false}).waitFor()
+   assert.deepEqual(flow.writes,['cross-player-completion'])
+   assert.equal(flow.lastCrossTrainingBody.rpe,6)
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P12.5 completion fits '+width)
+   assert.deepEqual(view.errors,[],'P12.5 completion has no browser errors at '+width)
+   await page.getByRole('button',{name:'Fertig',exact:true}).click()
+   await nav.getByRole('button',{name:'Kalender',exact:true}).click()
+   const card=page.locator('.hwb-card.is-manual').filter({hasText:'Kettlebell'})
+   await card.waitFor()
+   assert.match(await card.innerText(),/PLAYER/)
+   assert.match(await card.innerText(),/RPE 6\/10/)
+   assert.match(await card.innerText(),/Ist: .*8 kg/)
+   await view.ctx.close()
+  }
  }
 
 // P12.4: rendered Coach + Calendar acceptance for a recorded moderate Kettlebell preload.
@@ -915,7 +978,7 @@ try{
  const libraryFlow={snapshot,plan:null,writes:[],library:true,savedArchive:{id:'00000000-0000-4000-8000-000000000099',title:librarySource.workout.title,workout:{...librarySource.workout,groups:[librarySource.workout.groups[0]]},coach_name:'Fixture',source_label:'Fixture',source_kind:'orc_reference',source_image_sha256:librarySource.sourceImageSha256,created_at:'2026-11-16T11:00:00Z'}}
  const library=await context('owner',390,844,libraryFlow)
  if(visualDir){
-  await library.page.locator('.footmobile').getByRole('button',{name:'Bibliothek',exact:true}).click()
+  await library.page.locator('.footmobile').getByRole('button',{name:'Workouts',exact:true}).click()
   await library.page.getByRole('button',{name:'Stabi & Mobility',exact:true}).waitFor()
   await visual(library.page,'library-strength-reference')
   await library.page.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
@@ -928,7 +991,7 @@ try{
  }
  await library.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  await library.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
- await library.page.getByRole('button',{name:'Aus Bibliothek auswählen',exact:false}).click()
+ await library.page.getByRole('button',{name:'Workout auswählen',exact:false}).click()
  // The reviewed archive and immutable originals load independently.
  // Wait for both lists, then select the ORIGINAL, not a same-title reviewed copy.
  await library.page.locator('.wa-orc-library .wa-list-header').getByText('1 Vorlagen',{exact:true}).waitFor()
@@ -970,7 +1033,7 @@ try{
  const safe=await context('owner',390,844,safeFlow)
  await safe.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  await safe.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
- await safe.page.getByRole('button',{name:'Aus Bibliothek auswählen',exact:false}).click()
+ await safe.page.getByRole('button',{name:'Workout auswählen',exact:false}).click()
  await safe.page.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m.*Auswählen/}).click()
  await safe.page.getByLabel('Trainingsgruppe',{exact:true}).selectOption('1')
  await safe.page.getByLabel('Tempo auswählen',{exact:true}).selectOption('own')
@@ -998,7 +1061,7 @@ try{
  const variant=await context('owner',390,844,variantFlow)
  await variant.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  await variant.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
- await variant.page.getByRole('button',{name:'Aus Bibliothek auswählen',exact:false}).click()
+ await variant.page.getByRole('button',{name:'Workout auswählen',exact:false}).click()
  await variant.page.locator('.wa-orc-list').getByRole('button',{name:/Variant Fixture.*Prüfung offen/}).click()
  const variantSelect=variant.page.getByLabel('Trainingsvariante',{exact:true})
  await variantSelect.waitFor()
@@ -1037,7 +1100,7 @@ try{
  const range=await context('owner',390,844,rangeFlow)
  await range.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  await range.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
- await range.page.getByRole('button',{name:'Aus Bibliothek auswählen',exact:false}).click()
+ await range.page.getByRole('button',{name:'Workout auswählen',exact:false}).click()
  await range.page.locator('.wa-orc-list').getByRole('button',{name:/Range Fixture.*Prüfung offen/}).click()
  await range.page.getByLabel('Tempo auswählen',{exact:true}).selectOption('own')
  await range.page.getByLabel('Eigene Belastungs-Pace (min/km)',{exact:true}).fill('5:30')
@@ -1066,7 +1129,7 @@ try{
  const hill=await context('owner',390,844,terrainFlow)
  await hill.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  await hill.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
- await hill.page.getByRole('button',{name:'Aus Bibliothek auswählen',exact:false}).click()
+ await hill.page.getByRole('button',{name:'Workout auswählen',exact:false}).click()
  await hill.page.locator('.wa-orc-list').getByRole('button',{name:/Hill Fixture.*Prüfung offen/}).click()
  const hillTake=hill.page.getByRole('button',{name:/Wolf prüfen & für/})
  assert.ok(await hillTake.isDisabled(),'terrain choice explicit')
@@ -1094,7 +1157,7 @@ try{
  const pause=await context('owner',390,844,pauseFlow)
  await pause.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  await pause.page.locator('.hc-day-extra > summary').filter({hasText:'Trainingsbibliothek'}).click()
- await pause.page.getByRole('button',{name:'Aus Bibliothek auswählen',exact:false}).click()
+ await pause.page.getByRole('button',{name:'Workout auswählen',exact:false}).click()
  await pause.page.locator('.wa-orc-list').getByRole('button',{name:/Pause Fixture.*Prüfung offen/}).click()
  const pauseTake=pause.page.getByRole('button',{name:/Tiger prüfen & für/})
  assert.ok(await pauseTake.isDisabled())
