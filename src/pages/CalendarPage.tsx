@@ -2,7 +2,8 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import type {Session} from '@supabase/supabase-js'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {Icon} from '../components/Icon'
-import {trackLinksForSnapshot} from '../lib/trackPlanLink.mjs'
+import {fixedTrackAppointment,isArchiveTrainingPlan,photoTrackSource,storedTrackAppointment,trackAppointmentRequest,trackLinksForSnapshot} from '../lib/trackPlanLink.mjs'
+import {TrackAppointmentFields} from '../components/TrackAppointmentFields'
 import {FixedTrainingWeather} from '../components/FixedTrainingWeather'
 import {TrainingWeekArchive} from '../components/TrainingWeekArchive'
 import {makePlanSnapshot} from '../lib/trainingHistory.mjs'
@@ -31,7 +32,7 @@ import '../styles/horizon-calendar.css'
 
 type Plan={
  id:string;training_date:string;title:string;state:string;session_type:string;
- sport:string;archive_snapshot?:unknown;garmin_workout_id:number|null;notes:string;revision:number;
+ sport:string;archive_workout_id?:string|null;archive_snapshot?:unknown;garmin_workout_id:number|null;notes:string;revision:number;
  intervals_event_id:number|null;intervals_published_revision:number|null;intervals_sync_status:string;intervals_export_version:number|null;
  garmin_remote_id?:number|null;confirmed_at?:string|null
 }
@@ -109,6 +110,9 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const [moveArmed,setMoveArmed]=useState<string|null>(null)
  const [moveTarget,setMoveTarget]=useState('')
  const [moveError,setMoveError]=useState('')
+ const [moveTime,setMoveTime]=useState('')
+ const [moveLocation,setMoveLocation]=useState('')
+ useEffect(()=>{setMoveTime('');setMoveLocation('')},[moveArmed,moveTarget])
  const [moving,setMoving]=useState(false)
  const moveLock=useRef(false)
  const dayDetail=useRef<HTMLDivElement>(null)
@@ -159,6 +163,11 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   note:p.notes||'',source:'plan' as const,status:p.state
  })),[plans,eligiblePlanIds])
  const trackLinks=useMemo(()=>trackLinksForSnapshot(coachSnapshot,plans),[coachSnapshot,plans])
+ const movingPlan=plans.find(p=>p.id===moveArmed)
+ const movingArchive=movingPlan&&isArchiveTrainingPlan(movingPlan)
+ const movingSource=coachSnapshot?.life.workoutArchive?.find(a=>a.id===movingPlan?.archive_workout_id)
+ const moveFixed=movingArchive&&(photoTrackSource(movingSource?.source_kind)||storedTrackAppointment(movingPlan?.archive_snapshot)?.mode==='fixed')?fixedTrackAppointment({date:moveTarget,options:coachSnapshot?.options.options,choices:coachSnapshot?.options.choices,plans,ignorePlanId:movingPlan?.id}):null
+ const moveAppointment=trackAppointmentRequest(moveFixed,moveTime,moveLocation)
  const matching=entries.filter(e=>e.date===selected)
  const completedActivities=weekActivities?.start===start?weekActivities.activities.filter(a=>a.start_time_local?.slice(0,10)===selected):[]
  const manualOnSelected=weekActivities?.start===start&&weekActivities.manualDates.includes(selected)
@@ -329,13 +338,13 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   finally{quickLock.current=false;setActing(null)}
  }
  async function movePlan(plan:Plan){
-  if(!garminSupabase||acting||moveLock.current||!validCalendarMove(plan,today,moveTarget))return
+  if(!garminSupabase||acting||moveLock.current||!validCalendarMove(plan,today,moveTarget)||isArchiveTrainingPlan(plan)&&!moveAppointment)return
   moveLock.current=true;setMoving(true);setActing(plan.id);setMoveError('');setError('');setNotice('')
   const target=moveTarget
   try{
    const {data:{session}}=await garminSupabase.auth.getSession()
    if(!session)throw Error('Bitte anmelden.')
-   const result=await ownerPost<{saved:boolean;id:string;revision:number;state:string;training_date:string}>(session,'garmin-training-plan',{action:'move',id:plan.id,revision:plan.revision,date:target})
+   const result=await ownerPost<{saved:boolean;id:string;revision:number;state:string;training_date:string}>(session,'garmin-training-plan',{action:'move',id:plan.id,revision:plan.revision,date:target,...(isArchiveTrainingPlan(plan)?{appointment:moveAppointment}:{})})
    if(!result.saved||result.id!==plan.id||result.training_date!==target||result.state!=='draft'||result.revision!==plan.revision+1)throw Error('Verschieben nicht bestätigt. Bitte aktualisieren.')
    setPlans(old=>old.map(p=>p.id===plan.id?{...p,training_date:target,state:result.state,revision:result.revision}:p))
    setMoveArmed(null);setWeek(Math.round((Date.parse(monday(target)+'T12:00:00Z')-Date.parse(monday(today)+'T12:00:00Z'))/(7*86400000)));setSelected(target);setVisibleMonth(target.slice(0,7));setCoachReview(null)
@@ -644,6 +653,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
       {matching.map(entry=>{
        const plan=plans.find(p=>'p-'+p.id===entry.key)
        const trackLink=trackLinks.find(l=>l.planId===plan?.id&&l.date===selected)
+       const storedAppointment=storedTrackAppointment(plan?.archive_snapshot)
        // The owner calendar is the canonical confirmation. An optional
        // Intervals status GET may fail after a successful POST; never show
        // "unsent" solely because that second endpoint was unreachable.
@@ -665,8 +675,9 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
         <div className="hc-entry-symbol"><Icon name="calendar-days"/></div>
         <div className="hc-entry-copy">
          <strong>{entry.title}</strong>
-         <small>{trackLink?trackLink.title+' · '+trackLink.startTime+' Uhr · '+trackLink.location:entry.sub}</small>
+         <small>{trackLink?trackLink.title+' · '+trackLink.startTime+' Uhr · '+trackLink.location:storedAppointment?storedAppointment.startTime+' Uhr · '+storedAppointment.location:entry.sub}</small>
          {trackLink&&<FixedTrainingWeather active={active} date={selected} time={trackLink.startTime} location={trackLink.location} latitude={trackLink.latitude} longitude={trackLink.longitude}/>}
+         {!trackLink&&storedAppointment?.mode==='fixed'&&<FixedTrainingWeather active={active} date={selected} time={storedAppointment.startTime} location={storedAppointment.location} latitude={storedAppointment.latitude} longitude={storedAppointment.longitude}/>}
          <span className={'hc-entry-state '+state.type}>{state.text}</span>
          {plan&&eligible&&<div className="hc-publish-steps" aria-label="Workout-Freigabeschritte">
           <span className="is-done">1 · Entwurf</span>
@@ -681,8 +692,9 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
            <label>Oder anderes Datum <input aria-label="Neues Trainingsdatum" type="date" min={today} max={moveDay(today,41)} value={moveTarget} disabled={moving} onChange={e=>{setMoveTarget(e.target.value);setMoveError('')}}/></label>
            {plans.some(p=>p.id!==plan.id&&p.training_date===moveTarget&&p.state!=='cancelled')&&<p role="status">Am Zieltag steht bereits ein gespeichertes Training. Bitte einen anderen Tag wählen.</p>}
            <small>Die Einheit bleibt erhalten. Eine vorhandene Freigabe wird zurückgesetzt; nichts wird automatisch übertragen.</small>
+           {movingArchive&&<TrackAppointmentFields fixed={moveFixed} time={moveTime} location={moveLocation} onTime={setMoveTime} onLocation={setMoveLocation} disabled={moving}/>}
            {moveError&&<p className="hc-error" role="alert">{moveError}</p>}
-           <div className="hc-move-buttons"><button type="button" className="hc-move-confirm" disabled={acting!==null||!validCalendarMove(plan,today,moveTarget)||plans.some(p=>p.id!==plan.id&&p.training_date===moveTarget&&p.state!=='cancelled')} onClick={()=>void movePlan(plan)}>{moving?'Verschiebe …':'Verschieben bestätigen'}</button><button type="button" className="hc-delete-cancel" disabled={moving} onClick={()=>{setMoveArmed(null);setMoveError('')}}>Abbrechen</button></div>
+           <div className="hc-move-buttons"><button type="button" className="hc-move-confirm" disabled={acting!==null||!validCalendarMove(plan,today,moveTarget)||!!movingArchive&&!moveAppointment||plans.some(p=>p.id!==plan.id&&p.training_date===moveTarget&&p.state!=='cancelled')} onClick={()=>void movePlan(plan)}>{moving?'Verschiebe …':'Verschieben bestätigen'}</button><button type="button" className="hc-delete-cancel" disabled={moving} onClick={()=>{setMoveArmed(null);setMoveError('')}}>Abbrechen</button></div>
           </div>:<button type="button" className="hc-move-trigger" disabled={acting!==null} onClick={()=>{setMoveArmed(plan.id);setMoveTarget(moveDay(plan.training_date,-1)>=today?moveDay(plan.training_date,-1):moveDay(plan.training_date,1));setMoveError('');setDeleteArmed(null);setRepairArmed(null)}}><Icon name="calendar-days"/> Verschieben</button>}
          </div>}
          {plan&&plan.training_date>=today&&!canMoveCalendarPlan(plan,today)&&<small className="hc-move-hint">Bereits übertragen oder Übertragungsstatus unklar. Verschieben erst nach sicherem Abgleich mit Intervals.icu/Garmin.</small>}

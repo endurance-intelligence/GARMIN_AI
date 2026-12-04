@@ -14,6 +14,7 @@ import {reconcileActualRows} from '../lib/trainingHistory.mjs'
 import {trainingFocusLabel,plannedTrainingFocus} from '../lib/trainingFocusLabel'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
 import {complementarySessionLoad} from '../lib/goalTrainingFocus.mjs'
+import {storedTrackAppointment} from '../lib/trackPlanLink.mjs'
 import type {TrackPlanLink} from '../lib/trackPlanLink.mjs'
 import {isRecordedRestDay} from '../lib/calendarMonth.mjs'
 import {completionPerformanceSummary} from '../lib/movementCompletion.mjs'
@@ -149,7 +150,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
           key={'p-'+plan.id} onClick={()=>onSelect(day)}>
          <span className="hwb-card-label">◌ {linked?.planId===plan.id?'ORC TRACK':'GARMIN_AI'} / {plan.state==='draft'?'ENTWURF':'GEPLANT'}</span>
          <strong>{plan.title}</strong>
-         {linked?.planId===plan.id&&<><span>{linked.startTime} Uhr · {linked.location}</span><FixedTrainingWeather active={active} compact date={day} time={linked.startTime} location={linked.location} latitude={linked.latitude} longitude={linked.longitude}/></>}
+         {linked?.planId===plan.id?<><span>{linked.startTime} Uhr · {linked.location}</span><FixedTrainingWeather active={active} compact date={day} time={linked.startTime} location={linked.location} latitude={linked.latitude} longitude={linked.longitude}/></>:<PlanAppointmentLine snapshot={plan.archive_snapshot} date={day} active={active}/>}
          {day>=today&&<TrainingQualityMark compact intent={savedQualityIntent(plan)} blocked={dayIntent?.qualityBlocked}/>}
          <small>{plannedTrainingFocus(plan,dayIntent?.qualityBlocked)}</small>
         </button>)}
@@ -197,3 +198,5 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
    Coach-Hinweise sind keine Kalendereinträge. Über die Tagesdetails erreichst du den Coach.</p>
  </section>
 }
+
+function PlanAppointmentLine({snapshot,date,active}:{snapshot:unknown;date:string;active:boolean}){const a=storedTrackAppointment(snapshot);return a?<><span>{a.startTime} Uhr · {a.location}</span>{a.mode==='fixed'&&<FixedTrainingWeather active={active} compact date={date} time={a.startTime} location={a.location} latitude={a.latitude} longitude={a.longitude}/>}</>:null}

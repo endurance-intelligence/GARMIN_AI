@@ -1,4 +1,5 @@
 import {useEffect,useRef,useState} from 'react'
+import type {ReactNode} from 'react'
 import {createPortal} from 'react-dom'
 import type {ArchiveRecord,TrainerWorkout,TrainerGroup,TrainerStep,WorkoutStepKind} from '../lib/workoutLibrary'
 import {blankStep,formatPace,parsePace,workoutSummary} from '../lib/workoutLibrary'
@@ -18,7 +19,7 @@ type Props={
  onChangeGroup:(fn:(g:TrainerGroup)=>void)=>void
  onChangeStep:(index:number,fn:(s:TrainerStep)=>TrainerStep)=>void
  onSave:()=>void;sharedPhotoImport?:boolean;onAttachOriginal?:(file:File)=>void;onCopy:()=>void;onPlan:()=>void
- libraryPlan?:boolean;onSaveAndPlan?:()=>void;canPlan?:boolean
+ libraryPlan?:boolean;onSaveAndPlan?:()=>void;canPlan?:boolean;appointmentFields?:ReactNode
  date:string;error:string;success:string
  ocrRaw:string;ocrWarnings:string[];ocrIdentifiedGroups:number;ocrWasTemplate:boolean
  referenceConfirmed:boolean;onReferenceConfirm:(value:boolean)=>void
@@ -105,6 +106,7 @@ export function WorkoutReviewDialog(props:Props){
      disabled={busy||localBusy} aria-label="Trainingsfenster schließen" onClick={onClose}>×</button>
    </header>
    <div className="wr-scroll">
+    {props.appointmentFields}
     {localBusy&&<div role="status" className="wr-info">
      <strong>Foto wird auf deinem Gerät gelesen</strong>
      <p>{ocrProgress||'Erkannte Trainingsdaten werden vorbereitet …'}</p>

@@ -1,3 +1,4 @@
+import {storedTrackAppointment} from '../../../src/lib/trackPlanLink.mjs'
 import {paceBounds} from '../../../src/lib/workoutPaceBounds.mjs'
 /**
  * GARMIN_AI -> Intervals.icu safe run-workout serializer.
@@ -106,8 +107,10 @@ export function buildIntervalsEvent(plan){
   throw Error('Invalid approved plan')
  const w=buildIntervalsWorkout(plan.archive_snapshot,plan.title)
  const explicitTime=plan.archive_snapshot.startTime
- const selectedTime=/^(0[5-9]|1[0-9]|2[0-2]):(00|15|30|45)$/.test(String(explicitTime))?
-  explicitTime:workoutLocalTime(plan.training_date)
+ const appointment=storedTrackAppointment(plan.archive_snapshot)
+ if(plan.archive_snapshot.trainingAppointment&&!appointment)throw Error('Invalid stored training appointment')
+ const selectedTime=appointment?.startTime??(/^(0[5-9]|1[0-9]|2[0-2]):(00|15|30|45)$/.test(String(explicitTime))?
+  explicitTime:workoutLocalTime(plan.training_date))
  return {category:w.category,type:w.type,name:w.name,target:w.target,
    start_date_local:plan.training_date+'T'+selectedTime+':00',
    external_id:'garmin-ai:'+plan.id,description:w.description}
