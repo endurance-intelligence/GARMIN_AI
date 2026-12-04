@@ -71,7 +71,7 @@ test('library selection uses a reviewed group and acknowledged archive ID before
  assert.match(page,/Workout auswählen/)
  assert.doesNotMatch(page,/Extensiv &amp; zügig · 1000 m/)
  assert.match(page,/groups:\[structuredClone\(selected\)\]/)
- assert.match(page,/await plan\(record,selected.name\)/)
+ assert.match(page,/await plan\(record,selected.name,appointment\)/)
  assert.match(page,/setPreviewRecord\(planAfter\?record:null\)/)
  assert.match(modal,/Ich habe diese Gruppe anhand des Originals geprüft/)
  assert.match(modal,/onClick=\{onSaveAndPlan\}/)

@@ -49,6 +49,6 @@ test('planning a reviewed copy never changes original or auto-publishes',()=>{
  assert.match(page,/begin\(\{\.\.\.structuredClone\(workout\),groups:\[structuredClone\(selected\)\]\},'orc_reference',hash\)/)
  assert.match(page,/action:'save',clientRequestId:requestId.current,reviewed:true/)
  assert.match(page,/if\(planAfter&&selected\)\{/)
- assert.match(page,/await plan\(record,selected.name\)/)
+ assert.match(page,/await plan\(record,selected.name,appointment\)/)
  assert.doesNotMatch(page,/action:'publish'|action:'orc_import'/)
 })
