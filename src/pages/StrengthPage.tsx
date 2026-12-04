@@ -5,7 +5,7 @@ import {EI_EXERCISES,KETTLEBELL_EXERCISES,kettlebellDoseLabel} from '../lib/eiEx
 import type {EIExercise} from '../lib/eiExercises'
 import {buildMovementPlan,MOVEMENT_MINUTES,MOVEMENT_PATTERNS,MOVEMENT_PREP_SECONDS,advanceMovementPlayer,buildFocusedMovementPlan,MOVEMENT_FOCUSES,movementFocusKind,movementPlayerCue,movementSideSwitchMoment,movementPlayerPhase,startMovementPlayer,tickMovementPlayer} from '../lib/movementSession'
 import type {MovementPlayer,MovementStep,MovementFocus} from '../lib/movementSession'
-import {berlinDate,crossKind,loadCrossTraining,saveCrossTraining} from '../lib/crossTrainingClient'
+import {berlinDate,crossKind,loadCrossTraining} from '../lib/crossTrainingClient'
 import type {CrossResponse} from '../lib/crossTrainingClient'
 import '../styles/strength-studio.css'
 import '../styles/movement-studio-v2.css'
@@ -70,11 +70,12 @@ function playMovementBeep(audio:AudioContext|null,cue:'countdown-start'|'countdo
  }
 }
 export function StrengthPage({active}:{active:boolean}){
- const [date,setDate]=useState(DAY)
+ const [date]=useState(DAY)
  const [rotation,setRotation]=useState(0)
  const [focus,setFocus]=useState('all')
  const [trainingFocus,setTrainingFocus]=useState<MovementFocus>('combined')
  const [search,setSearch]=useState('')
+ const [libraryOpen,setLibraryOpen]=useState(false)
  const [detail,setDetail]=useState<EIExercise|null>(null)
  const [player,setPlayer]=useState<MovementPlayer|null>(null)
  const [soundOn,setSoundOn]=useState(true)
@@ -83,14 +84,9 @@ export function StrengthPage({active}:{active:boolean}){
  const wakeRef=useRef<WakeLockSentinel|null>(null)
  const audioRef=useRef<AudioContext|null>(null)
  const lastCueRef=useRef('')
- const [rpe,setRpe]=useState('')
  const [history,setHistory]=useState<CrossResponse|null>(null)
  const [loading,setLoading]=useState(false)
- const [saving,setSaving]=useState(false)
  const [error,setError]=useState('')
- const [notice,setNotice]=useState('')
- const [additional,setAdditional]=useState(false)
- const idempotency=useRef(crypto.randomUUID())
  const today=DAY()
  const selectedFocus=MOVEMENT_FOCUSES.find(x=>x.id===trainingFocus)!
  const selectedPlan=useMemo(()=>trainingFocus==='combined'?buildMovementPlan(date,rotation):buildFocusedMovementPlan(date,rotation,trainingFocus),[date,rotation,trainingFocus])
@@ -99,9 +95,8 @@ export function StrengthPage({active}:{active:boolean}){
  const planName=trainingFocus==='combined'?'Stabi & Mobility':selectedFocus.name
  const focusLabel=trainingFocus==='combined'?'Stabi + Mobility':selectedFocus.name
  function selectTrainingFocus(next:MovementFocus){
-  if(player||saving)return
-  setTrainingFocus(next);setFocus('all');setSearch('');setRotation(0);setAdditional(false);setRpe('');setNotice('');setError('')
-  idempotency.current=crypto.randomUUID()
+  if(player)return
+  setTrainingFocus(next);setFocus('all');setSearch('');setRotation(0);setLibraryOpen(next==='kettlebell');setError('')
  }
  const catalogue=trainingFocus==='kettlebell'?KETTLEBELL_EXERCISES:trainingFocus==='combined'?STUDIO_EXERCISES:BODYWEIGHT_EXERCISES
  const exercises=useMemo(()=>catalogue.filter(x=>{
@@ -202,34 +197,15 @@ export function StrengthPage({active}:{active:boolean}){
   }catch{setAudioState('blocked')}
  }
  function mixAgain(){
-  if(player||!selectedPlan||saving)return
-  setRotation(x=>x+1);setPlayer(null);setNotice('')
+  if(player||!selectedPlan)return
+  setRotation(x=>x+1);setPlayer(null)
  }
  function begin(){
-  if(player||!selectedPlan||saving)return
+  if(player||!selectedPlan)return
   lastCueRef.current=''
   if(soundOn)unlockAudio()
   setPlayer(startMovementPlayer())
-  setError('');setNotice('')
- }
- async function save(){
-  if(saving||date>today||!selectedPlan||trainingFocus==='kettlebell'||(player&&!player.done))return
-  setSaving(true);setNotice('');setError('')
-  try{
-   const res=await saveCrossTraining({clientRequestId:idempotency.current,
-    kind:movementFocusKind(trainingFocus),date,durationMinutes:plan.minutes,
-    distanceMeters:null,rpe:rpe?Number(rpe):null,exerciseIds:plan.exerciseIds,
-    note:planName+' · '+plan.minutes+' Min.',
-    confirmAdditional:additional})
-   if(!res.saved)throw Error('Einheit nicht bestätigt')
-   setNotice(plan.minutes+' Minuten '+planName+' gespeichert. Coach berücksichtigt die Belastung.')
-   setAdditional(false);idempotency.current=crypto.randomUUID()
-   setHistory(await loadCrossTraining())
-  }catch(e){
-   const err=e as Error&{duplicateGarmin?:boolean}
-   if(err.duplicateGarmin)setAdditional(true)
-   setError(e instanceof Error?e.message:'Speichern fehlgeschlagen')
-  }finally{setSaving(false)}
+  setError('')
  }
  const records=useMemo(()=>{
   if(!history)return []
@@ -263,15 +239,15 @@ export function StrengthPage({active}:{active:boolean}){
    <div className="ss-section-title"><div><span>DEIN ERGÄNZUNGSTRAINING</span><h2>Wähle deinen Trainingsschwerpunkt</h2></div></div>
    <div className="ms-focus-grid" role="group" aria-label="Trainingsschwerpunkt auswählen">
     {MOVEMENT_FOCUSES.map(item=><button type="button" key={item.id} className={'ms-focus-option'+(item.id===trainingFocus?' is-selected':'')}
-     aria-pressed={item.id===trainingFocus} disabled={!!player||saving} onClick={()=>selectTrainingFocus(item.id)}>
+     aria-pressed={item.id===trainingFocus} disabled={!!player} onClick={()=>selectTrainingFocus(item.id)}>
       <Icon name={item.id==='stabi'?'shield-check':item.id==='mobility'?'activity':item.id==='kettlebell'?'dumbbell':'activity'}/>
-      <span><strong>{item.name}</strong><small>{item.description}</small>{item.id==='kettlebell'&&<small>12 Übungen · Technik</small>}</span>
+      <span><strong>{item.name}</strong><small>{item.description}</small>{item.id==='kettlebell'&&<small>11 Übungen · Technik</small>}</span>
       {item.id===trainingFocus&&<span className="ms-focus-check" aria-hidden="true">✓</span>}
     </button>)}
    </div>
   </section>
   {!selectedPlan?<section className="ss-session ms-session" aria-label="Kettlebell Übungsbibliothek">
-   <div className="ss-section-title"><div><span>KRAFT & LAUFSTABILITÄT</span><h2>Kettlebell</h2><p>Entdecke zwölf Übungen mit eigenen Comics, Technikhinweisen und Ausgangsdosierung. Wähle eine Übung in der Bibliothek. Der individuelle Trainingsmix mit bestätigten Gewichten und Erfahrung folgt in 12.3.</p></div></div>
+   <div className="ss-section-title"><div><span>KRAFT & LAUFSTABILITÄT</span><h2>Kettlebell</h2><p>Entdecke elf Übungen mit eigenen Comics, Technikhinweisen und Ausgangsdosierung. Wähle eine Übung in der Bibliothek. Der individuelle Trainingsmix mit bestätigten Gewichten und Erfahrung folgt in 12.3.</p></div></div>
   </section>:<section className="ss-session ms-session">
    <div className="ss-section-title">
     <div><span>DEIN MIX / AUSGEWOGEN STATT BELIEBIG</span>
@@ -304,65 +280,54 @@ export function StrengthPage({active}:{active:boolean}){
     })}
    </div>
    <div className="ss-actions">
-    <button className="ss-main-action" type="button" onClick={begin} disabled={!!player||saving}>
+    <button className="ss-main-action" type="button" onClick={begin} disabled={!!player}>
      <Icon name="play"/> 30-Minuten-Einheit starten</button>
-    <button className="ss-alt-action" type="button" onClick={mixAgain} disabled={!!player||saving}>
+    <button className="ss-alt-action" type="button" onClick={mixAgain} disabled={!!player}>
      Neu zusammenstellen</button>
    </div>
    <p className="ms-caption">Die Mischung ist ein Vorschlag, keine automatische Trainingsfreigabe.
     Für echten Zugkraftaufbau im oberen Rücken wäre später ein Widerstand nötig – Bodenübungen trainieren hier vor allem die Schulterblätter.
     Vor harten Einheiten kann der Coach leichtere Varianten empfehlen. Start mit 5-Sekunden-Countdown, 3‑2‑1-Tönen, Halbzeit-Signal für einseitige Übungen und aktiviertem Bildschirm-Wachhalten (wenn unterstützt).</p>
   </section>}
-  <section className="ss-library">
+  <section className={'ss-library '+(libraryOpen?'is-open':'is-collapsed')} aria-label="Übungsbibliothek">
    <div className="ss-section-title"><div>
     <span>DEINE ÜBUNGSBIBLIOTHEK</span><h2>Alle Übungen, ein Studio.</h2>
     <p>Technik, häufige Fehler und leichtere/schwerere Varianten aus Endurance Intelligence.
      Körpergewichtsübungen ohne Geräte und Kettlebell-Technik mit klarer Ausrüstungsangabe. Ausgangsdosierungen sind Richtwerte, keine persönliche Trainingsvorgabe.</p></div>
-    <span className="ss-count">{catalogue.length} Übungen</span></div>
-   <div className="ss-filters">
-    <input type="search" value={search} onChange={e=>setSearch(e.target.value)}
-     placeholder="Übung suchen …" aria-label="Übungen suchen"/>
-    <div>{categories.map(cat=><button type="button" key={cat.id}
-     className={focus===cat.id?'active':''} aria-pressed={focus===cat.id}
-     onClick={()=>setFocus(cat.id)}>{cat.name}</button>)}</div>
-   </div>
-   <div className="ss-exercises">{exercises.map(exercise=>
-    <article className="ss-exercise" key={exercise.id}>
-     <div className="ss-exercise-icon"><Icon name={exercise.focusAreas?.includes('core')?'shield-check':exercise.focusAreas?.includes('ankle')?'footprints':'activity'}/></div>
-     <div className="ss-exercise-info">
-      <span>{exercise.group} · {exercise.kettlebellDose?kettlebellDoseLabel(exercise):(exercise.seconds||60)+' Sek.'}</span>
-      <h3>{exercise.name}</h3><p>{exercise.purpose||exercise.instruction}</p>{exercise.kettlebellDose&&<small>{exercise.kettlebellDose.bells===2?'2 gleich schwere Kettlebells':'1 Kettlebell'}{exercise.kettlebellDose.techniqueRequired?' · Nur bei sicherer Technik':''}</small>}</div>
-     <div className="ss-exercise-art"><ExerciseComic id={exercise.id} name={exercise.name} compact/></div>
-     <div className="ss-exercise-buttons">
-      <button type="button" onClick={()=>setDetail(exercise)}>Anleitung öffnen</button>
-      {selectedPlan&&plan.exerciseIds.includes(exercise.id)&&
-       <span className="ms-in-session">✓ Im heutigen Mix</span>}
-     </div>
-    </article>)}</div>
+    <div className="ss-library-summary">
+     <span className="ss-count">{catalogue.length} Übungen</span>
+     <button type="button" className="ss-library-toggle" aria-expanded={libraryOpen}
+      aria-controls="movement-exercise-library" onClick={()=>setLibraryOpen(open=>!open)}>
+      {libraryOpen?'Übungen einklappen':'Übungen anzeigen'}</button>
+    </div></div>
+   {libraryOpen&&<div id="movement-exercise-library" className="ss-library-content">
+    <div className="ss-filters">
+     <input type="search" value={search} onChange={e=>setSearch(e.target.value)}
+      placeholder="Übung suchen …" aria-label="Übungen suchen"/>
+     <div>{categories.map(cat=><button type="button" key={cat.id}
+      className={focus===cat.id?'active':''} aria-pressed={focus===cat.id}
+      onClick={()=>setFocus(cat.id)}>{cat.name}</button>)}</div>
+    </div>
+    <div className="ss-exercises">{exercises.map(exercise=>
+     <article className="ss-exercise" key={exercise.id}>
+      <div className="ss-exercise-icon"><Icon name={exercise.focusAreas?.includes('core')?'shield-check':exercise.focusAreas?.includes('ankle')?'footprints':'activity'}/></div>
+      <div className="ss-exercise-info">
+       <span>{exercise.group} · {exercise.kettlebellDose?kettlebellDoseLabel(exercise):(exercise.seconds||60)+' Sek.'}</span>
+       <h3>{exercise.name}</h3><p>{exercise.purpose||exercise.instruction}</p>{exercise.kettlebellDose&&<small>{exercise.kettlebellDose.bells===2?'2 gleich schwere Kettlebells':'1 Kettlebell'}{exercise.kettlebellDose.techniqueRequired?' · Nur bei sicherer Technik':''}</small>}</div>
+      <div className="ss-exercise-art"><ExerciseComic id={exercise.id} name={exercise.name} compact/></div>
+      <div className="ss-exercise-buttons">
+       <button type="button" onClick={()=>setDetail(exercise)}>Anleitung öffnen</button>
+       {selectedPlan&&plan.exerciseIds.includes(exercise.id)&&
+        <span className="ms-in-session">✓ Im heutigen Mix</span>}
+      </div>
+     </article>)}</div>
+   </div>}
   </section>
-  {selectedPlan&&<section className="ss-log">
-   <div className="ss-section-title"><div><span>ABGESCHLOSSENES TRAINING</span>
-    <h2>Einheit dokumentieren</h2>
-    <p>Nur speichern, wenn du die Einheit wirklich durchgeführt hast.
-     Garmin-Aufzeichnungen werden nicht doppelt übernommen.</p></div></div>
-   <div className="ss-log-fields ms-log-fields">
-    <label>Datum<input type="date" max={today} value={date}
-     disabled={!!player||saving} onChange={e=>{setDate(e.target.value);setRotation(0);setPlayer(null);setAdditional(false)}}/></label>
-    <label>Umfang<input value={plan.minutes+' Minuten · '+planName} readOnly/></label>
-    <label>Empfundene Anstrengung<select value={rpe} onChange={e=>setRpe(e.target.value)}>
-     <option value="">Nicht angegeben</option>
-     {Array.from({length:10},(_,i)=>i+1).map(i=><option key={i} value={i}>RPE {i}/10</option>)}
-    </select></label>
-   </div>
-   <button type="button" className="ss-main-action" disabled={saving||date>today||!!player&&!player.done}
-    onClick={()=>void save()}>{saving?'Speichere …':additional?'Trotz Garmin-Eintrag zusätzlich speichern':'Absolvierte Einheit speichern'}</button>
-   {error&&<p className="ss-error" role="alert">{error}</p>}
-   {notice&&<p className="ss-notice" role="status">{notice}</p>}
-  </section>}
   <section className="ss-history">
    <div className="ss-section-title"><div><span>DEINE LETZTEN EINHEITEN</span>
     <h2>Konstanz statt Punktesammeln.</h2><p>Garmin und bestätigte, manuelle Stabi-/Mobility-Einheiten.</p></div></div>
    {loading&&<p>Lade Verlauf …</p>}
+   {error&&<p className="ss-error" role="alert">{error}</p>}
    <div className="ss-history-list">{records.map(r=><div className="ss-history-item" key={r.id}>
     <span>🧘</span><div><strong>{r.name}</strong><small>{short(r.date)} · {r.source}</small></div>
     <b>{r.minutes} Min.</b></div>)}</div>
@@ -396,7 +361,7 @@ export function StrengthPage({active}:{active:boolean}){
     <h2>{player.done?'30 Minuten geschafft.':player.prestart?'Bereit machen':player.rest?(player.remaining<=MOVEMENT_PREP_SECONDS?'5-Sekunden-Wechsel':'Erholung'):currentExercise?.name||'Übung'}</h2>
     {player.rest&&shownExercise&&<p className="ss-player-next">
      <strong>Als Nächstes:</strong> {shownExercise.name}</p>}
-    <p>{player.done?'Training dokumentieren, wenn es tatsächlich absolviert wurde.':
+    <p>{player.done?'Einheit abgeschlossen. Gute Arbeit.':
      (current?.part==='strength'?'Runde '+current.round+' von 3 · ':'')+
      'Schritt '+(player.index+1)+' von '+plan.steps.length+
      (phase==='prepare'?' · Start in 5 Sekunden':phase==='rest'?' · Erholungszeit':phase==='switch'?' · nächste Übung vorbereiten':phase==='side-change'?' · Seite wechseln':phase==='paused'?' · Timer gestoppt':' · Kontrolliert ausführen')}</p>
