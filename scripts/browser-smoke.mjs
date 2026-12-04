@@ -437,9 +437,9 @@ try{
 // P12.4: rendered Coach + Calendar acceptance for a recorded moderate Kettlebell preload.
  // All requests remain isolated fixtures; no training-plan or production write leaves the browser.
  {
-  const p124Today='2026-12-04',p124Start='2026-11-30'
-  const p124Manual={id:'p124-kb',session_date:'2026-12-03',kind:'strength',duration_minutes:30,
-   rowing_distance_m:null,rpe:6,exercise_ids:['goblet-squat'],note:'',created_at:'2026-12-03T19:00:00Z'}
+  const p124Today='2026-11-27',p124Start='2026-11-23'
+  const p124Manual={id:'p124-kb',session_date:'2026-11-26',kind:'strength',duration_minutes:30,
+   rowing_distance_m:null,rpe:6,exercise_ids:['goblet-squat'],note:'',created_at:'2026-11-26T19:00:00Z'}
   const p124Metrics=Array.from({length:30},(_,i)=>({metric_date:coachAddDays(p124Today,i-29),hrv_ms:51,
    resting_heart_rate:43,sleep_seconds:8*3600,stress_avg:22,body_battery_max:86}))
   const p124Snapshot={today:p124Today,
