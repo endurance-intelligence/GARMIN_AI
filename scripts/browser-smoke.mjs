@@ -177,7 +177,12 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     return send(200,{revision:{id:body.requestId,week_start:body.snapshot.weekStart,created_at:flow.snapshot.today+'T11:00:00Z',snapshot:body.snapshot}})
    }
    if(name==='garmin-coach-archive'&&req.method()==='GET'){flow.snapshotReads=(flow.snapshotReads||0)+1;return send(200,{...flow.snapshot,plans:{entries:flow.plan?[flow.plan]:[]}})}
-   if(name==='garmin-week-board'&&req.method()==='GET')return send(200,{start:u.searchParams.get('start'),endExclusive:coachAddDays(u.searchParams.get('start'),7),activities:[],manual:[],health:[]})
+   if(name==='garmin-cross-training'&&req.method()==='GET'&&flow.crossTraining)return send(200,flow.crossTraining)
+   if(name==='garmin-week-board'&&req.method()==='GET'){
+    const fixture=flow.weekBoard||{}
+    return send(200,{start:u.searchParams.get('start'),endExclusive:coachAddDays(u.searchParams.get('start'),7),
+     activities:fixture.activities||[],manual:fixture.manual||[],health:fixture.health||[]})
+   }
    if(name==='garmin-weekly-options'&&req.method()==='GET')return send(200,flow.snapshot.options)
    if(name==='garmin-training-plan'&&req.method()==='GET')return send(200,{entries:flow.plan?[flow.plan]:[]})
    if(name==='garmin-intervals'&&req.method()==='GET')return send(200,{configured:true,eligiblePlanIds:flow.plan?[flow.plan.id]:[],publications:flow.plan?[flow.plan]:[]})
@@ -427,6 +432,50 @@ try{
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P12.3 smart planner fits mobile')
   assert.deepEqual(smart.errors,[],'P12.3 smart planner has no browser errors')
   await smart.ctx.close()
+ }
+
+// P12.4: rendered Coach + Calendar acceptance for a recorded moderate Kettlebell preload.
+ // All requests remain isolated fixtures; no training-plan or production write leaves the browser.
+ {
+  const p124Today='2026-12-04',p124Start='2026-11-30'
+  const p124Manual={id:'p124-kb',session_date:'2026-12-03',kind:'strength',duration_minutes:30,
+   rowing_distance_m:null,rpe:6,exercise_ids:['goblet-squat'],note:'',created_at:'2026-12-03T19:00:00Z'}
+  const p124Metrics=Array.from({length:30},(_,i)=>({metric_date:coachAddDays(p124Today,i-29),hrv_ms:51,
+   resting_heart_rate:43,sleep_seconds:8*3600,stress_avg:22,body_battery_max:86}))
+  const p124Snapshot={today:p124Today,
+   health:{metrics:p124Metrics,longRecoveryMetrics:p124Metrics,training:{runKm7:40,previousRunKm7:40,truncated:false,historyStatus:'complete'}},
+   boards:[{start:p124Start,activities:[],manual:[p124Manual]}],options:{options:[],choices:[]},plans:{entries:[]},
+   goal:{goal:{race_date:'2027-04-25',race_name:'Synthetic goal',distance_km:42.195}},
+   life:{context:{illness_state:'well',return_started_on:null,blocked_periods:[],run_reviews:[],day_decisions:[],race_recovery_checks:[],post_workout_feedback:[]},
+    runs:[],trainingRhythm:{rowing:{days:[],minutes:30},strength:{days:[],minutes:30}}}}
+  const p124Flow={snapshot:p124Snapshot,plan:null,writes:[],
+   weekBoard:{activities:[],manual:[p124Manual],health:[]},
+   crossTraining:{manual:[p124Manual],garmin:[],source:'fixture',automaticTrainingChanges:false}}
+  const canonical=buildSevenDayCoach({today:p124Today,health:p124Snapshot.health,boards:p124Snapshot.boards,
+   options:p124Snapshot.options,plans:p124Snapshot.plans,goal:p124Snapshot.goal,life:p124Snapshot.life})
+  assert.equal(canonical.days[0].complementaryLoad?.profile,'kettlebell')
+  assert.equal(canonical.days[0].complementaryLoad?.intensity,'moderate')
+  assert.equal(canonical.days[0].complementaryLoad?.blocksQuality,false)
+  for(const [width,height] of [[390,844],[1440,1000]]){
+   const view=await context('owner',width,height,p124Flow)
+   const page=view.page
+   await page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
+   const preload=page.locator('.cdl-context-line').filter({hasText:'MUSKULÄRE VORBELASTUNG'})
+   await preload.waitFor()
+   assert.match(await preload.innerText(),/Kettlebell · 30 Min\. · RPE 6\/10 · muskulär moderat/)
+   assert.match(await preload.innerText(),/keine automatische Sperre/i)
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P12.4 Coach fits '+width)
+   if(visualDir)await page.screenshot({path:join(visualDir,secondary?'secondary':'primary','p124-coach-load-'+width+'.png'),fullPage:true,animations:'disabled'})
+   await page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
+   const manualCard=page.locator('.hwb-card.is-manual').filter({hasText:'Kettlebell'})
+   await manualCard.waitFor()
+   assert.match(await manualCard.innerText(),/RPE 6\/10 · moderat/)
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P12.4 Calendar fits '+width)
+   if(visualDir)await page.screenshot({path:join(visualDir,secondary?'secondary':'primary','p124-calendar-load-'+width+'.png'),fullPage:true,animations:'disabled'})
+   assert.deepEqual(p124Flow.writes,[],'P12.4 visual acceptance performs no training write')
+   assert.deepEqual(view.errors,[],'P12.4 has no browser errors at '+width)
+   await view.ctx.close()
+  }
  }
 
 // Full browser path against isolated, stateful transport fixtures. The actual
