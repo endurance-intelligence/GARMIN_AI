@@ -17,7 +17,8 @@ const legacyPremiumIds=['forearm-plank','side-plank','dead-bug','bird-dog',
  'reverse-snow-angel','prone-ytw','pike-push-up','single-leg-glute-bridge']
 const kettlebellPremiumIds=['goblet-squat','kettlebell-deadlift','kettlebell-swing',
  'single-leg-romanian-deadlift','suitcase-carry','kettlebell-reverse-lunge',
- 'kettlebell-split-squat','kettlebell-single-arm-row','kettlebell-halo']
+ 'kettlebell-split-squat','kettlebell-single-arm-row','kettlebell-halo',
+ 'half-kneeling-press','kettlebell-around-the-world']
 
 test('24 pre-existing premium raster cards remain distinct and unchanged in scope',()=>{
  assert.equal(legacyPremiumIds.length,24)
@@ -90,16 +91,16 @@ test('static local SVG and WebP URLs respect Pages base path and accessibility',
  assert.match(style,/\.ss-exercise-art/)
 })
 
-test('24 legacy premium cards keep SVG network fallback; nine Kettlebell premiums do not',()=>{
+test('24 legacy premium cards keep SVG network fallback; eleven Kettlebell premiums do not',()=>{
  assert.equal(new Set(legacyPremiumIds).size,24)
- assert.equal(new Set(kettlebellPremiumIds).size,9)
+ assert.equal(new Set(kettlebellPremiumIds).size,11)
  for(const id of legacyPremiumIds){
   assert.equal(mapping[id],'/exercise-comics/'+id+'.webp')
   assert.ok(read('public/exercise-comics/'+id+'.svg').includes('<svg'),id+' fallback')
  }
  for(const id of kettlebellPremiumIds)
   assert.equal(mapping[id],'/exercise-comics/'+id+'.webp')
- assert.equal(Object.values(mapping).filter(x=>x.endsWith('.webp')).length,33)
+ assert.equal(Object.values(mapping).filter(x=>x.endsWith('.webp')).length,35)
  assert.equal(Object.values(mapping).filter(x=>x.endsWith('.svg')).length,0)
  assert.match(component,/endsWith\('\.webp'\)/)
  assert.match(component,/onError=\{e=>/)

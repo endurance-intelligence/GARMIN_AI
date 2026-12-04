@@ -342,11 +342,11 @@ try{
   await page.locator('.ss-player').getByRole('button',{name:'Schließen',exact:true}).click()
   await focusGrid.getByRole('button',{name:/Kettlebell/}).click()
   const kbCards=page.locator('.ss-library .ss-exercise')
-  assert.equal(await kbCards.count(),12,'twelve distinct kettlebell exercises')
+  assert.equal(await kbCards.count(),11,'eleven distinct one-kettlebell exercises')
   const approvedKettlebell=new Set(['Goblet Squat','Kettlebell Deadlift','Kettlebell Swing',
    'Single Leg Romanian Deadlift','Suitcase Carry','Reverse Lunge','Split Squat',
-   'Single Arm Row','Kettlebell Halo'])
-  const pendingKettlebell=new Set(['Farmer Carry','Half Kneeling Press','Around the World'])
+   'Single Arm Row','Kettlebell Halo','Half Kneeling Press','Around the World'])
+  const pendingKettlebell=new Set()
   let approvedCount=0,pendingCount=0
   if(visualDir&&width===390)await visual(page,'p122-kettlebell-library')
   for(const card of await kbCards.all()){
@@ -377,8 +377,8 @@ try{
    if(visualDir&&name==='Goblet Squat'&&width===390)await visual(page,'p122-goblet-detail')
    await guide.getByRole('button',{name:'Schließen',exact:true}).click()
   }
-  assert.equal(approvedCount,9,'nine approved premium Kettlebell cards render')
-  assert.equal(pendingCount,3,'three pending Kettlebell cards remain neutral')
+  assert.equal(approvedCount,11,'eleven approved premium Kettlebell cards render')
+  assert.equal(pendingCount,0,'no pending Kettlebell card remains')
   assert.equal(await page.getByRole('button',{name:'30-Minuten-Einheit starten'}).count(),0)
   assert.equal(await page.getByRole('button',{name:'Absolvierte Einheit speichern'}).count(),0)
   await focusGrid.getByRole('button',{name:/Stabi/}).click()
