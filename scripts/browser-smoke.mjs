@@ -163,8 +163,8 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
      return send(201,{saved:true,id:fixtureArchiveId})
     }
     if(body?.action==='plan'){
-     flow.writes.push('archive-plan');assert.equal(body.templateId,fixtureArchiveId);assert.equal(body.group,'Tiger');assert.equal(body.date,flow.snapshot.today)
-     flow.plan={id:'00000000-0000-4000-8000-000000000033',training_date:body.date,title:flow.savedArchive.title+' · '+body.group,state:'draft',session_type:'event',sport:'running',revision:1,archive_snapshot:{schemaVersion:1,group:flow.savedArchive.workout.groups.find(g=>g.name===body.group)},garmin_workout_id:null,notes:'Fixture',intervals_event_id:null,intervals_published_revision:null,intervals_sync_status:'not_published',intervals_export_version:null}
+     flow.writes.push('archive-plan');assert.equal(body.templateId,fixtureArchiveId);assert.equal(body.group,'Tiger');assert.equal(body.date,flow.snapshot.today);assert.deepEqual(body.appointment,{mode:'custom',startTime:'17:35',location:'Synthetic track'})
+     flow.plan={id:'00000000-0000-4000-8000-000000000033',training_date:body.date,title:flow.savedArchive.title+' · '+body.group,state:'draft',session_type:'event',sport:'running',revision:1,archive_snapshot:{schemaVersion:1,group:flow.savedArchive.workout.groups.find(g=>g.name===body.group),trainingAppointment:body.appointment},garmin_workout_id:null,notes:'Fixture',intervals_event_id:null,intervals_published_revision:null,intervals_sync_status:'not_published',intervals_export_version:null}
      return send(200,{saved:true,created:true,id:flow.plan.id})
     }
    }
@@ -1013,6 +1013,10 @@ try{
  assert.ok(await take.isDisabled(),'review is required before save+plan')
  assert.deepEqual(libraryFlow.writes,[])
  await review.getByRole('checkbox',{name:'Ich habe diese Gruppe anhand des Originals geprüft.'}).check()
+ assert.ok(await take.isDisabled(),'off-day appointment requires time and place')
+ await review.getByLabel('Trainingszeit',{exact:true}).fill('17:35')
+ await review.getByLabel('Trainingsort',{exact:true}).fill('Synthetic track')
+ assert.ok(await take.isEnabled())
  await take.click()
  const confirmation=library.page.getByRole('dialog',{name:'Training im Kalender gespeichert'})
  await confirmation.waitFor()
@@ -1023,6 +1027,7 @@ try{
  await confirmation.getByRole('button',{name:'OK',exact:true}).click()
  await confirmation.waitFor({state:'hidden'})
  await library.page.locator('.hc-entry').filter({hasText:'Bibliothek Fixture 1000 m'}).first().waitFor()
+ await library.page.locator('.hc-entry').filter({hasText:'Bibliothek Fixture 1000 m'}).getByText('17:35 Uhr · Synthetic track',{exact:true}).waitFor()
  assert.deepEqual(libraryFlow.writes,['archive-save','archive-plan'])
  assert.equal(librarySource.workout.groups.length,2,'source fixture never changed')
  assert.deepEqual(library.errors,[])

@@ -7,6 +7,7 @@ import {createClient} from 'npm:@supabase/supabase-js@2'
 import {buildArchiveQualitySnapshot} from '../../../src/lib/clubQuality.mjs'
 import {currentQualityCandidate,qualityStillAllowed,currentRaceReturnCandidate} from '../_shared/quality-guard.ts'
 import {buildCoachStructuredSnapshot,coachWorkoutAllowed,coachWorkoutDuration} from '../_shared/coach-structured-workout.mjs'
+import {fixedTrackAppointment,isArchiveTrainingPlan,normalizeTrackAppointment,photoTrackSource} from '../../../src/lib/trackPlanLink.mjs'
 import {validCalendarMove} from '../../../src/lib/calendarMove.mjs'
 
 const project='https://eurgupsebxypjqvyizci.supabase.co'
@@ -40,7 +41,7 @@ const uuid=(v:unknown):v is string=>typeof v==='string'&&
 const date=(v:unknown):v is string=>typeof v==='string'&&
  /^\d{4}-\d{2}-\d{2}$/.test(v)&&!Number.isNaN(Date.parse(v+'T12:00:00Z'))&&
  new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v
-const fields='id,training_date,title,session_type,sport,garmin_workout_id,notes,state,revision,approved_at,confirmed_at,garmin_remote_id,intervals_event_id,intervals_published_revision,intervals_sync_status,intervals_export_version,archive_snapshot,created_at,updated_at'
+const fields='id,training_date,title,session_type,sport,garmin_workout_id,notes,state,revision,approved_at,confirmed_at,garmin_remote_id,intervals_event_id,intervals_published_revision,intervals_sync_status,intervals_export_version,archive_snapshot,created_at,updated_at,archive_workout_id,archive_group'
 
 Deno.serve(async req=>{
  const origin=req.headers.get('origin'),h=headers(origin)
@@ -200,17 +201,29 @@ Deno.serve(async req=>{
       db.from('garmin_coach_context').select('illness_state,return_started_on,blocked_periods,day_decisions').eq('user_id',user.id).maybeSingle(),
       db.from('garmin_coach_goals').select('race_date').eq('user_id',user.id).eq('race_date',target).maybeSingle(),
       db.from('garmin_coach_secondary_goals').select('id').eq('user_id',user.id).eq('race_date',target).limit(1),
-      db.from('garmin_weekly_training_choices').select('option_code').eq('training_date',target).eq('choice','selected').limit(1),
+      db.from('garmin_weekly_training_choices').select('option_code,training_date,choice').eq('training_date',target).limit(251),
       db.from('garmin_activities').select('activity_id').gte('start_time_local',target).lt('start_time_local',new Date(Date.parse(target+'T12:00:00Z')+86400000).toISOString().slice(0,10)).limit(1),
       db.from('garmin_cross_training_sessions').select('id').eq('user_id',user.id).eq('session_date',target).limit(1)
     ])
     if([other,context,goal,secondaryGoals,choices,actual,manual].some(r=>r.error))return response(503,{error:'Zieltag konnte nicht vollständig geprüft werden.'},h)
-    if(other.data?.length||goal.data||secondaryGoals.data?.length||choices.data?.length||actual.data?.length||manual.data?.length)
+    if(other.data?.length||goal.data||secondaryGoals.data?.length||actual.data?.length||manual.data?.length||(choices.data?.length??0)>=251)
       return response(409,{error:'Am Zieltag ist bereits Training, ein Wettkampf oder eine absolvierte Einheit vorhanden.'},h)
     const c=context.data
     if(c?.illness_state==='sick'||c?.blocked_periods?.some((b:any)=>b.start<=target&&b.end>=target))
       return response(409,{error:'Der Zieltag ist wegen Krankheit oder Verfügbarkeit gesperrt.'},h)
     const source=current.archive_snapshot
+    let appointment=null
+    if(isArchiveTrainingPlan(current)){
+      const [template,options]=await Promise.all([
+        db.from('garmin_workout_archive').select('source_kind').eq('id',current.archive_workout_id).maybeSingle(),
+        db.from('garmin_weekly_training_options').select('code,weekday,start_time,title,sport,location_label,location_lat,location_lon,enabled').eq('enabled',true).limit(251)
+      ])
+      if(template.error||!template.data||options.error||(options.data?.length??0)>=251)return response(503,{error:'Trainingsort konnte nicht geprüft werden.'},h)
+      const fixed=photoTrackSource(template.data.source_kind)?fixedTrackAppointment({date:target,options:options.data,choices:choices.data}):null
+      appointment=normalizeTrackAppointment(input.appointment,fixed)
+      if(!appointment)return response(422,{error:'Bitte neuen Trainingsort und Uhrzeit bestätigen.'},h)
+    }
+    if(choices.data?.some(c=>c.choice==='selected'&&(appointment?.mode!=='fixed'||c.option_code!==appointment.code)))return response(409,{error:'Am Zieltag ist bereits ein anderer Gruppentermin bestätigt.'},h)
     if(source?.sourceKind==='coach'){
       const raceVerified=source.coachKind==='return_easy'&&typeof source.raceReturnDate==='string'&&!!await currentRaceReturnCandidate(db,user.id,target,(coachWorkoutDuration(source)??0)/60,current.id,source.raceReturnDate)
       if(source.raceReturnDate&&!raceVerified)return response(409,{error:'Wiedereinstieg passt nicht mehr zum Zieltag. Coach prüfen.'},h)
@@ -218,13 +231,13 @@ Deno.serve(async req=>{
       if(source.coachKind==='intervals'&&!await qualityStillAllowed(db,user.id,target,current.id,source))
         return response(409,{error:'Diese Qualitätseinheit passt nicht zum Zieltag. Bitte Coach-Empfehlung prüfen.'},h)
     }
-    const {data:saved,error:saveError}=await db.from('garmin_training_plan').update({training_date:target,state:'draft',approved_at:null,revision:Number(input.revision)+1,updated_at:new Date().toISOString()})
+    const {data:saved,error:saveError}=await db.from('garmin_training_plan').update({training_date:target,state:'draft',approved_at:null,revision:Number(input.revision)+1,updated_at:new Date().toISOString(),...(appointment?{archive_snapshot:{...source,trainingAppointment:appointment}}:{})})
       .eq('id',input.id).eq('revision',input.revision).eq('training_date',current.training_date)
       .in('state',['draft','pending']).eq('intervals_sync_status','not_published')
       .is('intervals_event_id',null).is('intervals_published_revision',null).is('garmin_remote_id',null).is('garmin_workout_id',null).is('confirmed_at',null)
       .select('id,training_date,state,revision').maybeSingle()
     if(saveError||!saved)return response(409,{error:'Training wurde inzwischen geändert oder übertragen. Bitte aktualisieren.'},h)
-    return response(200,{saved:true,...saved,garminUpdated:false,intervalsPublished:false},h)
+    return response(200,{saved:true,...saved,...(appointment?{appointment}:{}),garminUpdated:false,intervalsPublished:false},h)
   }
   if(input.action==='approve'||input.action==='cancel'){
     if(!uuid(input.id)||!Number.isSafeInteger(input.revision)||

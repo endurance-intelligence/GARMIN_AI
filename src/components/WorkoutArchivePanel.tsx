@@ -7,6 +7,9 @@ import type {ArchiveRecord,TrainerWorkout,TrainerGroup,TrainerStep} from '../lib
 import {readTrainerPhotoLocally} from '../lib/localTrainerPhotoOcr'
 import {interpretLocalPhotoText} from '../lib/localPhotoWorkout'
 import {interpretSpatialTrainerPhoto,spatialPhotoReviewIssues} from '../lib/spatialTrainerPhoto'
+import {fixedTrackAppointment,photoTrackSource,trackAppointmentRequest} from '../lib/trackPlanLink.mjs'
+import type {TrackAppointmentRequest} from '../lib/trackPlanLink.mjs'
+import {TrackAppointmentFields} from './TrackAppointmentFields'
 import {WorkoutReviewDialog} from './WorkoutReviewDialog'
 import {OrcPrivateLibrary} from './OrcPrivateLibrary'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
@@ -107,6 +110,11 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
  const [previewRecord,setPreviewRecord]=useState<ArchiveRecord|null>(null)
  const requestId=useRef<string>(crypto.randomUUID())
  const planIds=useRef<Map<string,string>>(new Map())
+ const [appointmentTime,setAppointmentTime]=useState('')
+ const [appointmentLocation,setAppointmentLocation]=useState('')
+ useEffect(()=>{setAppointmentTime('');setAppointmentLocation('')},[date,reviewOpen])
+ const fixedAppointment=photoTrackSource(previewRecord?.source_kind??sourceKind)?fixedTrackAppointment({date,options:coachSnapshot?.options.options,choices:coachSnapshot?.options.choices,plans:coachSnapshot?.plans.entries}):null
+ const appointment=trackAppointmentRequest(fixedAppointment,appointmentTime,appointmentLocation)
  useEffect(()=>{if(!active||!garminSupabase)return;let mounted=true;void garminSupabase.auth.getSession().then(({data:{session}})=>{if(!mounted||!session)return;const key='garmin-ai:workout-draft:v1:'+garminSupabaseUrl+':'+session.user.id;setDraftKey(key);try{setSavedDraft(!!sessionStorage.getItem(key))}catch{/* storage disabled */}});return()=>{mounted=false}},[active])
  useEffect(()=>{if(!draftKey||!editing)return;try{sessionStorage.setItem(draftKey,JSON.stringify({workout:editing,kind:sourceKind,hash:imageHash,id:requestId.current,libraryPlan,warnings:libraryPlan?ocrWarnings:[]}));setSavedDraft(true)}catch{/* storage unavailable; editor remains open */}},[draftKey,editing,sourceKind,imageHash,libraryPlan,ocrWarnings])
  function resumeDraft(){if(!draftKey)return;originalPhoto.current=null;try{const raw=sessionStorage.getItem(draftKey);if(!raw)return;const draft=JSON.parse(raw);if(!draft.workout||!Array.isArray(draft.workout.groups)||!draft.workout.groups.length||!['manual','trainer_photo','orc_reference'].includes(draft.kind))throw Error();begin(draft.workout,draft.kind,draft.hash??null);if(typeof draft.id==='string')requestId.current=draft.id;if(draft.libraryPlan===true&&draft.kind==='orc_reference'&&draft.workout.groups.length===1){setLibraryPlan(true);setOcrWarnings(Array.isArray(draft.warnings)?draft.warnings.filter((x:unknown)=>typeof x==='string'):[])}setSuccess('Entwurf wiederhergestellt. Bitte vor dem Speichern prüfen.')}catch{setError('Entwurf konnte nicht geladen werden.')}}
@@ -300,7 +308,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   }catch(e){setError(e instanceof Error?e.message:'Originalbild nicht bestätigt.')}
  }
  async function save(planAfter=false){
-  if(!editing||busy||planAfter&&date<todayBerlin())return
+  if(!editing||busy||planAfter&&(date<todayBerlin()||!appointment))return
   if(sourceKind==='trainer_photo'||libraryPlan){
    const issues=spatialPhotoReviewIssues(editing)
    if(issues.length){
@@ -338,20 +346,20 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    await refresh()
    if(planAfter&&selected){
     // After the acknowledged save, a failed plan is retried from preview, never saved twice.
-    await plan(record,selected.name)
+    await plan(record,selected.name,appointment)
    }else setSuccess(sharedPhoto?'Training und Originalbild gespeichert. Automatische Spiegelung für beide Nutzer vorgemerkt.':'Trainertraining im Archiv gespeichert.')
   }catch(e){setError(e instanceof Error?e.message:'Vorlage nicht gespeichert')}
   finally{setBusy(false)}
  }
- async function plan(template:ArchiveRecord,group:string){
-  if(busy||date<todayBerlin())return
+ async function plan(template:ArchiveRecord,group:string,selectedAppointment:TrackAppointmentRequest|null=appointment){
+  if(busy||date<todayBerlin()||!selectedAppointment)return
   setBusy(true);setError('');setSuccess('')
   try{
-   const key=template.id+'|'+group+'|'+date
+   const key=template.id+'|'+group+'|'+date+'|'+JSON.stringify(selectedAppointment)
    let id=planIds.current.get(key)
    if(!id){id=crypto.randomUUID();planIds.current.set(key,id)}
    const response=await callArchive<{saved:boolean;created:boolean;id:string}>({
-    action:'plan',templateId:template.id,group,date,clientRequestId:id
+    action:'plan',templateId:template.id,group,date,clientRequestId:id,appointment:selectedAppointment
    })
    if(response.saved!==true||!response.id)throw Error('Einplanen nicht bestätigt')
    setSuccess((response.created?'Als Entwurf eingetragen: ':'Bereits im Kalender: ')+
@@ -430,7 +438,8 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   onChange={change} onChangeGroup={changeGroup} onChangeStep={changeStep}
   onSave={()=>void save()}
   sharedPhotoImport={sourceKind==='trainer_photo'&&!libraryPlan} onAttachOriginal={file=>void attachOriginal(file)}
-  libraryPlan={libraryPlan} onSaveAndPlan={()=>void save(true)} canPlan={date>=todayBerlin()}
+  libraryPlan={libraryPlan} onSaveAndPlan={()=>void save(true)} canPlan={date>=todayBerlin()&&!!appointment}
+  appointmentFields={(libraryPlan||previewRecord)?<TrackAppointmentFields fixed={fixedAppointment} time={appointmentTime} location={appointmentLocation} onTime={setAppointmentTime} onLocation={setAppointmentLocation} disabled={busy||localBusy}/>:null}
   onCopy={()=>{
    if(!previewRecord||!canStartNew())return
    begin(structuredClone(previewRecord.workout),'manual')

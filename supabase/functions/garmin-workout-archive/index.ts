@@ -3,6 +3,7 @@
  * No Garmin write operations, OAuth access, or secret values leave this worker.
  */
 import {createClient} from 'npm:@supabase/supabase-js@2'
+import {fixedTrackAppointment,normalizeTrackAppointment,photoTrackSource} from '../../../src/lib/trackPlanLink.mjs'
 import {validateTrainerWorkout} from '../_shared/workout-archive-schema.mjs'
 import {validateOrcSource,canonicalJson,validOrcId} from '../../../src/lib/orcSource.mjs'
 import {ORC_SHARE_SCOPE,validateSharedOrc} from '../../../src/lib/orcSharedSync.mjs'
@@ -298,12 +299,24 @@ Deno.serve(async req=>{
    if(!uuid(body.templateId)||!uuid(body.clientRequestId)||!day(body.date)||
       typeof body.group!=='string'||body.group.length<1||body.group.length>50)
     return respond(422,{error:'Invalid calendar request'},h)
-   const {data,error}=await db.rpc('garmin_workout_archive_plan',{
+   const [template,options,choices,plans]=await Promise.all([
+    db.from('garmin_workout_archive').select('source_kind').eq('id',body.templateId).maybeSingle(),
+    db.from('garmin_weekly_training_options').select('code,weekday,start_time,title,sport,location_label,location_lat,location_lon,enabled').eq('enabled',true).limit(251),
+    db.from('garmin_weekly_training_choices').select('option_code,training_date,choice').eq('training_date',body.date).limit(251),
+    db.from('garmin_training_plan').select('id,training_date,sport,state,archive_workout_id,archive_group').eq('training_date',body.date).neq('state','cancelled').limit(251)
+   ])
+   if([template,options,choices,plans].some(x=>x.error)||[options,choices,plans].some(x=>(x.data?.length??0)>=251))return respond(503,{error:'Termin konnte nicht vollständig geprüft werden.'},h)
+   if(!template.data)return respond(404,{error:'Workout nicht verfügbar.'},h)
+   const matching=plans.data?.find(p=>p.archive_workout_id===body.templateId&&p.archive_group===body.group)
+   const fixed=photoTrackSource(template.data.source_kind)?fixedTrackAppointment({date:body.date,options:options.data,choices:choices.data,plans:plans.data,ignorePlanId:matching?.id}):null
+   const appointment=normalizeTrackAppointment(body.appointment,fixed)
+   if(!appointment)return respond(422,{error:'Bitte Trainingszeit und Ort bestätigen oder den aktuellen Fixtermin neu laden.'},h)
+   const {data,error}=await db.rpc('garmin_workout_archive_plan_with_appointment',{
     p_template_id:body.templateId,p_group:body.group,
-    p_day:body.date,p_request_id:body.clientRequestId
+    p_day:body.date,p_request_id:body.clientRequestId,p_appointment:appointment
    })
    if(error)return respond(503,{error:'Archive calendar action unavailable'},h)
-   return respond(data?.saved?200:409,{...data,garminUpdated:false},h)
+   return respond(data?.saved?200:409,{...data,...(!data?.saved?{error:'Der Termin ist bereits anders geplant oder wurde zwischenzeitlich geändert. Bitte Kalender prüfen.'}:{}),garminUpdated:false},h)
   }
   return respond(422,{error:'Unknown archive action'},h)
  }catch{return respond(503,{error:'Private workout archive temporarily unavailable'},h)}
