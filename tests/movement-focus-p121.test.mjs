@@ -38,6 +38,7 @@ test('studio removes redundant manual completion form and keeps library compact 
  assert.match(studio,/Kettlebell-Mix noch gesperrt/)
  assert.match(studio,/Mit Kettlebell/)
  assert.match(studio,/MOVEMENT_DURATIONS\.map/)
+ assert.match(studio,/plan\.strengthIds\.length\+' Kraftbewegungen/)
  assert.doesNotMatch(studio,/Einheit dokumentieren/)
  assert.doesNotMatch(studio,/Absolvierte Einheit speichern/)
  assert.doesNotMatch(studio,/saveCrossTraining/)
