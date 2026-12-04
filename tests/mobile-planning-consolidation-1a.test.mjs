@@ -23,7 +23,7 @@ test('current week archives from both active pages, no approval or dispatch',()=
  assert.match(a,/if\(!active\)return/)
  assert.match(a,/saveTrainingWeek\(snapshot,crypto.randomUUID\(\)\)/)
  assert.doesNotMatch(a,/approvePlan|publishPlan|garmin-training-plan/)
- assert.match(read('src/pages/CalendarPage.tsx'),/archiveSnapshot&&week===0&&/)
+ assert.match(read('src/pages/CalendarPage.tsx'),/archiveSnapshot&&week===0&&<TrainingWeekArchive[^>]*compact/)
  assert.match(read('src/pages/CoachPage.tsx'),/archiveSnapshot&&!snapshotLoading&&!snapshotError&&/)
  const sql=read('supabase/migrations/20261126131338_planning_consolidation_rhythm_archive.sql')
  assert.match(sql,/pg_advisory_xact_lock/)

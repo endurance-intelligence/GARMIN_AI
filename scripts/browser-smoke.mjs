@@ -164,7 +164,8 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     }
     if(body?.action==='plan'){
      flow.writes.push('archive-plan');assert.equal(body.templateId,fixtureArchiveId);assert.equal(body.group,'Tiger');assert.equal(body.date,flow.snapshot.today)
-     return send(200,{saved:true,created:true,id:'00000000-0000-4000-8000-000000000033'})
+     flow.plan={id:'00000000-0000-4000-8000-000000000033',training_date:body.date,title:flow.savedArchive.title+' · '+body.group,state:'draft',session_type:'event',sport:'running',revision:1,archive_snapshot:{schemaVersion:1,group:flow.savedArchive.workout.groups.find(g=>g.name===body.group)},garmin_workout_id:null,notes:'Fixture',intervals_event_id:null,intervals_published_revision:null,intervals_sync_status:'not_published',intervals_export_version:null}
+     return send(200,{saved:true,created:true,id:flow.plan.id})
     }
    }
    if(name==='garmin-training-history'&&req.method()==='GET'&&u.searchParams.has('month')){const month=u.searchParams.get('month');if(flow.monthUnavailable)return send(503,{error:'Fixture history unavailable'});return send(200,{month,today:flow.snapshot.today,activities:flow.snapshot.boards.flatMap(b=>b.activities||[]),manual:flow.snapshot.boards.flatMap(b=>b.manual||[]),revisions:[]})}

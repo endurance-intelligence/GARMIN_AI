@@ -49,9 +49,9 @@ test('only a valid future goal triggers race-day advice',()=>{
  const later=buildActivityCoach({...hard,start_time_local:'2026-12-02 11:00:00'},track,goal)
  assert.match(later.goal,/bereits zurück/)
 })
-test('real reviews are visible in day calendar, coach week and session analyst',()=>{
+test('real reviews are visible in analysis and session analyst, not duplicated in calendar',()=>{
  const fs=requireSourceFiles()
- assert.ok(fs.calendar.includes('showDayEvidence&&<CoachEvidenceSummary active={active&&showDayEvidence}'))
+ assert.ok(!fs.calendar.includes('<CoachEvidenceSummary'))
  assert.ok(fs.coach.includes('<CoachEvidenceSummary active={active&&evidenceOpen} mode="weekly"'))
  assert.ok(fs.analyst.includes('<CoachEvidenceSummary active={active} mode="training" activityId={activity.id} embedded onReview={setPurposeReview}/>'))
  assert.ok(fs.analyst.includes("<SessionCoachContext key={session.user.id+':'+details.activity.id}"))

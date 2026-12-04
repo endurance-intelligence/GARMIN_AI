@@ -41,9 +41,9 @@ test('one confirmation panel at a time and owner approves all remote changes',()
  assert.match(remote,/user\.email_confirmed_at/)
  assert.match(remote,/input\.acknowledge!==true/)
 })
-test('weather is now inside fixed-time cards and selected day, not a generic best-slot banner',()=>{
+test('weather stays inside fixed-time cards, not a generic best-slot banner',()=>{
  assert.doesNotMatch(calendar,/<WeatherPanel/)
- assert.match(calendar,/selectedDate=\{selected\}/)
+ assert.doesNotMatch(calendar,/<CoachEvidenceSummary/)
  assert.match(board,/<FixedTrainingWeather active=\{active\}/)
  assert.match(options,/hourAt\(report,date,Number\(option\.start_time\.slice\(0,2\)\)\)/)
 })

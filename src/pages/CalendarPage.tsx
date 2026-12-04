@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import type {Session} from '@supabase/supabase-js'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {Icon} from '../components/Icon'
+import {TrainingWeekArchive} from '../components/TrainingWeekArchive'
 import {makePlanSnapshot} from '../lib/trainingHistory.mjs'
 import {TrainingQualityMark} from '../components/TrainingQualityMark'
 import {WeeklyTrainingOptions} from '../components/WeeklyTrainingOptions'
@@ -143,6 +144,8 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const raceInWeek=coachPlan?.days.find(d=>d.kind==='race')||null
  const coachDay=coachPlan?.days.find(d=>d.date===selected)||null
  const alternative=trainingAlternativeForDate(coachPlan,selected)
+ const currentBudget=coachPlan?.weeklyBudgets?.find(w=>w.start===start)
+ const archiveSnapshot=currentBudget&&coachPlan&&coachSnapshot?makePlanSnapshot({budget:currentBudget,days:coachPlan.days,plans:coachSnapshot.plans.entries,options:coachSnapshot.options.options,choices:coachSnapshot.options.choices,today,goalName:coachPlan.goalProfile?.name??null}):null
  const canReviewSelected=selected>=today&&selected<=moveDay(today,13)
  const decisionReady=!!coachSnapshot&&!coachLoading&&!coachError&&snapshotStart===start&&!!coachPlan?.days.some(d=>d.date===decisionFocus?.date)
  const coachPreview=coachDay&&(coachDay.selectedGroup||(!['existing','completed','chosen','option'].includes(coachDay.kind)&&
@@ -724,6 +727,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
       <span>{restDay?'Keine Aktivität oder Planung für diesen vergangenen Tag erfasst.':manualOnSelected?'Das absolvierte Ergänzungstraining steht in der Wochenübersicht.':selected<today?'Fehlende Daten werden nicht als Ruhetag gewertet.':'Freiwillige Gruppentermine findest du in der Wochenübersicht.'}</span>
      </div>}
    </div>
+    {archiveSnapshot&&week===0&&<TrainingWeekArchive key={start} active={active} snapshot={archiveSnapshot} compact onHistory={()=>{onGo('training');window.dispatchEvent(new Event('garmin-ai-open-training-history'))}}/>}
     {selected>=today&&<button type="button" className="hc-coach-accept" onClick={()=>onOpenLibrary(selected)}><Icon name="calendar-days"/> Workout planen</button>}
   </div>
   <dialog className="hc-group-dialog" ref={groupDialog} aria-labelledby="hc-group-title" onClose={()=>setShowWeekOptions(false)}>

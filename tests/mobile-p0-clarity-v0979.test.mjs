@@ -31,14 +31,14 @@ test('Calendar uses direct day decisions and individual explicit approval and pu
  assert.match(calendar,/action:'publish'/)
  assert.match(calendar,/disabled=\{!intervalsConnected\|\|acting!==null\}/)
 })
-test('Calendar shows concise coach reason and reserves direct draft creation for later weeks',()=>{
+test('Calendar links to Coach reasoning and reserves direct draft creation for later weeks',()=>{
  const cal=read('src/pages/CalendarPage.tsx')
- assert.match(cal,/Die persönliche Empfehlung|Du kannst sie hier im Kalender annehmen, ablehnen oder ändern/)
+ assert.match(cal,/onOpenCoach\(selected\)/)
  assert.match(cal,/<details className="hc-coach-manual">/)
  assert.match(cal,/Spätere Woche: Entwurf im Kalender vorbereiten/)
  assert.match(cal,/Ja, als Entwurf übernehmen/)
  assert.match(cal,/Vorschlag prüfen/)
- assert.match(cal,/<p>\{coachPreview.reason\}<\/p>/)
+ assert.doesNotMatch(cal,/<p>\{coachPreview.reason\}<\/p>/)
 })
 test('calendar omits repeat HRV, pulse and sleep blocks in every day header',()=>{
  const board=read('src/components/CalendarWeekBoard.tsx')
@@ -49,13 +49,13 @@ test('calendar omits repeat HRV, pulse and sleep blocks in every day header',()=
  assert.match(board,/Garmin = tatsächlich absolviert/)
  assert.match(css,/\.hwb-day-header\{min-height:54px/)
 })
-test('optional analysis, group invitations and ORC archive fetch only when athlete expands them',()=>{
+test('analysis and archive have dedicated pages; group invitations open on demand',()=>{
  const calendar=read('src/pages/CalendarPage.tsx')
  const home=read('src/pages/CoachPage.tsx')
- assert.match(calendar,/setShowDayEvidence\(event.currentTarget.open\)/)
- assert.match(calendar,/showDayEvidence&&<CoachEvidenceSummary active=\{active&&showDayEvidence\}/)
+ assert.doesNotMatch(calendar,/<CoachEvidenceSummary|<WorkoutArchivePanel/)
+ assert.match(calendar,/onOpenLibrary\(selected\)/)
  assert.match(calendar,/showWeekOptions&&<WeeklyTrainingOptions active=\{active&&showWeekOptions\}/)
- assert.match(calendar,/showWorkoutArchive&&<WorkoutArchivePanel active=\{active&&showWorkoutArchive\}/)
+ assert.match(read('src/pages/TrainingLibraryPage.tsx'),/<WorkoutArchivePanel showLibrary active=\{active\}/)
  assert.match(read('src/components/TrainingDevelopment.tsx'),/<CoachEvidenceSummary active=\{active&&evidenceOpen\}/)
  assert.doesNotMatch(home,/<WeeklyTrainingOptions active=\{active\}/)
  assert.match(calendar,/Gruppentermine planen/)

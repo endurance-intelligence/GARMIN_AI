@@ -36,9 +36,10 @@ test('only an open easy slot, never a protected day or existing choice; actual p
  assert.equal(buildGoalSupplement({...input,days:[day,{date:'2026-11-26',kind:'existing'}]}).suggestion,null)
  assert.equal(buildGoalSupplement({...input,boards:boards.slice(1)}).suggestion,null)
 })
-test('same session rendered on Coach and Calendar; no writes or direct device controls',()=>{
+test('same session rendered in Coach and decision dialog; no duplicated calendar card or device writes',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
  assert.match(read('src/components/CoachDailyBrief.tsx'),/<SupplementSessionDetails suggestion={supplement}/)
- assert.match(read('src/pages/CalendarPage.tsx'),/<SupplementSessionDetails suggestion={daySupplement}/)
+ assert.match(read('src/components/CoachSevenDay.tsx'),/<SupplementSessionDetails suggestion={alternative}/)
+ assert.doesNotMatch(read('src/pages/CalendarPage.tsx'),/<SupplementSessionDetails/)
  assert.doesNotMatch(read('src/lib/treadmillTraining.mjs'),/fetch\(|\.insert\(|\.upsert\(|createWorkout|backward|rückwärts/i)
 })
