@@ -1,3 +1,4 @@
+import {resolveTrackPlanLink} from './trackPlanLink.mjs'
 import {planningAthleteProfile,athleteAllowsSport,athleteRunDays,athleteSessionCap,athleteQualityAllowed,applyAthleteLimits,applyAthleteCrossPreferences} from './athleteProfile.mjs'
 import {analyzeArchivedWeeks,applyArchivedWeekLearning} from './archivedWeekLearning.mjs'
 import {buildLongTermCoachPlan} from './coachLongTermPlan.mjs'
@@ -512,9 +513,10 @@ export function buildSevenDayCoach(input){
  }).map(item=>{
   // A saved attendance choice is a calendar fact, not medical clearance.
   // Keep health/race advice separate, and do not propose a duplicate workout.
-  const group=options.find(o=>o.enabled&&o.weekday===weekday(item.date)&&
+  const linked=resolveTrackPlanLink({date:item.date,plans,options,choices,archive:input.life?.workoutArchive})
+  const group=options.find(o=>o.enabled&&o.weekday===weekday(item.date)&&o.code!==linked?.code&&
    choices.some(c=>c.training_date===item.date&&c.option_code===o.code&&c.choice==='selected'))
-  if(!group||item.date<today||item.kind==='race')return item
+  if(!group||item.date<today||item.kind==='race')return linked&&item.kind==='existing'?{...item,reason:'Gespeichertes Track-Workout · '+linked.startTime+' Uhr · '+linked.location+'. '+item.reason}:item
   const daysAfter=recoveryRaceDate?Math.round((Date.parse(item.date+'T12:00:00Z')-
    Date.parse(recoveryRaceDate+'T12:00:00Z'))/ONE_DAY):null
   const recovering=daysAfter!==null&&daysAfter>0&&(daysAfter<=14||raceReturn.active&&daysAfter<=21)

@@ -1,6 +1,6 @@
 import {monthBounds,collectActual,sportGroup} from './trainingHistory.mjs'
 const shift=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
-export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],coachDays=[],options=[],choices=[],actualAvailable=false,planHistoryFrom=null}={}){
+export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],coachDays=[],options=[],choices=[],actualAvailable=false,planHistoryFrom=null,trackLinks=[]}={}){
  const b=monthBounds(month)
  if(!b)return []
  const actual=actualAvailable?collectActual(activities,manual,today):[]
@@ -8,10 +8,11 @@ export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],
   const date=shift(b.rangeStart,i)
   const saved=plans.filter(p=>p.training_date===date&&p.state!=='cancelled')
   const done=actual.filter(a=>a.date===date)
+  const linked=trackLinks.find(l=>l.date===date&&saved.some(p=>p.id===l.planId))
   // Confirmed or completed dates suppress unaccepted Coach proposals.
   const coach=coachDays.find(d=>d.date===date&&(d.kind==='race'||d.selectedGroup||d.approvable&&!d.decision))
-  const groups=choices.filter(c=>c.training_date===date&&c.choice==='selected').flatMap(c=>{const option=options.find(o=>o.code===c.option_code&&o.enabled);return option?[{code:option.code,title:option.title}]:[]})
-  const suggestion=coach&&date>=today&&(coach.kind==='race'||coach.selectedGroup||(!saved.length&&!done.length))?coach:null
+  const groups=choices.filter(c=>c.training_date===date&&c.choice==='selected'&&c.option_code!==linked?.code).flatMap(c=>{const option=options.find(o=>o.code===c.option_code&&o.enabled);return option?[{code:option.code,title:option.title}]:[]})
+  const suggestion=coach&&date>=today&&(coach.kind==='race'||coach.selectedGroup&&coach.selectedGroup.code!==linked?.code||(!saved.length&&!done.length))?coach:null
   return {date,groups,rest:!groups.length&&isRecordedRestDay(date,today,actualAvailable,planHistoryFrom,done.length,saved.length),inMonth:date>=b.start&&date<=b.end,actual:actualAvailable?done:null,saved:saved.map(p=>({id:p.id,title:p.title,kind:sportGroup(p.sport,p.title),state:p.state})),suggestion}
  })
 }

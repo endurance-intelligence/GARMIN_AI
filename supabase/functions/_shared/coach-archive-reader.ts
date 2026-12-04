@@ -54,7 +54,7 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
   rows(db.from('garmin_coach_secondary_goals').select('id,race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,updated_at').eq('user_id',userId).order('race_date',{ascending:true}).limit(60),'race portfolio',60),
   one(db.from('garmin_equipment_profile').select('available,treadmill_max_incline_pct,kettlebell_weights_kg,kettlebell_count,kettlebell_experience,kettlebell_swing_confirmed').eq('user_id',userId).maybeSingle(),'equipment'),
   one(db.from('garmin_training_rhythm').select('rhythm').eq('user_id',userId).maybeSingle(),'rhythm'),
-  rows(db.from('garmin_workout_archive').select('id,title,workout,created_at').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(101),'workout archive').then(a=>a.slice(0,100)),
+  rows(db.from('garmin_workout_archive').select('id,title,workout,source_kind,created_at').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(101),'workout archive').then(a=>a.slice(0,100)),
   archivedWeeks(),
   one(db.from('garmin_athlete_profile').select('profile').eq('user_id',userId).maybeSingle(),'athlete planning profile'),
   rows(db.from('garmin_daily_metrics').select(metricFields+',raw_metrics').gte('metric_date',coachAddDays(today,-89)).lte('metric_date',today).order('metric_date',{ascending:true}).limit(91),'long recovery',91),

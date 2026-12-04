@@ -1,6 +1,7 @@
 /** Unit-specific athlete decisions are independent of Coach advice, day choices
  * and training export. A saved plan is versioned; a changed proposal is a new
  * target. All callers (browser + owner-only server) use this same resolver. */
+import {resolveTrackPlanLink} from './trackPlanLink.mjs'
 export const UNIT_CHOICES={planned:'Wie geplant durchführen',reduce:'Belastung reduzieren',pause:'Heute pausieren'}
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const dateOK=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(d+'T12:00:00Z').toISOString().slice(0,10)===d
@@ -20,8 +21,9 @@ export function resolveOverrideTargets({plan,snapshot,date}={}){
   add('plan:'+entry.id+':'+entry.revision,label(entry.title),day.reason,'plan')
  }
  const options=list(snapshot?.options?.options),choices=list(snapshot?.options?.choices)
+ const linked=resolveTrackPlanLink({date,plans:snapshot?.plans?.entries,options,choices,archive:snapshot?.life?.workoutArchive})
  for(const option of options){
-  if(option.enabled!==true||!codeOK(option.code)||option.weekday!==(new Date(date+'T12:00:00Z').getUTCDay()||7)||!choices.some(c=>c.training_date===date&&c.option_code===option.code&&c.choice==='selected'))continue
+  if(option.code===linked?.code||option.enabled!==true||!codeOK(option.code)||option.weekday!==(new Date(date+'T12:00:00Z').getUTCDay()||7)||!choices.some(c=>c.training_date===date&&c.option_code===option.code&&c.choice==='selected'))continue
   add('group:'+option.code,label(option.title),day.selectedGroup?.code===option.code?day.selectedGroup.reason:day.reason,'group')
  }
  // Only genuine proposed training (not a recovery or illness title) or an
