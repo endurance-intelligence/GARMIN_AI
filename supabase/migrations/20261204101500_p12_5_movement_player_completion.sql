@@ -1,5 +1,6 @@
 -- P12.5: actual workout completion from the existing Movement Player.
 -- Additive only; no production profile/session rows are written by this migration.
+-- Applied independently: Primary 20261204103054, Secondary 20261204103056.
 alter table public.garmin_cross_training_sessions
  add column if not exists exercise_performance jsonb not null default '[]'::jsonb,
  add column if not exists recording_source text not null default 'manual',

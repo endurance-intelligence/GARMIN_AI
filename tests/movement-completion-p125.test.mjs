@@ -61,3 +61,9 @@ test('P12.5 Player is the only completion surface and navigation says Workouts',
  assert.match(library,/GARMIN_AI · WORKOUTS/)
  assert.match(library,/Deine Workouts\./)
 })
+
+test('P12.5 live security gate covers the new completion endpoint and table',()=>{
+ const smoke=read('scripts/security-live-read-smoke.mjs')
+ assert.match(smoke,/garmin-cross-training/)
+ assert.match(smoke,/garmin_cross_training_sessions/)
+})
