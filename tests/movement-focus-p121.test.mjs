@@ -41,5 +41,7 @@ test('studio removes redundant manual completion form and keeps library compact 
  assert.match(studio,/plan\.strengthIds\.length\+' Kraftbewegungen/)
  assert.doesNotMatch(studio,/Einheit dokumentieren/)
  assert.doesNotMatch(studio,/Absolvierte Einheit speichern/)
- assert.doesNotMatch(studio,/saveCrossTraining/)
+ assert.match(studio,/saveCrossTraining/)
+ assert.match(studio,/saveCompletedPlayerSession/)
+ assert.match(studio,/player\.done&&<section className="ms-completion"/)
 })
