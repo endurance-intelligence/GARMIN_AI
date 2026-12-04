@@ -295,7 +295,7 @@ export function StrengthPage({active}:{active:boolean}){
    <div className="ss-section-title">
     <div><span>DEIN MIX / AUSGEWOGEN STATT BELIEBIG</span>
      <h2>{focusLabel}</h2>
-     <p>{trainingFocus==='mobility'?'Ruhige Mobilisation ohne Kraftintervalle. Bewegungsumfang kontrollieren, nicht erzwingen.':trainingFocus==='stabi'?'8 Stabilitätsbewegungen, 3 Runden · Fokus auf Körpermitte, Hüfte und Beinachse.':'8 Kraftbewegungen, 3 Runden · Mobilität am Anfang und Ende. Die Varianten wechseln.'}</p></div>
+     <p>{trainingFocus==='mobility'?'Ruhige Mobilisation ohne Kraftintervalle. Bewegungsumfang kontrollieren, nicht erzwingen.':trainingFocus==='stabi'?plan.strengthIds.length+' Stabilitätsbewegungen, 3 Runden · Fokus auf Körpermitte, Hüfte und Beinachse.':plan.strengthIds.length+' Kraftbewegungen, 3 Runden · Mobilität am Anfang und Ende. Die Varianten wechseln.'}</p></div>
     <div className="ss-session-stat"><strong>{plan.minutes}</strong><small>Minuten</small></div>
    </div>
    <div className="ms-structure" aria-label={'Aufteilung der '+plan.minutes+' Minuten'}>
