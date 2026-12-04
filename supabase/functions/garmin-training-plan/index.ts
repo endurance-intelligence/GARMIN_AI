@@ -237,7 +237,7 @@ Deno.serve(async req=>{
       .is('intervals_event_id',null).is('intervals_published_revision',null).is('garmin_remote_id',null).is('garmin_workout_id',null).is('confirmed_at',null)
       .select('id,training_date,state,revision').maybeSingle()
     if(saveError||!saved)return response(409,{error:'Training wurde inzwischen geändert oder übertragen. Bitte aktualisieren.'},h)
-    return response(200,{saved:true,...saved,garminUpdated:false,intervalsPublished:false},h)
+    return response(200,{saved:true,...saved,...(appointment?{appointment}:{}),garminUpdated:false,intervalsPublished:false},h)
   }
   if(input.action==='approve'||input.action==='cancel'){
     if(!uuid(input.id)||!Number.isSafeInteger(input.revision)||

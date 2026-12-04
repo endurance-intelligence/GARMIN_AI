@@ -10,8 +10,9 @@ const custom={mode:'custom',startTime:'17:35',location:'Synthetic custom locatio
 const base={id,training_date:date,title:'Fixture',state:'draft',sport:'running',revision:1,archive_workout_id:'fixture',archive_snapshot:{group:{name:'Wolf',steps:[{kind:'run',distanceMeters:400,durationSeconds:null,paceSecondsPerKm:270,endMode:'distance'}]},warmup:{kind:'warmup',distanceMeters:1200,durationSeconds:null,paceSecondsPerKm:null,endMode:'distance'},cooldown:{kind:'cooldown',distanceMeters:1200,durationSeconds:null,paceSecondsPerKm:null,endMode:'distance'}}}
 test('profile slot supplies exact verified time/location; ambiguous or skipped slots require custom choice',()=>{
  assert.equal(fixed.startTime,'09:00');assert.equal(fixed.location,'Synthetic track')
- assert.deepEqual(normalizeTrackAppointment({mode:'fixed',code:option.code},fixed),fixed)
- assert.equal(normalizeTrackAppointment({mode:'fixed',code:'wrong'},fixed),null)
+ assert.deepEqual(normalizeTrackAppointment(trackAppointmentRequest(fixed,'',''),fixed),fixed)
+ assert.equal(normalizeTrackAppointment({...trackAppointmentRequest(fixed,'',''),code:'wrong'},fixed),null)
+ assert.equal(normalizeTrackAppointment({...trackAppointmentRequest(fixed,'',''),startTime:'10:00'},fixed),null)
  for(const x of [{date:'2026-12-06'},{options:[option,{...option,code:'orc-track-other'}]},{choices:[{training_date:date,option_code:option.code,choice:'skipped'}]},{plans:[base]}])assert.equal(fixedTrackAppointment({date,options:[option],...x}),null)
  assert.deepEqual(trackAppointmentRequest(null,'17:35',' Synthetic custom location '),custom)
  assert.equal(trackAppointmentRequest(null,'',''),null)
@@ -34,6 +35,8 @@ test('atomic RPC and move preserve approval and source privacy',()=>{
  const sql=read('supabase/migrations/20261204190000_archive_track_appointment.sql')
  assert.match(sql,/trainingAppointment',p_appointment/)
  assert.match(sql,/appointment_conflict/)
+ assert.equal((sql.match(/CREATE OR REPLACE FUNCTION/g)||[]).length,1)
+ assert.equal((sql.match(/\$\$/g)||[]).length,2)
  assert.match(sql,/REVOKE ALL ON FUNCTION[\s\S]*FROM public,anon,authenticated/)
  assert.match(sql,/GRANT EXECUTE ON FUNCTION[\s\S]*TO service_role/)
  const edge=read('supabase/functions/garmin-training-plan/index.ts')

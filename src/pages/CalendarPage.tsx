@@ -344,9 +344,10 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   try{
    const {data:{session}}=await garminSupabase.auth.getSession()
    if(!session)throw Error('Bitte anmelden.')
-   const result=await ownerPost<{saved:boolean;id:string;revision:number;state:string;training_date:string}>(session,'garmin-training-plan',{action:'move',id:plan.id,revision:plan.revision,date:target,...(isArchiveTrainingPlan(plan)?{appointment:moveAppointment}:{})})
+   const result=await ownerPost<{saved:boolean;id:string;revision:number;state:string;training_date:string;appointment?:unknown}>(session,'garmin-training-plan',{action:'move',id:plan.id,revision:plan.revision,date:target,...(isArchiveTrainingPlan(plan)?{appointment:moveAppointment}:{})})
    if(!result.saved||result.id!==plan.id||result.training_date!==target||result.state!=='draft'||result.revision!==plan.revision+1)throw Error('Verschieben nicht bestätigt. Bitte aktualisieren.')
-   setPlans(old=>old.map(p=>p.id===plan.id?{...p,training_date:target,state:result.state,revision:result.revision}:p))
+   const confirmedAppointment=storedTrackAppointment({trainingAppointment:result.appointment})
+   setPlans(old=>old.map(p=>p.id===plan.id?{...p,training_date:target,state:result.state,revision:result.revision,...(confirmedAppointment?{archive_snapshot:{...(p.archive_snapshot as Record<string,unknown>),trainingAppointment:confirmedAppointment}}:{})}:p))
    setMoveArmed(null);setWeek(Math.round((Date.parse(monday(target)+'T12:00:00Z')-Date.parse(monday(today)+'T12:00:00Z'))/(7*86400000)));setSelected(target);setVisibleMonth(target.slice(0,7));setCoachReview(null)
    setCoachSnapshot(null);setCoachLoading(true);setRefresh(n=>n+1)
    setNotice('Training verschoben: '+longDate(target)+'. Gleiche Einheit, neue Freigabe erforderlich. Coach aktualisiert.')

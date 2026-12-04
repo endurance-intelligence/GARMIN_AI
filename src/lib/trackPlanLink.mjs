@@ -3,7 +3,7 @@
 const list=x=>Array.isArray(x)?x:[]
 const dateOK=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(d+'T12:00:00Z').toISOString().slice(0,10)===d
 const live=p=>['draft','pending','confirmed'].includes(p?.state)
-const track=o=>o?.enabled===true&&o.sport==='running'&&typeof o.code==='string'&&(/^orc-track(?:-|$)/i.test(o.code)||/^orc\s+track$/i.test(String(o.title||'').trim()))
+const track=o=>o?.enabled===true&&o.sport==='running'&&typeof o.code==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(o.code)&&(/^orc-track(?:-|$)/i.test(o.code)||/^orc\s+track$/i.test(String(o.title||'').trim()))
 const timeOK=t=>typeof t==='string'&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(t)
 const labelOK=s=>typeof s==='string'&&s.trim().length>=2&&s.trim().length<=100&&!/[\x00-\x1f\x7f]/.test(s)
 const geoOK=(lat,lon)=>Number.isFinite(lat)&&Math.abs(lat)<=90&&Number.isFinite(lon)&&Math.abs(lon)<=180
@@ -20,17 +20,17 @@ export function fixedTrackAppointment({date,options,choices,plans,ignorePlanId}=
 }
 export function normalizeTrackAppointment(request,fixed=null){
  if(!request||typeof request!=='object'||Array.isArray(request))return null
- if(request.mode==='fixed')return fixed&&request.code===fixed.code?fixed:null
+ if(request.mode==='fixed')return fixed&&request.code===fixed.code&&request.startTime===fixed.startTime&&request.location===fixed.location?fixed:null
  if(request.mode==='custom'&&timeOK(request.startTime)&&labelOK(request.location))return {mode:'custom',startTime:request.startTime,location:request.location.trim()}
  return null
 }
 export function storedTrackAppointment(snapshot){
  const a=snapshot?.trainingAppointment
- if(a?.mode==='fixed'&&typeof a.code==='string'&&/^orc-track(?:-|$)/i.test(a.code)&&timeOK(a.startTime)&&labelOK(a.location)&&geoOK(a.latitude,a.longitude))return {mode:'fixed',code:a.code,startTime:a.startTime,location:a.location.trim(),latitude:a.latitude,longitude:a.longitude}
+ if(a?.mode==='fixed'&&typeof a.code==='string'&&/^[A-Za-z0-9_-]{1,80}$/.test(a.code)&&timeOK(a.startTime)&&labelOK(a.location)&&geoOK(a.latitude,a.longitude))return {mode:'fixed',code:a.code,startTime:a.startTime,location:a.location.trim(),latitude:a.latitude,longitude:a.longitude}
  return a?.mode==='custom'?normalizeTrackAppointment(a):null
 }
 export function trackAppointmentRequest(fixed,time,location){
- return fixed?{mode:'fixed',code:fixed.code}:normalizeTrackAppointment({mode:'custom',startTime:time,location})
+ return fixed?{mode:'fixed',code:fixed.code,startTime:fixed.startTime,location:fixed.location}:normalizeTrackAppointment({mode:'custom',startTime:time,location})
 }
 export function isArchiveTrainingPlan(plan){
  return !!plan?.archive_snapshot&&!!plan.archive_workout_id&&plan.archive_snapshot.sourceKind!=='coach'
