@@ -286,7 +286,7 @@ export function StrengthPage({active}:{active:boolean}){
   if(!history)return []
   const g=history.garmin.map(a=>({id:'g-'+a.activity_id,
    date:a.start_time_local.slice(0,10),name:a.activity_name||a.sport_type,
-   kind:crossKind(a.sport_type),minutes:Math.round((a.duration_s||0)/60),source:'Garmin'}))
+   kind:crossKind(a.sport_type),minutes:Math.round((a.duration_s||0)/60),source:'Garmin',actuals:''}))
   const m=history.manual.map(a=>({id:'m-'+a.id,date:a.session_date,
    name:a.kind==='strength'?(a.exercise_ids?.some(isKettlebellCompletionExercise)?'Kettlebell':a.note?.startsWith('Stabi ·')?'Stabi':'Stabi & Mobility'):a.kind==='mobility'?'Mobility':'Rudern',
    kind:a.kind,minutes:a.duration_minutes,source:a.recording_source==='movement_player'?'Player':'Manuell',
