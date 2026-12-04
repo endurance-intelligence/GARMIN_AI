@@ -30,7 +30,7 @@ async function week(db:DB,userId:string,start:string){
  const [activities,health,manual]=await Promise.all([
   rows(db.from('garmin_activities').select(activityFields+',feeling_raw').gte('start_time_local',start).lt('start_time_local',end).order('start_time_local',{ascending:true}).limit(250),'week activities',250),
   rows(db.from('garmin_daily_metrics').select(metricFields).gte('metric_date',start).lt('metric_date',end).order('metric_date',{ascending:true}).limit(7),'week health'),
-  rows(db.from('garmin_cross_training_sessions').select('id,session_date,kind,duration_minutes,rowing_distance_m,rpe,exercise_ids').eq('user_id',userId).gte('session_date',start).lt('session_date',end).order('session_date',{ascending:true}).limit(80),'manual training',80)
+  rows(db.from('garmin_cross_training_sessions').select('id,session_date,kind,duration_minutes,rowing_distance_m,rpe,exercise_ids,exercise_performance,recording_source,garmin_activity_id').eq('user_id',userId).gte('session_date',start).lt('session_date',end).order('session_date',{ascending:true}).limit(80),'manual training',80)
  ])
  return {timezone:'Europe/Berlin',start,endExclusive:end,activities,health,manual,summary:{isDerivedFromActualActivities:true,proprietaryTrainingLoadScore:false},ownerOnly:true}
 }

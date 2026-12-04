@@ -14,13 +14,14 @@ import {reconcileActualRows,sportGroup} from '../lib/trainingHistory.mjs'
 import {trainingFocusLabel,plannedTrainingFocus} from '../lib/trainingFocusLabel'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
 import {complementarySessionLoad} from '../lib/goalTrainingFocus.mjs'
+import {completionPerformanceSummary} from '../lib/movementCompletion.mjs'
 
 export type CalendarActivity={activity_id:string;activity_name:string|null;start_time_local:string;
  sport_type:string;distance_m:number|null;duration_s:number|null;
  average_heart_rate:number|null;rpe_raw:number|null}
 type Daily={metric_date:string;hrv_ms:number|null;resting_heart_rate:number|null;
  sleep_seconds:number|null;stress_avg:number|null;body_battery_max:number|null}
-type Manual={id:string;session_date:string;kind:string;duration_minutes:number;rowing_distance_m:number|null;rpe:number|null;exercise_ids?:string[]}
+type Manual={id:string;session_date:string;kind:string;duration_minutes:number;rowing_distance_m:number|null;rpe:number|null;exercise_ids?:string[];exercise_performance?:Array<{exerciseId:string;weightKg:number;reps:number|null;seconds:number|null}>;recording_source?:string;garmin_activity_id?:string|null}
 type WeekResponse={start:string;endExclusive:string;activities:CalendarActivity[];health:Daily[];manual:Manual[]}
 type Opportunity={code:string;weekday:number;start_time:string;title:string;location_label:string;location_lat:number;location_lon:number;enabled?:boolean}
 type Choice={option_code:string;training_date:string;choice:string}
@@ -136,6 +137,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,co
        <div className="hwb-day-cards">
         {acts.map(activity=>{
          const type=sportKind(activity.sport_type)
+         const matchedPlayer=actualRows.matchedManual.get(String(activity.activity_id))
          const km=type==='run'&&Number(activity.distance_m)>0?
           fmt(Number(activity.distance_m)/1000,1)+' km':''
          const time=minutes(activity.duration_s)
@@ -147,14 +149,16 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,co
            {typeof activity.average_heart_rate==='number'&&
             <small>Ø HF {Math.round(activity.average_heart_rate)} bpm</small>}
            {normalizeGarminRpe(activity.rpe_raw)!==null&&<small>RPE {normalizeGarminRpe(activity.rpe_raw)}/10</small>}
+           {matchedPlayer?.recording_source==='movement_player'&&<small>Player-Ist: RPE {matchedPlayer.rpe}/10{completionPerformanceSummary(matchedPlayer.exercise_performance)?' · '+completionPerformanceSummary(matchedPlayer.exercise_performance):''}</small>}
           </button>
         })}
         {manual.map(m=>{const load=complementarySessionLoad({kind:m.kind,minutes:m.duration_minutes,rpe:m.rpe,exerciseIds:m.exercise_ids});return <button type="button" className="hwb-card is-manual"
          onClick={()=>onSelect(day)} key={'m-'+m.id}>
-          <span className="hwb-card-label">● ERFASST / {load.intensity==='high'?'INTENSIV':load.intensity==='moderate'?'MODERAT':load.intensity==='light'?'LEICHT':'ERGÄNZEND'}</span>
+          <span className="hwb-card-label">● {m.recording_source==='movement_player'?'PLAYER':'ERFASST'} / {load.intensity==='high'?'INTENSIV':load.intensity==='moderate'?'MODERAT':load.intensity==='light'?'LEICHT':'ERGÄNZEND'}</span>
           <strong>{load.label}</strong>
           <span>{m.duration_minutes} Minuten</span>
           <small>{load.rpe===null?load.intensity==='recovery'?'Regenerativ · keine Belastung erfunden':'RPE nicht erfasst · Belastung nicht erfunden':'RPE '+load.rpe+'/10 · '+(load.intensity==='high'?'intensiv':load.intensity==='moderate'?'moderat':load.intensity==='light'?'leicht':'regenerativ')}</small>
+          {completionPerformanceSummary(m.exercise_performance)&&<small>Ist: {completionPerformanceSummary(m.exercise_performance)}</small>}
          </button>})}
         {local.map(plan=><button type="button" className="hwb-card is-planned"
           key={'p-'+plan.id} onClick={()=>onSelect(day)}>
