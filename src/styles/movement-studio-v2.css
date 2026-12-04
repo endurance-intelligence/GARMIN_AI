@@ -53,3 +53,23 @@
 .ms-focus-option:disabled{opacity:.7;cursor:default}
 @media(max-width:850px){.ms-focus-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:380px){.ms-focus-option{padding:12px 8px;gap:7px;flex-direction:column}.ms-focus-option small{font-size:10px}}
+
+/* P12.3: explicit session configuration, still inside the existing studio. */
+.ms-config-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.ms-config-card{display:grid;align-content:start;gap:8px;min-width:0;padding:13px;border:1px solid rgba(161,174,225,.18);border-radius:13px;background:#111d31}
+.ms-config-card>span{font-size:9px;letter-spacing:.12em;color:#b5a7fa;font-weight:800}
+.ms-config-card>strong{font-size:13px;color:#f1f3ff}
+.ms-config-card>small{font-size:10px;line-height:1.45;color:#aabbd4}
+.ms-duration-options{display:flex;flex-wrap:wrap;gap:6px}
+.ms-duration-options button{min-height:40px;padding:8px 11px;border:1px solid rgba(155,172,226,.24);border-radius:10px;background:#1a2841;color:#bdcbe2;font-size:11px;font-weight:780;cursor:pointer}
+.ms-duration-options button.is-selected{border-color:#aaa1ff;background:#41406f;color:white;box-shadow:inset 0 0 0 1px rgba(190,181,255,.35)}
+.ms-duration-options button:disabled{opacity:.42;cursor:not-allowed}
+.ms-duration-options button:focus-visible{outline:2px solid #d5caff;outline-offset:3px}
+.ms-equipment-state.is-ready{border-color:rgba(120,210,171,.32);background:rgba(40,91,75,.18)}
+.ms-equipment-state.is-ready>span{color:#96e2bf}.ms-equipment-state.is-blocked{border-color:rgba(238,178,104,.28);background:rgba(104,72,35,.14)}
+.ms-equipment-state.is-blocked>span{color:#efc287}
+.ms-load-note{display:grid;gap:4px;padding:11px 13px;margin:0 0 13px;border-radius:11px;border:1px solid rgba(126,207,173,.22);background:rgba(60,128,100,.10)}
+.ms-load-note strong{font-size:11px;color:#b7efd4}.ms-load-note span{font-size:10px;line-height:1.5;color:#aabbd4}
+.ms-player-load{color:#c6bcff!important;font-weight:720}
+@media(max-width:900px){.ms-config-grid{grid-template-columns:1fr 1fr}.ms-equipment-state{grid-column:1/-1}}
+@media(max-width:560px){.ms-config-grid{grid-template-columns:1fr}.ms-equipment-state{grid-column:auto}.ms-duration-options button{flex:1 1 92px}}
