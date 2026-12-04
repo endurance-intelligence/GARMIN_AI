@@ -47,3 +47,10 @@
 - Der Produktionsbuild akzeptiert ausschließlich den festgelegten Supabase-Projektendpunkt und das moderne Publishable-Key-Format. Keine Service-Role-, Secret- oder Legacy-JWT-Schlüssel in der App.
 - Die CI prüft die produktiven Edge-Reader mit anonymen und ungültigen Sessions sowie verweigerte direkte REST-Reads geschützter Tabellen. Ausschließlich GET, begrenzte Anfragen, keine privaten Antworten oder Zugangsdaten im Log. Erfolgreiche Datenantworten ohne Autorisierung und ungeklärte HTTP-Fehler blockieren die Veröffentlichung.
 - Login per Magic Link/OTP; keine neue Benutzerregistrierung über die Anwendung. Passwort- oder Auth-Konfiguration nur über unterstützte Admin-Schnittstellen ändern und echten Magic-Link-Zugang vor einer Änderung verifizieren.
+
+## Verbindliche Paketversion · 04.12.2026
+
+- Produktgeneration 2, Agenda als Release-Nummer: `v2.<Arbeitspaket>.<Teilpaket>`, z. B. Paket 12.5 = `v2.12.5`, 12.6 = `v2.12.6`, 13.1 = `v2.13.1`.
+- `package.json` ist die kanonische Quelle; `package-lock.json` muss in `version` und `packages[""].version` exakt übereinstimmen. Version beim abschließenden Teilpaket-Release im selben PR setzen, keine Abhängigkeitsänderungen zur bloßen Versionsanpassung. Zwischen-PRs und Hotfixes innerhalb des gleichen Pakets behalten die Paketversion; der eingebettete exakte Build-SHA unterscheidet sie. Keine manuelle UI-Versionskonstante.
+- Primary und Secondary aus demselben geprüften Commit bauen. Vor Merge vollständige CI und die sichtbare Version/Build-ID in beiden Artefakten prüfen; nach Merge erst nach erfolgreichem Production-Workflow/Pages die neue Version in #262 und betroffenen Issues als veröffentlicht dokumentieren. Praktische Abnahme separat ausweisen. Keine Versionsanhebung für bloß geplante oder nicht abgeschlossene Teilpakete.
+- Der bestehende manuelle Releasepfad gilt für PRs mit Paketmetadaten; die dateibeschränkte Event-Gate-Policy wird dadurch nicht erweitert oder umgangen.
