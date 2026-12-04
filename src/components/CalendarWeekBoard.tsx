@@ -10,10 +10,11 @@ import type {CoachDay} from '../lib/coachSevenDay.mjs'
 import type {QuickCoachAction,QuickDecisionChoice} from '../lib/calendarQuickAccept.mjs'
 import {TrainingQualityMark} from './TrainingQualityMark'
 import {savedQualityIntent} from '../lib/trainingIntent.mjs'
-import {reconcileActualRows,sportGroup} from '../lib/trainingHistory.mjs'
+import {reconcileActualRows} from '../lib/trainingHistory.mjs'
 import {trainingFocusLabel,plannedTrainingFocus} from '../lib/trainingFocusLabel'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
 import {complementarySessionLoad} from '../lib/goalTrainingFocus.mjs'
+import {isRecordedRestDay} from '../lib/calendarMonth.mjs'
 import {completionPerformanceSummary} from '../lib/movementCompletion.mjs'
 
 export type CalendarActivity={activity_id:string;activity_name:string|null;start_time_local:string;
@@ -27,7 +28,7 @@ type Opportunity={code:string;weekday:number;start_time:string;title:string;loca
 type Choice={option_code:string;training_date:string;choice:string}
 export type BoardPlan={id:string;training_date:string;title:string;state:string;session_type:string;archive_snapshot?:unknown}
 type Props={active:boolean;start:string;selected:string;today:string;
- onSelect:(day:string)=>void;plans:BoardPlan[];coachDays?:CoachDay[];refreshKey?:number;quickAction?:(date:string)=>QuickCoachAction;quickDecision?:(date:string)=>boolean;onQuickAccept?:(day:CoachDay,choice:QuickDecisionChoice)=>void;quickBusy?:boolean;onActivities?:(value:{start:string;activities:CalendarActivity[]}|null)=>void}
+ onSelect:(day:string)=>void;plans:BoardPlan[];planHistoryFrom?:string|null;coachDays?:CoachDay[];refreshKey?:number;quickAction?:(date:string)=>QuickCoachAction;quickDecision?:(date:string)=>boolean;onQuickAccept?:(day:CoachDay,choice:QuickDecisionChoice)=>void;quickBusy?:boolean;onActivities?:(value:{start:string;activities:CalendarActivity[];manualDates:string[]}|null)=>void}
 const plusDay=(date:string,n:number)=>
  new Date(Date.parse(date+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
 function weekNumber(date:string){
@@ -53,7 +54,7 @@ async function read(endpoint:string){
  if(!response.ok)throw Error('Kalenderdaten derzeit nicht erreichbar ('+response.status+')')
  return await response.json() as Record<string,unknown>
 }
-export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,coachDays=[],refreshKey=0,quickAction,quickDecision,onQuickAccept,quickBusy=false,onActivities}:Props){
+export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,planHistoryFrom=null,coachDays=[],refreshKey=0,quickAction,quickDecision,onQuickAccept,quickBusy=false,onActivities}:Props){
  const [data,setData]=useState<WeekResponse|null>(null)
  const [options,setOptions]=useState<Opportunity[]>([])
  const [choices,setChoices]=useState<Choice[]>([])
@@ -80,17 +81,9 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,co
  },[active,start,refreshKey])
  // Never show another week's activity totals during loading.
  const visibleData=data?.start===start?data:null
- useEffect(()=>{onActivities?.(visibleData?{start:visibleData.start,activities:visibleData.activities}:null)},[visibleData,onActivities])
+ useEffect(()=>{onActivities?.(visibleData?{start:visibleData.start,activities:visibleData.activities,manualDates:(visibleData.manual||[]).map(m=>m.session_date)}:null)},[visibleData,onActivities])
  const days=useMemo(()=>Array.from({length:7},(_,i)=>plusDay(start,i)),[start])
  const actualRows=useMemo(()=>reconcileActualRows(visibleData?.activities||[],visibleData?.manual||[],today),[visibleData,today])
- const stats=useMemo(()=>{
-  const activeRows=actualRows.activities.filter(a=>minutes(a.duration_s)>0)
-  const duration=activeRows.reduce((a,b)=>a+minutes(b.duration_s),0)
-   +actualRows.manual.reduce((a,b)=>a+(b.duration_minutes||0),0)
-  const runningDistance=activeRows.filter(a=>sportGroup(a.sport_type)==='running')
-   .reduce((a,b)=>a+(Number(b.distance_m)||0),0)/1000
-  return {duration,runningDistance,count:actualRows.activities.length+actualRows.manual.length}
- },[actualRows])
  const shortDay=(day:string)=>new Intl.DateTimeFormat('de-DE',{weekday:'short',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'))
  const dayLabel=(day:string)=>day.slice(8,10)+'.'+day.slice(5,7)+'.'
  const calendarDays=days.map((day,index)=>{
@@ -114,16 +107,6 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,co
    <span className="hwb-period">KW {weekNumber(start)} · {dayLabel(start)} – {dayLabel(days[6])}</span>
   </div>
   <div className="hwb-layout">
-   <aside className="hwb-summary" aria-label="Wochenbilanz">
-    <span className="hwb-eyebrow">KW {weekNumber(start)} / BILANZ</span>
-    <div className="hwb-summary-metrics">
-     <div><span>Trainingszeit</span><b>{loading?'Lade …':!visibleData?'–':fmt(Math.floor(stats.duration/60))+'h '+String(stats.duration%60).padStart(2,'0')+'m'}</b></div>
-     <div><span>Laufen</span><b>{visibleData?fmt(stats.runningDistance,1)+' km':'–'}</b></div>
-     <div><span>Einheiten</span><b>{visibleData?stats.count:'–'}</b></div>
-     <div><span>Datenlage</span><b>{visibleData?'Garmin':loading?'Lädt …':'Nicht verfügbar'}</b></div>
-    </div>
-    <small>Erfasste Aktivitäten inkl. Ergänzungstraining. Keine künstlichen Belastungs-/Fitness-Scores.</small>
-   </aside>
    <div className="hwb-scroll" role="region" aria-label="Sieben Wochentage" tabIndex={0}>
     <div className="hwb-days">
      {calendarDays.map(({day,acts,manual,local,slot,coach,groupAdvice,dayIntent,rhythm})=>
@@ -198,7 +181,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,co
          </button>
         })}
         {!acts.length&&!manual.length&&!local.length&&!slot.length&&!coach&&!rhythm.length&&
-         <span className="hwb-empty">{loading?"Lade …":!visibleData?"Daten fehlen":"Noch nichts eingetragen"}</span>}
+         <span className="hwb-empty">{loading?"Lade …":!visibleData?"Daten fehlen":isRecordedRestDay(day,today,true,planHistoryFrom,0,0)?"Erholung / Regeneration":day<today?"Planungsdaten nicht vollständig":"Noch nichts eingetragen"}</span>}
        </div>
       </section>
      )}

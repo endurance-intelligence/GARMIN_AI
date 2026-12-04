@@ -1,6 +1,6 @@
 import {monthBounds,collectActual,sportGroup} from './trainingHistory.mjs'
 const shift=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
-export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],coachDays=[],options=[],choices=[],actualAvailable=false}={}){
+export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],coachDays=[],options=[],choices=[],actualAvailable=false,planHistoryFrom=null}={}){
  const b=monthBounds(month)
  if(!b)return []
  const actual=actualAvailable?collectActual(activities,manual,today):[]
@@ -12,7 +12,7 @@ export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],
   const coach=coachDays.find(d=>d.date===date&&(d.kind==='race'||d.selectedGroup||d.approvable&&!d.decision))
   const groups=choices.filter(c=>c.training_date===date&&c.choice==='selected').flatMap(c=>{const option=options.find(o=>o.code===c.option_code&&o.enabled);return option?[{code:option.code,title:option.title}]:[]})
   const suggestion=coach&&date>=today&&(coach.kind==='race'||coach.selectedGroup||(!saved.length&&!done.length))?coach:null
-  return {date,groups,inMonth:date>=b.start&&date<=b.end,actual:actualAvailable?done:null,saved:saved.map(p=>({id:p.id,title:p.title,kind:sportGroup(p.sport,p.title),state:p.state})),suggestion}
+  return {date,groups,rest:!groups.length&&isRecordedRestDay(date,today,actualAvailable,planHistoryFrom,done.length,saved.length),inMonth:date>=b.start&&date<=b.end,actual:actualAvailable?done:null,saved:saved.map(p=>({id:p.id,title:p.title,kind:sportGroup(p.sport,p.title),state:p.state})),suggestion}
  })
 }
 export function shiftCalendarMonth(month,delta){
@@ -26,4 +26,9 @@ export function calendarWeekOffset(day,today){
  if(!Number.isFinite(a)||!Number.isFinite(b)||new Date(a).toISOString().slice(0,10)!==day||new Date(b).toISOString().slice(0,10)!==today)return null
  const mon=n=>n-((new Date(n).getUTCDay()+6)%7)*86400000
  return Math.round((mon(a)-mon(b))/(7*86400000))
+}
+
+/** Empty is not evidence of rest until both data sources cover the past day. */
+export function isRecordedRestDay(date,today,actualAvailable,planHistoryFrom,actualCount,savedCount){
+ return !!actualAvailable&&typeof planHistoryFrom==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(planHistoryFrom)&&date>=planHistoryFrom&&date<today&&actualCount===0&&savedCount===0
 }

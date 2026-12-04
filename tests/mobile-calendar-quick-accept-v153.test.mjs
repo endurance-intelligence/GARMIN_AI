@@ -27,8 +27,8 @@ test('quick actions are real owner-confirmed writes; rest does not create a work
  assert.match(p,/plan&&plan.state==='draft'/)
  assert.match(p,/An Intervals.icu senden/)
  assert.doesNotMatch(p,/hc-week-planner|hc-source-details/)
- assert.match(p,/Analyse des ausgewählten Tages/)
- assert.match(p,/Trainingsbibliothek <small>Training auswählen/)
+ assert.doesNotMatch(p,/Analyse des ausgewählten Tages/)
+ assert.match(p,/Workout planen<\/button>/)
 })
 
 test('three decision controls remain visible for already accepted/declined days and can reopen',()=>{

@@ -44,10 +44,11 @@ test('actual, planned and optional activities remain distinct',()=>{
  assert.match(board,/WUNSCHTAG · PAUSIERT/)
  assert.match(board,/completedWeeklyOption/)
 })
-test('no invented TSS, readiness or score appears in calendar week summary',()=>{
+test('weekly statistics belong in Analyse, not in the calendar',()=>{
  assert.doesNotMatch(board,/fitnessScore|acuteTrainingLoad|trainingStressScore|readinessScore|fakeScore/)
- assert.match(board,/Wochenbilanz|Wochen-RHYTHMUS|BILANZ/i)
- assert.match(board,/Trainingszeit/)
- assert.match(board,/runningDistance/)
- assert.match(board,/Keine künstlichen Belastungs-/)
+ assert.doesNotMatch(board,/className="hwb-summary"/)
+ const history=file('src/components/TrainingHistory.tsx')
+ assert.match(history,/TRAININGSZEIT/)
+ assert.match(history,/w\.actual\.minutes/)
+ assert.match(history,/w\.actual\.total/)
 })

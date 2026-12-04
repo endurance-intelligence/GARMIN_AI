@@ -13,6 +13,7 @@ import {CoachNextImpactCard} from './CoachNextImpactCard'
 import {CoachAdaptiveVolumeCard} from './CoachAdaptiveVolumeCard'
 import {CoachFourWeekCard} from './CoachFourWeekCard'
 import {CoachMemoryCard} from './CoachMemoryCard'
+import {WeeklyTrainingCard} from './WeeklyTrainingCard'
 import {WeeklyPlanActualCard} from './WeeklyPlanActualCard'
 import {buildSevenDayCoach,coachAddDays,coachMonday} from '../lib/coachSevenDay.mjs'
 import {CoachLongTermCard} from './CoachLongTermCard'
@@ -50,6 +51,7 @@ export function TrainingDevelopment({active,onGoals,onRacePrep,onOpenSession,onO
    {!garminSupabase&&<p className="lsa-note">Garmin-Verbindung nicht konfiguriert.</p>}
    {garminSupabase&&!loading&&<button type="button" className="secondary" onClick={()=>setRefresh(n=>n+1)}>Entwicklung aktualisieren</button>}
    {snapshot&&!loading&&!error&&<>
+    <WeeklyTrainingCard budget={plan?.weeklyBudgets?.find(w=>w.current)}/>
     <GoalProgressCard today={today} snapshot={snapshot} onRacePrep={onRacePrep}/>
     <CoachProgressPulse today={today} snapshot={snapshot}
      onOpenLongTerm={()=>window.dispatchEvent(new Event('garmin-ai-open-long-term-progress'))} onGoals={onGoals}/>
