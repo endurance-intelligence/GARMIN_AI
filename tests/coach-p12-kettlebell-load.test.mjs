@@ -83,6 +83,7 @@ test('P12.4 owner-only readers carry exercise IDs into Coach and Calendar withou
  assert.match(week,/if\(req\.method!=='GET'\).*Read only/)
  assert.match(calendar,/complementarySessionLoad/)
  assert.match(calendar,/RPE nicht erfasst · Belastung nicht erfunden/)
+ assert.match(read('src/styles/calendar-week-board.css'),/\.hwb-card\.is-manual>small\{display:block/)
  assert.match(coach,/MUSKULÄRE VORBELASTUNG/)
  assert.match(coachPage,/co-load-context/)
  assert.match(coachPage,/MUSKULÄRE VORBELASTUNG/)
