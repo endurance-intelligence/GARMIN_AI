@@ -74,7 +74,7 @@ async function visual(page,name){
   }
  }finally{if(initial)await page.setViewportSize(initial)}
 }
-async function context(mode,width,height,flow=null,deviceScaleFactor=1){
+async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipmentFixture=undefined){
  const ctx=await browser.newContext({viewport:{width,height},deviceScaleFactor,serviceWorkers:'block'})
  // No authenticated network request ever leaves this browser: all non-local
  // traffic is intercepted, including Garmin, Supabase, weather and Intervals.
@@ -92,6 +92,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1){
   const send=(status,body)=>route.fulfill({status,headers,body:JSON.stringify(body)})
   if(u.pathname==='/functions/v1/garmin-app-access')return send(mode==='owner'||mode==='onboarding'?200:403,{authorized:mode==='owner'||mode==='onboarding'})
   if(u.pathname==='/auth/v1/user'&&req.method()==='GET')return send(200,user)
+  if(equipmentFixture!==undefined&&u.pathname==='/functions/v1/garmin-equipment-profile'&&req.method()==='GET')return send(200,{profile:equipmentFixture})
   if(mode==='onboarding'&&u.pathname==='/functions/v1/garmin-athlete-profile'){
    if(req.method()==='GET')return send(200,{profile:null,garminKeyConfigured:false})
    const b=req.postDataJSON()
@@ -398,6 +399,34 @@ try{
   }
   assert.deepEqual(errors,[],'no uncaught browser errors at '+width)
   await ctx.close()
+ }
+
+ // P12.3 positive equipment path: no production request leaves this isolated browser.
+ {
+  const equipmentFixture={available:['bodyweight','kettlebell'],treadmillMaxInclinePct:null,kettlebellWeightsKg:[8,12],kettlebellCount:1,kettlebellExperience:'beginner',kettlebellSwingConfirmed:true}
+  const smart=await context('owner',390,844,null,1,equipmentFixture)
+  const page=smart.page
+  await page.locator('.footmobile').getByRole('button',{name:'Bibliothek',exact:true}).click()
+  await page.getByRole('button',{name:'Stabi & Mobility',exact:true}).click()
+  const focusGrid=page.getByRole('group',{name:'Trainingsschwerpunkt auswählen'})
+  await focusGrid.getByRole('button',{name:/Kettlebell/}).click()
+  await page.getByRole('button',{name:'15 Min.',exact:true}).click()
+  await page.getByRole('button',{name:'15-Minuten-Einheit starten',exact:true}).waitFor()
+  assert.match(await page.locator('.ms-load-note').innerText(),/8 \/ 12 kg/)
+  assert.equal(await page.locator('.ms-plan-preview').getByRole('button',{name:/Kettlebell Swing/}).count(),0,'beginner profile never receives Swing automatically')
+  await focusGrid.getByRole('button',{name:/Kombiniert/}).click()
+  assert.equal(await page.getByRole('button',{name:'Ohne Kettlebell',exact:true}).getAttribute('aria-pressed'),'true')
+  const withKb=page.getByRole('button',{name:'Mit Kettlebell',exact:true})
+  assert.equal(await withKb.isEnabled(),true)
+  await withKb.click()
+  assert.equal(await withKb.getAttribute('aria-pressed'),'true')
+  await page.locator('.ms-load-note').waitFor()
+  await page.getByRole('button',{name:'45 Min.',exact:true}).click()
+  await page.getByRole('button',{name:'45-Minuten-Einheit starten',exact:true}).waitFor()
+  if(visualDir)await visual(page,'p123-smart-movement')
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P12.3 smart planner fits mobile')
+  assert.deepEqual(smart.errors,[],'P12.3 smart planner has no browser errors')
+  await smart.ctx.close()
  }
 
 // Full browser path against isolated, stateful transport fixtures. The actual

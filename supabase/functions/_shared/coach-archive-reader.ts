@@ -52,7 +52,7 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
   one(db.from('garmin_coach_goals').select(goalFields).eq('user_id',userId).maybeSingle(),'goal'),
   one(db.from('garmin_coach_context').select(contextFields).eq('user_id',userId).maybeSingle(),'context'),
   rows(db.from('garmin_coach_secondary_goals').select('id,race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,updated_at').eq('user_id',userId).order('race_date',{ascending:true}).limit(60),'race portfolio',60),
-  one(db.from('garmin_equipment_profile').select('available,treadmill_max_incline_pct').eq('user_id',userId).maybeSingle(),'equipment'),
+  one(db.from('garmin_equipment_profile').select('available,treadmill_max_incline_pct,kettlebell_weights_kg,kettlebell_count,kettlebell_experience,kettlebell_swing_confirmed').eq('user_id',userId).maybeSingle(),'equipment'),
   one(db.from('garmin_training_rhythm').select('rhythm').eq('user_id',userId).maybeSingle(),'rhythm'),
   rows(db.from('garmin_workout_archive').select('id,title,workout,created_at').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(101),'workout archive').then(a=>a.slice(0,100)),
   archivedWeeks(),
@@ -63,7 +63,7 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  // Never archive defaults before the user's legacy settings have been migrated.
  const trainingRhythm=normalizeRhythm(rhythm?.rhythm)
  if(!trainingRhythm)throw Error('Central training rhythm not initialized')
- const equipmentProfile=equipment?normalizeEquipmentProfile({available:equipment.available,treadmillMaxInclinePct:equipment.treadmill_max_incline_pct}):null
+ const equipmentProfile=equipment?normalizeEquipmentProfile({available:equipment.available,treadmillMaxInclinePct:equipment.treadmill_max_incline_pct,kettlebellWeightsKg:equipment.kettlebell_weights_kg,kettlebellCount:equipment.kettlebell_count,kettlebellExperience:equipment.kettlebell_experience,kettlebellSwingConfirmed:equipment.kettlebell_swing_confirmed}):null
  if(equipment&&!equipmentProfile)throw Error('Invalid equipment')
  const athleteProfile=athleteRow?planningAthleteProfile(athleteRow.profile):null
  if(athleteRow&&!athleteProfile)throw Error('Invalid athlete planning profile')

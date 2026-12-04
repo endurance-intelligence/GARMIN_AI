@@ -1,4 +1,4 @@
-import {EI_EXERCISES} from './eiExercises.ts'
+import {EI_EXERCISES,KETTLEBELL_EXERCISES} from './eiExercises.ts'
 
 /** A balanced, reproducible 30-minute circuit – varied, never a random grab-bag.
  * No fictitious workout readiness score. Day and rotation index only pick
@@ -166,4 +166,175 @@ export function buildFocusedMovementPlan(day:string,rotation:number,focus:Moveme
  })
  return {steps,minutes:original.minutes,exerciseIds:[...new Set(steps.map(s=>s.exerciseId))],
   strengthIds,mobilityIds:[...new Set(steps.filter(s=>s.part!=='strength').map(s=>s.exerciseId))]}
+}
+
+
+/** P12.3 smart planner. The legacy 30-minute builders above remain intact for
+ * backwards compatibility; the Studio uses this explicit configuration path.
+ * One plan slot is one minute, so all supported durations are exact.
+ */
+export const MOVEMENT_DURATIONS=[15,20,30,45] as const
+export type MovementDuration=typeof MOVEMENT_DURATIONS[number]
+export type MovementKettlebellExperience='beginner'|'familiar'|'experienced'
+export type MovementEquipment={
+ kettlebellWeightsKg:number[];
+ kettlebellCount:number;
+ kettlebellExperience:MovementKettlebellExperience|null;
+ kettlebellSwingConfirmed:boolean
+}
+export type SmartMovementConfig={
+ day:string;
+ rotation:number;
+ focus:MovementFocus;
+ durationMinutes:MovementDuration;
+ includeKettlebell:boolean;
+ equipment?:MovementEquipment|null;
+ recentExerciseIds?:readonly string[]
+}
+export type SmartMovementPlan=MovementPlan&{
+ focus:MovementFocus;
+ includeKettlebell:boolean;
+ warmupMinutes:number;
+ strengthMinutes:number;
+ cooldownMinutes:number;
+ kettlebellWeightsKg:number[];
+ kettlebellExperience:MovementKettlebellExperience|null;
+ recentExerciseIds:string[]
+}
+const smartLayouts:Record<MovementDuration,{warm:number;strength:number;cool:number}>={
+ 15:{warm:2,strength:12,cool:1},
+ 20:{warm:3,strength:15,cool:2},
+ 30:{warm:4,strength:24,cool:2},
+ 45:{warm:5,strength:36,cool:4}
+}
+const kettlebellPools=[
+ {pattern:'squat',ids:['goblet-squat']},
+ {pattern:'hinge',ids:['kettlebell-deadlift','single-leg-romanian-deadlift','kettlebell-swing']},
+ {pattern:'single-leg',ids:['kettlebell-reverse-lunge','kettlebell-split-squat','single-leg-romanian-deadlift']},
+ {pattern:'pull',ids:['kettlebell-single-arm-row']},
+ {pattern:'push',ids:['half-kneeling-press']},
+ {pattern:'core',ids:['suitcase-carry','kettlebell-around-the-world']},
+ {pattern:'shoulder',ids:['kettlebell-halo']},
+ {pattern:'carry',ids:['suitcase-carry']}
+] as const
+const kettlebellIdSet=new Set(KETTLEBELL_EXERCISES.map(x=>x.id))
+function validSmartDuration(value:number):value is MovementDuration{
+ return MOVEMENT_DURATIONS.includes(value as MovementDuration)
+}
+function smartChoose(pool:readonly string[],seed:number,index:number,recent:Set<string>){
+ const start=((seed+index)%pool.length+pool.length)%pool.length
+ for(let offset=0;offset<pool.length;offset++){
+  const id=pool[(start+offset)%pool.length]
+  if(!recent.has(id))return id
+ }
+ return pool[start]
+}
+function smartMobilitySteps(day:string,rotation:number,minutes:number){
+ const seed=dateSeed(day)+rotation
+ return Array.from({length:minutes},(_,i)=>{
+  const exerciseId=choose(mobilityPools,seed,i)
+  const last=i===minutes-1
+  return {exerciseId,part:last?'cooldown' as const:'warmup' as const,round:0,
+   workSeconds:last?60:55,restSeconds:last?0:5,pattern:'mobility',sideSwitch:unilateralIds.has(exerciseId)}
+ })
+}
+function eligibleKettlebellIds(equipment:MovementEquipment){
+ const experience=equipment.kettlebellExperience
+ return new Set(KETTLEBELL_EXERCISES.filter(exercise=>{
+  if(exercise.id==='kettlebell-swing')return experience!=='beginner'&&equipment.kettlebellSwingConfirmed
+  if(exercise.id==='single-leg-romanian-deadlift')return experience!=='beginner'
+  return true
+ }).map(x=>x.id))
+}
+function confirmedKettlebellEquipment(equipment:MovementEquipment|null|undefined){
+ return !!equipment&&equipment.kettlebellWeightsKg.length>0&&equipment.kettlebellCount>0&&!!equipment.kettlebellExperience
+}
+function smartBodyweightStrength(seed:number,count:number,recent:Set<string>,stabiOnly:boolean){
+ const result:Array<{exerciseId:string;pattern:string}>=[]
+ for(let i=0;i<count;i++){
+  const p=stabiOnly?stabiPools[i%stabiPools.length]:MOVEMENT_PATTERNS[i%MOVEMENT_PATTERNS.length]
+  const ids=('alternatives' in p?p.alternatives:p) as readonly string[]
+  result.push({exerciseId:smartChoose(ids,seed,i,recent),pattern:stabiOnly?'stability':('id' in p?p.id:'stability')})
+ }
+ return result
+}
+function smartKettlebellStrength(seed:number,count:number,recent:Set<string>,equipment:MovementEquipment){
+ const eligible=eligibleKettlebellIds(equipment)
+ const allSafe=kettlebellPools.flatMap(x=>x.ids).filter(id=>eligible.has(id))
+ const result:Array<{exerciseId:string;pattern:string}>=[]
+ for(let i=0;i<count;i++){
+  const p=kettlebellPools[i%kettlebellPools.length]
+  const pool=p.ids.filter(id=>eligible.has(id))
+  const safe=pool.length?pool:allSafe
+  if(!safe.length)throw Error('Keine geeignete Kettlebell-Übung verfügbar')
+  result.push({exerciseId:smartChoose(safe,seed,i,recent),pattern:p.pattern})
+ }
+ return result
+}
+function verifySmartPlan(plan:MovementPlan,expectedMinutes:number){
+ const seconds=plan.steps.reduce((sum,step)=>sum+step.workSeconds+step.restSeconds,0)
+ if(seconds!==expectedMinutes*60)throw Error('Ungültige Trainingsdauer')
+ for(const step of plan.steps){
+  const actual=movementFirstSideSeconds(step)+
+   (step.sideSwitch?MOVEMENT_PREP_SECONDS+movementSecondSideSeconds(step):0)+
+   movementRestSeconds(step)
+  if(actual!==step.workSeconds+step.restSeconds)throw Error('Ungültige Seitenwechselzeit')
+ }
+}
+/** Build a safe, deterministic session from confirmed per-session choices.
+ * The include-Kettlebell choice never mutates the equipment profile. A loaded
+ * exercise can only appear when the profile explicitly confirms current gear.
+ */
+export function buildSmartMovementPlan(config:SmartMovementConfig):SmartMovementPlan|null{
+ if(!Number.isInteger(config.rotation)||config.rotation<0||config.rotation>9999)throw Error('Ungültige Trainingsvariation')
+ if(!validSmartDuration(config.durationMinutes))throw Error('Ungültige Trainingsdauer')
+ const seed=dateSeed(config.day)+config.rotation
+ const recent=new Set((config.recentExerciseIds||[]).filter(id=>EI_EXERCISES.some(x=>x.id===id)))
+ const needsKettlebell=config.focus==='kettlebell'||(config.focus==='combined'&&config.includeKettlebell)
+ if(needsKettlebell&&!confirmedKettlebellEquipment(config.equipment))return null
+ const equipment=config.equipment||null
+ if(config.focus==='mobility'){
+  const steps=smartMobilitySteps(config.day,config.rotation,config.durationMinutes)
+  const plan:SmartMovementPlan={steps,exerciseIds:[...new Set(steps.map(x=>x.exerciseId))],minutes:config.durationMinutes,
+   strengthIds:[],mobilityIds:[...new Set(steps.map(x=>x.exerciseId))],focus:config.focus,includeKettlebell:false,
+   warmupMinutes:config.durationMinutes-1,strengthMinutes:0,cooldownMinutes:1,kettlebellWeightsKg:[],
+   kettlebellExperience:null,recentExerciseIds:[...recent]}
+  verifySmartPlan(plan,config.durationMinutes);return plan
+ }
+ const layout=smartLayouts[config.durationMinutes]
+ const uniqueStrength=layout.strength/3
+ let selected:Array<{exerciseId:string;pattern:string}>
+ if(config.focus==='kettlebell'){
+  selected=smartKettlebellStrength(seed,uniqueStrength,recent,equipment!)
+ }else if(config.focus==='stabi'){
+  selected=smartBodyweightStrength(seed,uniqueStrength,recent,true)
+ }else if(config.includeKettlebell){
+  const body=smartBodyweightStrength(seed,Math.ceil(uniqueStrength/2),recent,false)
+  const bells=smartKettlebellStrength(seed+3,Math.floor(uniqueStrength/2),recent,equipment!)
+  selected=Array.from({length:uniqueStrength},(_,i)=>i%2===0?body[Math.floor(i/2)]:bells[Math.floor(i/2)])
+ }else{
+  selected=smartBodyweightStrength(seed,uniqueStrength,recent,false)
+ }
+ const warm=Array.from({length:layout.warm},(_,i)=>smartChoose(warmPool,seed,i,recent))
+ const cooldown=Array.from({length:layout.cool},(_,i)=>smartChoose(coolPool,seed+1,i,recent))
+ const steps:MovementStep[]=[
+  ...warm.map(exerciseId=>({exerciseId,part:'warmup' as const,round:0,workSeconds:55,restSeconds:5,pattern:'mobility',sideSwitch:unilateralIds.has(exerciseId)})),
+  ...Array.from({length:3},(_,round)=>selected.map(item=>({exerciseId:item.exerciseId,part:'strength' as const,round:round+1,
+   workSeconds:40,restSeconds:20,pattern:item.pattern,sideSwitch:unilateralIds.has(item.exerciseId)}))).flat(),
+  ...cooldown.map((exerciseId,i)=>({exerciseId,part:'cooldown' as const,round:0,
+   workSeconds:i===cooldown.length-1?60:55,restSeconds:i===cooldown.length-1?0:5,pattern:'mobility',sideSwitch:unilateralIds.has(exerciseId)}))
+ ]
+ const exerciseIds=[...new Set(steps.map(x=>x.exerciseId))]
+ const plan:SmartMovementPlan={steps,exerciseIds,minutes:config.durationMinutes,
+  strengthIds:[...new Set(selected.map(x=>x.exerciseId))],
+  mobilityIds:[...new Set([...warm,...cooldown])],
+  focus:config.focus,includeKettlebell:needsKettlebell,
+  warmupMinutes:layout.warm,strengthMinutes:layout.strength,cooldownMinutes:layout.cool,
+  kettlebellWeightsKg:needsKettlebell?[...(equipment?.kettlebellWeightsKg||[])]:[],
+  kettlebellExperience:needsKettlebell?(equipment?.kettlebellExperience||null):null,
+  recentExerciseIds:[...recent]}
+ if(!needsKettlebell&&plan.exerciseIds.some(id=>kettlebellIdSet.has(id)))throw Error('Gewichtete Übung ohne Kettlebell-Freigabe')
+ if(needsKettlebell&&!plan.exerciseIds.some(id=>kettlebellIdSet.has(id)))throw Error('Kettlebell-Mix ohne Kettlebell-Übung')
+ verifySmartPlan(plan,config.durationMinutes)
+ return plan
 }
