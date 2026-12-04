@@ -5,6 +5,7 @@ import {EI_EXERCISES} from '../src/lib/eiExercises.ts'
 import {readFileSync} from 'node:fs'
 const assets=JSON.parse(readFileSync(new URL('../src/lib/exerciseComicAssets.json',import.meta.url),'utf8'))
 const byId=new Map(EI_EXERCISES.map(e=>[e.id,e]))
+const studio=readFileSync(new URL('../src/pages/StrengthPage.tsx',import.meta.url),'utf8')
 test('four distinct studio focuses, unchanged combined and safe kettlebell gate',()=>{
  assert.deepEqual(MOVEMENT_FOCUSES.map(x=>x.id),['stabi','mobility','kettlebell','combined'])
  assert.deepEqual(buildFocusedMovementPlan('2026-12-03',0,'combined'),buildMovementPlan('2026-12-03',0))
@@ -27,4 +28,15 @@ test('real distinct 30 minute plans use existing local comics and exact same pla
    assert.equal(ticks,1805);assert.equal(player.done,true)
   }
  }
+})
+
+test('studio removes redundant manual completion form and keeps library compact by default',()=>{
+ assert.match(studio,/const \[libraryOpen,setLibraryOpen\]=useState\(false\)/)
+ assert.match(studio,/aria-expanded=\{libraryOpen\}/)
+ assert.match(studio,/libraryOpen&&<div id="movement-exercise-library"/)
+ assert.match(studio,/11 Übungen · Technik/)
+ assert.match(studio,/Entdecke elf Übungen/)
+ assert.doesNotMatch(studio,/Einheit dokumentieren/)
+ assert.doesNotMatch(studio,/Absolvierte Einheit speichern/)
+ assert.doesNotMatch(studio,/saveCrossTraining/)
 })
