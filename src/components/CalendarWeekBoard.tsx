@@ -13,13 +13,14 @@ import {savedQualityIntent} from '../lib/trainingIntent.mjs'
 import {reconcileActualRows,sportGroup} from '../lib/trainingHistory.mjs'
 import {trainingFocusLabel,plannedTrainingFocus} from '../lib/trainingFocusLabel'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
+import {complementarySessionLoad} from '../lib/goalTrainingFocus.mjs'
 
 export type CalendarActivity={activity_id:string;activity_name:string|null;start_time_local:string;
  sport_type:string;distance_m:number|null;duration_s:number|null;
  average_heart_rate:number|null;rpe_raw:number|null}
 type Daily={metric_date:string;hrv_ms:number|null;resting_heart_rate:number|null;
  sleep_seconds:number|null;stress_avg:number|null;body_battery_max:number|null}
-type Manual={id:string;session_date:string;kind:string;duration_minutes:number;rowing_distance_m:number|null;rpe:number|null}
+type Manual={id:string;session_date:string;kind:string;duration_minutes:number;rowing_distance_m:number|null;rpe:number|null;exercise_ids?:string[]}
 type WeekResponse={start:string;endExclusive:string;activities:CalendarActivity[];health:Daily[];manual:Manual[]}
 type Opportunity={code:string;weekday:number;start_time:string;title:string;location_label:string;location_lat:number;location_lon:number;enabled?:boolean}
 type Choice={option_code:string;training_date:string;choice:string}
@@ -148,12 +149,13 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,co
            {normalizeGarminRpe(activity.rpe_raw)!==null&&<small>RPE {normalizeGarminRpe(activity.rpe_raw)}/10</small>}
           </button>
         })}
-        {manual.map(m=><button type="button" className="hwb-card is-manual"
+        {manual.map(m=>{const load=complementarySessionLoad({kind:m.kind,minutes:m.duration_minutes,rpe:m.rpe,exerciseIds:m.exercise_ids});return <button type="button" className="hwb-card is-manual"
          onClick={()=>onSelect(day)} key={'m-'+m.id}>
-          <span className="hwb-card-label">● ERFASST</span>
-          <strong>{m.kind==='rowing'?'Rudern':m.kind==='strength'?'Stabi & Mobility':'Mobility'}</strong>
+          <span className="hwb-card-label">● ERFASST / {load.intensity==='high'?'INTENSIV':load.intensity==='moderate'?'MODERAT':load.intensity==='light'?'LEICHT':'ERGÄNZEND'}</span>
+          <strong>{load.label}</strong>
           <span>{m.duration_minutes} Minuten</span>
-         </button>)}
+          <small>{load.rpe===null?load.intensity==='recovery'?'Regenerativ · keine Belastung erfunden':'RPE nicht erfasst · Belastung nicht erfunden':'RPE '+load.rpe+'/10 · '+(load.intensity==='high'?'intensiv':load.intensity==='moderate'?'moderat':load.intensity==='light'?'leicht':'regenerativ')}</small>
+         </button>})}
         {local.map(plan=><button type="button" className="hwb-card is-planned"
           key={'p-'+plan.id} onClick={()=>onSelect(day)}>
          <span className="hwb-card-label">◌ GARMIN_AI / {plan.state==='draft'?'ENTWURF':'GEPLANT'}</span>

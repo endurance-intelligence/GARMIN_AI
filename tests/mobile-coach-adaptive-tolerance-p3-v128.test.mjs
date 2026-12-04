@@ -58,6 +58,7 @@ test('type-specific caution blocks new volume progress and reaches the shared se
  const source=readFileSync(new URL('../src/lib/coachSevenDay.mjs',import.meta.url),'utf8')
  assert.match(source,/applyWorkoutToleranceGuidance\(volumeStep.days,fourWeekReview/)
  assert.match(source,/qualityLocked:archivedLearning.caution\|\|garminPerception.qualityCaution\|\|fourWeekReview.qualityCaution\|\|typeCaution/)
- assert.match(source,/recentRaceOffset>=-14/)
+ assert.match(source,/postRaceProtected=recentRaceStillProtects/)
+ assert.doesNotMatch(source,/recentRaceOffset!==null&&recentRaceOffset>=-14/)
  assert.match(source,/otherAdjustment:allowWeekAdjustment\|\|adapted.impact.effect==='shortened'/)
 })

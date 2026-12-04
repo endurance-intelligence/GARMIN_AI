@@ -79,11 +79,12 @@ test('Garmin remains the cross-training source of truth',()=>{
  assert.match(api,/user\.email_confirmed_at/)
  assert.match(migration,/enable row level security/)
 })
-test('Coach considers rowing but does not feature it as separate training card',()=>{
+test('Coach differentiates complementary load without inventing a separate rowing workout card',()=>{
  assert.match(coach,/loadCrossTraining\(/)
- assert.match(coach,/rowing\.length/)
- assert.match(coach,/playedRecently/)
- assert.match(coach,/ohne Laufkilometer-Umrechnung/)
+ assert.match(coach,/complementarySessionLoad/)
+ assert.match(coach,/significant/)
+ assert.match(coach,/Kettlebell, Stabi und Mobility werden getrennt berücksichtigt/)
+ assert.match(coach,/RPE wird nur verwendet, wenn es tatsächlich erfasst wurde/)
  assert.doesNotMatch(coach,/<small>Rudern · 7 Tage<\/small>/)
 })
 test('iPhone navigation still exposes movement studio',()=>{

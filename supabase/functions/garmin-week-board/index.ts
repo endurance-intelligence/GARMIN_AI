@@ -63,7 +63,7 @@ Deno.serve(async req=>{
      'metric_date,hrv_ms,resting_heart_rate,sleep_seconds,stress_avg,body_battery_max,synced_at')
     .gte('metric_date',start).lt('metric_date',end).order('metric_date',{ascending:true}).limit(7),
    db.from('garmin_cross_training_sessions').select(
-     'id,session_date,kind,duration_minutes,rowing_distance_m,rpe')
+     'id,session_date,kind,duration_minutes,rowing_distance_m,rpe,exercise_ids')
     .eq('user_id',user.id).gte('session_date',start).lt('session_date',end)
     .order('session_date',{ascending:true}).limit(80)
   ])
@@ -76,7 +76,8 @@ Deno.serve(async req=>{
    activities:activities.data||[],health:health.data||[],
    manual:(manual.data||[]).map((x)=>({
     id:x.id,session_date:x.session_date,kind:x.kind,
-    duration_minutes:x.duration_minutes,rowing_distance_m:x.rowing_distance_m,rpe:x.rpe
+    duration_minutes:x.duration_minutes,rowing_distance_m:x.rowing_distance_m,rpe:x.rpe,
+    exercise_ids:Array.isArray(x.exercise_ids)?x.exercise_ids.slice(0,40):[]
    })),
    summary:{isDerivedFromActualActivities:true,proprietaryTrainingLoadScore:false},
    ownerOnly:true

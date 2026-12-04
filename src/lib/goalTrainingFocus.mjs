@@ -68,48 +68,103 @@ function activityKind(s){
  if(/soccer|football/.test(s))return 'football'
  return sportGroup(s)
 }
+const kettlebellExercise=id=>/^(?:kettlebell-|goblet-squat$|single-leg-romanian-deadlift$|suitcase-carry$|half-kneeling-press$)/.test(String(id||''))
+/** Explainable complementary-load classification. It uses only an explicit
+ * session kind, known exercise IDs and a recorded RPE; it never invents load
+ * from heart rate, duration or equipment ownership.
+ */
+export function complementarySessionLoad(row={}){
+ const ids=(Array.isArray(row.exerciseIds)?row.exerciseIds:Array.isArray(row.exercise_ids)?row.exercise_ids:[])
+  .filter(x=>typeof x==='string').slice(0,40)
+ const name=String(row.activityName||row.activity_name||'').trim()
+ const baseKind=activityKind(row.kind||row.sport_type)
+ const hasKettlebell=baseKind==='strength'&&(ids.some(kettlebellExercise)||/kettlebell|goblet/i.test(name))
+ const hasStability=baseKind==='strength'&&!hasKettlebell&&(ids.length>0||/stabi|stability|rumpf|core/i.test(name))
+ const profile=baseKind==='strength'?(hasKettlebell?'kettlebell':hasStability?'stability':'strength'):baseKind
+ const loadFamily=['kettlebell','stability','strength'].includes(profile)?'muscular':profile==='mobility'?'mobility':'aerobic'
+ const manualRpe=Number.isInteger(row.rpe)&&row.rpe>=1&&row.rpe<=10?row.rpe:null
+ const rpe=manualRpe??normalizeGarminRpe(row.rpeRaw??row.rpe_raw)
+ let intensity='unknown',qualityCaution=false,blocksQuality=false
+ if(loadFamily==='muscular'){
+  if(rpe!==null){intensity=rpe<=4?'light':rpe<=7?'moderate':'high'}
+  qualityCaution=intensity==='moderate'||intensity==='high'
+  blocksQuality=intensity==='high'
+ }else if(profile==='mobility'){
+  if(rpe===null)intensity='recovery'
+  else intensity=rpe<=4?'recovery':rpe<=6?'light':rpe<=8?'moderate':'high'
+  qualityCaution=intensity==='high'
+ }else if(profile==='football'){
+  intensity=rpe===null?'unknown':rpe<=4?'light':rpe<=6?'moderate':'high'
+  qualityCaution=rpe===null||rpe>=7
+  blocksQuality=qualityCaution
+ }else if(['rowing','cycling'].includes(profile)){
+  intensity=rpe===null?'unknown':rpe<=4?'light':rpe<=6?'moderate':'high'
+  qualityCaution=rpe!==null&&rpe>=7
+  blocksQuality=qualityCaution
+ }
+ const label={kettlebell:'Kettlebell',stability:'Stabi',strength:'Krafttraining',mobility:'Mobility',
+  football:'Fußball',rowing:'Rudern',cycling:'Radfahren'}[profile]||'Ergänzungstraining'
+ const intensityLabel={recovery:'regenerativ',light:'leicht',moderate:loadFamily==='muscular'?'muskulär moderat':'moderat',
+  high:loadFamily==='muscular'?'muskulär intensiv':'intensiv',unknown:'Belastung nicht quantifiziert'}[intensity]
+ const minutes=finite(row.minutes)&&row.minutes>0?' · '+Math.round(row.minutes)+' Min.':''
+ const rating=rpe===null?' · RPE nicht erfasst':' · RPE '+rpe+'/10'
+ return {profile,loadFamily,intensity,rpe,qualityCaution,blocksQuality,label,
+  description:label+minutes+rating+' · '+intensityLabel}
+}
 export function crossTrainingEvidence({today,boards}={}){
- if(!validDate(today)||!Array.isArray(boards))return {complete:false,strengthDays:null,rowingDays:null,cyclingDays:null,footballDays:null,minutes:null,recentHard:false,rows:[]}
+ if(!validDate(today)||!Array.isArray(boards))return {complete:false,strengthDays:null,mobilityDays:null,kettlebellDays:null,stabilityDays:null,rowingDays:null,cyclingDays:null,footballDays:null,minutes:null,recentHard:false,rows:[]}
  const begin=add(today,-6),weeks=new Set([monday(begin),monday(today)])
  const complete=[...weeks].every(w=>boards.some(b=>b?.start===w&&Array.isArray(b.activities)&&Array.isArray(b.manual)))
  const recent=add(today,-27),seen=new Set(),rows=[]
  const reconciled=reconcileActualRows(boards.flatMap(b=>Array.isArray(b?.activities)?b.activities:[]),boards.flatMap(b=>Array.isArray(b?.manual)?b.manual:[]),today)
  for(const a of reconciled.activities){
-   const date=String(a.start_time_local||'').slice(0,10),kind=activityKind(a.sport_type)
+   const date=String(a.start_time_local||'').slice(0,10)
    if(!validDate(date)||date<recent||date>today||a.activity_id==null||!finite(a.duration_s)||a.duration_s<=0)continue
    const key='g:'+a.activity_id
    if(seen.has(key))continue
    seen.add(key)
+   const matched=reconciled.matchedManual.get(String(a.activity_id))
    const garminRpe=normalizeGarminRpe(a.rpe_raw)
-   const manualRpe=reconciled.matchedManual.get(String(a.activity_id))?.rpe
+   const manualRpe=matched?.rpe
    const rpe=Number.isInteger(manualRpe)&&manualRpe>=1&&manualRpe<=10?Math.max(garminRpe??0,manualRpe):garminRpe
-   rows.push({date,kind,minutes:a.duration_s/60,rpe,source:'Garmin'})
+   const exerciseIds=Array.isArray(matched?.exercise_ids)?matched.exercise_ids:[]
+   const kind=exerciseIds.some(kettlebellExercise)?'strength':activityKind(a.sport_type)
+   const base={date,kind,minutes:a.duration_s/60,rpe,source:'Garmin',activityName:a.activity_name||'',exerciseIds}
+   rows.push({...base,...complementarySessionLoad(base)})
  }
  for(const a of reconciled.manual){
    const date=a.session_date,kind=activityKind(a.kind),key='m:'+a.id
    if(!validDate(date)||date<recent||date>today||a.id==null||seen.has(key)||!finite(a.duration_minutes)||a.duration_minutes<=0)continue
    seen.add(key)
-   rows.push({date,kind,minutes:a.duration_minutes,rpe:Number.isInteger(a.rpe)&&a.rpe>=1&&a.rpe<=10?a.rpe:null,source:'Manuell'})
+   const base={date,kind,minutes:a.duration_minutes,rpe:Number.isInteger(a.rpe)&&a.rpe>=1&&a.rpe<=10?a.rpe:null,
+    source:'Manuell',activityName:'',exerciseIds:Array.isArray(a.exercise_ids)?a.exercise_ids:[]}
+   rows.push({...base,...complementarySessionLoad(base)})
  }
  const seven=rows.filter(r=>r.date>=begin)
- const count=kind=>complete?new Set(seven.filter(r=>r.kind===kind).map(r=>r.date)).size:null
- const recentHard=seven.some(r=>r.date>=add(today,-1)&&(r.kind==='football'||(r.rpe!==null&&r.rpe>=8)))
- return {complete,strengthDays:count('strength'),rowingDays:count('rowing'),cyclingDays:count('cycling'),footballDays:count('football'),minutes:complete?Math.round(seven.reduce((s,r)=>s+r.minutes,0)):null,recentHard,rows}
+ const count=fn=>complete?new Set(seven.filter(fn).map(r=>r.date)).size:null
+ const recentHard=seven.some(r=>r.date>=add(today,-1)&&r.blocksQuality===true)
+ return {complete,
+  strengthDays:count(r=>r.kind==='strength'),mobilityDays:count(r=>r.profile==='mobility'),
+  kettlebellDays:count(r=>r.profile==='kettlebell'),stabilityDays:count(r=>r.profile==='stability'),
+  rowingDays:count(r=>r.kind==='rowing'),cyclingDays:count(r=>r.kind==='cycling'),footballDays:count(r=>r.kind==='football'),
+  minutes:complete?Math.round(seven.reduce((s,r)=>s+r.minutes,0)):null,recentHard,rows}
 }
-/** Recent high effort in another sport is evidence, not equivalent running mileage.
- * A football session without a rating is a possible hard load, never invented RPE.
- * Use a short calendar-day guard, independent of configured training rhythm. */
+/** Recent complementary load is evidence, not equivalent running mileage.
+ * Light Stabi and ordinary Mobility never become a hard-running block.
+ * Moderate muscular work is visible as preload; only recorded high muscular
+ * effort protects the immediate quality window. Football / aerobic cross-load
+ * retain their existing high-load guard.
+ */
 export function recentCrossSportLoad({today,evidence}={}){
  if(!validDate(today)||!Array.isArray(evidence?.rows))return null
- const labels={football:'Fußball',rowing:'Rudern',cycling:'Radfahren',strength:'Krafttraining'}
- const matches=evidence.rows.filter(r=>r&&Object.hasOwn(labels,r.kind)&&
-  validDate(r.date)&&r.date>=add(today,-1)&&r.date<=today&&finite(r.minutes)&&r.minutes>0&&
-  (r.rpe!==null&&Number.isInteger(r.rpe)&&r.rpe>=7&&r.rpe<=10||
-   r.kind==='football'&&r.rpe===null))
+ const matches=evidence.rows.filter(r=>r&&validDate(r.date)&&r.date>=add(today,-1)&&r.date<=today&&finite(r.minutes)&&r.minutes>0&&
+  (r.blocksQuality===true||r.qualityCaution===true))
  if(!matches.length)return null
- const latest=[...matches].sort((a,b)=>b.date.localeCompare(a.date)||(b.rpe??0)-(a.rpe??0))[0]
- const description=labels[latest.kind]+' · '+Math.round(latest.minutes)+' Min. · '+(latest.rpe===null?'Anstrengung unbekannt; mögliche intensive Belastung':'RPE '+latest.rpe+'/10')
- return {date:latest.date,until:add(latest.date,1),description,kind:latest.kind,rpe:latest.rpe}
+ const latest=[...matches].sort((a,b)=>Number(b.blocksQuality)-Number(a.blocksQuality)||
+  b.date.localeCompare(a.date)||(b.rpe??0)-(a.rpe??0))[0]
+ return {date:latest.date,until:add(latest.date,1),description:latest.description,kind:latest.kind,
+  profile:latest.profile,loadFamily:latest.loadFamily,intensity:latest.intensity,rpe:latest.rpe,
+  qualityCaution:latest.qualityCaution===true,blocksQuality:latest.blocksQuality===true}
 }
 export function buildGoalSupplement({today,profile,days,boards,protectedPhase,qualityDay,equipment,candidateDate}={}){
  const evidence=crossTrainingEvidence({today,boards})

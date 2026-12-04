@@ -10,7 +10,8 @@ export type CoachDay={
  clubQualitySlot?:boolean;
  qualityArchive?:{templateId:string;group:string;title:string;totalMeters:number;effortMeters:number;efforts:number;recoveryMeters:number;warmupMeters:number;cooldownMeters:number;steps:Array<{kind:string;distanceMeters:number;paceSecondsPerKm:number|null;endMode:string}>};
  weeklyAdjustment?:{from:number;to:number};
- intensityIntent?:'low'|'low-option'|'hard-option'|'quality'
+ intensityIntent?:'low'|'low-option'|'hard-option'|'quality';
+ complementaryLoad?:{date:string;profile:string;loadFamily:string;intensity:string;description:string;qualityCaution:boolean;blocksQuality:boolean}
 }
 export type SevenDayPlan={
  today:string;days:CoachDay[];signals:string[];flags:string[];
@@ -38,6 +39,7 @@ export type SevenDayPlan={
 }
 export function coachAddDays(date:string,delta:number):string
 export function coachMonday(date:string):string
+export function recentRaceStillProtects(recoveryRaceOffset:number|null|undefined,raceReturn:{status?:string}|null|undefined):boolean
 export function buildSevenDayCoach(input:{
  today:string;startDate?:string;health?:any;boards?:any[];options?:any;plans?:any;goal?:any;goalRoute?:import('./goalTrainingFocus.mjs').GoalRouteEvidence|null;racePortfolio?:{others?:any[]};life?:any;symptoms?:boolean
 }):SevenDayPlan

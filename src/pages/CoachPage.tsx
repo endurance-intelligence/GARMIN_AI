@@ -44,6 +44,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   const dailyBrief=useMemo(()=>dailyPlan&&sharedSnapshot?
    buildCoachDailyBrief({today:coachToday,plan:dailyPlan,health:sharedSnapshot.health}):null,
    [dailyPlan,sharedSnapshot,coachToday])
+  const todayLoad=dailyPlan?.days.find(day=>day.date===coachToday)?.complementaryLoad||null
   const openCoachDecision=()=>onOpenDecision(coachToday)
   const openAskCoach=()=>setAskOpen(true)
   const closeAskCoach=()=>{askDialog.current?.close();setAskOpen(false)}
@@ -141,6 +142,15 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
  {dailyBrief&&!snapshotLoading&&!snapshotError&&<CoachDailyBrief brief={dailyBrief}
   mood={coachMood(dailyPlan,coachToday)} onDecision={openCoachDecision} supplement={trainingAlternativeForDate(dailyPlan,coachToday)||(dailyPlan?.supplement?.suggestion?.date===coachToday&&dailyPlan.supplement.suggestion.mode==='existing-slot'?dailyPlan.supplement.suggestion:null)}
   weather={<CoachTodayWeather active={active} snapshot={sharedSnapshot!} plan={dailyPlan!} onReport={setWeatherAnswer}/>}/>}
+
+ {todayLoad&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup co-load-context" aria-label="Ergänzende Belastung heute">
+  <span className="co-eyebrow">{todayLoad.loadFamily==='muscular'?'MUSKULÄRE VORBELASTUNG':'ERGÄNZENDE BELASTUNG'}</span>
+  <h2>{todayLoad.description}</h2>
+  <p>{todayLoad.blocksQuality?
+   'Der unmittelbar betroffene Qualitätsreiz wird geschützt. Bestehende Kalendereinträge werden nicht automatisch verändert.':
+   'Der Coach berücksichtigt die Vorbelastung beim nächsten Laufreiz. Keine automatische Sperre und keine künstlichen Laufkilometer.'}</p>
+  <button type="button" className="secondary" onClick={openCoachDecision}>Coach-Entscheidung ansehen <Icon name="arrow-up-right"/></button>
+ </section>}
 
  {nextDay&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup" aria-label="Ausblick auf morgen">
   <header className="p10-tomorrow-head"><div><span className="co-eyebrow">{tomorrow.slice(8,10)}.{tomorrow.slice(5,7)}.</span><h2>Morgen</h2></div><button type="button" className="secondary" onClick={()=>onOpenCalendar(tomorrow)}>Kalender <Icon name="arrow-up-right"/></button></header>

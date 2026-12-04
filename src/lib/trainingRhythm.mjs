@@ -51,7 +51,8 @@ export function applyTrainingRhythm(days,rhythm,{today,protectedPhase=false,qual
    for(const e of open)e.reason=day.decision?'Deine Tagesentscheidung bleibt bestehen.':day.kind==='completed'?'Heute bereits trainiert – keine zweite Einheit.':'Vorhandene Termine oder Schutzphase haben Vorrang.'
    return annotate()
   }
-  if((protectedPhase&&!recoveryMovement)||day.date===qualityDay||day.intensityIntent==='hard-option'||evidence.some(r=>r.date>=plus(day.date,-1)&&r.date<=day.date&&['rowing','strength','football'].includes(r.kind)&&(r.kind==='football'||r.rpe>=7)))return annotate()
+  if((protectedPhase&&!recoveryMovement)||day.date===qualityDay||day.intensityIntent==='hard-option'||evidence.some(r=>r.date>=plus(day.date,-1)&&r.date<=day.date&&
+   (r.blocksQuality===true||(r.blocksQuality===undefined&&['rowing','strength','football'].includes(r.kind)&&(r.kind==='football'||r.rpe>=7)))))return annotate()
   if(!['easy','mobility','recovery'].includes(day.kind)||day.kind==='recovery'&&day.title!=='Erholung / freier Tag'&&!recoveryMovement)return annotate()
   if(day.kind==='mobility'&&/Rumpfstabi|nach dem Wettkampf/.test(day.title))return annotate()
   const nextDemanding=days.some(d=>d.date===plus(day.date,1)&&(d.kind==='long'||d.kind==='race'||d.kind==='existing'||d.intensityIntent==='hard-option'||!!d.selectedGroup))||
