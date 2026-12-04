@@ -459,14 +459,15 @@ try{
   for(const [width,height] of [[390,844],[1440,1000]]){
    const view=await context('owner',width,height,p124Flow)
    const page=view.page
-   await page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
+   const nav=width>1366?page.locator('.sidebar .nav'):page.locator('.footmobile')
+   await nav.getByRole('button',{name:'Coach',exact:true}).click()
    const preload=page.locator('.co-load-context').filter({hasText:'MUSKULÄRE VORBELASTUNG'})
    await preload.waitFor()
    assert.match(await preload.innerText(),/Kettlebell · 30 Min\. · RPE 6\/10 · muskulär moderat/)
    assert.match(await preload.innerText(),/Keine automatische Sperre/i)
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P12.4 Coach fits '+width)
    if(visualDir)await page.screenshot({path:join(visualDir,secondary?'secondary':'primary','p124-coach-load-'+width+'.png'),fullPage:true,animations:'disabled'})
-   await page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
+   await nav.getByRole('button',{name:'Kalender',exact:true}).click()
    const manualCard=page.locator('.hwb-card.is-manual').filter({hasText:'Kettlebell'})
    await manualCard.waitFor()
    assert.match(await manualCard.innerText(),/RPE 6\/10 · moderat/)
