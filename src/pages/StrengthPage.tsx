@@ -3,7 +3,7 @@ import {Icon} from '../components/Icon'
 import {ExerciseComic} from '../components/ExerciseComic'
 import {EI_EXERCISES,KETTLEBELL_EXERCISES,kettlebellDoseLabel} from '../lib/eiExercises'
 import type {EIExercise} from '../lib/eiExercises'
-import {buildMovementPlan,MOVEMENT_MINUTES,MOVEMENT_PATTERNS,MOVEMENT_PREP_SECONDS,advanceMovementPlayer,buildFocusedMovementPlan,MOVEMENT_FOCUSES,movementFocusKind,movementPlayerCue,movementSideSwitchMoment,movementPlayerPhase,startMovementPlayer,tickMovementPlayer} from '../lib/movementSession'
+import {buildMovementPlan,MOVEMENT_MINUTES,MOVEMENT_PATTERNS,MOVEMENT_PREP_SECONDS,advanceMovementPlayer,buildFocusedMovementPlan,MOVEMENT_FOCUSES,movementPlayerCue,movementSideSwitchMoment,movementPlayerPhase,startMovementPlayer,tickMovementPlayer} from '../lib/movementSession'
 import type {MovementPlayer,MovementStep,MovementFocus} from '../lib/movementSession'
 import {berlinDate,crossKind,loadCrossTraining} from '../lib/crossTrainingClient'
 import type {CrossResponse} from '../lib/crossTrainingClient'
@@ -87,12 +87,10 @@ export function StrengthPage({active}:{active:boolean}){
  const [history,setHistory]=useState<CrossResponse|null>(null)
  const [loading,setLoading]=useState(false)
  const [error,setError]=useState('')
- const today=DAY()
  const selectedFocus=MOVEMENT_FOCUSES.find(x=>x.id===trainingFocus)!
  const selectedPlan=useMemo(()=>trainingFocus==='combined'?buildMovementPlan(date,rotation):buildFocusedMovementPlan(date,rotation,trainingFocus),[date,rotation,trainingFocus])
  // No player or save action is exposed for an unavailable weighted plan.
  const plan=selectedPlan||buildMovementPlan(date,rotation)
- const planName=trainingFocus==='combined'?'Stabi & Mobility':selectedFocus.name
  const focusLabel=trainingFocus==='combined'?'Stabi + Mobility':selectedFocus.name
  function selectTrainingFocus(next:MovementFocus){
   if(player)return
