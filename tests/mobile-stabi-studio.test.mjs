@@ -50,9 +50,10 @@ test('balanced mixing is reproducible; variation stays inside a movement pattern
  assert.throws(()=>buildMovementPlan('tomorrow',0))
 })
 test('studio is one 40/20 player, no separate rowing or mobility studio',()=>{
- assert.match(studio,/buildMovementPlan\(date,rotation\)/)
+ assert.match(studio,/buildSmartMovementPlan\(/)
  assert.match(studio,/40 Sekunden Arbeit \/ 20 Sekunden Wechsel/)
- assert.match(studio,/30-Minuten-Einheit starten/)
+ assert.match(studio,/MOVEMENT_DURATIONS\.map/)
+ assert.match(studio,/\{plan\.minutes\}-Minuten-Einheit starten/)
  assert.match(studio,/Neu zusammenstellen/)
  assert.doesNotMatch(studio,/saveCrossTraining|Absolvierte Einheit speichern|Einheit dokumentieren/)
  assert.doesNotMatch(studio,/topic==='rowing'|topic==='mobility'/)

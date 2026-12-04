@@ -6,7 +6,7 @@ import '../styles/equipment-profile.css'
 
 function weightText(profile:EquipmentProfile|null){return profile?.kettlebellWeightsKg.join(', ')||''}
 function parseWeights(value:string){
- const parts=value.split(/[;,\s]+/).map(x=>x.trim()).filter(Boolean)
+ const parts=value.split(/[;\s]+/).map(x=>x.trim()).filter(Boolean)
  if(!parts.length)return []
  if(parts.some(x=>!/^\d+(?:[.,]\d)?$/.test(x)))return [NaN]
  return parts.map(x=>Number(x.replace(',','.')))
@@ -44,7 +44,7 @@ export function EquipmentProfileSettings({active}:{active:boolean}){
   {hasKettlebell&&<section className="eq-kettlebell" aria-label="Kettlebell Profil">
    <div><small>KETTLEBELL-PROFIL</small><h4>Gewichte und Erfahrung bestätigen</h4><p>Diese Angaben filtern Übungen und Varianten. GARMIN_AI erhöht dein Gewicht niemals automatisch.</p></div>
    <div className="eq-kettlebell-grid">
-    <label>Verfügbare Gewichte (kg)<input value={weights} onChange={e=>{setWeights(e.target.value);setNotice('')}} placeholder="z. B. 8, 12, 16" inputMode="decimal" disabled={busy}/><small>1–80 kg, Schritte von 0,5 kg. Mehrere Gewichte mit Komma trennen.</small></label>
+    <label>Verfügbare Gewichte (kg)<input value={weights} onChange={e=>{setWeights(e.target.value);setNotice('')}} placeholder="z. B. 8 12 16" inputMode="decimal" disabled={busy}/><small>1–80 kg, Schritte von 0,5 kg. Mehrere Gewichte mit Leerzeichen oder Semikolon trennen; Dezimalwerte z. B. 8,5 kg.</small></label>
     <label>Anzahl Kettlebells<input type="number" min={1} max={8} step={1} value={bellCount} onChange={e=>{setBellCount(e.target.value);setNotice('')}} disabled={busy}/><small>Gesamtzahl der aktuell verfügbaren Kugeln.</small></label>
     <label>Technische Erfahrung<select value={experience} onChange={e=>{setExperience(e.target.value as KettlebellExperience);setNotice('')}} disabled={busy}>{KETTLEBELL_EXPERIENCE_OPTIONS.map(x=><option key={x.id} value={x.id}>{x.label}</option>)}</select><small>{KETTLEBELL_EXPERIENCE_OPTIONS.find(x=>x.id===experience)?.description}</small></label>
     <label className="eq-swing"><input type="checkbox" checked={swing} onChange={e=>{setSwing(e.target.checked);setNotice('')}} disabled={busy}/><span><strong>Swing-Technik sicher beherrscht</strong><small>Nur dann darf der Swing in einen automatisch zusammengestellten Mix.</small></span></label>

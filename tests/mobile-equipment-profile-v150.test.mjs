@@ -26,7 +26,7 @@ test('unconfirmed or disabled equipment cannot produce a new supplement; protect
 test('settings saves privately, refreshes coach and snapshot includes the owner profile',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
  assert.match(read('src/pages/SettingsPage.tsx'),/<EquipmentProfileSettings active=\{active\}/)
- assert.match(read('src/components/EquipmentProfileSettings.tsx'),/confirm:true,profile/)
+ assert.match(read('src/lib/equipmentProfileClient.ts'),/confirm:true,profile/)
  assert.match(read('src/components/EquipmentProfileSettings.tsx'),/garmin-ai-coach-changed/)
  const reader=read('supabase/functions/_shared/coach-archive-reader.ts')
  assert.match(reader,/normalizeEquipmentProfile\(\{available:equipment.available/)

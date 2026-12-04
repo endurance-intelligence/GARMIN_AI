@@ -98,7 +98,7 @@ export function StrengthPage({active}:{active:boolean}){
  const selectedFocus=MOVEMENT_FOCUSES.find(x=>x.id===trainingFocus)!
  const equipmentConfirmed=hasConfirmedKettlebell(equipment)
  const includeKettlebell=trainingFocus==='kettlebell'||(trainingFocus==='combined'&&combinedKettlebell)
- const recentExerciseIds=useMemo(()=>history?.manual.filter(x=>daysSince(x.session_date,date)<=7).flatMap(x=>x.exercise_ids||[])||[],[history,date])
+ const recentExerciseIds=useMemo(()=>history?.manual.filter(x=>{const d=daysSince(x.session_date,date);return d>=0&&d<=7}).flatMap(x=>x.exercise_ids||[])||[],[history,date])
  const selectedPlan=useMemo(()=>buildSmartMovementPlan({
   day:date,rotation,focus:trainingFocus,durationMinutes,includeKettlebell,
   equipment:equipment?{kettlebellWeightsKg:equipment.kettlebellWeightsKg,kettlebellCount:equipment.kettlebellCount,
