@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {createHash} from 'node:crypto'
+import {validateTrainerWorkout} from '../supabase/functions/_shared/workout-archive-schema.mjs'
 import {readFileSync,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {instanceStoragePrefix,PRIMARY_URL} from './validate-public-config.mjs'
@@ -155,7 +156,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     const photo=flow.photoFixture
     if(req.method()==='GET')return photo.refreshFails?send(503,{error:'Synthetic refresh failure'}):send(200,{entries:photo.saved?[photo.saved]:[],hasMore:false,nextPage:null,visionConfigured:true})
     if(body?.action==='orc_sources')return send(200,{sources:[]})
-    if(body?.action==='parse_photo')return send(200,{code:'parsed',workout:photo.workout,sourceImageSha256:photo.hash})
+    if(body?.action==='parse_photo')return send(200,{code:'parsed',workout:validateTrainerWorkout(photo.workout),sourceImageSha256:photo.hash})
     if(body?.action==='orc_import'){
      assert.equal(body.entry.shareScope,'both_orc_libraries');assert.equal(body.entry.sourceImageSha256,photo.hash)
      assert.equal(createHash('sha256').update(Buffer.from(body.image,'base64')).digest('hex'),photo.hash)
@@ -163,10 +164,12 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     }
     if(body?.action==='save'){
      assert.equal(body.reviewed,true);assert.equal(body.sourceKind,'trainer_photo');assert.equal(body.clientRequestId,photo.original.id)
-     assert.deepEqual(body.workout,photo.original.workout)
+     const verified=validateTrainerWorkout(body.workout)
+     assert.ok(verified,'archive request passes real schema')
+     assert.deepEqual(verified,photo.original.workout,'normalized save matches original exactly')
      flow.writes.push('archive-save')
-     if(photo.saved){assert.equal(body.clientRequestId,photo.request);assert.deepEqual(body.workout,photo.saved.workout);photo.refreshFails=true;return send(200,{saved:true,id:photo.saved.id})}
-     photo.request=body.clientRequestId;photo.saved={id:fixtureArchiveId,title:body.workout.title,workout:body.workout,coach_name:'Fixture',source_label:'Fixture',source_kind:'trainer_photo',source_image_sha256:photo.hash,created_at:'2026-11-17T11:00:00Z'}
+     if(photo.saved){assert.equal(body.clientRequestId,photo.request);assert.deepEqual(verified,photo.saved.workout);photo.refreshFails=true;return send(200,{saved:true,id:photo.saved.id})}
+     photo.request=body.clientRequestId;photo.saved={id:fixtureArchiveId,title:verified.title,workout:verified,coach_name:'Fixture',source_label:'Fixture',source_kind:'trainer_photo',source_image_sha256:photo.hash,created_at:'2026-11-17T11:00:00Z'}
      return route.abort('failed') // mutation committed, acknowledgement lost
     }
    }
