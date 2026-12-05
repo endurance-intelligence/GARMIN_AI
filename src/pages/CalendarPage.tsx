@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
+import type {ReactNode} from 'react'
 import type {Session} from '@supabase/supabase-js'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {Icon} from '../components/Icon'
@@ -687,13 +688,14 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
          {trackLink&&<FixedTrainingWeather active={active} date={selected} time={trackLink.startTime} location={trackLink.location} latitude={trackLink.latitude} longitude={trackLink.longitude}/>}
          {!trackLink&&storedAppointment?.mode==='fixed'&&<FixedTrainingWeather active={active} date={selected} time={storedAppointment.startTime} location={storedAppointment.location} latitude={storedAppointment.latitude} longitude={storedAppointment.longitude}/>}
          {actual&&completion?<><span className="hc-entry-state verified">Absolviert · Garmin</span><small>{completionLabel(completion)} · {actual.activity_name||actual.sport_type}</small><small>{[actual.duration_s!=null?Math.round(actual.duration_s/60)+' Min.':null,actual.distance_m!=null?(actual.distance_m/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' km':null,actual.average_heart_rate!=null?'Ø HF '+Math.round(actual.average_heart_rate)+' bpm':null,normalizeGarminRpe(actual.rpe_raw)!==null?'RPE '+normalizeGarminRpe(actual.rpe_raw)+'/10':null].filter(Boolean).join(' · ')}</small><small>Geplante Vorgabe bleibt erhalten. Ob alle Intervalle absolviert wurden, zeigt die Analyse.</small><button type="button" className="hc-coach-accept" onClick={()=>onOpenSession(String(actual.activity_id))}><Icon name="arrow-up-right"/> Lauf analysieren</button></>:<span className={'hc-entry-state '+state.type}>{state.text}</span>}
-         {plan&&eligible&&!actual&&<div className="hc-publish-steps" aria-label="Workout-Freigabeschritte">
+         <PlanManagement combined={!!actual}>
+         {plan&&eligible&&<div className="hc-publish-steps" aria-label="Workout-Freigabeschritte">
           <span className="is-done">1 · Entwurf</span>
           <span className={plan.state==='pending'||sent?'is-done':''}>2 · Freigabe</span>
           <span className={sent?'is-done':''}>3 · Intervals.icu</span>
          </div>}
          {entry.note&&<details className="hc-plan-notes"><summary>Ablauf ansehen</summary><p>{entry.note}</p></details>}
-         {plan&&!actual&&canMoveCalendarPlan(plan,today)&&!publication?.intervals_event_id&&deleteArmed!==plan.id&&<div className="hc-move-area">
+         {plan&&canMoveCalendarPlan(plan,today)&&!publication?.intervals_event_id&&deleteArmed!==plan.id&&<div className="hc-move-area">
           {moveArmed===plan.id?<div className="hc-move-form">
            <strong>Neuer Trainingstag</strong>
            <div className="hc-move-dates">{Array.from({length:7},(_,i)=>moveDay(monday(plan.training_date),i)).filter(d=>d>=today&&d!==plan.training_date).map(d=><button type="button" key={d} aria-pressed={moveTarget===d} disabled={moving} onClick={()=>{setMoveTarget(d);setMoveError('')}}>{new Intl.DateTimeFormat('de-DE',{weekday:'short',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'))}<b>{d.slice(8,10)}.{d.slice(5,7)}.</b></button>)}</div>
@@ -705,7 +707,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
            <div className="hc-move-buttons"><button type="button" className="hc-move-confirm" disabled={acting!==null||!validCalendarMove(plan,today,moveTarget)||!!movingArchive&&!moveAppointment||plans.some(p=>p.id!==plan.id&&p.training_date===moveTarget&&p.state!=='cancelled')} onClick={()=>void movePlan(plan)}>{moving?'Verschiebe …':'Verschieben bestätigen'}</button><button type="button" className="hc-delete-cancel" disabled={moving} onClick={()=>{setMoveArmed(null);setMoveError('')}}>Abbrechen</button></div>
           </div>:<button type="button" className="hc-move-trigger" disabled={acting!==null} onClick={()=>{setMoveArmed(plan.id);setMoveTarget(moveDay(plan.training_date,-1)>=today?moveDay(plan.training_date,-1):moveDay(plan.training_date,1));setMoveError('');setDeleteArmed(null);setRepairArmed(null)}}><Icon name="calendar-days"/> Verschieben</button>}
          </div>}
-         {plan&&!actual&&plan.training_date>=today&&!canMoveCalendarPlan(plan,today)&&<small className="hc-move-hint">Bereits übertragen oder Übertragungsstatus unklar. Verschieben erst nach sicherem Abgleich mit Intervals.icu/Garmin.</small>}
+         {plan&&plan.training_date>=today&&!canMoveCalendarPlan(plan,today)&&<small className="hc-move-hint">Bereits übertragen oder Übertragungsstatus unklar. Verschieben erst nach sicherem Abgleich mit Intervals.icu/Garmin.</small>}
          {plan&&<div className="hc-delete-area">
           {deleteArmed===plan.id?<>
             <p className="hc-delete-warning">{plan.intervals_event_id?
@@ -719,10 +721,10 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
              disabled={acting!==null} onClick={()=>{setDeleteArmed(plan.id);setRepairArmed(null);setMoveArmed(null)}}>
              <Icon name="trash-2"/> Training löschen</button>}
          </div>}
-         {plan&&!actual&&plan.state==='draft'&&deleteArmed!==plan.id&&<button type="button" className="hc-intervals-button"
+         {plan&&plan.state==='draft'&&deleteArmed!==plan.id&&<button type="button" className="hc-intervals-button"
            disabled={acting!==null} onClick={()=>void approvePlan(plan)}>
             {acting===plan.id?'Freigabe …':'Training freigeben'}</button>}
-         {plan&&!actual&&eligible&&plan.state==='pending'&&needsRepair&&deleteArmed!==plan.id&&<>
+         {plan&&eligible&&plan.state==='pending'&&needsRepair&&deleteArmed!==plan.id&&<>
           <p className="hc-error">Der bisherige Intervals-Export hatte ungültige Zeit-/Distanzwerte. Nicht auf Garmin starten.</p>
           {repairArmed!==plan.id?
            <button type="button" className="hc-intervals-button" disabled={acting!==null||!intervalsConnected}
@@ -736,12 +738,13 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
              onClick={()=>setRepairArmed(null)}>Abbrechen</button>
            </div>}
          </>}
-         {plan&&!actual&&eligible&&plan.state==='pending'&&!sent&&!needsRepair&&deleteArmed!==plan.id&&<>
+         {plan&&eligible&&plan.state==='pending'&&!sent&&!needsRepair&&deleteArmed!==plan.id&&<>
           <button type="button" className="hc-intervals-button"
            disabled={!intervalsConnected||acting!==null} onClick={()=>void publishPlan(plan)}>
             {acting===plan.id?'Übertrage …':'An Intervals.icu senden'}</button>
           {!intervalsConnected&&<small>Intervals.icu bitte zuerst unter Einstellungen verbinden.</small>}
          </>}
+         </PlanManagement>
         </div>
        </article>
       })}
@@ -767,3 +770,5 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
 
  </section>
 }
+
+function PlanManagement({combined,children}:{combined:boolean;children:ReactNode}){return combined?<details className="hc-plan-notes"><summary>Gespeicherten Plan verwalten</summary><p>Der Plan bleibt unverändert. Nur bei Bedarf bearbeiten oder erneut freigeben; die Garmin-Aktivität bleibt erhalten.</p>{children}</details>:<>{children}</>}

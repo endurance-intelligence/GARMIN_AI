@@ -17,7 +17,7 @@ test('unique scheduled outdoor workout uses actual row once and preserves plan a
  assert.equal(cell.actual.length,1);assert.equal(cell.saved.length,0);assert.equal(cell.matchedTitle,plan.title)
 })
 test('ambiguity, incomplete or stale snapshots, unrelated sport, short or offset run never hide plan',()=>{
- for(const x of [input([plan,{...plan,id:'other'}]),input([plan],[act,{...act,activity_id:'123456788'}]),input([plan],[{...act,sport_type:'treadmill_running'}]),input([plan],[{...act,start_time_local:date+'T12:00:00'}]),input([plan],[{...act,duration_s:300}]),{...input(),snapshot:null},{...input(),snapshot:snapshot([{...plan,revision:1}],[act])},{...input(),snapshot:snapshot([plan],[])},{...input(),today:'2026-12-04'}])assert.equal(calendarPlanCompletion(x).byPlan.size,0)
+ for(const x of [input([plan,{...plan,id:'other'}]),input([plan],[act,{...act,activity_id:'123456788'}]),input([plan],[{...act,sport_type:'treadmill_running'}]),input([plan],[{...act,start_time_local:date+'T12:00:00'}]),input([plan],[{...act,duration_s:300}]),{...input(),snapshot:null},{...input(),snapshot:snapshot([{...plan,revision:1}],[act])},{...input(),snapshot:snapshot([plan],[])},{...input(),today:'2026-12-04'},{...input(),snapshot:{...input().snapshot,goal:{goal:{race_date:date}}}}])assert.equal(calendarPlanCompletion(x).byPlan.size,0)
 })
 test('manual selection wins across multiple real runs and blocks automatic reassignment',()=>{
  const other={...act,activity_id:'123456788'}

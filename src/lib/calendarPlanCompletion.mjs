@@ -17,11 +17,11 @@ const equalSet=(a,b,key)=>a.length===b.length&&new Set(a.map(key)).size===a.leng
 export function calendarPlanCompletion({date,today,plans,activities,snapshot,trackLinks}={}){
  const byActivity=new Map(),byPlan=new Map()
  const result={byActivity,byPlan}
- if(!dateOK(date)||!dateOK(today)||date>today||date<new Date(Date.parse(today+'T12:00:00Z')-45*86400000).toISOString().slice(0,10)||!Array.isArray(plans)||!Array.isArray(activities)||!Array.isArray(snapshot?.plans?.entries)||!Array.isArray(snapshot?.life?.sessionAssignments))return result
+ if(!dateOK(date)||!dateOK(today)||date>today||date<new Date(Date.parse(today+'T12:00:00Z')-45*86400000).toISOString().slice(0,10)||!Array.isArray(plans)||!Array.isArray(activities)||!Array.isArray(snapshot?.plans?.entries)||!Array.isArray(snapshot?.life?.sessionAssignments)||snapshot.life.sessionAssignments.length>=180||snapshot.plans.entries.length>=180)return result
  const saved=plans.filter(p=>p.training_date===date&&live(p))
  const reference=snapshot.plans.entries.filter(p=>p.training_date===date&&live(p))
  if(!equalSet(saved,reference,planKey))return result
- const board=array(snapshot.boards).find(b=>typeof b.start==='string'&&date>=b.start&&date<new Date(Date.parse(b.start+'T12:00:00Z')+7*86400000).toISOString().slice(0,10))
+ const board=array(snapshot.boards).find(b=>dateOK(b.start)&&date>=b.start&&date<new Date(Date.parse(b.start+'T12:00:00Z')+7*86400000).toISOString().slice(0,10))
  if(!Array.isArray(board?.activities)||board.activities.length>=250)return result
  const actual=activities.filter(a=>dayOf(a)===date&&run(a)&&id(a))
  const verified=board.activities.filter(a=>dayOf(a)===date&&run(a)&&id(a))
@@ -39,8 +39,9 @@ export function calendarPlanCompletion({date,today,plans,activities,snapshot,tra
  // Even after explicit matches, do not infer a second pairing on a busy day.
  if(saved.length!==1||actual.length!==1||byPlan.size)return result
  const [p]=saved,[a]=actual
+ if(snapshot.goal?.goal?.race_date===date||snapshot.racePortfolio?.primary?.race_date===date||array(snapshot.racePortfolio?.others).some(g=>g.race_date===date))return result
  if(assignments.some(x=>x.activity_id===id(a)||x.source_kind==='plan'&&x.source_id===p.id))return result
- if(assessPlanActual(adapt(a),actual.map(adapt),saved).status==='matched'){add(a,p,'plausible');return result}
+ if(Number.isFinite(a.duration_s)&&a.duration_s>=1200&&assessPlanActual(adapt(a),actual.map(adapt),saved).status==='matched'){add(a,p,'plausible');return result}
  // An archived photo-workout has no exact timer prescription by default.
  // Use the verified appointment or linked profile Track slot, outdoor sport,
  // unique run, and reasonable time/duration/distance evidence. Not FIT proof.

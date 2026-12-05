@@ -197,7 +197,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
      activities:fixture.activities||[],manual:fixture.manual||[],health:fixture.health||[]})
    }
    if(name==='garmin-weekly-options'&&req.method()==='GET')return send(200,flow.snapshot.options)
-   if(name==='garmin-training-plan'&&req.method()==='GET')return send(200,{entries:flow.plan?[flow.plan]:[]})
+   if(name==='garmin-training-plan'&&req.method()==='GET')return send(200,{entries:flow.plan?[flow.plan]:[],...(flow.completionFixture?{historyFrom:coachAddDays(flow.snapshot.today,-45)}:{})})
    if(name==='garmin-intervals'&&req.method()==='GET')return send(200,{configured:true,eligiblePlanIds:flow.plan?[flow.plan.id]:[],publications:flow.plan?[flow.plan]:[]})
    if(name==='garmin-training-plan'&&body?.action==='create_coach_workout'){
     flow.writes.push('create')
@@ -876,6 +876,37 @@ try{
  assert.deepEqual(flowErrors,[])
  await flowCtx.close()
  console.log('Coach browser workflow passed: proposal, explicit draft, separate approval, publish reconciliation, no duplicate and measured plan-actual.')
+ const completionSnapshot=structuredClone(snapshot)
+ const completionActivity={activity_id:'123456789',activity_name:'Synthetic Garmin run',start_time_local:today+'T09:10:00',sport_type:'track_running',duration_s:3600,distance_m:10000,average_heart_rate:140,rpe_raw:50}
+ completionSnapshot.boards=completionSnapshot.boards.map(b=>({...b,activities:b.start===start?[completionActivity]:[]}))
+ completionSnapshot.life.sessionAssignments=[]
+ const completionPlan={id:'00000000-0000-4000-8000-000000000033',training_date:today,title:'Synthetic Track Soll',sport:'running',state:'draft',session_type:'event',revision:2,archive_workout_id:'00000000-0000-4000-8000-000000000099',archive_snapshot:{group:{name:'Wolf',steps:[{kind:'run',distanceMeters:400}]},trainingAppointment:{mode:'custom',startTime:'09:00',location:'Synthetic track'}},intervals_sync_status:'not_published',notes:'Fixture'}
+ const completionFlow={snapshot:completionSnapshot,plan:completionPlan,writes:[],weekBoard:{activities:[completionActivity]},completionFixture:true}
+ const completionBrowser=await context('owner',390,844,completionFlow)
+ const cp=completionBrowser.page
+ await cp.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
+ const mergedCard=cp.locator('.hwb-card.is-actual').filter({hasText:'Synthetic Track Soll'})
+ await mergedCard.waitFor()
+ assert.equal(await cp.locator('.hwb-card.is-planned').filter({hasText:'Synthetic Track Soll'}).count(),0)
+ await mergedCard.click()
+ const detail=cp.locator('.hc-entry').filter({hasText:'Synthetic Track Soll'})
+ await detail.getByText('Absolviert · Garmin',{exact:true}).waitFor()
+ assert.equal(await cp.locator('.hc-entry').filter({hasText:'Synthetic Garmin run'}).count(),1)
+ await detail.getByRole('button',{name:'Lauf analysieren'}).waitFor()
+ assert.equal(await detail.getByRole('button',{name:'Training freigeben',exact:true}).count(),0,'saved plan actions collapsed')
+ await detail.locator('summary').filter({hasText:'Gespeicherten Plan verwalten'}).click()
+ await detail.getByRole('button',{name:'Training freigeben',exact:true}).waitFor()
+ await detail.locator('summary').filter({hasText:'Gespeicherten Plan verwalten'}).click()
+ for(const width of [320,390,820,1440]){await cp.setViewportSize({width,height:844});assert.ok(await cp.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'merged calendar fits '+width);if(visualDir&&(width===390||width===1440))await visual(cp,'calendar-completed-'+width)}
+ await cp.setViewportSize({width:390,height:844})
+ await cp.getByRole('button',{name:'Monat',exact:true}).click()
+ const monthCell=cp.locator('.cmb-day').filter({hasText:'Synthetic Track Soll'})
+ await monthCell.waitFor()
+ assert.equal(await monthCell.locator('.cmb-actual').innerText(),'✓ 1')
+ assert.equal(await monthCell.locator('.cmb-plan').count(),0)
+ assert.deepEqual(completionFlow.writes,[],'calendar reconciliation does not modify or export')
+ assert.deepEqual(completionBrowser.errors,[])
+ await completionBrowser.ctx.close()
 
  // P11.4: verify real computed tokens and take populated, isolated captures of
  // every remaining main workspace. These are fixture data, not owner data.
