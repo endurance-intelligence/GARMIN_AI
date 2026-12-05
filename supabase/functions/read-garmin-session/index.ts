@@ -4,6 +4,7 @@
  */
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import {sessionAssignmentApi} from '../_shared/session-assignment-api.ts'
+import {logicalTrainingApi} from '../_shared/logical-training-api.ts'
 import { normalizeGear, normalizeSchedule, validCalendarRange } from '../_shared/garmin-connect-context.mjs'
 
 // Read-only Garmin Connect context. Tokens remain server-side and are cached only in memory.
@@ -129,7 +130,7 @@ Deno.serve(async (req: Request) => {
   const headers = cors(origin)
   if (origin && !headers['Access-Control-Allow-Origin']) return json({ error: 'Origin not allowed' }, 403, headers)
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
-  if (req.method !== 'GET' && !(req.method==='POST' && new URL(req.url).searchParams.get('assignment')==='1')) return json({ error: 'Method not allowed' }, 405, headers)
+  if (req.method !== 'GET' && !(req.method==='POST' && (new URL(req.url).searchParams.get('assignment')==='1'||new URL(req.url).searchParams.get('logical')==='1'))) return json({ error: 'Method not allowed' }, 405, headers)
   if (!projectUrl || !ownerEmail || !key('publishable') || !key('secret')) {
     return json({ error: 'Private analyst not configured' }, 503, headers)
   }
@@ -153,6 +154,7 @@ Deno.serve(async (req: Request) => {
     if (id !== null && !/^\d{5,20}$/.test(id)) return json({ error: 'Invalid activity ID' }, 400, headers)
 
     if(url.searchParams.get('assignment')==='1')return await sessionAssignmentApi(req,admin,user.id,id,headers)
+    if(url.searchParams.get('logical')==='1')return await logicalTrainingApi(req,admin,user.id,id,headers)
 
     // Opt-in context API: ?context=1[&id=123][&startDate=YYYY-MM-DD&endDate=YYYY-MM-DD]
     // Authenticate owner BEFORE making any Garmin calls. Legacy activity routes are unchanged.

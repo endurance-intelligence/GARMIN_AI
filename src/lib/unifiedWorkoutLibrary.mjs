@@ -6,6 +6,12 @@
 export function workoutTitleKey(title){
  return String(title??'').normalize('NFKC').toLocaleLowerCase('de-DE').replace(/[–—−]/g,'-').replace(/\s+/g,' ').replace(/\s*-\s*/g,'-').trim()
 }
+const sha=v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v)
+// Photo review uses the same immutable client request UUID as the source import.
+// Require both the source ID and verified image hash; titles and hash alone are not identities.
+export function isReviewedPhotoOf(source,record){
+ return !!source&&!!record&&record.source_kind==='trainer_photo'&&typeof source.id==='string'&&record.client_request_id===source.id&&sha(source.source_sha256)&&record.source_image_sha256===source.source_sha256
+}
 export function unifiedLibraryItems(sources,entries){
  const items=sources.map(source=>({key:'original:'+source.id,source,versions:[]}))
  const byTitle=new Map()
@@ -15,6 +21,8 @@ export function unifiedLibraryItems(sources,entries){
   matches.push(item);byTitle.set(key,matches)
  }
  for(const record of entries){
+  const confirmed=items.filter(item=>isReviewedPhotoOf(item.source,record))
+  if(confirmed.length===1){confirmed[0].versions.push(record);continue}
   const key=workoutTitleKey(record.title)
   const exact=byTitle.get(key)||[]
   // Legacy reference titles may omit the descriptive suffix of an imported poster.
