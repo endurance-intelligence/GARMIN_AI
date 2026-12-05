@@ -1,0 +1,90 @@
+/** P13.1. A logical training is a view over confirmed original recordings.
+ * Never mutate or concatenate Garmin FIT files, never infer gaps from timer duration.
+ * Only explicit source membership and complete non-overlapping FIT time evidence
+ * establish an aggregate. Proposals are read-only and always require confirmation.
+ */
+const RUN=new Set(['running','track_running','trail_running','treadmill_running','ultra_run'])
+const idValid=id=>typeof id==='string'&&/^\d{5,20}$/.test(id)
+const num=(v,min=0,max=Infinity)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max
+const instant=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&Number.isFinite(Date.parse(v))?Date.parse(v):null
+const day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}(?:$|[ T])/.test(v)?v.slice(0,10):null
+const incompatible=(a,b)=>a==='treadmill_running'!== (b==='treadmill_running')
+const unavailable=reason=>({status:'unavailable',reason})
+const MAX_PARTS=8
+const MAX_GAP=30*60
+const MAX_TOTAL=24*3600
+/** Inputs are owner-authorized recordings with original FIT time bounds.
+ * An activity summary alone (especially its timer duration) is not sufficient.
+ * fitStart/fitEnd must come from verified complete original FIT evidence.
+ */
+export function recordingEvidence(a){
+ if(!a||!idValid(a.id)||!RUN.has(a.sport)||!day(a.date)||a.fitStatus!=='complete'||a.fitSource!=='original-fit')return null
+ const start=instant(a.fitStart),end=instant(a.fitEnd)
+ if(start===null||end===null||end<=start||!num(a.distanceM,0,500000)||!num(a.durationS,1,MAX_TOTAL))return null
+ const elapsed=(end-start)/1000
+ if(elapsed>MAX_TOTAL||a.durationS>elapsed+2)return null
+ return {id:a.id,day:day(a.date),sport:a.sport,start,end,elapsedS:elapsed,timerS:a.durationS,distanceM:a.distanceM,avgHr:num(a.avgHr,35,220)?a.avgHr:null}
+}
+export function logicalTraining(recordings,memberIds){
+ if(!Array.isArray(recordings)||!Array.isArray(memberIds)||memberIds.length<2||memberIds.length>MAX_PARTS||memberIds.some(id=>!idValid(id))||new Set(memberIds).size!==memberIds.length)return unavailable('Ungültige oder doppelte Quellaktivitäten.')
+ const parts=memberIds.map(id=>{
+  const matches=recordings.filter(a=>a?.id===id)
+  return matches.length===1?recordingEvidence(matches[0]):null
+ })
+ if(parts.some(p=>!p))return unavailable('Vollständige Original-FIT-Zeitgrenzen fehlen für mindestens einen Teil.')
+ parts.sort((a,b)=>a.start-b.start||a.id.localeCompare(b.id))
+ const first=parts[0],last=parts.at(-1),gaps=[]
+ if(parts.some(p=>p.day!==first.day||incompatible(p.sport,first.sport)))return unavailable('Unterschiedliche Trainingstage oder inkompatible Laufarten.')
+ for(let i=1;i<parts.length;i++){
+  const gap=(parts[i].start-parts[i-1].end)/1000
+  if(gap<0)return unavailable('Aufzeichnungen überlappen; keine doppelte Distanz oder Zeit addieren.')
+  if(gap>MAX_GAP)return unavailable('Zeitlicher Abstand zu groß für diese logische Einheit.')
+  gaps.push({after:parts[i-1].id,before:parts[i].id,seconds:gap,role:'unrecorded'})
+ }
+ const elapsedS=(last.end-first.start)/1000
+ if(elapsedS>MAX_TOTAL)return unavailable('Gesamtdauer außerhalb des zulässigen Bereichs.')
+ const timerS=parts.reduce((s,p)=>s+p.timerS,0)
+ const distanceM=parts.reduce((s,p)=>s+p.distanceM,0)
+ const recordedElapsedS=parts.reduce((s,p)=>s+p.elapsedS,0)
+ // A timer-weighted average of source summaries, not a reconstruction of raw HR.
+ const weightedAvgHr=parts.every(p=>p.avgHr!==null)?Math.round(parts.reduce((s,p)=>s+p.avgHr*p.timerS,0)/timerS):null
+ return {status:'ready',id:first.id,memberIds:parts.map(p=>p.id),day:first.day,parts,gaps,distanceM,timerS,recordedElapsedS,elapsedS,unrecordedS:gaps.reduce((s,g)=>s+g.seconds,0),weightedAvgHr}
+}
+/** Suggest only consecutive, explicitly anchored workout fragments. No title-only,
+ * same-date or pace-only guessing, no automatic membership changes. Ambiguous
+ * branching is suppressed. A role is evidence supplied by an upstream verified
+ * FIT/assignment reader, not a heuristic inferred here.
+ */
+export function suggestLogicalTrainings(recordings,claimedIds=[]){
+ if(!Array.isArray(recordings)||!Array.isArray(claimedIds))return []
+ const claimed=new Set(claimedIds),ordered=recordings.map(a=>({a,e:recordingEvidence(a)})).filter(x=>x.e).sort((a,b)=>a.e.start-b.e.start)
+ const candidates=[]
+ for(let i=1;i<ordered.length;i++){
+  const left=ordered[i-1].a,right=ordered[i].a
+  if(claimed.has(left.id)||claimed.has(right.id)||typeof left.workoutKey!=='string'||!left.workoutKey.trim()||left.workoutKey!==right.workoutKey)continue
+  const reason=left.fragmentRole==='warmup-drills'&&right.fragmentRole==='main'?'warmup-main':left.fragmentRole==='interrupted'&&right.fragmentRole==='restart'?'restart':null
+  if(!reason)continue
+  const aggregate=logicalTraining(recordings,[left.id,right.id])
+  if(aggregate.status==='ready')candidates.push({memberIds:aggregate.memberIds,reason})
+ }
+ const counts=new Map()
+ for(const c of candidates)for(const id of c.memberIds)counts.set(id,(counts.get(id)||0)+1)
+ return candidates.filter(c=>c.memberIds.every(id=>counts.get(id)===1))
+}
+/** All or nothing: do not silently consume an incomplete or conflicting group.
+ * Caller passes only persisted, owner-authorized confirmations.
+ */
+export function resolveLogicalTrainings(recordings,confirmed){
+ if(!Array.isArray(recordings)||!Array.isArray(confirmed))return {groups:[],conflicts:[],unclaimed:Array.isArray(recordings)?recordings:[]}
+ const proposed=confirmed.map(g=>({key:g?.id,aggregate:logicalTraining(recordings,g?.memberIds)}))
+ const counts=new Map()
+ // Reserve any valid ID claimed by a stored group, even when that group is invalid.
+ for(const g of confirmed)if(Array.isArray(g?.memberIds))for(const id of new Set(g.memberIds.filter(idValid)))counts.set(id,(counts.get(id)||0)+1)
+ const groups=[],conflicts=[],used=new Set()
+ for(const x of proposed){
+  if(x.aggregate.status!=='ready'||x.aggregate.memberIds.some(id=>counts.get(id)!==1)){conflicts.push({id:x.key,reason:x.aggregate.reason||'Quellaktivität mehrfach zugeordnet.'});continue}
+  groups.push({...x.aggregate,groupId:x.key})
+  x.aggregate.memberIds.forEach(id=>used.add(id))
+ }
+ return {groups,conflicts,unclaimed:recordings.filter(a=>!used.has(a?.id))}
+}
