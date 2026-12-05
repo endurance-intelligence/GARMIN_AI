@@ -20,6 +20,7 @@ import type {PlanActualMatch} from '../lib/planActual.mjs'
 import { SessionGearEditor } from './SessionGearEditor'
 import {PlanActualReview} from './PlanActualReview'
 import {SessionAssignmentPicker} from './SessionAssignmentPicker'
+import {LogicalTrainingPanel} from './LogicalTrainingPanel'
 import {PrivateSessionMap} from './PrivateSessionMap'
 import {assignmentForActivity,manualPlanMatch,unclaimedPlans} from '../lib/sessionAssignment.mjs'
 import type {SessionAssignment} from '../lib/sessionAssignment.mjs'
@@ -356,6 +357,7 @@ export function LiveSessionAnalyst({ active, focus }: { active: boolean;
         </select>
       </label>
       {error && <div className="lsa-error" role="alert">{error}</div>}
+      {selectedActivity&&<LogicalTrainingPanel key={session.user.id+':'+selectedActivity.id} session={session} activityId={selectedActivity.id} onChanged={()=>{window.dispatchEvent(new Event('garmin-ai-coach-changed'))}}/>}
       {metricActivity&&<div className="lsa-run-summary" aria-label="Garmin-Kerndaten des ausgewählten Laufs">
        <div className="lsa-run-heading"><strong>{metricActivity.name}</strong><small>{metricActivity.date?.slice(0,10).split('-').reverse().join('.')} · Garmin</small></div>
        <div className="p113-run-glance">{metrics.filter(metric=>!details||['distance','duration'].includes(metric.key)).map(metric=><div key={metric.key}><span>{metric.label}</span><strong>{metric.value} {metric.unit&&<small>{metric.unit}</small>}</strong></div>)}</div>
