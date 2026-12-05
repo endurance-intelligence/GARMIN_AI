@@ -1132,9 +1132,12 @@ try{
  for(const width of [320,390,820,1440]){
   await pp.setViewportSize({width,height:844})
   assert.ok(await pp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'photo retry fits '+width)
-  const retry=await photoReview.getByRole('button',{name:'Speicherung erneut prüfen'}).boundingBox()
-  assert.ok(retry&&retry.height>=44,'accessible retry '+width)
-  if(visualDir)await pp.screenshot({path:join(visualDir,secondary?'secondary':'primary','photo-import-retry-'+width+'.png'),fullPage:true,animations:'disabled'})
+  const retryButton=photoReview.getByRole('button',{name:'Speicherung erneut prüfen'})
+  await retryButton.click({trial:true})
+  const retry=await retryButton.boundingBox()
+  assert.ok(retry&&retry.height>=44&&retry.x>=0&&retry.x+retry.width<=width+1&&retry.y>=0&&retry.y+retry.height<=844+1,'accessible visible retry '+width)
+  // Fixed modal must be captured in its actual viewport, not a resized full-page canvas.
+  if(visualDir)await pp.screenshot({path:join(visualDir,secondary?'secondary':'primary','photo-import-retry-'+width+'.png'),fullPage:false,animations:'disabled'})
  }
  await pp.setViewportSize({width:390,height:844})
  await pp.reload({waitUntil:'domcontentloaded'})
