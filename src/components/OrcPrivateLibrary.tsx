@@ -1,3 +1,4 @@
+import {archiveDeadline} from '../lib/archiveSaveLifecycle.mjs'
 import {Icon} from './Icon'
 import {useEffect,useRef,useState} from 'react'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
@@ -18,13 +19,16 @@ import {unifiedLibraryItems,libraryItemMatches} from '../lib/unifiedWorkoutLibra
 type Source={id:string;title:string;source_number:number;review_required:boolean}
 type Detail={entry:OrcSourceEntry;image_base64:string;image_content_type:string}
 async function request<T>(body:Record<string,unknown>):Promise<T>{
+ return archiveDeadline(async signal=>{
  if(!garminSupabase)throw Error('Bitte anmelden.')
  const {data:{session}}=await garminSupabase.auth.getSession()
  if(!session)throw Error('Bitte anmelden.')
- const r=await fetch(garminSupabaseUrl+'/functions/v1/garmin-workout-archive',{method:'POST',cache:'no-store',headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ signal.throwIfAborted()
+ const r=await fetch(garminSupabaseUrl+'/functions/v1/garmin-workout-archive',{method:'POST',cache:'no-store',signal,headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey,'Content-Type':'application/json'},body:JSON.stringify(body)})
  const result=await r.json().catch(()=>({}))
  if(!r.ok)throw Error(result.error||'Import nicht verfügbar (HTTP '+r.status+').')
  return result
+ },25000)
 }
 export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMore,onLoadMore,onSelectRecord,coachSnapshot,coachPaceAllowed,today}:{coachSnapshot?:CoachSnapshot|null;coachPaceAllowed?:boolean;today?:string;onReview:(workout:TrainerWorkout,hash:string,groupIndex:number,reviewRequired:boolean,sourceNotes:string,photo:string)=>void;disabled:boolean;date:string;entries:ArchiveRecord[];loading:boolean;hasMore:boolean;onLoadMore:()=>void;onSelectRecord:(record:ArchiveRecord)=>void}){
  const [sources,setSources]=useState<Source[]>([])

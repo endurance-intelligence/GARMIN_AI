@@ -12,7 +12,7 @@ import '../styles/workout-review-dialog.css'
 const integer=(s:string)=>s.trim()===''?null:Number(s)
 type Pane='overview'|'edit'|'track'
 type Props={
- open:boolean;busy:boolean;localBusy:boolean;ocrProgress:string
+ open:boolean;busy:boolean;localBusy:boolean;ocrProgress:string;savePhase?:string;saveLocked?:boolean;originalConfirmed?:boolean
  editing:TrainerWorkout|null;preview:ArchiveRecord|null
  groupIndex:number;onGroup:(index:number)=>void
  onClose:()=>void;onChange:(fn:(w:TrainerWorkout)=>void)=>void
@@ -111,7 +111,9 @@ export function WorkoutReviewDialog(props:Props){
      <strong>Foto wird auf deinem Gerät gelesen</strong>
      <p>{ocrProgress||'Erkannte Trainingsdaten werden vorbereitet …'}</p>
     </div>}
-    {sharedPhotoImport&&!photoUrl&&onAttachOriginal&&<label className="wr-photo-row">Originalfoto erneut anhängen<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||localBusy} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)onAttachOriginal(file)}}/></label>}
+    {props.savePhase&&<div className="wr-info" role="status" aria-live="polite"><strong>{props.savePhase}</strong><p>Der gleiche Auftrag wird bestätigt; keine zweite Vorlage wird angelegt.</p></div>}
+    {props.saveLocked&&!busy&&<div className="wr-info"><strong>Speicherauftrag prüfen</strong><p>Die Antwort fehlt. Der geprüfte Entwurf bleibt unverändert. Erneut speichern verwendet dieselbe ID.</p></div>}
+    {sharedPhotoImport&&!props.originalConfirmed&&!photoUrl&&onAttachOriginal&&<label className="wr-photo-row">Originalfoto erneut anhängen<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||localBusy} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)onAttachOriginal(file)}}/></label>}
     {photoUrl&&<div className="wr-photo-row">
      <span>Originalfoto zum Vergleichen</span>
      <button type="button" aria-pressed={photoShown}
@@ -144,7 +146,7 @@ export function WorkoutReviewDialog(props:Props){
        Alle 5 Gruppen übernehmen
       </button>
      </div>}
-    {workout&&group&&<div className="wr-workout">
+    {workout&&group&&<fieldset className="wr-workout" disabled={busy||props.saveLocked} style={{border:0,padding:0,margin:0,minWidth:0}}>
       <div className="wr-name-row">
        <div>
         <span className="wr-caption">{workout.trainer||'Trainertraining'}</span>
@@ -274,7 +276,7 @@ export function WorkoutReviewDialog(props:Props){
          }}>Gruppe entfernen</button>}
        </div>
       </>}
-     </div>}
+     </fieldset>}
     {!workout&&!localBusy&&<div className="wr-empty">
      <strong>Keine vollständige Intervallgruppe erkannt.</strong>
      <p>Die lokale OCR ist bei Balkengrafiken unzuverlässig.
@@ -288,12 +290,12 @@ export function WorkoutReviewDialog(props:Props){
    </div>
    <footer className="wr-footer">
     {editing&&<>
-     <label className="wr-confirm"><input type="checkbox" checked={approved}
+     <label className="wr-confirm"><input type="checkbox" checked={approved} disabled={busy||localBusy}
       onChange={event=>setApproved(event.target.checked)}/>
       {libraryPlan?'Ich habe diese Gruppe anhand des Originals geprüft.':sharedPhotoImport?'Ich habe alle Gruppen geprüft. Das allgemeine Trainingsfoto und die Vorgaben enthalten keine persönlichen Daten und werden in beiden Bibliotheken gespeichert.':'Ich habe die Trainerangaben und alle Gruppen geprüft.'}</label>
      <button type="button" className="wr-save" disabled={busy||localBusy||!approved}
-      onClick={onSave}>{busy?'Speichern …':sharedPhotoImport?'In beide Bibliotheken speichern':'Geprüfte Vorlage archivieren'}</button>
-     {libraryPlan&&<button type="button" className="wr-save" disabled={busy||localBusy||!approved||!canPlan} onClick={onSaveAndPlan}>{busy?'Speichern …':'Für '+date.split('-').reverse().join('.')+' übernehmen'}</button>}
+      onClick={onSave}>{busy?(props.savePhase||'Speichern …'):props.saveLocked?'Speicherung erneut prüfen':sharedPhotoImport?'In beide Bibliotheken speichern':'Geprüfte Vorlage archivieren'}</button>
+     {libraryPlan&&<button type="button" className="wr-save" disabled={busy||localBusy||!approved||!canPlan} onClick={onSaveAndPlan}>{busy?(props.savePhase||'Speichern …'):'Für '+date.split('-').reverse().join('.')+' übernehmen'}</button>}
     </>}
     {preview&&<>
      <button type="button" onClick={onCopy}>Als neue Version bearbeiten</button>
