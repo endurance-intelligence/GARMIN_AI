@@ -5,6 +5,7 @@ import type {ArchiveRecord,TrainerWorkout,TrainerGroup,TrainerStep,WorkoutStepKi
 import {blankStep,formatPace,parsePace,workoutSummary} from '../lib/workoutLibrary'
 import {splitClock} from '../lib/trackLapGuide'
 import {numberedStepComments,isDrinkBreak} from '../lib/workoutSplitNotes'
+import {summarizeWorkoutStructure,roleLabel,workoutStepRole} from '../lib/workoutStructure.mjs'
 import {spatialPhotoReviewIssues} from '../lib/spatialTrainerPhoto'
 import {WorkoutFinishSelector} from './WorkoutFinishSelector'
 import '../styles/workout-review-dialog.css'
@@ -85,7 +86,8 @@ export function WorkoutReviewDialog(props:Props){
  const group=workout?.groups[groupIndex]??null
  const comments=numberedStepComments(group?.steps||[])
  const summary=group?workoutSummary(group):null
- const recovering=group?.steps.filter(x=>x.kind==='recovery'&&!isDrinkBreak(x)).length??0
+ const structure=group?summarizeWorkoutStructure(group,workout?.title):null
+ const recovering=structure?.counts.jog??0
  const availableGroups=workout?.groups.length??0
  const missingPaces=group?.steps.filter(s=>s.kind==='run'&&s.paceSecondsPerKm===null).length??0
  const headline=libraryPlan?'Bibliothek · Gruppe prüfen':editing?'Training prüfen':preview?'Training aus dem Archiv':'Trainingsfoto auslesen'
@@ -178,14 +180,13 @@ export function WorkoutReviewDialog(props:Props){
          (summary.distanceMeters/1000).toLocaleString('de-DE')+' km':'offen'}</strong></div>
         <div><span>Trabpausen</span><strong>{recovering}</strong></div>
        </div>
+       {structure&&<div className="wr-info"><strong>{structure.structure}</strong>{structure.warning&&<p role="status">{structure.warning}</p>}</div>}
        {group.notes&&<p className="wr-group-notes">{group.notes}</p>}
        <div className="wr-intervals">
         {group.steps.map((step,i)=><div key={i}
          className={'wr-interval '+(step.kind==='run'?'wr-interval-run':'')}>
          <span className="wr-interval-index">{String(i+1).padStart(2,'0')}</span>
-         <span className="wr-interval-kind">{step.kind==='run'?'Belastung':
-          step.kind==='recovery'?(isDrinkBreak(step)?'Trinkpause':'Trabpause'):step.kind==='drill'?'Übung':
-          step.kind==='warmup'?'Einlaufen':'Auslaufen'}</span>
+         <span className="wr-interval-kind">{roleLabel(workoutStepRole(step))}</span>
          <strong>{shortDistance(step.distanceMeters)}</strong>
          <span className="wr-interval-pace">{step.kind==='run'?paceText(step):
            step.durationSeconds?splitClock(step.durationSeconds):step.paceSecondsPerKm!==null?paceText(step):'locker'}</span>
