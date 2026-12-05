@@ -185,3 +185,36 @@ test('B1: positive check after three real running days recognizes resumed routin
   y=>{y.life.context.post_workout_feedback=[{activityId:'routine-c',symptoms:'clear',rpe:8}]}
  ]){const y=structuredClone(x);mutate(y);assert.notEqual(returnState(y).status,'routine')}
 })
+
+test('12.6: proven routine clears stale portfolio recovery text and group-only restriction, not current warning gates',()=>{
+ const x=raceCase('2026-10-22')
+ addRun(x,'2026-10-16','routine-a',{duration_s:2700})
+ addRun(x,'2026-10-18','routine-b',{duration_s:3000,rpe_raw:50})
+ addRun(x,'2026-10-20','routine-c',{duration_s:2400,rpe_raw:null,feeling_raw:null})
+ x.racePortfolio={others:[x.goal.goal]}
+ x.goal={goal:{race_date:'2027-03-15',race_name:'Next synthetic event',distance_km:30}}
+ x.options={options:[{enabled:true,weekday:4,code:'fixture-run',sport:'running',title:'Synthetic group run'}],choices:[{training_date:x.today,option_code:'fixture-run',choice:'selected'}]}
+ const p=buildSevenDayCoach(x),d=p.days.find(d=>d.date===x.today)
+ assert.equal(p.raceReturn.status,'routine')
+ assert.equal(d.selectedGroup.code,'fixture-run')
+ assert.notEqual(d.selectedGroup.advice,'skip')
+ assert.doesNotMatch(d.selectedGroup.reason,/Tage nach Synthetic event|Wettkampf-Wiedereinstieg/)
+ assert.equal(d.approvable,false)
+ const roadmap=buildLongTermCoachPlan(x)
+ assert.notEqual(roadmap.weeks[0].phase,'recovery')
+ assert.equal(roadmap.baselineKm,null,'rolling total still includes the race')
+ assert.equal(roadmap.weeks[0].targetKm,null)
+ assert.ok(roadmap.notes.some(s=>s.includes('Trainingsroutine wieder aufgenommen')))
+ const historical={weeks:[{start:'2026-10-12',end:'2026-10-18',available:true,distanceKm:30},{start:'2026-10-05',end:'2026-10-11',available:true,distanceKm:90},{start:'2026-09-28',end:'2026-10-04',available:true,distanceKm:35},{start:'2026-09-21',end:'2026-09-27',available:true,distanceKm:32}]}
+ const backed=buildLongTermCoachPlan({...x,history:historical})
+ assert.equal(backed.baselineKm,32,'race week excluded from measured baseline')
+ const warning=structuredClone(x);warning.life.context.race_recovery_checks[0].warning=true
+ const guarded=buildSevenDayCoach(warning)
+ assert.notEqual(guarded.raceReturn.status,'routine')
+ assert.equal(guarded.days[0].selectedGroup.advice,'skip')
+ assert.equal(buildLongTermCoachPlan(warning).weeks[0].phase,'recovery')
+ const taper=structuredClone(x);taper.goal.goal.race_date='2026-10-25'
+ const taperPlan=buildSevenDayCoach(taper)
+ assert.equal(taperPlan.raceReturn.status,'routine')
+ assert.notEqual(taperPlan.days[0].selectedGroup.advice,'review')
+})

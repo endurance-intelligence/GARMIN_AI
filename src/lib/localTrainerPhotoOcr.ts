@@ -5,6 +5,7 @@
  * No image is sent to OpenAI or a Supabase function by this OCR code.
  */
 import type {SpatialOcrResult,SpatialOcrRow} from './spatialTrainerPhoto.ts'
+import {archiveDeadline} from './archiveSaveLifecycle.mjs'
 type OcrMessage={
  source:'garmin_ai_local_ocr_v1';
  type:'ready'|'progress'|'result'|'error';
@@ -149,7 +150,7 @@ export async function readTrainerPhotoLocally(
  if(!['image/png','image/jpeg','image/webp'].includes(file.type)||
    file.size<1000||file.size>8_000_000)
    throw Error('Bitte JPG, PNG oder WebP unter 8 MB auswählen.')
- const image=await readDataUrl(file)
+ const image=await archiveDeadline(()=>readDataUrl(file),10000)
  return await new Promise<SpatialOcrResult>((resolve,reject)=>{
   const frame=document.createElement('iframe')
   frame.setAttribute('sandbox','allow-scripts')

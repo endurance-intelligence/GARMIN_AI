@@ -57,6 +57,10 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
  const recentRecovery=recentGoalRecovery({today,racePortfolio})
  const past=[target,...(Array.isArray(racePortfolio?.others)?racePortfolio.others:[])].filter(g=>validDate(g?.race_date)&&g.race_date<today&&Number(g.distance_km)>0).sort((a,b)=>b.race_date.localeCompare(a.race_date))[0]
  const returnState=assessRaceReturn({today,race:analyzeAutoRaceRecovery({today,goal:past,boards,health,life}),boards,health,life})
+ // Retire only the calendar-based phase for the same race with a proven return.
+ // Keep the rolling mileage exclusion independent from training readiness.
+ const routineResumed=returnState.status==='routine'&&recentRecovery?.date===past?.race_date
+ const pendingRecentRecovery=recentRecovery&&!routineResumed?recentRecovery:null
  const personal=personalRecoveryWindow({today,boards,health})
  const structured=recentStructuredFeedback({today,boards,plans,evidence:life?.purposeEvidence}).find(f=>f.caution)
  const currentProtection=returnState.active||!!personal||!!structured
@@ -66,7 +70,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
    Math.round((training.runKm7+
     (number(training.previousRunKm7,5,180)?training.previousRunKm7:training.runKm7))/2):null
  const raceDates=[raceDate,...(Array.isArray(racePortfolio?.others)?racePortfolio.others:[]).map(g=>g?.race_date),...(Array.isArray(life?.context?.race_recovery_checks)?life.context.race_recovery_checks:[]).map(c=>c?.raceDate)].filter(Boolean)
- const baseKm=history===undefined?rollingBase:recentRecovery||training?.truncated||training?.historyStatus!=='complete'?null:trainingWeekBaseline(history,raceDates)
+ const baseKm=history===undefined?rollingBase:pendingRecentRecovery||training?.truncated||training?.historyStatus!=='complete'?null:trainingWeekBaseline(history,raceDates)
  const pace=athlete?observedEasyPace(boards||[],today,raceDates):null
  const capMinutes=athlete?athleteSessionCap(athlete):null
  const capacityKm=athlete&&pace&&athleteAllowsSport(athlete,'running')?Math.floor(athleteRunDays(athlete,today,boards||[]).length*capMinutes*60/pace):null
@@ -96,7 +100,8 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
  if(structured)notes.push(structured.reason+' '+structured.tip)
  if(adaptive)notes.push(adaptiveReason+' Entlastung für die nächsten sieben Tage vorziehen und mit neuen Daten täglich prüfen. Kein Nachholen; spätere Wochen bleiben vorläufig.')
 
- if(recentRecovery)notes.push(recentRecovery.message+' Wochenumfang neu berechnen, sobald die Rennbelastung nicht mehr in den letzten zwei Laufwochen steckt.')
+ if(pendingRecentRecovery)notes.push(pendingRecentRecovery.message+' Wochenumfang neu berechnen, sobald die Rennbelastung nicht mehr in den letzten zwei Laufwochen steckt.')
+ if(routineResumed)notes.push('Trainingsroutine wieder aufgenommen. Für Wochenziele zählen nur ausreichend belegte Trainingswochen ohne Rennwoche; keine automatische Umfangssteigerung aus der Rennbelastung.')
  if(baseKm===null)notes.push('Für konkrete Wochenumfänge brauchen wir eine vollständige Garmin-Trainingshistorie.')
  if(sick)notes.push('Krank-/Beschwerdenmodus: bis zur Genesung kein Trainingsaufbau.')
  if(returning)notes.push('Wiedereinstieg: Belastung nur vorsichtig und nach deinem Feedback steigern.')
@@ -143,7 +148,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
   if(fromRace>14)break
   let phase=raceWeek?'race':end<raceDate?phaseForDays(between(end,raceDate)):'recovery'
   if(raceWeek)phase='race'
-  const protectedRecovery=!!recentRecovery&&!raceWeek&&start<=recentRecovery.until&&end>=today
+  const protectedRecovery=!!pendingRecentRecovery&&!raceWeek&&start<=pendingRecentRecovery.until&&end>=today
   if(protectedRecovery||currentProtection&&i===0&&!raceWeek)phase='recovery'
   let focus=brief[phase]||brief.base
   let key=phase==='specific'?'Versorgung und Tempo für '+(name||'dein Rennen')+' testen':
@@ -153,7 +158,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
    phase==='race'?'Start frisch, nicht erschöpft':
    phase==='taper'?'Entlasten statt Kilometer sammeln':
    'Erholen und Körpergefühl überprüfen'
-  if(protectedRecovery){focus=recentRecovery.message;key='Regeneration vor neuem Aufbau'}
+  if(protectedRecovery){focus=pendingRecentRecovery.message;key='Regeneration vor neuem Aufbau'}
   if(currentProtection&&i===0&&!raceWeek){focus=returnState.active?returnState.reason:personal?personal.reason:structured.reason;key='Erholung und Wiedereinstieg anhand echter Rückmeldungen'}
   if(ultra&&phase==='specific')
    focus='Zeit auf den Beinen, Lauf-/Gehstrategie und Verpflegung kontrolliert testen.'

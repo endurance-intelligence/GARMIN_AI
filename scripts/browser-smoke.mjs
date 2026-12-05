@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
+import {createHash} from 'node:crypto'
+import {validateTrainerWorkout} from '../supabase/functions/_shared/workout-archive-schema.mjs'
 import {readFileSync,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {instanceStoragePrefix,PRIMARY_URL} from './validate-public-config.mjs'
@@ -150,6 +152,27 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    }
    if(flow.sessionFixture&&name==='garmin-coach-review'&&req.method()==='GET')return send(200,{source:'fixture',week:{},reviews:[flow.sessionFixture.review]})
 
+   if(flow.photoFixture&&name==='garmin-workout-archive'){
+    const photo=flow.photoFixture
+    if(req.method()==='GET')return photo.refreshFails?send(503,{error:'Synthetic refresh failure'}):send(200,{entries:photo.saved?[photo.saved]:[],hasMore:false,nextPage:null,visionConfigured:true})
+    if(body?.action==='orc_sources')return send(200,{sources:[]})
+    if(body?.action==='parse_photo')return send(200,{code:'parsed',workout:validateTrainerWorkout(photo.workout),sourceImageSha256:photo.hash})
+    if(body?.action==='orc_import'){
+     assert.equal(body.entry.shareScope,'both_orc_libraries');assert.equal(body.entry.sourceImageSha256,photo.hash)
+     assert.equal(createHash('sha256').update(Buffer.from(body.image,'base64')).digest('hex'),photo.hash)
+     photo.original=body.entry;flow.writes.push('original');return send(201,{saved:true,id:body.entry.id})
+    }
+    if(body?.action==='save'){
+     assert.equal(body.reviewed,true);assert.equal(body.sourceKind,'trainer_photo');assert.equal(body.clientRequestId,photo.original.id)
+     const verified=validateTrainerWorkout(body.workout)
+     assert.ok(verified,'archive request passes real schema')
+     assert.deepEqual(verified,photo.original.workout,'normalized save matches original exactly')
+     flow.writes.push('archive-save')
+     if(photo.saved){assert.equal(body.clientRequestId,photo.request);assert.deepEqual(verified,photo.saved.workout);photo.refreshFails=true;return send(200,{saved:true,id:photo.saved.id})}
+     photo.request=body.clientRequestId;photo.saved={id:fixtureArchiveId,title:verified.title,workout:verified,coach_name:'Fixture',source_label:'Fixture',source_kind:'trainer_photo',source_image_sha256:photo.hash,created_at:'2026-11-17T11:00:00Z'}
+     return route.abort('failed') // mutation committed, acknowledgement lost
+    }
+   }
    if(flow.library&&name==='garmin-workout-archive'){
     if(req.method()==='GET')return send(200,{entries:flow.savedArchive?[flow.savedArchive]:[],hasMore:false,nextPage:null,visionConfigured:false})
     if(body?.action==='orc_sources'){const source=flow.librarySource??librarySource;return send(200,{sources:[{id:source.id,title:source.workout.title,source_number:source.number,review_required:flow.reviewRequired!==false}]})}
@@ -1081,6 +1104,60 @@ try{
  assert.equal(librarySource.workout.groups.length,2,'source fixture never changed')
  assert.deepEqual(library.errors,[])
  await library.ctx.close()
+ // Synthetic import: save commits before the first reply is lost. After reload,
+ // the confirmed original must not be uploaded again and the same UUID must reconcile.
+ const photoBytes=Buffer.concat([Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=','base64'),Buffer.alloc(2000)])
+ const photoFixture={hash:createHash('sha256').update(photoBytes).digest('hex'),workout:{...structuredClone(librarySource.workout),title:'Synthetic photo retry'},saved:null,original:null,refreshFails:false}
+ const photoFlow={snapshot,plan:null,writes:[],photoFixture}
+ const photoBrowser=await context('owner',390,844,photoFlow),pp=photoBrowser.page
+ async function openPhotoLibrary(){
+  await pp.locator('.footmobile').getByRole('button',{name:'Workouts',exact:true}).click()
+  await pp.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
+  const importer=pp.locator('.p10-library-import')
+  await importer.waitFor()
+  if(await importer.getAttribute('open')===null)await importer.locator(':scope > summary').click()
+ }
+ await openPhotoLibrary()
+ await pp.locator('.wa-paid-alternative summary').waitFor()
+ await pp.locator('.wa-paid-alternative summary').click()
+ await pp.locator('.wa-paid-alternative input[type=file]').setInputFiles({name:'synthetic.png',mimeType:'image/png',buffer:photoBytes})
+ const photoReview=pp.getByRole('dialog',{name:'Trainertraining prüfen'})
+ await photoReview.getByText('Synthetic photo retry',{exact:true}).waitFor()
+ await photoReview.getByRole('checkbox',{name:/Ich habe alle Gruppen geprüft/}).check()
+ await photoReview.getByRole('button',{name:'In beide Bibliotheken speichern'}).click()
+ await photoReview.getByRole('button',{name:'Speicherung erneut prüfen'}).waitFor()
+ await photoReview.getByText('Speicherauftrag prüfen',{exact:true}).waitFor()
+ assert.deepEqual(photoFlow.writes,['original','archive-save'])
+ assert.ok(await photoReview.getByRole('button',{name:'Bearbeiten',exact:true}).isDisabled(),'uncertain save freezes draft')
+ for(const width of [320,390,820,1440]){
+  await pp.setViewportSize({width,height:844})
+  assert.ok(await pp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'photo retry fits '+width)
+  const retryButton=photoReview.getByRole('button',{name:'Speicherung erneut prüfen'})
+  await retryButton.click({trial:true})
+  const retry=await retryButton.boundingBox()
+  assert.ok(retry&&retry.height>=44&&retry.x>=0&&retry.x+retry.width<=width+1&&retry.y>=0&&retry.y+retry.height<=844+1,'accessible visible retry '+width)
+  // Fixed modal must be captured in its actual viewport, not a resized full-page canvas.
+  if(visualDir)await pp.screenshot({path:join(visualDir,secondary?'secondary':'primary','photo-import-retry-'+width+'.png'),fullPage:false,animations:'disabled'})
+ }
+ await pp.setViewportSize({width:390,height:844})
+ await pp.reload({waitUntil:'domcontentloaded'})
+ await openPhotoLibrary()
+ await pp.getByRole('button',{name:'Letzten Entwurf fortsetzen'}).click()
+ await photoReview.getByText('Speicherauftrag prüfen',{exact:true}).waitFor()
+ assert.equal(await photoReview.getByText('Originalfoto erneut anhängen').count(),0,'confirmed original survives reload')
+ await photoReview.getByRole('checkbox',{name:/Ich habe alle Gruppen geprüft/}).check()
+ await photoReview.getByRole('button',{name:'Speicherung erneut prüfen'}).click()
+ await photoReview.waitFor({state:'hidden'})
+ await pp.getByText('Training ist gespeichert. Nur die Bibliotheksaktualisierung ist fehlgeschlagen. Bitte neu laden – nicht erneut speichern.',{exact:true}).waitFor()
+ assert.deepEqual(photoFlow.writes,['original','archive-save','archive-save'],'same request reconciles; no original replay or second record')
+ await pp.getByText('Training und Originalbild gespeichert. Automatische Spiegelung für beide Nutzer vorgemerkt.',{exact:true}).waitFor()
+ for(const width of [320,390,820,1440]){
+  await pp.setViewportSize({width,height:844})
+  assert.ok(await pp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'photo confirmed refresh warning fits '+width)
+  if(visualDir)await pp.screenshot({path:join(visualDir,secondary?'secondary':'primary','photo-import-confirmed-'+width+'.png'),fullPage:true,animations:'disabled'})
+ }
+ assert.deepEqual(photoBrowser.errors,[])
+ await photoBrowser.ctx.close()
  const safeFlow={...libraryFlow,plan:null,writes:[],reviewRequired:false,savedArchive:null}
  const safe=await context('owner',390,844,safeFlow)
  await safe.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
