@@ -10,6 +10,13 @@ const numericId = value => {
 };
 const remoteId = value => typeof value === 'string' && /^i[1-9][0-9]*$/.test(value) ? value : null;
 const usableName = value => typeof value === 'string' && value.trim().length > 0;
+// Garmin ingestion can store a technical fallback when the raw name is absent.
+// Never treat that fallback, a locally edited projection or inconsistent
+// source identity as proof of the Garmin-original title.
+const hasOriginalName = row => usableName(row?.activity_name) &&
+  row.raw_activity?.activityName === row.activity_name &&
+  numericId(row.raw_activity?.activityId) !== null &&
+  numericId(row.raw_activity?.activityId) === numericId(row.activity_id);
 const index = (rows, getId) => {
   const byId = new Map(), duplicates = new Set();
   for (const row of rows) {
@@ -46,7 +53,7 @@ export function reconcileActivityTitles({garmin, intervals, enabled = false, com
       result.ambiguous++; continue;
     }
     const original = g.byId.get(external);
-    if (!usableName(original.activity_name) || typeof row.name !== 'string') {
+    if (!hasOriginalName(original) || typeof row.name !== 'string') {
       result.deferred++; continue;
     }
     if (!link) { result.deferred++; continue; }
@@ -80,7 +87,7 @@ export function checkTitleProposal(proposal, snapshot) {
   const linkMatches = snapshot.intervals.filter(row => numericId(row?.strava_id) === proposal.stravaId);
   if (g.length === 1 && remote.length === 1 && sourceMatches.length === 1 && linkMatches.length === 1 &&
       remote[0] === sourceMatches[0] && remote[0] === linkMatches[0] &&
-      g[0].activity_name === proposal.desiredName && remote[0].name === proposal.desiredName)
+      hasOriginalName(g[0]) && g[0].activity_name === proposal.desiredName && remote[0].name === proposal.desiredName)
     return {state:'intervals-confirmed',stravaConfirmed:false};
   return {state:'stale'};
 }
