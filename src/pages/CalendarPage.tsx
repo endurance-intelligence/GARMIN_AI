@@ -2,6 +2,7 @@ import {useEffect,useMemo,useRef,useState} from 'react'
 import type {Session} from '@supabase/supabase-js'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {Icon} from '../components/Icon'
+import {calendarPlanCompletion,completionLabel} from '../lib/calendarPlanCompletion.mjs'
 import {fixedTrackAppointment,isArchiveTrainingPlan,photoTrackSource,storedTrackAppointment,trackAppointmentRequest,trackLinksForSnapshot} from '../lib/trackPlanLink.mjs'
 import {TrackAppointmentFields} from '../components/TrackAppointmentFields'
 import {FixedTrainingWeather} from '../components/FixedTrainingWeather'
@@ -170,6 +171,10 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const moveAppointment=trackAppointmentRequest(moveFixed,moveTime,moveLocation)
  const matching=entries.filter(e=>e.date===selected)
  const completedActivities=weekActivities?.start===start?weekActivities.activities.filter(a=>a.start_time_local?.slice(0,10)===selected):[]
+ const completionSnapshot=planHistoryFrom&&!coachLoading&&!coachError?coachSnapshot:null
+ const dayCompletion=calendarPlanCompletion({date:selected,today,plans,activities:completedActivities,snapshot:completionSnapshot,trackLinks})
+ const unmatchedActivities=completedActivities.filter(a=>!dayCompletion.byActivity.has(String(a.activity_id)))
+ const openPlanCount=matching.filter(e=>!dayCompletion.byPlan.has(e.key.slice(2))).length
  const manualOnSelected=weekActivities?.start===start&&weekActivities.manualDates.includes(selected)
  const restDay=isRecordedRestDay(selected,today,weekActivities?.start===start,planHistoryFrom,completedActivities.length+(manualOnSelected?1:0),matching.length)
  const cleanupPending=plans.filter(p=>p.state==='cancelled'&&p.intervals_event_id&&p.intervals_sync_status==='needs_review')
@@ -590,16 +595,16 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     <span><i className="hc-key-coach"/> Coach · Vorschlag</span>
     <span><i className="hc-key-option"/> ORC · optional</span>
    </div>
-   {calendarView==='month'&&<CalendarMonthBoard active={active} month={visibleMonth} selected={selected} today={today} plans={plans} planHistoryFrom={planHistoryFrom} trackLinks={trackLinks} coachDays={coachPlan?.days||[]} options={Array.isArray(coachSnapshot?.options.options)?coachSnapshot.options.options:[]} choices={Array.isArray(coachSnapshot?.options.choices)?coachSnapshot.options.choices:[]} refreshKey={refresh} onMonth={setVisibleMonth} onSelect={selectMonthDay}/>}
+   {calendarView==='month'&&<CalendarMonthBoard active={active} month={visibleMonth} selected={selected} today={today} plans={plans} planHistoryFrom={planHistoryFrom} trackLinks={trackLinks} completionSnapshot={completionSnapshot} coachDays={coachPlan?.days||[]} options={Array.isArray(coachSnapshot?.options.options)?coachSnapshot.options.options:[]} choices={Array.isArray(coachSnapshot?.options.choices)?coachSnapshot.options.choices:[]} refreshKey={refresh} onMonth={setVisibleMonth} onSelect={selectMonthDay}/>}
    <div hidden={calendarView==='month'}><CalendarWeekBoard active={active} start={start} selected={selected}
     today={today} onSelect={selectCalendarDay}
-    onActivities={setWeekActivities} plans={plans} planHistoryFrom={planHistoryFrom} trackLinks={trackLinks} coachDays={coachPlan?.days||[]} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/></div>
+    onActivities={setWeekActivities} plans={plans} planHistoryFrom={planHistoryFrom} trackLinks={trackLinks} completionSnapshot={completionSnapshot} coachDays={coachPlan?.days||[]} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/></div>
    <div className="hc-day-content" ref={dayDetail}>
     <div className="hc-day-heading">
      <div><span>AUSGEWÄHLTER TAG</span><h3>{longDate(selected)}</h3></div>
-     <span className="hc-day-count">{matching.length} {matching.length===1?'gespeicherter Termin':'gespeicherte Termine'}{completedActivities.length?' · '+completedActivities.length+' absolviert':''}{coachPreview?' · 1 Coach-Hinweis':''}</span>
+     <span className="hc-day-count">{openPlanCount} {openPlanCount===1?'offener Termin':'offene Termine'}{completedActivities.length?' · '+completedActivities.length+' absolviert':''}{coachPreview?' · 1 Coach-Hinweis':''}</span>
     </div>
-    {completedActivities.length>0&&<div className="hc-entries" aria-label="Absolvierte Garmin-Aktivitäten">{completedActivities.map(a=>{
+    {unmatchedActivities.length>0&&<div className="hc-entries" aria-label="Absolvierte Garmin-Aktivitäten">{unmatchedActivities.map(a=>{
      const isRun=/run|jog|trail|treadmill/i.test(a.sport_type)
      const rpe=normalizeGarminRpe(a.rpe_raw)
      return <article className="hc-entry hc-entry-verified" key={String(a.activity_id)}>
@@ -655,6 +660,8 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
        const plan=plans.find(p=>'p-'+p.id===entry.key)
        const trackLink=trackLinks.find(l=>l.planId===plan?.id&&l.date===selected)
        const storedAppointment=storedTrackAppointment(plan?.archive_snapshot)
+       const completion=plan?dayCompletion.byPlan.get(plan.id):undefined
+       const actual=completion?completedActivities.find(a=>String(a.activity_id)===completion.activityId):undefined
        // The owner calendar is the canonical confirmation. An optional
        // Intervals status GET may fail after a successful POST; never show
        // "unsent" solely because that second endpoint was unreachable.
@@ -672,21 +679,21 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
        const sent=previouslyPublished&&!needsRepair
        const eligible=!!plan&&eligiblePlanIds.includes(plan.id)
        const state=sent?{text:'Intervals.icu bestätigt · Garmin prüfen',type:'verified'}:plan?.state==='pending'&&!eligible?{text:'Geplant · nur Kalender',type:'verified'}:readState(entry.status)
-       return <article className={'hc-entry hc-entry-'+state.type} key={entry.key} id={plan?'calendar-plan-'+plan.id:undefined}>
-        <div className="hc-entry-symbol"><Icon name="calendar-days"/></div>
+       return <article className={'hc-entry hc-entry-'+(actual?'verified':state.type)} key={entry.key} id={plan?'calendar-plan-'+plan.id:undefined}>
+        <div className="hc-entry-symbol"><Icon name={actual?'activity':'calendar-days'}/></div>
         <div className="hc-entry-copy">
          <strong>{entry.title}</strong>
          <small>{trackLink?trackLink.title+' · '+trackLink.startTime+' Uhr · '+trackLink.location:storedAppointment?storedAppointment.startTime+' Uhr · '+storedAppointment.location:entry.sub}</small>
          {trackLink&&<FixedTrainingWeather active={active} date={selected} time={trackLink.startTime} location={trackLink.location} latitude={trackLink.latitude} longitude={trackLink.longitude}/>}
          {!trackLink&&storedAppointment?.mode==='fixed'&&<FixedTrainingWeather active={active} date={selected} time={storedAppointment.startTime} location={storedAppointment.location} latitude={storedAppointment.latitude} longitude={storedAppointment.longitude}/>}
-         <span className={'hc-entry-state '+state.type}>{state.text}</span>
-         {plan&&eligible&&<div className="hc-publish-steps" aria-label="Workout-Freigabeschritte">
+         {actual&&completion?<><span className="hc-entry-state verified">Absolviert · Garmin</span><small>{completionLabel(completion)} · {actual.activity_name||actual.sport_type}</small><small>{[actual.duration_s!=null?Math.round(actual.duration_s/60)+' Min.':null,actual.distance_m!=null?(actual.distance_m/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' km':null,actual.average_heart_rate!=null?'Ø HF '+Math.round(actual.average_heart_rate)+' bpm':null,normalizeGarminRpe(actual.rpe_raw)!==null?'RPE '+normalizeGarminRpe(actual.rpe_raw)+'/10':null].filter(Boolean).join(' · ')}</small><small>Geplante Vorgabe bleibt erhalten. Ob alle Intervalle absolviert wurden, zeigt die Analyse.</small><button type="button" className="hc-coach-accept" onClick={()=>onOpenSession(String(actual.activity_id))}><Icon name="arrow-up-right"/> Lauf analysieren</button></>:<span className={'hc-entry-state '+state.type}>{state.text}</span>}
+         {plan&&eligible&&!actual&&<div className="hc-publish-steps" aria-label="Workout-Freigabeschritte">
           <span className="is-done">1 · Entwurf</span>
           <span className={plan.state==='pending'||sent?'is-done':''}>2 · Freigabe</span>
           <span className={sent?'is-done':''}>3 · Intervals.icu</span>
          </div>}
          {entry.note&&<details className="hc-plan-notes"><summary>Ablauf ansehen</summary><p>{entry.note}</p></details>}
-         {plan&&canMoveCalendarPlan(plan,today)&&!publication?.intervals_event_id&&deleteArmed!==plan.id&&<div className="hc-move-area">
+         {plan&&!actual&&canMoveCalendarPlan(plan,today)&&!publication?.intervals_event_id&&deleteArmed!==plan.id&&<div className="hc-move-area">
           {moveArmed===plan.id?<div className="hc-move-form">
            <strong>Neuer Trainingstag</strong>
            <div className="hc-move-dates">{Array.from({length:7},(_,i)=>moveDay(monday(plan.training_date),i)).filter(d=>d>=today&&d!==plan.training_date).map(d=><button type="button" key={d} aria-pressed={moveTarget===d} disabled={moving} onClick={()=>{setMoveTarget(d);setMoveError('')}}>{new Intl.DateTimeFormat('de-DE',{weekday:'short',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'))}<b>{d.slice(8,10)}.{d.slice(5,7)}.</b></button>)}</div>
@@ -698,7 +705,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
            <div className="hc-move-buttons"><button type="button" className="hc-move-confirm" disabled={acting!==null||!validCalendarMove(plan,today,moveTarget)||!!movingArchive&&!moveAppointment||plans.some(p=>p.id!==plan.id&&p.training_date===moveTarget&&p.state!=='cancelled')} onClick={()=>void movePlan(plan)}>{moving?'Verschiebe …':'Verschieben bestätigen'}</button><button type="button" className="hc-delete-cancel" disabled={moving} onClick={()=>{setMoveArmed(null);setMoveError('')}}>Abbrechen</button></div>
           </div>:<button type="button" className="hc-move-trigger" disabled={acting!==null} onClick={()=>{setMoveArmed(plan.id);setMoveTarget(moveDay(plan.training_date,-1)>=today?moveDay(plan.training_date,-1):moveDay(plan.training_date,1));setMoveError('');setDeleteArmed(null);setRepairArmed(null)}}><Icon name="calendar-days"/> Verschieben</button>}
          </div>}
-         {plan&&plan.training_date>=today&&!canMoveCalendarPlan(plan,today)&&<small className="hc-move-hint">Bereits übertragen oder Übertragungsstatus unklar. Verschieben erst nach sicherem Abgleich mit Intervals.icu/Garmin.</small>}
+         {plan&&!actual&&plan.training_date>=today&&!canMoveCalendarPlan(plan,today)&&<small className="hc-move-hint">Bereits übertragen oder Übertragungsstatus unklar. Verschieben erst nach sicherem Abgleich mit Intervals.icu/Garmin.</small>}
          {plan&&<div className="hc-delete-area">
           {deleteArmed===plan.id?<>
             <p className="hc-delete-warning">{plan.intervals_event_id?
@@ -712,10 +719,10 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
              disabled={acting!==null} onClick={()=>{setDeleteArmed(plan.id);setRepairArmed(null);setMoveArmed(null)}}>
              <Icon name="trash-2"/> Training löschen</button>}
          </div>}
-         {plan&&plan.state==='draft'&&deleteArmed!==plan.id&&<button type="button" className="hc-intervals-button"
+         {plan&&!actual&&plan.state==='draft'&&deleteArmed!==plan.id&&<button type="button" className="hc-intervals-button"
            disabled={acting!==null} onClick={()=>void approvePlan(plan)}>
             {acting===plan.id?'Freigabe …':'Training freigeben'}</button>}
-         {plan&&eligible&&plan.state==='pending'&&needsRepair&&deleteArmed!==plan.id&&<>
+         {plan&&!actual&&eligible&&plan.state==='pending'&&needsRepair&&deleteArmed!==plan.id&&<>
           <p className="hc-error">Der bisherige Intervals-Export hatte ungültige Zeit-/Distanzwerte. Nicht auf Garmin starten.</p>
           {repairArmed!==plan.id?
            <button type="button" className="hc-intervals-button" disabled={acting!==null||!intervalsConnected}
@@ -729,7 +736,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
              onClick={()=>setRepairArmed(null)}>Abbrechen</button>
            </div>}
          </>}
-         {plan&&eligible&&plan.state==='pending'&&!sent&&!needsRepair&&deleteArmed!==plan.id&&<>
+         {plan&&!actual&&eligible&&plan.state==='pending'&&!sent&&!needsRepair&&deleteArmed!==plan.id&&<>
           <button type="button" className="hc-intervals-button"
            disabled={!intervalsConnected||acting!==null} onClick={()=>void publishPlan(plan)}>
             {acting===plan.id?'Übertrage …':'An Intervals.icu senden'}</button>
