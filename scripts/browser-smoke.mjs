@@ -897,13 +897,31 @@ try{
  await detail.locator('summary').filter({hasText:'Gespeicherten Plan verwalten'}).click()
  await detail.getByRole('button',{name:'Training freigeben',exact:true}).waitFor()
  await detail.locator('summary').filter({hasText:'Gespeicherten Plan verwalten'}).click()
- for(const width of [320,390,820,1440]){await cp.setViewportSize({width,height:844});assert.ok(await cp.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'merged calendar fits '+width);if(visualDir&&(width===390||width===1440))await visual(cp,'calendar-completed-'+width)}
+ for(const width of [320,390,820,1440]){
+  await cp.setViewportSize({width,height:844})
+  assert.ok(await cp.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'merged calendar fits '+width)
+  const analysisButton=detail.getByRole('button',{name:'Lauf analysieren'})
+  const size=await analysisButton.boundingBox()
+  assert.ok(size&&size.height>=44&&size.height<=64,'compact accessible analysis action '+width)
+  const manage=detail.locator('summary').filter({hasText:'Gespeicherten Plan verwalten'})
+  assert.ok((await manage.boundingBox()).height>=44,'accessible plan disclosure '+width)
+  if(visualDir)await cp.screenshot({path:join(visualDir,secondary?'secondary':'primary','calendar-completed-'+width+'.png'),fullPage:true,animations:'disabled'})
+  await manage.click()
+  assert.ok(await cp.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'expanded plan fits '+width)
+  if(visualDir)await cp.screenshot({path:join(visualDir,secondary?'secondary':'primary','calendar-completed-management-'+width+'.png'),fullPage:true,animations:'disabled'})
+  await manage.click()
+ }
  await cp.setViewportSize({width:390,height:844})
  await cp.getByRole('button',{name:'Monat',exact:true}).click()
  const monthCell=cp.locator('.cmb-day').filter({hasText:'Synthetic Track Soll'})
  await monthCell.waitFor()
  assert.equal(await monthCell.locator('.cmb-actual').innerText(),'✓ 1')
  assert.equal(await monthCell.locator('.cmb-plan').count(),0)
+ for(const width of [320,390,820,1440]){
+  await cp.setViewportSize({width,height:844})
+  assert.ok(await cp.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'merged month fits '+width)
+  if(visualDir)await cp.screenshot({path:join(visualDir,secondary?'secondary':'primary','calendar-completed-month-'+width+'.png'),fullPage:true,animations:'disabled'})
+ }
  assert.deepEqual(completionFlow.writes,[],'calendar reconciliation does not modify or export')
  assert.deepEqual(completionBrowser.errors,[])
  await completionBrowser.ctx.close()
