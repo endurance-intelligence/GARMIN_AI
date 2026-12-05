@@ -8,11 +8,23 @@ const idValid=id=>typeof id==='string'&&/^\d{5,20}$/.test(id)
 const num=(v,min=0,max=Infinity)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max
 const instant=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(v)&&Number.isFinite(Date.parse(v))?Date.parse(v):null
 const day=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}(?:$|[ T])/.test(v)?v.slice(0,10):null
-const incompatible=(a,b)=>a==='treadmill_running'!== (b==='treadmill_running')
+const incompatible=(a,b)=>(a==='treadmill_running')!==(b==='treadmill_running')
 const unavailable=reason=>({status:'unavailable',reason})
 const MAX_PARTS=8
 const MAX_GAP=30*60
 const MAX_TOTAL=24*3600
+/** Convert one complete original FIT session into a verified recording. Never
+ * derive its end from activity duration: Garmin summary duration is timer time.
+ * Cross-check the raw summary before using source FIT elapsed/distance/timer.
+ */
+export function logicalRecordingFromFit(activity,detail){
+ if(!activity||detail?.fit_status!=='complete'||detail?.fit_quality?.source!=='original-fit'||!Array.isArray(detail.fit_sessions)||detail.fit_sessions.length!==1)return null
+ const fit=detail.fit_sessions[0],start=instant(fit?.startTime)
+ if(start===null||!num(fit.totalElapsedS,1,MAX_TOTAL)||!num(fit.totalTimerS,1,MAX_TOTAL)||!num(fit.totalDistanceM,0,500000)||!num(activity.duration_s,1,MAX_TOTAL)||!num(activity.distance_m,0,500000))return null
+ if(Math.abs(fit.totalTimerS-activity.duration_s)>Math.max(5,activity.duration_s*.01)||Math.abs(fit.totalDistanceM-activity.distance_m)>Math.max(15,activity.distance_m*.01))return null
+ const recording={id:String(activity.activity_id??''),date:activity.start_time_local,sport:activity.sport_type,fitStatus:'complete',fitSource:'original-fit',fitStart:fit.startTime,fitEnd:new Date(start+fit.totalElapsedS*1000).toISOString(),durationS:fit.totalTimerS,distanceM:fit.totalDistanceM,avgHr:num(fit.avgHr,35,220)?fit.avgHr:null}
+ return recordingEvidence(recording)?recording:null
+}
 /** Inputs are owner-authorized recordings with original FIT time bounds.
  * An activity summary alone (especially its timer duration) is not sufficient.
  * fitStart/fitEnd must come from verified complete original FIT evidence.

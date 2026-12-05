@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {logicalTraining,suggestLogicalTrainings,resolveLogicalTrainings,recordingEvidence} from '../src/lib/logicalTraining.mjs'
+import {logicalTraining,suggestLogicalTrainings,resolveLogicalTrainings,recordingEvidence,logicalRecordingFromFit} from '../src/lib/logicalTraining.mjs'
 const make=(id,start,end,extra={})=>({id,date:'2025-02-01 10:00:00',sport:'track_running',fitStatus:'complete',fitSource:'original-fit',fitStart:'2025-02-01T'+start+'Z',fitEnd:'2025-02-01T'+end+'Z',durationS:(Date.parse('2025-02-01T'+end+'Z')-Date.parse('2025-02-01T'+start+'Z'))/1000,distanceM:1000,avgHr:130,...extra})
 const a=make('10001','10:00:00','10:15:00',{workoutKey:'fixture',fragmentRole:'warmup-drills'})
 const b=make('10002','10:17:00','10:47:00',{distanceM:4000,durationS:1740,avgHr:160,workoutKey:'fixture',fragmentRole:'main'})
@@ -34,4 +34,15 @@ test('confirmed membership is idempotent and can be undone; conflict does not su
 test('recording start/end need absolute verified original FIT bounds',()=>{
  assert.equal(recordingEvidence({...a,fitSource:'summary'}),null)
  assert.equal(recordingEvidence({...a,durationS:10000}),null)
+})
+
+test('use original FIT session elapsed, not timer duration; reject contradictory summaries and multi-session evidence',()=>{
+ const activity={activity_id:'12345',start_time_local:'2025-03-01 10:00:00',sport_type:'running',duration_s:600,distance_m:1000}
+ const fit={fit_status:'complete',fit_quality:{source:'original-fit'},fit_sessions:[{startTime:'2025-03-01T09:00:00Z',totalTimerS:600,totalElapsedS:630,totalDistanceM:1000,avgHr:140}]}
+ const r=logicalRecordingFromFit(activity,fit)
+ assert.equal(r.fitEnd,'2025-03-01T09:10:30.000Z');assert.equal(r.durationS,600);assert.equal(r.avgHr,140)
+ assert.equal(logicalRecordingFromFit({...activity,duration_s:800},fit),null)
+ assert.equal(logicalRecordingFromFit({...activity,distance_m:2000},fit),null)
+ assert.equal(logicalRecordingFromFit(activity,{...fit,fit_sessions:[...fit.fit_sessions,...fit.fit_sessions]}),null)
+ assert.equal(logicalRecordingFromFit(activity,{...fit,fit_quality:{source:'summary'}}),null)
 })
