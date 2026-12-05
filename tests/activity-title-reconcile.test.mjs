@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {reconcileActivityTitles as reconcile} from '../supabase/functions/_shared/activity-title-reconcile.mjs';
+import {reconcileActivityTitles as reconcile, checkTitleProposal, activityTitleOutcome, titleRetryDecision} from '../supabase/functions/_shared/activity-title-reconcile.mjs';
 const garmin = [{activity_id:'101',activity_name:'Bahn – 2 × 200 m 🏃'}];
 const row = {id:'i701',source:'GARMIN_CONNECT',external_id:'101',strava_id:'901',name:'Morning Run'};
 const run = (overrides = {}) => reconcile({garmin,intervals:[row],enabled:true,complete:true,...overrides});
@@ -47,4 +47,38 @@ test('large numeric IDs must be losslessly represented; numeric strings stay exa
   const big='9007199254740993';
   assert.equal(run({garmin:[{activity_id:big,activity_name:'A'}],intervals:[{...row,external_id:big}]}).changes.length,1);
   assert.equal(run({garmin:[{activity_id:Number(big),activity_name:'A'}],intervals:[{...row,external_id:big}]}).changes.length,0);
+});
+
+const snapshot = (overrides = {}) => ({garmin,intervals:[row],enabled:true,complete:true,...overrides});
+test('fresh proposal fails closed if a newer Garmin name, remote name, link or source is present',()=>{
+  const proposal=run().changes[0];
+  assert.equal(checkTitleProposal(proposal,snapshot()).state,'current');
+  assert.equal(checkTitleProposal(proposal,snapshot({complete:false})).state,'incomplete');
+  assert.equal(checkTitleProposal(proposal,snapshot({enabled:false})).state,'disabled');
+  assert.equal(checkTitleProposal(proposal,snapshot({garmin:[{...garmin[0],activity_name:'New title'}]})).state,'stale');
+  for(const changed of [{name:'Manually edited'},{strava_id:'902'},{source:'STRAVA'},{external_id:'102'}]){
+    assert.equal(checkTitleProposal(proposal,snapshot({intervals:[{...row,...changed}]})).state,'stale');
+  }
+});
+test('a matching Intervals readback is not proof of Strava success',()=>{
+  const proposal=run().changes[0];
+  const confirmedRow={...row,name:proposal.desiredName};
+  const confirmed=snapshot({intervals:[confirmedRow]});
+  assert.deepEqual(activityTitleOutcome({proposal,snapshot:confirmed}),{state:'intervals-confirmed',stravaConfirmed:false});
+  assert.equal(activityTitleOutcome({proposal,snapshot:confirmed,stravaEvidence:{id:'901',name:proposal.desiredName}}).stravaConfirmed,false);
+  assert.equal(activityTitleOutcome({proposal,snapshot:confirmed,stravaEvidence:{authorized:true,id:'902',name:proposal.desiredName}}).stravaConfirmed,false);
+  assert.equal(activityTitleOutcome({proposal,snapshot:confirmed,stravaEvidence:{authorized:true,id:'901',name:'Old'}}).stravaConfirmed,false);
+  assert.equal(activityTitleOutcome({proposal,snapshot:confirmed,stravaEvidence:{authorized:true,id:'901',name:proposal.desiredName}}).state,'confirmed');
+  assert.equal(checkTitleProposal(proposal,snapshot({intervals:[confirmedRow,{...confirmedRow,id:'i702'}]})).state,'stale');
+});
+test('authorization failures halt; transient errors require fresh readback and bounded retry',()=>{
+  const nowMs=100000;
+  assert.equal(titleRetryDecision({status:403,nowMs}).state,'authorization-required');
+  assert.equal(titleRetryDecision({status:401,nowMs}).state,'authorization-required');
+  assert.equal(titleRetryDecision({status:404,nowMs}).state,'refresh-required');
+  assert.deepEqual(titleRetryDecision({status:429,retryAfterSeconds:300,nowMs}),{state:'readback-before-retry',retryAtMs:400000});
+  assert.deepEqual(titleRetryDecision({status:0,attempt:2,nowMs}),{state:'readback-before-retry',retryAtMs:340000});
+  assert.equal(titleRetryDecision({status:503,attempt:5,nowMs}).state,'halt');
+  assert.equal(titleRetryDecision({status:400,nowMs}).state,'halt');
+  assert.equal(titleRetryDecision({status:503,attempt:-1,nowMs}).state,'halt');
 });
