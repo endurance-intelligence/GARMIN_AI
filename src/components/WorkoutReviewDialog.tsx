@@ -146,7 +146,7 @@ export function WorkoutReviewDialog(props:Props){
        Alle 5 Gruppen übernehmen
       </button>
      </div>}
-    {workout&&group&&<fieldset className="wr-workout" disabled={busy||props.saveLocked} style={{border:0,padding:0,margin:0,minWidth:0}}>
+    {workout&&group&&<fieldset className="wr-workout" disabled={busy||props.saveLocked}>
       <div className="wr-name-row">
        <div>
         <span className="wr-caption">{workout.trainer||'Trainertraining'}</span>
@@ -294,8 +294,8 @@ export function WorkoutReviewDialog(props:Props){
       onChange={event=>setApproved(event.target.checked)}/>
       {libraryPlan?'Ich habe diese Gruppe anhand des Originals geprüft.':sharedPhotoImport?'Ich habe alle Gruppen geprüft. Das allgemeine Trainingsfoto und die Vorgaben enthalten keine persönlichen Daten und werden in beiden Bibliotheken gespeichert.':'Ich habe die Trainerangaben und alle Gruppen geprüft.'}</label>
      <button type="button" className="wr-save" disabled={busy||localBusy||!approved}
-      onClick={onSave}>{busy?(props.savePhase||'Speichern …'):props.saveLocked?'Speicherung erneut prüfen':sharedPhotoImport?'In beide Bibliotheken speichern':'Geprüfte Vorlage archivieren'}</button>
-     {libraryPlan&&<button type="button" className="wr-save" disabled={busy||localBusy||!approved||!canPlan} onClick={onSaveAndPlan}>{busy?(props.savePhase||'Speichern …'):'Für '+date.split('-').reverse().join('.')+' übernehmen'}</button>}
+      onClick={onSave}>{busy?'Speichern …':props.saveLocked?'Speicherung erneut prüfen':sharedPhotoImport?'In beide Bibliotheken speichern':'Geprüfte Vorlage archivieren'}</button>
+     {libraryPlan&&<button type="button" className="wr-save" disabled={busy||localBusy||!approved||!canPlan} onClick={onSaveAndPlan}>{busy?'Speichern …':'Für '+date.split('-').reverse().join('.')+' übernehmen'}</button>}
     </>}
     {preview&&<>
      <button type="button" onClick={onCopy}>Als neue Version bearbeiten</button>

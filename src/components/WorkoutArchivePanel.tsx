@@ -15,6 +15,7 @@ import {OrcPrivateLibrary} from './OrcPrivateLibrary'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
 import {saveOrcPhotoSource} from '../lib/orcPhotoSource.mjs'
 import {archiveDeadline,runReviewedArchiveSave,refreshAfterArchiveSave} from '../lib/archiveSaveLifecycle.mjs'
+import {validateTrainerWorkout} from '../../supabase/functions/_shared/workout-archive-schema.mjs'
 import {withNumberedSplitNotes} from '../lib/workoutSplitNotes'
 import '../styles/workout-archive.css'
 
@@ -157,7 +158,11 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   finally{setLoading(false)}
  }
 
- function canStartNew(){return !savedDraft||window.confirm('Den gesicherten Entwurf durch ein neues Training ersetzen?')}
+ function canStartNew(){
+  if(saveLocked){setError('Ein Speicherauftrag ist noch nicht bestätigt. Bitte zuerst den gesicherten Entwurf fortsetzen und die Speicherung prüfen.');return false}
+  if(draftKey)try{const previous=JSON.parse(sessionStorage.getItem(draftKey)||'null');if(previous?.locked===true){setError('Ein Speicherauftrag ist noch nicht bestätigt. Bitte zuerst den gesicherten Entwurf fortsetzen und die Speicherung prüfen.');return false}}catch{/* unavailable storage */}
+  return !savedDraft||window.confirm('Den gesicherten Entwurf durch ein neues Training ersetzen?')
+ }
  async function localImageSelected(file:File|null){
   if(!file)return
   if(!['image/jpeg','image/png','image/webp'].includes(file.type)||
@@ -305,7 +310,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   setError('')
   try{
    if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size<1000||file.size>2_450_000)throw Error('Bitte das passende Originalbild (maximal 2,45 MB) auswählen.')
-   const digest=await crypto.subtle.digest('SHA-256',await file.arrayBuffer())
+   const digest=await archiveDeadline(async()=>crypto.subtle.digest('SHA-256',await file.arrayBuffer()),10000)
    const hash=Array.from(new Uint8Array(digest),n=>n.toString(16).padStart(2,'0')).join('')
    if(hash!==imageHash)throw Error('Das Bild stimmt nicht mit dem gespeicherten Trainingsentwurf überein.')
    originalPhoto.current=file
@@ -325,6 +330,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   }
   const sharedPhoto=sourceKind==='trainer_photo'&&!libraryPlan
   const workout={...editing,groups:editing.groups.map(g=>({...g,steps:withNumberedSplitNotes(g.steps)}))}
+  if(!validateTrainerWorkout(workout)){setError('Die Trainingsangaben sind noch unvollständig oder ungültig. Bitte Titel, Gruppen und Schritte prüfen.');return}
   if(sharedPhoto&&(!imageHash||!originalConfirmed.current&&!originalPhoto.current)){
    setError('Bitte das Originalfoto erneut auswählen. Ein Fotoimport muss bei beiden Nutzern vollständig mit Bild vorliegen.')
    return
@@ -333,9 +339,10 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   const persistAttempt=()=>{if(draftKey)try{sessionStorage.setItem(draftKey,JSON.stringify({workout:editing,kind:sourceKind,hash:imageHash,id:requestId.current,libraryPlan,warnings:libraryPlan?ocrWarnings:[],locked:true,originalConfirmed:originalConfirmed.current}));setSavedDraft(true)}catch{/* storage unavailable: keep current draft */}}
   persistAttempt()
   try{
-   const result=await runReviewedArchiveSave({phase:setSavePhase,original:sharedPhoto&&!originalConfirmed.current?async()=>{
+   const result=await runReviewedArchiveSave({phase:setSavePhase,original:sharedPhoto&&!originalConfirmed.current?async signal=>{
     await saveOrcPhotoSource({id:requestId.current,workout,photo:originalPhoto.current!,expectedHash:imageHash!,shareWithBoth:true},
-     payload=>callArchive<{saved:boolean;id:string}>(payload))
+     payload=>{signal.throwIfAborted();return callArchive<{saved:boolean;id:string}>(payload)})
+    signal.throwIfAborted()
     originalConfirmed.current=true;persistAttempt()
    }:undefined,save:()=>callArchive<{saved:boolean,id:string}>({
     action:'save',clientRequestId:requestId.current,reviewed:true,
