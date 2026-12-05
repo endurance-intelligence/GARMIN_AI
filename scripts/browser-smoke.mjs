@@ -1113,7 +1113,9 @@ try{
  async function openPhotoLibrary(){
   await pp.locator('.footmobile').getByRole('button',{name:'Workouts',exact:true}).click()
   await pp.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
-  await pp.locator('.p10-library-import summary').click()
+  const importer=pp.locator('.p10-library-import')
+  await importer.waitFor()
+  if(await importer.getAttribute('open')===null)await importer.locator(':scope > summary').click()
  }
  await openPhotoLibrary()
  await pp.locator('.wa-paid-alternative summary').waitFor()
