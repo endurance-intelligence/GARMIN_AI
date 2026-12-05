@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {reconcileActivityTitles as reconcile, checkTitleProposal, activityTitleOutcome, titleRetryDecision} from '../supabase/functions/_shared/activity-title-reconcile.mjs';
-const garmin = [{activity_id:'101',activity_name:'Bahn – 2 × 200 m 🏃'}];
+const original = (id,name) => ({activity_id:id,activity_name:name,raw_activity:{activityId:id,activityName:name}});
+const garmin = [original('101','Bahn – 2 × 200 m 🏃')];
 const row = {id:'i701',source:'GARMIN_CONNECT',external_id:'101',strava_id:'901',name:'Morning Run'};
 const run = (overrides = {}) => reconcile({garmin,intervals:[row],enabled:true,complete:true,...overrides});
 test('disabled by default; incomplete snapshots fail closed',()=>{
@@ -35,7 +36,7 @@ test('defer missing Strava link and missing names; later link allows proposal',(
 });
 test('after source name changes, a new exact proposal is produced without modifying input',()=>{
   const old=garmin[0].activity_name;
-  const changed=[{...garmin[0],activity_name:'New Garmin name'}];
+  const changed=[original('101','New Garmin name')];
   const snapshot=[{...row,name:old}];
   const before=JSON.stringify(snapshot);
   const plan=run({garmin:changed,intervals:snapshot});
@@ -45,8 +46,8 @@ test('after source name changes, a new exact proposal is produced without modify
 });
 test('large numeric IDs must be losslessly represented; numeric strings stay exact',()=>{
   const big='9007199254740993';
-  assert.equal(run({garmin:[{activity_id:big,activity_name:'A'}],intervals:[{...row,external_id:big}]}).changes.length,1);
-  assert.equal(run({garmin:[{activity_id:Number(big),activity_name:'A'}],intervals:[{...row,external_id:big}]}).changes.length,0);
+  assert.equal(run({garmin:[original(big,'A')],intervals:[{...row,external_id:big}]}).changes.length,1);
+  assert.equal(run({garmin:[original(Number(big),'A')],intervals:[{...row,external_id:big}]}).changes.length,0);
 });
 
 const snapshot = (overrides = {}) => ({garmin,intervals:[row],enabled:true,complete:true,...overrides});
@@ -55,7 +56,7 @@ test('fresh proposal fails closed if a newer Garmin name, remote name, link or s
   assert.equal(checkTitleProposal(proposal,snapshot()).state,'current');
   assert.equal(checkTitleProposal(proposal,snapshot({complete:false})).state,'incomplete');
   assert.equal(checkTitleProposal(proposal,snapshot({enabled:false})).state,'disabled');
-  assert.equal(checkTitleProposal(proposal,snapshot({garmin:[{...garmin[0],activity_name:'New title'}]})).state,'stale');
+  assert.equal(checkTitleProposal(proposal,snapshot({garmin:[original('101','New title')]})).state,'stale');
   for(const changed of [{name:'Manually edited'},{strava_id:'902'},{source:'STRAVA'},{external_id:'102'}]){
     assert.equal(checkTitleProposal(proposal,snapshot({intervals:[{...row,...changed}]})).state,'stale');
   }
@@ -81,4 +82,21 @@ test('authorization failures halt; transient errors require fresh readback and b
   assert.equal(titleRetryDecision({status:503,attempt:5,nowMs}).state,'halt');
   assert.equal(titleRetryDecision({status:400,nowMs}).state,'halt');
   assert.equal(titleRetryDecision({status:503,attempt:-1,nowMs}).state,'halt');
+});
+
+test('requires a raw Garmin original title and matching source identity, including on readback',()=>{
+  const proposal=run().changes[0];
+  for(const entry of [
+    {activity_id:'101',activity_name:'Aktivitaet',raw_activity:{activityId:'101'}},
+    {activity_id:'101',activity_name:'Edited locally',raw_activity:{activityId:'101',activityName:'Original'}},
+    {activity_id:'101',activity_name:'Original',raw_activity:{activityId:'102',activityName:'Original'}},
+    {activity_id:'101',activity_name:'Original'}
+  ]){
+    assert.equal(run({garmin:[entry]}).changes.length,0);
+    assert.equal(run({garmin:[entry]}).deferred,1);
+  }
+  assert.equal(checkTitleProposal(proposal,snapshot({
+    garmin:[{activity_id:'101',activity_name:proposal.desiredName}],
+    intervals:[{...row,name:proposal.desiredName}]
+  })).state,'stale');
 });
