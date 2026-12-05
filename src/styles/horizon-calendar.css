@@ -227,6 +227,12 @@
  .hc-coach-accept,.hc-coach-cancel{min-width:0;flex:1 1 130px}
 }
 
+/* A column-oriented day card must not inherit the 130px row flex basis. */
+.hc-entry-copy > .hc-coach-accept{flex:0 0 auto;align-self:flex-start;max-width:100%}
+.hc-plan-notes{min-width:0}
+.hc-plan-notes > summary{min-height:44px;padding:12px 0;cursor:pointer;line-height:1.35;overflow-wrap:break-word}
+.hc-plan-notes > summary:focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px}
+
 /* v0.9.50: One review per week, two explicit consented actions.
    No nested modal and no day-by-day form hunt. */
 .hc-week-planner{margin:0 0 20px;padding:17px 18px;border-radius:17px;
