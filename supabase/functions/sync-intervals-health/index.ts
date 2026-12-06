@@ -3,7 +3,7 @@
  */
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {berlinHealthWindow} from '../../../src/lib/healthIngestionCoverage.mjs'
-import {normalizeIntervalsWellness} from '../../../src/lib/intervalsHealth.mjs'
+import {normalizeIntervalsWellness,intervalsRetrySeconds} from '../../../src/lib/intervalsHealth.mjs'
 const project=Deno.env.get('SUPABASE_URL')||''
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
 function adminKey(){
@@ -21,6 +21,9 @@ Deno.serve(async req=>{
  const auth=await db.rpc('garmin_verify_cron_token',{p_token:token})
  if(auth.error)return reply(503,{error:'Scheduler authorization unavailable'})
  if(auth.data!==true)return reply(401,{error:'Unauthorized'})
+ const claim=await db.rpc('garmin_intervals_health_claim')
+ if(claim.error)return reply(503,{error:'Wellness gate unavailable'})
+ if(claim.data!==true)return reply(200,{ok:false,deferred:true})
  let category='wellness-unavailable'
  try{
   // Exactly one connected account, and the same confirmed owner as the app.
@@ -33,7 +36,11 @@ Deno.serve(async req=>{
   if(secret.error||typeof secret.data!=='string'||!secret.data){category='secure-credential-unavailable';throw Error(category)}
   const observed=new Date(),{start,end}=berlinHealthWindow(observed,15)
   const response=await fetch('https://intervals.icu/api/v1/athlete/0/wellness?'+new URLSearchParams({oldest:start,newest:end}),{method:'GET',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000),headers:{Authorization:'Basic '+btoa('API_KEY:'+secret.data),Accept:'application/json'}})
-  if(!response.ok){category='Intervals HTTP '+response.status;throw Error(category)}
+  if(!response.ok){
+   category='Intervals HTTP '+response.status
+   if(response.status===429||response.status>=500){const gate=await db.rpc('garmin_intervals_health_backoff',{p_seconds:intervalsRetrySeconds(response.headers.get('retry-after'))});if(gate.error||gate.data!==true)category='wellness-backoff-unconfirmed'}
+   throw Error(category)
+  }
   const payload=await response.json()
   const incoming=normalizeIntervalsWellness(payload,start,end)
   if(!incoming.length){category='no-usable-wellness';throw Error(category)}

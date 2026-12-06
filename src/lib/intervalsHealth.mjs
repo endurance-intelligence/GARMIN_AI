@@ -29,3 +29,8 @@ export function normalizedHealthSources(raw,date){
  }
  return out
 }
+
+export function intervalsRetrySeconds(header,now=Date.now()){
+ const raw=String(header??'').trim();const value=/^\d+$/.test(raw)?Number(raw):Math.ceil((Date.parse(raw)-now)/1000)
+ return Math.min(2147483647,Math.max(3600,Number.isFinite(value)?value:3600))
+}

@@ -28,7 +28,8 @@ export function mergeSleepMetrics(raw,update){
 export function publicRecoveryRow(row){
  // Expose only normalized fields from the private JSON, never raw_metrics.
  const {raw_metrics,...rest}=row
- return {...rest,sleepDetail:sanitizeSleep(obj(raw_metrics).recovery_sleep_v1),healthSources:normalizedHealthSources(raw_metrics,row.metric_date)}
+ const healthSources=normalizedHealthSources(raw_metrics,row.metric_date)
+ return {...rest,sleepDetail:sanitizeSleep(obj(raw_metrics).recovery_sleep_v1),...(Object.keys(healthSources).length?{healthSources}:{})}
 }
 const shift=(day,n)=>new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
 const median=values=>{const a=[...values].sort((a,b)=>a-b);return a.length?a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2:null}

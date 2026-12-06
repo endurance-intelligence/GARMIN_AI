@@ -28,7 +28,7 @@ type IntervalsStatus={
 
 type CronJob={name:string;active:boolean;lastStartedAt:string|null;lastFinishedAt:string|null;lastDispatchStatus:string|null}
 type SyncPayload={sources:{
-  activities:Source;health:Source;equipment:Source;calendar:Source;fit:Source
+  activities:Source;health:Source;intervalsHealth?:Source;equipment:Source;calendar:Source;fit:Source
 };scheduler?:{available:boolean;jobs:CronJob[]};cloudConnect?:{
   connected:boolean;status:string;lastResult?:string;lastCheckedAt?:string|null;lastSuccessAt?:string|null
 };cloudBackoff?:{available:boolean;active:boolean;retryAfter:string|null;lastLimitedAt?:string|null;attempts:number};
@@ -318,8 +318,9 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
   const automaticRows=[
     {name:'Aktivitäten',source:data?.sources.activities,
       detail:'Letzter bestätigter Import: '+dateText(data?.sources.activities.lastSuccessAt)},
-    {name:'Gesundheitsdaten',source:data?.sources.health,
-      detail:'Letzter Messtag: '+(data?.sources.health.latestDate||'unbekannt')},
+    {name:'Health · Garmin Personal API',source:data?.sources.health,
+      detail:'Letzter Messtag (beide Quellen): '+(data?.sources.health.latestDate||'unbekannt')},
+    ...(data?.sources.intervalsHealth?[{name:'Health · Intervals.icu',source:data.sources.intervalsHealth,detail:'Letzter bestätigter Wellness-Abruf: '+dateText(data.sources.intervalsHealth.lastSuccessAt)}]:[]),
     ...(gearFromCloud?[{name:'Laufschuhe · Garmin-Cloud-Abgleich',source:data?.sources.equipment,
       detail:'Letzter bestätigter Schuhabgleich: '+dateText(data?.sources.equipment.checkedAt)}]:[])
   ]

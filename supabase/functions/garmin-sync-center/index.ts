@@ -73,7 +73,7 @@ Deno.serve(async req=>{
     if(req.method==='GET'){
       // Source outcome comes from actual Edge Function logs, never inferred
       // solely from the presence of yesterday's Garmin records.
-      const [activityRuns,healthRuns,health,gear,weight,fitCounts,cron,cloudSession,cloudCheck,cloudBackoff] =
+      const [activityRuns,healthRuns,intervalsHealthRuns,health,gear,weight,fitCounts,cron,cloudSession,cloudCheck,cloudBackoff] =
         await Promise.all([
           db.from('garmin_sync_runs')
             .select('source,result,finished_at')
@@ -82,6 +82,7 @@ Deno.serve(async req=>{
             .select('result,message,finished_at')
             .eq('source','garmin-health')
             .order('finished_at',{ascending:false}).limit(10),
+          db.from('garmin_sync_runs').select('result,finished_at').eq('source','intervals-health').order('finished_at',{ascending:false}).limit(10),
           db.from('garmin_daily_metrics')
             .select('metric_date,synced_at')
             .order('metric_date',{ascending:false}).limit(1),
@@ -135,6 +136,8 @@ Deno.serve(async req=>{
         lastSuccessAt:lastSuccess(healthRuns.data),
         lastResult:healthFirst?.result??null,thresholdHours:30
       })
+      const intervalsFirst=intervalsHealthRuns.data?.[0]
+      const intervalsHealth=intervalsHealthRuns.error?classifySync({}):classifySync({lastAttemptAt:intervalsFirst?.finished_at??null,lastSuccessAt:lastSuccess(intervalsHealthRuns.data),lastResult:intervalsFirst?.result??null,thresholdHours:3})
       const gearSource=gear.data?.gear_links_sync_source==='cloud'?'cloud':'manual'
       const gearState=gearSource==='cloud'?classifySync({
         lastAttemptAt:gear.data?.gear_links_checked_at??null,
@@ -158,6 +161,7 @@ Deno.serve(async req=>{
             checkedAt:healthFirst?.finished_at??null,
             lastSuccessAt:lastSuccess(healthRuns.data),
             latestDate:latestHealth?.metric_date??null},
+          intervalsHealth:{...intervalsHealth,checkedAt:intervalsFirst?.finished_at??null,lastSuccessAt:lastSuccess(intervalsHealthRuns.data),latestDate:latestHealth?.metric_date??null},
           equipment:{...gearState,checkedAt:gear.data?.gear_links_checked_at??null,
             syncSource:gearSource,scope:gear.data?.activity_gear_scope??'unknown'},
           calendar:{...calendarState,checkedAt:gear.data?.checked_at??null},
