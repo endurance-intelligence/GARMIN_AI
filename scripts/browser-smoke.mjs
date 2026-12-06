@@ -141,6 +141,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     if(name==='garmin-race-research')return send(200,{goal:{raceName:goal.race_name,raceDate:goal.race_date,raceLocation:goal.race_location,raceStartTime:goal.race_start_time},saved:[]})
     if(name==='garmin-connect-snapshot')return send(200,{snapshot:{gear:[{id:'fixture-shoe',name:'Fixture Laufschuh',brand:'Fixture',model:'Road',type:'shoes',status:'active'}],schedule:[],activity_gear:[],activity_gear_scope:'complete',checked_at:goal.updated_at,synced_at:goal.updated_at},usage:[{gearId:'fixture-shoe',linkedActivities:2,missingActivities:0,knownDistanceKm:42}]})
    }
+   if(flow.syncFixture&&name==='garmin-sync-center'&&req.method()==='GET')return send(200,flow.syncFixture)
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET'&&u.searchParams.get('assignment')==='1')return send(200,{assignments:[],options:flow.plan?[{source:'plan',id:flow.plan.id,title:flow.plan.title,revision:flow.plan.revision,groups:[flow.plan.archive_snapshot.group],warmup:flow.plan.archive_snapshot.warmup,cooldown:flow.plan.archive_snapshot.cooldown}]:[],activity:flow.sessionFixture.activity})
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
@@ -574,6 +575,55 @@ try{
  // Exercise the morning panel with real-shaped but entirely synthetic measured rows.
  snapshot.health.metrics=snapshot.health.metrics.map(r=>({...r,stress_avg:24,body_battery_max:87}))
  snapshot.health.longRecoveryMetrics=snapshot.health.metrics.map(r=>({...r,sleepDetail:{score:81,deepSeconds:3600,lightSeconds:18000,remSeconds:7200,awakeSeconds:600,sleepStress:20},healthSources:{sleep_score:{source:'garmin',measurementDate:r.metric_date,importedAt:r.metric_date+'T06:00:00Z'}}}))
+ // Source-aware fallback: Garmin down, independent Intervals morning values
+ // complete, Garmin-only previous-day indicators unavailable. Pure fixtures.
+ const fallbackSnapshot=structuredClone(snapshot)
+ const prior=coachAddDays(today,-1)
+ const source={source:'intervals',measurementDate:today,importedAt:today+'T07:00:00Z'}
+ fallbackSnapshot.health.metrics=fallbackSnapshot.health.metrics.map(row=>row.metric_date===today?{...row,stress_avg:null,body_battery_max:null,synced_at:source.importedAt,healthSources:{hrv_ms:source,resting_heart_rate:source,sleep_seconds:source,sleep_score:source},sleepDetail:{score:82}}:row.metric_date===prior?{...row,stress_avg:null,body_battery_max:null}:row)
+ fallbackSnapshot.health.longRecoveryMetrics=fallbackSnapshot.health.longRecoveryMetrics.map(row=>row.metric_date===today?{...fallbackSnapshot.health.metrics.at(-1),sleepDetail:{score:82}}:row.metric_date===prior?{...row,stress_avg:null,body_battery_max:null}:row)
+ const stale={state:'failed',lastSuccessAt:prior+'T06:00:00Z'}
+ const fallbackFlow={snapshot:fallbackSnapshot,plan:null,writes:[],syncFixture:{sources:{activities:stale,health:{...stale,latestDate:today},intervalsHealth:{state:'ok',lastSuccessAt:source.importedAt,latestDate:today},equipment:{state:'manual'},calendar:{state:'manual'},fit:{state:'idle',pending:0,counts:{}}},weightEntries:[],weightTransferAvailable:false}}
+ const fallbackView=await context('owner',390,844,fallbackFlow)
+ const fallbackPage=fallbackView.page
+ const fallbackNav=fallbackPage.locator('.footmobile')
+ async function sourceVisual(name){
+  const dir=visualDir?join(visualDir,secondary?'secondary':'primary'):null
+  if(dir)mkdirSync(dir,{recursive:true})
+  for(const size of [{width:320,height:740},{width:390,height:844},{width:820,height:1000},{width:1440,height:1000}]){
+   await fallbackPage.setViewportSize(size)
+   await fallbackPage.evaluate(async()=>{await document.fonts.ready})
+   assert.ok(await fallbackPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'source fallback overflow '+name+' '+size.width)
+   if(dir)await fallbackPage.screenshot({path:join(dir,'p0-'+name+'-'+size.width+'.png'),fullPage:true,animations:'disabled'})
+  }
+  await fallbackPage.setViewportSize({width:390,height:844})
+ }
+ await fallbackNav.getByRole('button',{name:'Coach',exact:true}).click()
+ const fallbackPanel=fallbackPage.getByRole('region',{name:'Garmin Erholung mit grafischen Trends'})
+ await fallbackPanel.locator('.co-sleep-score').getByText(/Intervals\.icu/).waitFor()
+ assert.equal(await fallbackPanel.locator('.co-sleep-bar').count(),0,'no fabricated sleep stages')
+ await sourceVisual('coach-intervals')
+ await fallbackNav.getByRole('button',{name:'Health',exact:true}).click()
+ const fallbackHealth=fallbackPage.locator('.page.active.health-dashboard')
+ await fallbackHealth.locator('.co-sleep-score').getByText(/Intervals\.icu/).waitFor()
+ assert.equal(await fallbackHealth.locator('.co-sleep-bar').count(),0,'same source and no fabricated phases in Health')
+ const fallbackFresh=fallbackHealth.locator('.health-freshness')
+ await fallbackFresh.getByText('3/5 erwartete Messwerte vorhanden · Datenlücken',{exact:false}).waitFor()
+ await fallbackFresh.locator('summary').click()
+ assert.equal(await fallbackFresh.locator('li').filter({hasText:'Intervals.icu'}).count(),3)
+ assert.equal(await fallbackFresh.locator('li').filter({hasText:'Fehlt am erwarteten Tag'}).count(),2)
+ await sourceVisual('health-intervals')
+ await fallbackNav.getByRole('button',{name:'Mehr',exact:true}).click()
+ await fallbackPage.getByRole('button',{name:/Einstellungen/}).click()
+ const fallbackSync=fallbackPage.getByRole('region',{name:'Synchronisierungsstatus'})
+ const intervalsRow=fallbackSync.locator('.sync-source').filter({hasText:'Health · Intervals.icu'})
+ await intervalsRow.getByText('Aktuell',{exact:true}).waitFor()
+ await fallbackSync.locator('.sync-source').filter({hasText:'Health · Garmin Personal API'}).getByText('Fehlgeschlagen',{exact:true}).waitFor()
+ await fallbackSync.scrollIntoViewIfNeeded()
+ await sourceVisual('sync-intervals')
+ assert.deepEqual(fallbackFlow.writes,[],'fallback visual checks do not modify training or providers')
+ assert.deepEqual(fallbackView.errors,[])
+ await fallbackView.ctx.close()
  const morningFlow={snapshot,plan:null,writes:[]}
  const morning=await context('owner',390,844,morningFlow)
  await morning.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
