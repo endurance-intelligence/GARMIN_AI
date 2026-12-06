@@ -2,6 +2,7 @@
  * Never publishes workouts or creates extra Garmin / Intervals requests.
  */
 import {createClient} from 'npm:@supabase/supabase-js@2'
+import {readLogicalTrainingGroups} from '../_shared/logical-training-reader.ts'
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
 function key(kind:'public'|'secret'){
@@ -113,6 +114,7 @@ Deno.serve(async req=>{
   ])
   if(activities.error||manual.error||revisions.error)return reply(503,{error:'Training history unavailable'},h)
   if([activities.data,manual.data,revisions.data].some(a=>!a||a.length>=1000))return reply(503,{error:'History exceeds safe query limit'},h)
-  return reply(200,{month,today,activities:activities.data,manual:manual.data,revisions:revisions.data},h)
+  const logical=await readLogicalTrainingGroups(db,user.id,activities.data,from,to)
+  return reply(200,{month,today,activities:activities.data,manual:manual.data,revisions:revisions.data,logicalGroups:logical.groups,logicalConflicts:logical.conflicts},h)
  }catch{return reply(503,{error:'Private training history unavailable'},h)}
 })

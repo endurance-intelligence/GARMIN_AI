@@ -100,3 +100,31 @@ export function resolveLogicalTrainings(recordings,confirmed){
  }
  return {groups,conflicts,unclaimed:recordings.filter(a=>!used.has(a?.id))}
 }
+
+/** Presentation-only projection for summaries. Original activity rows remain
+ * canonical for exact load/distance/time sums. Verified FIT membership is a
+ * separate input. Never consume a missing, repeated or conflicting source.
+ * Do not pass this synthetic view to single-FIT/device/RPE/race APIs.
+ */
+export function projectLogicalActivityRows(rows,groups){
+ if(!Array.isArray(rows)||!Array.isArray(groups)||!groups.length)return rows
+ const counts=new Map(),claimed=new Set(),byId=new Map(),output=[]
+ for(const r of rows){
+  const id=String(r?.activity_id??'')
+  if(!id)continue
+  if(!byId.has(id))byId.set(id,[])
+  byId.get(id).push(r)
+ }
+ for(const g of groups)if(Array.isArray(g?.memberIds))for(const id of new Set(g.memberIds))counts.set(id,(counts.get(id)||0)+1)
+ for(const g of groups){
+  if(g?.status!=='ready'||typeof g.groupId!=='string'||!Array.isArray(g.memberIds)||g.memberIds.length<2||g.memberIds.length>MAX_PARTS||new Set(g.memberIds).size!==g.memberIds.length||!g.memberIds.every(id=>idValid(id)&&counts.get(id)===1&&byId.get(id)?.length===1))continue
+  const members=g.memberIds.map(id=>byId.get(id)[0])
+  if(members.some(a=>day(a.start_time_local)!==g.day||!RUN.has(a.sport_type)||incompatible(a.sport_type,members[0].sport_type)||!num(a.distance_m,0,500000)||!num(a.duration_s,1,MAX_TOTAL)))continue
+  const distance=members.reduce((n,a)=>n+a.distance_m,0),timer=members.reduce((n,a)=>n+a.duration_s,0)
+  if(!num(g.distanceM,0,4000000)||!num(g.timerS,1,MAX_TOTAL)||Math.abs(g.distanceM-distance)>Math.max(15*members.length,distance*.01)||Math.abs(g.timerS-timer)>Math.max(5*members.length,timer*.01))continue
+  const main=[...members].sort((a,b)=>b.duration_s-a.duration_s)[0]
+  output.push({activity_id:g.memberIds[0],activity_name:String(main.activity_name||'Lauftraining')+' · '+members.length+' Teile',start_time_local:members[0].start_time_local,sport_type:main.sport_type,distance_m:distance,duration_s:timer,average_heart_rate:null,rpe_raw:null,feeling_raw:null,logical_group_id:g.groupId,logical_member_ids:[...g.memberIds]})
+  g.memberIds.forEach(id=>claimed.add(id))
+ }
+ return [...rows.filter(r=>!claimed.has(String(r?.activity_id??''))),...output].sort((a,b)=>String(a.start_time_local).localeCompare(String(b.start_time_local)))
+}
