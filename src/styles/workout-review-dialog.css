@@ -122,7 +122,7 @@
 .wr-close{width:44px;height:44px;flex-basis:44px}
 
 /* Use the existing review surface and keep zoom within its own scroll region. */
-.wr-photo-zoom summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.wr-photo-zoom button{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
 .wr-photo-zoom>div{max-width:100%;max-height:65vh;overflow:auto;overscroll-behavior:contain;border-radius:12px}
 .wr-photo-zoom>div img{display:block;width:1400px;max-width:none;height:auto}
 .wr-original-wrap{min-width:0;max-width:100%}

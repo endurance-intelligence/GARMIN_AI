@@ -41,6 +41,7 @@ export function WorkoutReviewDialog(props:Props){
  }=props
  const [pane,setPane]=useState<Pane>('overview')
  const [photoShown,setPhotoShown]=useState(false)
+ const [photoZoom,setPhotoZoom]=useState(false)
  const [rawShown,setRawShown]=useState(false)
  const [approved,setApproved]=useState(false)
  const [groupPace,setGroupPace]=useState('')
@@ -79,7 +80,7 @@ export function WorkoutReviewDialog(props:Props){
    focusBefore?.focus()
   }
  },[open])
- useEffect(()=>{if(!open){setPane('overview');setPhotoShown(false);setRawShown(false);setApproved(false)}},[open])
+ useEffect(()=>{if(!open){setPane('overview');setPhotoShown(false);setPhotoZoom(false);setRawShown(false);setApproved(false)}},[open])
  useEffect(()=>{setApproved(false)},[editing])
  if(!open)return null
  const workout=editing??preview?.workout??null
@@ -122,7 +123,7 @@ export function WorkoutReviewDialog(props:Props){
      <button type="button" aria-pressed={photoShown}
       onClick={()=>setPhotoShown(v=>!v)}>{photoShown?'Foto ausblenden':'Foto anzeigen'}</button>
     </div>}
-    {photoShown&&photoUrl&&<div className="wr-original-wrap"><img className="wr-original" src={photoUrl} alt="Originales Trainerfoto für den Vergleich mit den erkannten Trainingsdaten"/><details className="wr-photo-zoom"><summary>Originalbild vergrößern</summary><div tabIndex={0} role="region" aria-label="Vergrößertes Originalbild, horizontal und vertikal scrollbar"><img src={photoUrl} alt="Vergrößertes originales Trainerfoto"/></div></details></div>}
+    {photoShown&&photoUrl&&<div className="wr-original-wrap"><img className="wr-original" src={photoUrl} alt="Originales Trainerfoto für den Vergleich mit den erkannten Trainingsdaten"/><div className="wr-photo-zoom"><button type="button" aria-expanded={photoZoom} onClick={()=>setPhotoZoom(v=>!v)}>{photoZoom?'Originalbild verkleinern':'Originalbild vergrößern'}</button>{photoZoom&&<div role="region" aria-label="Vergrößertes Originalbild, horizontal und vertikal scrollbar"><img src={photoUrl} alt="Vergrößertes originales Trainerfoto"/></div>}</div></div>}
     {libraryPlan&&ocrWarnings.length>0&&<div className="wr-ocr-info"><strong>Hinweise zum Original</strong>{ocrWarnings.map((warning,i)=><p key={i} className="wr-warning">{warning}</p>)}</div>}
     {!!ocrRaw&&<div className="wr-ocr-info">
      <div className="wr-ocr-head">
