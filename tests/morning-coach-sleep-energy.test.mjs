@@ -36,7 +36,17 @@ test('sleep quality is corroborating evidence, not independent REM warning or ex
 })
 test('all three read and ingestion contracts preserve auth and private fields',()=>{
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
- assert.match(read('supabase/functions/sync-garmin-health/index.ts'),/raw_metrics: mergeSleepMetrics/)
+ const ingestion=read('supabase/functions/sync-garmin-health/index.ts')
+ const merge=read('supabase/sql/hotfix_316_health_sources.sql')
+ // Ingestion now delegates the atomic private merge to a service-only RPC.
+ assert.match(ingestion,/admin\.rpc\('garmin_merge_health_sources',\{p_source:'garmin',p_days:incoming,p_observed_at:observed\.toISOString\(\)\}/)
+ assert.match(ingestion,/stored\.error\|\|stored\.data\?\.saved!==true/)
+ assert.doesNotMatch(ingestion,/\.upsert\(/)
+ assert.match(merge,/raw:=coalesce\(old_row\.raw_metrics/)
+ assert.match(merge,/raw:=jsonb_set\(raw,'\{recovery_sleep_v1\}',details,true\)/)
+ assert.match(merge,/details:=\(incoming_details-'score'\)/)
+ assert.match(merge,/revoke all on function public\.garmin_merge_health_sources\(text,jsonb,timestamptz\) from public,anon,authenticated/)
+ assert.match(merge,/grant execute on function public\.garmin_merge_health_sources\(text,jsonb,timestamptz\) to service_role/)
  for(const p of ['read-garmin-health','garmin-coach-archive']){
   const s=read('supabase/functions/'+p+'/index.ts')
   assert.match(s,/auth\.auth\.getUser/)
