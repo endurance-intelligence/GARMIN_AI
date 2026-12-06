@@ -52,6 +52,8 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Test all maintained integration, UI and security contracts
         run: node --test tests/*.test.mjs
+      - name: Test health source merge in isolated PostgreSQL
+        run: bash scripts/test-health-source-sql.sh
       - name: Build GitHub Pages app
         run: npm run build
       - name: Validate Pages base path
