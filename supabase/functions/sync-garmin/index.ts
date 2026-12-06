@@ -6,6 +6,8 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { createGarminPersonalClient, GarminPersonalDeferred } from '../_shared/garmin-personal-client.mjs'
 
+import { inspectProspectiveTitles } from '../_shared/activity-title-audit.mjs'
+
 type RecordLike = Record<string, unknown>
 const GARMIN = 'https://personal.connectapi.garmin.com'
 // Bounded rolling reconciliation: also refresh recent edited activities.
@@ -95,6 +97,51 @@ async function readActivities(api: Awaited<ReturnType<typeof createGarminPersona
   return rows
 }
 
+/** Read-only phase of the title integration. No production writes or changes
+ * to the Garmin ingestion, owner checks, workout publication or other instance.
+ * The feature remains off without separately reviewed deployment configuration.
+ */
+async function auditRecentActivityTitles(
+  admin: ReturnType<typeof createClient>, url: string, scheduled: boolean, rows: RecordLike[]
+) {
+  if (!scheduled || url !== 'https://eurgupsebxypjqvyizci.supabase.co' ||
+      Deno.env.get('GARMIN_ACTIVITY_TITLE_AUDIT_ENABLED') !== 'true')
+    return {state:'disabled'}
+  const activationDay = Deno.env.get('GARMIN_ACTIVITY_TITLE_ACTIVATION_DAY') ?? ''
+  const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
+  if(!owner)return {state:'unavailable'}
+  const parts=new Intl.DateTimeFormat('en-GB',{
+    timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'
+  }).formatToParts(new Date())
+  const part=(type:string)=>parts.find(p=>p.type===type)?.value||''
+  const today=part('year')+'-'+part('month')+'-'+part('day')
+  return await inspectProspectiveTitles({
+    enabled:true,scheduled,activationDay,today,rows,
+    readIntervals:async({oldest,newest}:{oldest:string;newest:string})=>{
+      const {data:connections,error:connectionError}=await admin.from('garmin_intervals_connection')
+        .select('user_id').limit(2)
+      if(connectionError||connections?.length!==1)throw Error('Title audit connection unavailable')
+      const ownerId=connections[0].user_id
+      const {data:{user},error:userError}=await admin.auth.admin.getUserById(ownerId)
+      if(userError||!user?.email_confirmed_at||user.email?.trim().toLowerCase()!==owner)
+        throw Error('Title audit owner not verified')
+      const {data:secret,error:secretError}=await admin.rpc('garmin_intervals_key_get',{p_user_id:ownerId})
+      if(secretError||typeof secret!=='string'||!secret)throw Error('Title audit connection unavailable')
+      const query=new URLSearchParams({oldest,newest,fields:'id,name,source,external_id,strava_id'})
+      const response=await fetch('https://intervals.icu/api/v1/athlete/0/activities?'+query.toString(),{
+        method:'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000),
+        headers:{Authorization:'Basic '+btoa('API_KEY:'+secret),Accept:'application/json'}
+      })
+      if(!response.ok)throw Error('Title audit read failed')
+      const activities=await response.json()
+      const complete=Array.isArray(activities)&&activities.length<1000&&activities.every(
+        (row:unknown)=>typeof asObject(row).id==='string'&&typeof asObject(row).source==='string'
+      )
+      return {complete,activities}
+    }
+  })
+}
+
 function manualCors(origin: string | null): Record<string,string> {
   const allowlist=(Deno.env.get('GARMIN_APP_ORIGINS')||'').split(',').map(x=>x.trim()).filter(Boolean)
   if (!origin || !(origin==='https://endurance-intelligence.github.io' ||
@@ -150,6 +197,9 @@ Deno.serve(async (req: Request) => {
     if(!gate.allowed)
       return reply({ok:false,skipped:true,retryAt:gate.retryAt,error:'Activity sync cooldown'},scheduled?200:409)
     const rows = await readActivities(api)
+    // Capture only names from this actual Garmin fetch, before merging cached raw fields.
+    const titleAuditRows = rows.map(row=>({activity_id:row.activity_id,activity_name:row.activity_name,
+      start_time_local:row.start_time_local,raw_activity:{activityId:row.raw_activity.activityId,activityName:row.raw_activity.activityName}}))
     if (rows.length > 0) {
       // Preserve RPE/Feeling enriched by the separate detail job; the ten-item
       // list response contains no such fields for most activities.
@@ -184,7 +234,14 @@ Deno.serve(async (req: Request) => {
       finished_at: new Date().toISOString(),
     })
     if (logError) throw new Error(`Sync log: ${logError.message}`)
-    return reply({ ok: true, source: 'Garmin Personal API', stored: rows.length, retryAt:gate.retryAt })
+    // The title audit must never invalidate a successful Garmin import.
+    let titleAudit: unknown
+    try {
+      const result=await auditRecentActivityTitles(admin,url,scheduled,titleAuditRows)
+      if(result.state!=='disabled')titleAudit=result
+    } catch { titleAudit={state:'unavailable'} }
+    return reply({ ok: true, source: 'Garmin Personal API', stored: rows.length, retryAt:gate.retryAt,
+      ...(titleAudit ? {titleAudit} : {}) })
   } catch (error) {
     // Do not disclose keys or raw Garmin data in error messages or logs.
     const message = error instanceof Error ? error.message : 'Unexpected synchronization failure'
