@@ -4,7 +4,7 @@
  */
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { createGarminPersonalClient, GarminPersonalDeferred } from '../_shared/garmin-personal-client.mjs'
-import {normalizeGarminSleep,mergeSleepMetrics} from '../../../src/lib/recoverySleep.mjs'
+import {normalizeGarminSleep} from '../../../src/lib/recoverySleep.mjs'
 import {healthMeasurementDate,healthSleepDate,healthSourceRecords,berlinHealthWindow,healthIngestionCoverage,missingMorningDirectRequests,directMorningMeasurement} from '../../../src/lib/healthIngestionCoverage.mjs'
 
 type JsonMap = Record<string, unknown>
@@ -14,7 +14,6 @@ type SourceName = 'hrv' | 'daily' | 'sleep' | 'stress' | 'battery'
 
 const GARMIN = 'https://personal.connectapi.garmin.com'
 const DAYS_BACK = 15 // Today + 15 prior calendar days, to absorb late Garmin uploads.
-const FIELDS: HealthColumn[] = ['hrv_ms', 'resting_heart_rate', 'sleep_seconds', 'stress_avg', 'body_battery_max']
 const SOURCE_KEYS: Record<SourceName,string[]> = {
  hrv:['hrvSummaries','data'],daily:['data','dailySummaries','summaries'],
  sleep:['dailySleepSummaries','data','sleepSummaries'],stress:['data','dailyStressSummaries','stressSummaries'],
@@ -131,7 +130,8 @@ Deno.serve(async (req: Request) => {
   }
   if (allowed !== true) return json({ error: 'Unauthorized' }, 401)
 
-  const {start,end} = berlinHealthWindow(new Date(),DAYS_BACK)
+  const observed = new Date()
+  const {start,end} = berlinHealthWindow(observed,DAYS_BACK)
   try {
     const api = await createGarminPersonalClient(admin, apiKey, url)
     await api.ready()
@@ -204,37 +204,21 @@ Deno.serve(async (req: Request) => {
     incoming.sort((a,b)=>a.metric_date.localeCompare(b.metric_date))
     if (incoming.length === 0) throw new Error('No parseable daily health metrics; coverage='+coverageBefore.sourceCoverage)
     const now = new Date().toISOString()
-    const merged = incoming.map((day) => {
-      const previous = existing.get(day.metric_date) ?? {}
-      const fields: Partial<Record<HealthColumn, number | null>> = {}
-      for (const field of FIELDS) {
-        const value = day[field] ?? previous[field]
-        fields[field] = typeof value === 'number' && Number.isFinite(value) ? value : null
-      }
-      return {
-        metric_date: day.metric_date,
-        ...fields,
-        raw_metrics: mergeSleepMetrics(previous.raw_metrics,day.sleepDetail),
-        synced_at: now,
-      }
-    })
-    if (merged.length > 0) {
-      const { error } = await admin.from('garmin_daily_metrics').upsert(merged, {
-        onConflict: 'metric_date',
-      })
-      if (error) throw new Error(`Health database upsert: ${error.code}`)
-    }
-    const coverage=healthIngestionCoverage({today:end,sourceRecords,normalized:incoming,saved:merged.length&&merged.some(day=>day.metric_date===end)?merged:[...existing.values()]})
+    const stored=await admin.rpc('garmin_merge_health_sources',{p_source:'garmin',p_days:incoming,p_observed_at:observed.toISOString()})
+    if(stored.error||stored.data?.saved!==true)throw new Error('Health source merge not confirmed')
+    const coverage=healthIngestionCoverage({today:end,sourceRecords,normalized:incoming,saved:[]})
+    coverage.morningSaved=stored.data.morningSaved
+    const savedDays=stored.data.updatedDays
     // Source coverage is record count / today's dated record count / usable fields.
     // No raw response payload, identifiers, or measurements enter logs or cron replies.
-    const message = `window=${start}..${end}; days=${merged.length}; sources=${requests.length - unavailable.length}/${requests.length}; missing=${unavailable.join(',') || 'none'}; morningIncoming=${coverage.morningIncoming}/3; morningSaved=${coverage.morningSaved}/3; coverage=${coverage.sourceCoverage}; morningDirect=${directStatus.join(',')||'not-needed'}`
+    const message = `window=${start}..${end}; days=${savedDays}; sources=${requests.length - unavailable.length}/${requests.length}; missing=${unavailable.join(',') || 'none'}; morningIncoming=${coverage.morningIncoming}/3; morningSaved=${coverage.morningSaved}/3; coverage=${coverage.sourceCoverage}; morningDirect=${directStatus.join(',')||'not-needed'}`
     const { error: logError } = await admin.from('garmin_sync_runs').insert({
       source: 'garmin-health', result: 'success', activity_count: 0,
       message, finished_at: now,
     })
     if (logError) throw new Error(`Health sync log: ${logError.code}`)
     // Never return individual wearable measurements to the caller.
-    return json({ ok: true, source: 'Garmin Personal API', healthDays: merged.length,
+    return json({ ok: true, source: 'Garmin Personal API', healthDays: savedDays,
       sourcesOk: requests.length - unavailable.length, sourcesTotal: requests.length,
       morningIncoming: coverage.morningIncoming, morningSaved: coverage.morningSaved })
   } catch (error) {
