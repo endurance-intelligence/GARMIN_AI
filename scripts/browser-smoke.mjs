@@ -573,7 +573,7 @@ try{
  const snapshot={today,health:{metrics:Array.from({length:18},(_,i)=>({metric_date:coachAddDays(today,i-17),hrv_ms:51,resting_heart_rate:43,sleep_seconds:8*3600})),training:{runKm7:42,previousRunKm7:39,truncated:false,historyStatus:'complete'}},boards:[{start,activities:[],manual:[]}],options:{options:[],choices:[]},plans:{entries:[]},goal:{goal:{race_date:coachAddDays(today,4),race_name:'Synthetic race',distance_km:50}},life:{context:{illness_state:'well',return_started_on:null,blocked_periods:[],run_reviews:[]},runs:[],trainingRhythm:rhythm}}
  // Exercise the morning panel with real-shaped but entirely synthetic measured rows.
  snapshot.health.metrics=snapshot.health.metrics.map(r=>({...r,stress_avg:24,body_battery_max:87}))
- snapshot.health.longRecoveryMetrics=snapshot.health.metrics.map(r=>({...r,sleepDetail:{score:81,deepSeconds:3600,lightSeconds:18000,remSeconds:7200,awakeSeconds:600,sleepStress:20}}))
+ snapshot.health.longRecoveryMetrics=snapshot.health.metrics.map(r=>({...r,sleepDetail:{score:81,deepSeconds:3600,lightSeconds:18000,remSeconds:7200,awakeSeconds:600,sleepStress:20},healthSources:{sleep_score:{source:'garmin',measurementDate:r.metric_date,importedAt:r.metric_date+'T06:00:00Z'}}}))
  const morningFlow={snapshot,plan:null,writes:[]}
  const morning=await context('owner',390,844,morningFlow)
  await morning.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
