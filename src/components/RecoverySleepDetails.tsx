@@ -4,11 +4,11 @@ import {Icon} from './Icon'
 import {RecoveryStatusMark} from './RecoveryStatusMark'
 import type {RecoveryStatus} from '../lib/recoveryStatus.mjs'
 const stages=[['deepSeconds','Tiefschlaf','deep'],['lightSeconds','Leichtschlaf','light'],['remSeconds','REM','rem'],['awakeSeconds','Wach','awake']] as const
-export function RecoverySleepDetails({value,status}:{value:unknown;status:RecoveryStatus}){
+export function RecoverySleepDetails({value,status,scoreSource}:{value:unknown;status:RecoveryStatus;scoreSource?:unknown}){
  const data=sanitizeSleep(value),composition=sleepComposition(data)
  if(!data)return <p className="p10-sleep-unavailable" role="status"><Icon name="moon"/> Schlafphasen noch nicht verfügbar.</p>
  return <section className="co-sleep-detail" aria-label="Schlafqualität und Schlafphasen">
-  <header><div><span className="co-eyebrow">DEINE LETZTE NACHT</span><h3><Icon name="moon"/> Schlafqualität</h3></div>{typeof data?.score==='number'&&<div className="co-sleep-score"><strong>{data.score}</strong><span>/ 100 · Garmin Sleep Score</span></div>}</header>
+  <header><div><span className="co-eyebrow">DEINE LETZTE NACHT</span><h3><Icon name="moon"/> Schlafqualität</h3></div>{typeof data?.score==='number'&&<div className="co-sleep-score"><strong>{data.score}</strong><span>/ 100 · {scoreSource==='intervals'?'Intervals.icu':scoreSource==='garmin'?'Garmin Sleep Score':'Schlafscore'}</span></div>}</header>
   <RecoveryStatusMark status={status}/>
   {composition&&<div className="co-sleep-bar" role="img" aria-label="Anteile der geschätzten Schlafphasen und Wachzeit, keine zeitliche Abfolge">{stages.map(([key,label,tone])=><span key={key} className={'co-sleep-stage '+tone} style={{flexGrow:data?.[key]??0}} title={label+' '+formatSleep(data?.[key]??null)}/>)}</div>}
   <div className="co-sleep-legend">{stages.map(([key,label,tone])=><div key={key}><span className={'co-sleep-dot '+tone}/><span>{label}</span><strong>{formatSleep(data?.[key]??null)}</strong></div>)}</div>

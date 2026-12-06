@@ -159,7 +159,7 @@ Deno.serve(async (req: Request) => {
     catch (caught) {
       console.error('GARMIN_AI training summary unavailable:', caught instanceof Error ? caught.message : 'unexpected')
     }
-    return reply({ source: 'Garmin / Supabase', requestedDays: 30, metrics: (data ?? []).map(publicRecoveryRow), training }, 200, headers)
+    return reply({ source: 'Garmin / Intervals.icu / Supabase', requestedDays: 30, metrics: (data ?? []).map(publicRecoveryRow), training }, 200, headers)
   } catch {
     return reply({ error: 'Private data endpoint unavailable' }, 503, headers)
   }

@@ -201,7 +201,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
       </div>)}
     </div>
     <div className="co-recovery-secondary">
-      <RecoverySleepDetails value={recoveryHistory.find(r=>r.metric_date===date)?.sleepDetail} status={sleepScoreStatus(recoveryHistory,date)}/>
+      <RecoverySleepDetails value={recoveryHistory.find(r=>r.metric_date===date)?.sleepDetail} status={sleepScoreStatus(recoveryHistory,date)} scoreSource={recoveryHistory.find(r=>r.metric_date===date)?.healthSources?.sleep_score?.source}/>
       <section className="co-energy-detail" aria-label="Stress und Body Battery am letzten abgeschlossenen Tag">
         <header><span className="co-eyebrow">BELASTUNG AUSSERHALB DES TRAININGS</span><h3>Deine Energiereserven</h3><small>Gestern · abgeschlossener Tag, kein Live-Wert</small></header>
         <div className="co-energy-grid">{energy.map(entry=><div className={'co-trend-tile co-trend-'+entry.tone} key={entry.key}>

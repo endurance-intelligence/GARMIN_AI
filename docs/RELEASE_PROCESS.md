@@ -22,6 +22,14 @@
 | Gel-Getränke-KH und Koffein-Freigabe | `public.garmin_gel_plan_settings` pro Ziel | Gel-Plan für den aktuellen Wettkampf |
 | Wetterdaten und gefühlte Temperatur | Wetter-Client/Forecast im `RacePage` | Race Prep Wetter/Wetterverlauf, keine erfundenen Werte |
 
+## Health-Datenversorgung · #316
+
+- Garmin Health und Intervals.icu Wellness sind unabhängige, intern authentifizierte, lesende Provider-Flows je Instanz. Der kanonische atomare Merge speichert exakt datierte normalisierte Beobachtungen, erhält vorhandene Werte bei Teilabdeckung und führt Feldprovenienz (Quelle, Messdatum, Importzeit). Coach und Health lesen denselben privaten Bestand.
+- Intervals übernimmt HRV, Ruhepuls, Schlafdauer und Schlafscore, soweit tatsächlich geliefert und fachlich gleichwertig. In der konservativen ersten Hotfix-Stufe bleibt vorhandenes Garmin maßgeblich; Intervals füllt Lücken und aktualisiert eigene Werte. Ziel ist nach bestätigter Feldvergleichbarkeit Intervals als bevorzugte reguläre Quelle. Garmin-spezifische Stress-/Body-Battery-Werte, Schlafphasen und originale FIT-/Geräteinformationen nicht erfinden oder durch inkompatible Werte ersetzen.
+- Separater Intervals-Cron (stündlich tagsüber, gestaffelte Minuten je Projekt), 45-min-Mindestabstand und eigener Retry-After-/5xx-Backoff; niemals Garmin-Token/Cooldown als Voraussetzung. Die Worker nutzen ausschließlich die autorisierte Verbindung und eigene Vault-Konfiguration; keine externen Writes.
+- Release-Reihenfolge: isolierter PostgreSQL-Verhaltenstest, Additivmigration für Merge und Gate in beiden Projekten mit ACL-/Body-Readback; Writer, Reader, SyncCenter und Coach-Provenienzmodule mit bestehenden Projektguards deployen und exakt zurücklesen; private Scheduler separat aktivieren und authentifizierten echten Import je Instanz belegen. Anonyme API-Zugriffe verweigern. Internes net-Schema darf nicht über REST exponiert werden, auch nicht bei späteren Data-API-Konfigurationsänderungen.
+- Datenfrische, erfolgreicher Scheduler-Dispatch und erfolgreicher Import sind unterschiedliche Zustände. Providerfehler bleiben sichtbar, auch wenn der andere Provider Messwerte ergänzt. Health-Fallback allein beweist weder Garmin-Token-Recovery noch Aktualität der Aktivitäten. Visuelle Abnahme umfasst Garmin- und Intervals-Quellenangabe, fehlende Garmin-only-Messwerte und getrennte Sync-Statusanzeige bei 320/390/820/1440 px in beiden Builds. #262/#316 verfolgen den tatsächlichen Release- und Praxisstatus; keine privaten Messwerte in GitHub.
+
 ### Datenfluss Race Prep
 
 `Goal → RaceStrategyCard → RaceExecutionCard` (Runden, Pausen, Stundenwerte);
