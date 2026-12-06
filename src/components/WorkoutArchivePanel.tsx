@@ -117,6 +117,8 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
  const [originalRevision,setOriginalRevision]=useState(0)
  const [reviewOpen,setReviewOpen]=useState(false)
  const [previewRecord,setPreviewRecord]=useState<ArchiveRecord|null>(null)
+ const [previewPhotoState,setPreviewPhotoState]=useState<'idle'|'loading'|'ready'|'missing'|'error'>('idle')
+ const photoReadSequence=useRef(0)
  const requestId=useRef<string>(crypto.randomUUID())
  const planIds=useRef<Map<string,string>>(new Map())
  const [appointmentTime,setAppointmentTime]=useState('')
@@ -228,6 +230,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   setOcrWarnings(old=>[...old,'Alle Schritte müssen anhand des Fotos ergänzt werden.'])
  }
  function begin(workout:TrainerWorkout,kind:SourceKind,hash:string|null=null){
+  photoReadSequence.current++;setPreviewPhotoState('idle')
   if(kind!=='trainer_photo')originalPhoto.current=null
   setLibraryPlan(false);setPreviewRecord(null);setReviewOpen(true)
   setEditing(workout);setSourceKind(kind);setImageHash(hash)
@@ -248,13 +251,27 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)
   localPhotoUrlRef.current=null;setLocalPhotoUrl(photo)
  }
+ async function loadPreviewPhoto(record:ArchiveRecord){
+  const seq=++photoReadSequence.current
+  if(!record.source_image_sha256){setPreviewPhotoState('missing');return}
+  setPreviewPhotoState('loading')
+  try{
+   const result=await callArchive<{available:boolean;image_base64?:string;image_content_type?:string}>({action:'archive_original_photo',id:record.id})
+   if(seq!==photoReadSequence.current)return
+   if(result.available!==true){setPreviewPhotoState('missing');return}
+   if(!result.image_base64||!['image/jpeg','image/png','image/webp'].includes(result.image_content_type||'')||! /^[A-Za-z0-9+/]+={0,2}$/.test(result.image_base64))throw Error('Originalbild nicht bestätigt.')
+   setLocalPhotoUrl('data:'+result.image_content_type+';base64,'+result.image_base64);setPreviewPhotoState('ready')
+  }catch{if(seq===photoReadSequence.current)setPreviewPhotoState('error')}
+ }
  function viewRecord(record:ArchiveRecord,groupName:string){
+  photoReadSequence.current++;setPreviewPhotoState('idle');if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current);localPhotoUrlRef.current=null;setLocalPhotoUrl(null)
   setLibraryPlan(false);setEditing(null);setPreviewRecord(record);setReviewOpen(true)
   setEditGroup(Math.max(0,record.workout.groups.findIndex(g=>g.name===groupName)))
   setOcrRaw('');setOcrWarnings([]);setError('');setSuccess('')
  }
  function closeReview(){
   if(busy||localBusy)return
+  photoReadSequence.current++;setPreviewPhotoState('idle')
   originalPhoto.current=null
   setLibraryPlan(false);setReviewOpen(false);setPreviewRecord(null);setEditing(null)
   setOcrWarnings([]);setOcrRaw('');setOcrIdentifiedGroups(0)
@@ -474,7 +491,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   ocrIdentifiedGroups={ocrIdentifiedGroups} ocrWasTemplate={ocrWasTemplate}
   referenceConfirmed={referenceConfirmed} onReferenceConfirm={setReferenceConfirmed}
   onUseReference={loadReviewedOrcGroups} onManual={completeOcrManually}
-  photoUrl={localPhotoUrl}/>
+  photoUrl={localPhotoUrl} previewPhotoState={previewPhotoState} onLoadPreviewPhoto={previewRecord?()=>void loadPreviewPhoto(previewRecord):undefined}/>
  <dialog className="wa-plan-notice" ref={planNoticeRef} aria-labelledby="wa-plan-notice-title" aria-describedby="wa-plan-notice-description" onCancel={e=>e.preventDefault()}>
   {planNotice&&<>
    <span className="wa-notice-check" aria-hidden="true">✓</span>

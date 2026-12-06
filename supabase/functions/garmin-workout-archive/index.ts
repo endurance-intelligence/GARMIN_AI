@@ -228,6 +228,20 @@ Deno.serve(async req=>{
    if(error)return respond(503,{error:'ORC-Bibliothek nicht verfügbar'},h)
    return respond(200,{sources:data||[]},h)
   }
+  if(body.action==='archive_original_photo'){
+   if(!uuid(body.id))return respond(422,{error:'Ungültige Vorlage'},h)
+   const {data:record,error}=await db.from('garmin_workout_archive').select('client_request_id,source_kind,source_image_sha256').eq('id',body.id).maybeSingle()
+   if(error)return respond(503,{error:'Original nicht verfügbar'},h)
+   if(!record)return respond(404,{error:'Vorlage nicht gefunden'},h)
+   if(!record.source_image_sha256)return respond(200,{available:false},h)
+   // Shared reviewed photo has an exact source request UUID. Older ORC
+   // derived versions do not have a source UUID; never guess from title/hash alone.
+   if(record.source_kind!=='trainer_photo'||!uuid(record.client_request_id))return respond(200,{available:false},h)
+   const {data:original,error:sourceError}=await db.from('garmin_orc_source').select('source_sha256,image_base64,image_content_type').eq('id',record.client_request_id).maybeSingle()
+   if(sourceError)return respond(503,{error:'Original nicht verfügbar'},h)
+   if(!original||original.source_sha256!==record.source_image_sha256)return respond(200,{available:false},h)
+   return respond(200,{available:true,image_base64:original.image_base64,image_content_type:original.image_content_type},h)
+  }
   if(body.action==='orc_source_detail'){
    if(!validOrcId(body.id))return respond(422,{error:'Ungültige Vorlage'},h)
    const {data,error}=await db.from('garmin_orc_source').select('source_entry,image_base64,image_content_type').eq('id',body.id).maybeSingle()

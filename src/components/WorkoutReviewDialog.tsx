@@ -25,7 +25,7 @@ type Props={
  ocrRaw:string;ocrWarnings:string[];ocrIdentifiedGroups:number;ocrWasTemplate:boolean
  referenceConfirmed:boolean;onReferenceConfirm:(value:boolean)=>void
  onUseReference:()=>void;onManual:()=>void
- photoUrl:string|null
+ photoUrl:string|null;previewPhotoState?:'idle'|'loading'|'ready'|'missing'|'error';onLoadPreviewPhoto?:()=>void
 }
 const shortDistance=(meters:number|null)=>
  meters===null?'Distanz offen':meters+' m'
@@ -116,13 +116,13 @@ export function WorkoutReviewDialog(props:Props){
     {props.savePhase&&<div className="wr-info" role="status" aria-live="polite"><strong>{props.savePhase}</strong><p>Der gleiche Auftrag wird bestätigt; keine zweite Vorlage wird angelegt.</p></div>}
     {props.saveLocked&&!busy&&<div className="wr-info"><strong>Speicherauftrag prüfen</strong><p>Die Antwort fehlt. Der geprüfte Entwurf bleibt unverändert. Erneut speichern verwendet dieselbe ID.</p></div>}
     {sharedPhotoImport&&!props.originalConfirmed&&!photoUrl&&onAttachOriginal&&<label className="wr-photo-row">Originalfoto erneut anhängen<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||localBusy} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)onAttachOriginal(file)}}/></label>}
+    {preview&&!photoUrl&&<div className="wr-photo-row"><span>{props.previewPhotoState==='missing'||!preview.source_image_sha256?'Kein eindeutig verknüpftes Originalbild':props.previewPhotoState==='error'?'Originalbild derzeit nicht verfügbar':props.previewPhotoState==='loading'?'Originalbild wird geladen …':'Originalbild zur Vorlage'}</span>{preview.source_image_sha256&&props.previewPhotoState!=='missing'&&<button type="button" disabled={props.previewPhotoState==='loading'||busy} onClick={()=>{setPhotoShown(true);props.onLoadPreviewPhoto?.()}}>{props.previewPhotoState==='error'?'Erneut versuchen':'Originalbild anzeigen'}</button>}</div>}
     {photoUrl&&<div className="wr-photo-row">
      <span>Originalfoto zum Vergleichen</span>
      <button type="button" aria-pressed={photoShown}
       onClick={()=>setPhotoShown(v=>!v)}>{photoShown?'Foto ausblenden':'Foto anzeigen'}</button>
     </div>}
-    {photoShown&&photoUrl&&<img className="wr-original" src={photoUrl}
-      alt="Originales Trainerfoto für den Vergleich mit den erkannten Trainingsdaten"/>}
+    {photoShown&&photoUrl&&<div className="wr-original-wrap"><img className="wr-original" src={photoUrl} alt="Originales Trainerfoto für den Vergleich mit den erkannten Trainingsdaten"/><details className="wr-photo-zoom"><summary>Originalbild vergrößern</summary><div tabIndex={0} role="region" aria-label="Vergrößertes Originalbild, horizontal und vertikal scrollbar"><img src={photoUrl} alt="Vergrößertes originales Trainerfoto"/></div></details></div>}
     {libraryPlan&&ocrWarnings.length>0&&<div className="wr-ocr-info"><strong>Hinweise zum Original</strong>{ocrWarnings.map((warning,i)=><p key={i} className="wr-warning">{warning}</p>)}</div>}
     {!!ocrRaw&&<div className="wr-ocr-info">
      <div className="wr-ocr-head">
