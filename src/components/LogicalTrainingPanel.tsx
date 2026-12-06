@@ -46,7 +46,7 @@ export function LogicalTrainingPanel({session,activityId,onChanged}:{session:Ses
   }catch(e){if(alive.current){setError((e instanceof Error?e.message:'Verknüpfung nicht bestätigt.')+' Vor erneutem Speichern neu laden.');setEvidence(null)}}
   finally{lock.current=false;if(alive.current)setSaving(false)}
  }
- return <details className="lsa-deep-dive" open={open} onToggle={e=>{if(!saving)setOpen(e.currentTarget.open)}}>
+ return <details className="lsa-logical-training" open={open} onToggle={e=>{if(!saving)setOpen(e.currentTarget.open)}}>
   <summary>Zusammengehörige Garmin-Aufzeichnungen <span>Training verbinden</span></summary>
   <div className="lsa-deep-dive-content">
    <p className="lsa-note">Ein Training kann aus mehreren Originalaufzeichnungen bestehen. Verbinde nur tatsächlich zusammengehörige Teile. Garmin-Dateien bleiben unverändert.</p>
