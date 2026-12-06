@@ -1,4 +1,4 @@
-import {reconcileActivityTitles,checkTitleProposal,activityTitleOutcome,titleRetryDecision} from './activity-title-reconcile.mjs';
+import {reconcileActivityTitles} from './activity-title-reconcile.mjs';
 
 /** Forward-only job coordination. No historical repair entry point, HTTP client,
  * credential access or default writer. Adapters are supplied by the existing
@@ -19,10 +19,8 @@ export function prospectiveTitleWindow({activationDay,today,rows}={}) {
   return {oldest,newest:today,garmin};
 }
 
-/** Run at most one prospective update per authenticated scheduler tick.
- * A writer requires a durable, exclusive reservation supplied by an authorized
- * caller; audit mode cannot use it. No retry loop or automatic bulk repair.
- * Every uncertain attempt requires a new complete read before another write.
+/** Inspect a bounded window on an authenticated scheduler tick. This is
+ * deliberately read-only: no writer is accepted and no historical replay.
  * No private names/IDs are returned to a scheduler response or log.
  */
 export async function inspectProspectiveTitles({
