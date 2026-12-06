@@ -175,7 +175,6 @@ Deno.serve(async (req: Request) => {
       .select('metric_date,hrv_ms,resting_heart_rate,sleep_seconds,stress_avg,body_battery_max,raw_metrics')
       .gte('metric_date', start).lte('metric_date', end)
     if (readError) throw new Error(`Health database read: ${readError.code}`)
-    const existing = new Map<string, JsonMap>(arr(saved).map((v) => [String(obj(v).metric_date), obj(v)]))
     // Range endpoints may omit today's row although the official single-day
     // endpoints already have it. Only attempt missing measurements, never
     // fetch a second token or bypass the shared lease / cooldown.

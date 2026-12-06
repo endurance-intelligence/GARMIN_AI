@@ -5,10 +5,10 @@ export function HealthFreshness({rows,today}:{rows:unknown;today:string}){
  const status=healthFreshness(rows,today)
  if(!status)return null
  const sync=status.lastRowSync?new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',dateStyle:'short',timeStyle:'short'}).format(new Date(status.lastRowSync)):null
- return <details className="health-freshness" aria-label="Garmin-Datenaktualität">
+ return <details className="health-freshness" aria-label="Gesundheitsdaten-Aktualität">
   <summary>{status.available}/{status.total} erwartete Messwerte vorhanden{status.available<status.total?' · Datenlücken':''}{sync?' · Abgleich '+sync.split(', ').at(-1)+' Uhr':''}</summary>
   <p>{sync?'Letzter gespeicherter Datensatz aktualisiert: '+sync+' Uhr (Berlin).':'Kein bestätigter Synchronisierungszeitpunkt.'} Das ist kein Zeitstempel jeder einzelnen Messung.</p>
-  <ul>{status.details.map(d=><li key={d.key}><strong>{labels[d.key]}</strong> · {d.status==='current'?'Vorhanden':d.status==='ambiguous'?'Mehrdeutige Daten':d.status==='older'?'Fehlt am erwarteten Tag · letzter Wert '+dateLabel(d.latestDate!):'Kein Messwert'} ({dateLabel(d.expected)})</li>)}</ul>
-  <small>Schlaf, HRV und Ruhepuls: heute. Stress und Body Battery: letzter abgeschlossener Tag. Fehlende Werte sind keine Entwarnung; eine erfolgreiche Synchronisierung bedeutet nicht vollständige Messdaten.</small>
+  <ul>{status.details.map(d=><li key={d.key}><strong>{labels[d.key]}</strong> · {d.status==='current'?'Vorhanden':d.status==='ambiguous'?'Mehrdeutige Daten':d.status==='older'?'Fehlt am erwarteten Tag · letzter Wert '+dateLabel(d.latestDate!):'Kein Messwert'} ({dateLabel(d.expected)}){d.latestDate&&<small> · {d.source==='intervals'?'Intervals.icu':d.source==='garmin'?'Garmin':'Garmin-Bestandswert · Herkunft nicht einzeln protokolliert'}{d.importedAt?' · Import '+new Intl.DateTimeFormat('de-DE',{timeZone:'Europe/Berlin',dateStyle:'short',timeStyle:'short'}).format(new Date(d.importedAt)):''}</small>}</li>)}</ul>
+  <small>Schlaf, HRV und Ruhepuls: heute. Stress und Body Battery: letzter abgeschlossener Tag. Fehlende Werte sind keine Entwarnung. Die Quellen können Daten von Garmin-Geräten enthalten; Intervals.icu ergänzt fehlende Werte. Der Importzeitpunkt ist kein Messzeitpunkt.</small>
  </details>
 }
