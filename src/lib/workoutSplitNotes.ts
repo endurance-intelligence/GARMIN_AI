@@ -1,8 +1,9 @@
 import type {TrainerStep} from './workoutLibrary.ts'
+import {workoutStepRole,roleLabel} from './workoutStructure.mjs'
 const clock=(s:number)=>{const t=Math.round(s);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
 const validPace=(p:number|null)=>p!==null&&Number.isSafeInteger(p)&&p>=120&&p<=900
 export function isDrinkBreak(step:TrainerStep):boolean{
- return step.kind==='recovery'&&/(?:trinkpause|trink-pause|drink break|wasserpause)/i.test(step.notes)
+ return step.kind==='recovery'&&(step.pauseRole!==undefined?step.pauseRole==='drink':/(?:trinkpause|trink-pause|drink break|wasserpause)/i.test(step.notes))
 }
 /** Cumulative times at 200-m markers, plus the finish if it is not a 200-m multiple. */
 export function split200Text(step:TrainerStep):string{
@@ -22,6 +23,7 @@ export function numberedStepComments(steps:TrainerStep[]):string[]{
  let lap=0,jog=0
  return steps.map(step=>{
   if(isDrinkBreak(step))return 'Trinkpause'+(explicitTime(step)?': '+explicitTime(step):'')
+  if(step.kind==='recovery'&&step.pauseRole&& !['jog','float','recovery-unknown'].includes(step.pauseRole))return roleLabel(workoutStepRole(step))+(explicitTime(step)?': '+explicitTime(step):'')
   if(step.kind==='run')return 'L'+(++lap)+': '+(split200Text(step)||explicitTime(step)||'Tempo offen')
   if(step.kind==='recovery')return 'T'+(++jog)+': '+(explicitTime(step)||split200Text(step)||'Zeit offen')
   return ''
@@ -33,7 +35,10 @@ function originalNote(step:TrainerStep):string{
  let note=step.notes.replace(/(?:\s*\|\s*|^)200-m-Splits: [0-9: –]+(?: \(erste 1000 m\))?$/,'').trim()
  // Remove previously generated numbered prefix, never free-form trainer comments.
  // Keep the plain drink label as the semantic signal for the next recalculation.
- if(isDrinkBreak(step)){
+ if(step.pauseRole&& !['jog','float','recovery-unknown','drink'].includes(step.pauseRole)){
+  const prefix=roleLabel(workoutStepRole(step));if(note===prefix||note.startsWith(prefix+': ')||note.startsWith(prefix+' · '))note=note.replace(new RegExp('^'+prefix+'(?:: \\d+:\\d{2})?(?: · |$)'),'').trim()
+  note=note.replace(numberedPrefix,'').trim()
+ }else if(isDrinkBreak(step)){
   note=note.replace(/^Trinkpause(?:: \d+:\d{2})?(?: · |$)/,'').trim()
  }else note=note.replace(numberedPrefix,'').trim()
  // Convert the former manual I7 || 55 – 1:50 … convention.

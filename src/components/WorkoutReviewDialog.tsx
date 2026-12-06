@@ -1,11 +1,11 @@
 import {useEffect,useRef,useState} from 'react'
 import type {ReactNode} from 'react'
 import {createPortal} from 'react-dom'
-import type {ArchiveRecord,TrainerWorkout,TrainerGroup,TrainerStep,WorkoutStepKind} from '../lib/workoutLibrary'
+import type {ArchiveRecord,TrainerWorkout,TrainerGroup,TrainerStep,WorkoutStepKind,PauseRole} from '../lib/workoutLibrary'
 import {blankStep,formatPace,parsePace,workoutSummary} from '../lib/workoutLibrary'
 import {splitClock} from '../lib/trackLapGuide'
-import {numberedStepComments,isDrinkBreak} from '../lib/workoutSplitNotes'
-import {summarizeWorkoutStructure,roleLabel,workoutStepRole} from '../lib/workoutStructure.mjs'
+import {numberedStepComments} from '../lib/workoutSplitNotes'
+import {summarizeWorkoutStructure,roleLabel,workoutStepRole,pauseRoles} from '../lib/workoutStructure.mjs'
 import {spatialPhotoReviewIssues} from '../lib/spatialTrainerPhoto'
 import {WorkoutFinishSelector} from './WorkoutFinishSelector'
 import '../styles/workout-review-dialog.css'
@@ -238,13 +238,14 @@ export function WorkoutReviewDialog(props:Props){
          </div>
          <div className="wr-edit-step-fields">
           <label>Art<select value={step.kind}
-           onChange={e=>onChangeStep(i,s=>({...s,kind:e.target.value as WorkoutStepKind}))}>
+           onChange={e=>onChangeStep(i,s=>{const next={...s,kind:e.target.value as WorkoutStepKind};if(next.kind!=='recovery')delete next.pauseRole;return next})}>
            <option value="run">Belastung</option>
-           <option value="recovery">Trabpause</option>
+           <option value="recovery">Pause</option>
            <option value="drill">Übung</option>
            <option value="warmup">Einlaufen</option>
            <option value="cooldown">Auslaufen</option>
           </select></label>
+          {step.kind==='recovery'&&<label>Pausenart<select aria-label={'Pausenart Schritt '+(i+1)} value={step.pauseRole??''} onChange={e=>onChangeStep(i,s=>{const next={...s};if(!e.target.value)delete next.pauseRole;else {next.pauseRole=e.target.value as PauseRole;if(['drink','standing','set-passive'].includes(next.pauseRole))next.paceSecondsPerKm=null}return next})}><option value="">Aus Originalhinweis · {roleLabel(workoutStepRole(step))}</option>{pauseRoles.map(role=><option key={role} value={role}>{roleLabel(role)}</option>)}</select></label>}
           <label>Meter<input type="number" inputMode="numeric" min={20} max={50000}
            value={step.distanceMeters??''}
            onChange={e=>onChangeStep(i,s=>({...s,distanceMeters:integer(e.target.value)}))}/></label>
