@@ -13,6 +13,7 @@ import type {SessionZoneSummary} from './SessionVisualInsights'
 import {completedWeeklyOption} from '../lib/weeklyOptionCompletion'
 import {buildSessionContext} from '../lib/sessionContext.mjs'
 import type {TerrainWindow} from '../lib/sessionContext.mjs'
+import {roleLabel} from '../lib/workoutStructure.mjs'
 import {compareIntervalTargets,intervalNextAction} from '../lib/intervalTargetComparison.mjs'
 import type {IntervalTargetComparison} from '../lib/intervalTargetComparison.mjs'
 import type {PurposeReview} from '../lib/trainingPurposeAssessment.mjs'
@@ -84,7 +85,7 @@ function OrderedStepDetails({comparison:c}:{comparison:NonNullable<Extract<Inter
  </details>
 }
 function IntervalTargetReview({comparison:c}:{comparison:IntervalTargetComparison}){
- if(c.status!=='plausible')return <div className="lsa-interval-targets"><div className="cr-label">SOLL / IST · INTERVALLE</div><p>{c.reason}</p>{c.expected!==null&&<small>{c.observed} erkannte Belastungen · {c.expected} geplant. Kein Beweis für ausgelassene Wiederholungen.</small>}</div>
+ if(c.status!=='plausible')return <div className="lsa-interval-targets"><div className="cr-label">SOLL / IST · INTERVALLE</div><p>{c.reason}</p>{c.expected!==null&&<small>{c.observed} erkannte Belastungen · {c.expected} geplant. Kein Beweis für ausgelassene Wiederholungen.</small>}{c.partial&&<details className="lsa-ordered-steps"><summary>Teilzuordnung · {c.partial.matched} von {c.partial.observedLaps} FIT-Runden</summary><p>{c.partial.reason}</p><div className="lsa-target-rows">{c.partial.rows.map(row=><div className="lsa-target-row" key={row.lap}><div><strong>FIT-Runde {row.lap}</strong><small>{row.step!==null&&row.plannedRole?'Soll '+row.step+' · '+roleLabel(row.plannedRole):'Soll-Zuordnung offen'}</small><small>Gerät: {row.fitIntensity||'unbekannt'}</small></div><div><small>Timer / verstrichen</small><strong>{intervalPace(row.timerS)} / {intervalPace(row.elapsedS)} Min.</strong>{row.timerStoppedS>2&&<small>Timer aus: {intervalPace(row.timerStoppedS)} Min.</small>}</div><div><strong>{Math.round(row.distanceM)} m</strong><small>{row.avgHr===null?'HF –':Math.round(row.avgHr)+' bpm'}</small></div></div>)}</div></details>}</div>
  const labels={near:'Nah am Soll',fast:'Schneller',slow:'Langsamer','reference-only':'Richtwert'} as const
  return <section className="lsa-interval-targets" aria-label="Soll-Ist-Vergleich der Belastungsintervalle">
   <div className="cr-label">SOLL / IST · {c.group}</div><h4>{c.observed} / {c.expected} Belastungen</h4>
