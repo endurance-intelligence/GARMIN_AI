@@ -657,7 +657,7 @@ export function buildSevenDayCoach(input){
  const polarized=applyPolarizedGuidance(personalDays,{
   today,raceDate:classicRaceDate,ill,returning,postIllness,caution,
   feedbackCaution,trendReducing,observationLimited,
-  qualityLocked:upcomingPrep||archivedLearning.caution||garminPerception.qualityCaution||fourWeekReview.qualityCaution||typeCaution||globalCrossProtection||returnProtected||!athleteQualityAllowed(athlete)||postRaceProtected,
+  qualityLocked:archivedLearning.caution||garminPerception.qualityCaution||fourWeekReview.qualityCaution||typeCaution||globalCrossProtection||returnProtected||!athleteQualityAllowed(athlete)||postRaceProtected||upcomingPrep,
   boards:input.boards,feedback:life.post_workout_feedback
  })
  const goalProfile=buildGoalProfile({today,goal:input.goal,route:input.goalRoute})
