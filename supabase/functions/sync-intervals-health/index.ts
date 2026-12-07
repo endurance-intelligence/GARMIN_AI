@@ -1,9 +1,10 @@
-/** Independently scheduled owner-scoped Intervals wellness GET-only.
+/** Independently scheduled owner-scoped Intervals wellness GET; explicitly authorized one-time private field setup.
  * No Garmin token dependency. No private values or credentials in replies/logs.
  */
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {berlinHealthWindow} from '../../../src/lib/healthIngestionCoverage.mjs'
 import {normalizeIntervalsWellness,intervalsRetrySeconds,intervalsExtendedCoverage} from '../../../src/lib/intervalsHealth.mjs'
+import {provisionBodyBatteryMax} from '../../../src/lib/intervalsWellnessSetup.mjs'
 const project=Deno.env.get('SUPABASE_URL')||''
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
 function adminKey(){
@@ -34,6 +35,33 @@ Deno.serve(async req=>{
   if(user.error||!user.data.user?.email_confirmed_at||user.data.user.email?.trim().toLowerCase()!==owner){category='owner-connection-unavailable';throw Error(category)}
   const secret=await db.rpc('garmin_intervals_key_get',{p_user_id:uid})
   if(secret.error||typeof secret.data!=='string'||!secret.data){category='secure-credential-unavailable';throw Error(category)}
+  const verifyOwner=async()=>{
+   const connection=await db.from('garmin_intervals_connection').select('user_id').eq('user_id',uid).maybeSingle()
+   const current=await db.rpc('garmin_intervals_key_get',{p_user_id:uid})
+   if(connection.error||!connection.data||current.error||current.data!==secret.data)throw Error('connection-changed')
+  }
+  // An administrator must request this one-time action. Claim consumes the
+  // request BEFORE contacting Intervals, preventing retries of uncertain POSTs.
+  const setup=await db.rpc('garmin_intervals_body_battery_setup_claim')
+  if(setup.error){category='wellness-setup-claim-unavailable';throw Error(category)}
+  if(setup.data){
+   let outcome='blocked'
+   try{
+    const request=async(method:'GET'|'POST',body?:unknown)=>{
+     const response=await fetch('https://intervals.icu/api/v1/athlete/0/custom-item',{method,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(10000),headers:{Authorization:'Basic '+btoa('API_KEY:'+secret.data),Accept:'application/json',...(method==='POST'?{'Content-Type':'application/json'}:{})},...(method==='POST'?{body:JSON.stringify(body)}:{})})
+     if(!response.ok){
+      if(response.status===429||response.status>=500)await db.rpc('garmin_intervals_health_backoff',{p_seconds:intervalsRetrySeconds(response.headers.get('retry-after'))})
+      throw Error('Intervals custom-item HTTP '+response.status)
+     }
+     return method==='GET'?await response.json():null
+    }
+    await verifyOwner()
+    outcome=await provisionBodyBatteryMax(request,verifyOwner)
+   }catch{category='body-battery-setup-blocked'}
+   const result=await db.from('garmin_intervals_body_battery_setup').update({outcome,checked_at:new Date().toISOString()}).eq('id',true).eq('attempted_request_at',setup.data).select('outcome').single()
+   if(result.error||result.data?.outcome!==outcome){category='wellness-setup-readback-unconfirmed';throw Error(category)}
+   if(outcome==='blocked')throw Error(category)
+  }
   const observed=new Date(),{start,end}=berlinHealthWindow(observed,15)
   const response=await fetch('https://intervals.icu/api/v1/athlete/0/wellness?'+new URLSearchParams({oldest:start,newest:end}),{method:'GET',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000),headers:{Authorization:'Basic '+btoa('API_KEY:'+secret.data),Accept:'application/json'}})
   if(!response.ok){
