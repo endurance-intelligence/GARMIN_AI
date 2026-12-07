@@ -325,3 +325,29 @@ begin
 end $$;
 SQL
 echo "Isolated Garmin missing-special-only supplement passed."
+
+# Goal creation and promotion: synthetic isolated database only.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+create table public.garmin_coach_goals(user_id uuid primary key,race_name text,race_date date,distance_km numeric,target_hours numeric,race_location text,race_start_time time,coach_note text,goal_logo text,updated_at timestamptz default now(),maintenance_weekly_km numeric);
+create table public.garmin_coach_secondary_goals(id uuid primary key default gen_random_uuid(),user_id uuid,race_name text,race_date date,distance_km numeric,target_hours numeric,race_location text,race_start_time time,coach_note text,goal_logo text,updated_at timestamptz default now(),unique(user_id,race_name,race_date));
+create table public.garmin_race_event_research(id uuid primary key default gen_random_uuid(),user_id uuid,race_date date,event_url text,event_title text,details jsonb,evidence jsonb,checked_at timestamptz,reviewed_at timestamptz,unique(user_id,race_date,event_url));
+grant select,insert,update,delete on public.garmin_coach_goals,public.garmin_coach_secondary_goals,public.garmin_race_event_research to service_role;
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/hotfix_goal_scout_preparation.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$ begin
+ if has_function_privilege('anon','public.garmin_save_additional_event(uuid,jsonb,numeric,text)','execute') or has_function_privilege('authenticated','public.garmin_save_additional_event(uuid,jsonb,numeric,text)','execute') then raise exception 'event ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare u uuid:='00000000-0000-4000-8000-000000000001'; d date:=current_date+30; a jsonb; sid uuid;
+begin
+ insert into public.garmin_coach_goals(user_id,race_name,race_date,distance_km,preparation_mode,goal_logo) values(u,'Primary fixture',d+20,50,'adapted','logo-fixture');
+ a:=public.garmin_save_additional_event(u,jsonb_build_object('user_id',u,'race_date',d,'event_url','https://example.com/race','event_title','Secondary fixture','details',jsonb_build_object('eventName','Secondary fixture','eventDate',d,'goalName','Secondary fixture','officialDistanceKm',25),'evidence','[]'::jsonb),10,'participation');
+ if (select race_name from public.garmin_coach_goals where user_id=u)<>'Primary fixture' then raise exception 'main changed'; end if;
+ select id into sid from public.garmin_coach_secondary_goals where user_id=u;
+ if sid is null or not exists(select 1 from public.garmin_coach_secondary_goals where id=sid and distance_km=10 and preparation_mode='participation') or (select count(*) from public.garmin_race_event_research where user_id=u)<>1 then raise exception 'event or goal missing'; end if;
+ if not public.garmin_promote_race_goal(u,sid) then raise exception 'promotion failed'; end if;
+ if not exists(select 1 from public.garmin_coach_goals where user_id=u and preparation_mode='participation') or not exists(select 1 from public.garmin_coach_secondary_goals where user_id=u and preparation_mode='adapted' and goal_logo='logo-fixture') then raise exception 'lost preparation or logo'; end if;
+end $$;
+SQL

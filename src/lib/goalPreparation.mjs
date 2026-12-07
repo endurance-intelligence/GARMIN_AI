@@ -1,3 +1,4 @@
+import {normalizeGarminRpe} from './garminPerception.mjs'
 /** Preparation is independent of goal priority. Explicit intent never
  * overrides health warnings, actual training load or calendar commitments.
  * Days are planning heuristics, not medical clearance or mandatory rest. */
@@ -46,5 +47,5 @@ export function routineParticipation(goal,boards,checks){
  if(goal?.preparation_mode!=='participation'||!(Number(goal.distance_km)>0&&Number(goal.distance_km)<=12))return false
  if(Array.isArray(checks)&&checks.some(x=>x?.raceDate===goal.race_date&&(x.warning||Number(x.fatigue)>=4||Number(x.soreness)>=4)))return false
  const rows=(Array.isArray(boards)?boards:[]).flatMap(b=>Array.isArray(b?.activities)?b.activities:[])
- return !rows.some(a=>String(a?.start_time_local||'').slice(0,10)===goal.race_date&&(/running|trail_run|treadmill/i.test(String(a.sport_type||'')))&&((Number(a.distance_m)>12000)||(Number(a.rpe_raw)>=7&&Number(a.rpe_raw)<=10)||Number(a.rpe_raw)>=70))
+ return !rows.some(a=>String(a?.start_time_local||'').slice(0,10)===goal.race_date&&(/running|trail_run|treadmill/i.test(String(a.sport_type||'')))&&((Number(a.distance_m)>12000)||(normalizeGarminRpe(a.rpe_raw)??0)>=7))
 }

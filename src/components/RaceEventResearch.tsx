@@ -161,7 +161,6 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
    setFinishAddressInput(String(result.details.finishAddress||''))
    setFromArchive(null);setSelectedSources([]);setRouteEdit(false)
    setUrl(result.sourceUrl)
-   onLogoChange?.(typeof result.details.logoUrl==='string'?result.details.logoUrl:null)
   }catch(e){setError(e instanceof Error?e.message:'Website konnte nicht überprüft werden.')}
   finally{setBusy(null)}
  }
@@ -176,7 +175,6 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
   if(field==='courseType'&&parsed!=='point_to_point')setFinishAddressInput('')
   if(field==='venueAddress')setAddressInput(value)
   if(field==='finishAddress')setFinishAddressInput(value)
-  if(field==='logoUrl')onLogoChange?.(typeof parsed==='string'?parsed:null)
   setEdited(prev=>prev.includes(field)?prev:[...prev,field])
  }
  async function save(){
@@ -199,10 +197,12 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
     const item=result.archive as ArchiveEvent
     setArchive(old=>[item,...old.filter(x=>x.id!==item.id)])
    }
+   if(target?.id==='primary'){
    onLogoChange?.(typeof record.details?.logoUrl==='string'?record.details.logoUrl:null)
    onEventCityChange?.(typeof record.details?.city==='string'?record.details.city:null)
    onCourseChange?.({courseType:String(record.details?.courseType||'')||null,
     finishCity:typeof record.details?.finishCity==='string'?record.details.finishCity:null})
+   }
    onEventSaved?.()
    setNotice(result.archiveSaved===false?
     'Austragung gespeichert; Archiv konnte nicht aktualisiert werden. Bitte später erneut speichern.':
@@ -282,7 +282,6 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
   setFromArchive(item.event_name)
   setRouteEdit(false)
   setUrl(item.canonical_url)
-  onLogoChange?.(typeof reused.logoUrl==='string'?reused.logoUrl:null)
   setNotice('Aus Archiv übernommen. Die Strecke kann unverändert bleiben oder für diese Austragung geändert werden.')
   setError('')
  }

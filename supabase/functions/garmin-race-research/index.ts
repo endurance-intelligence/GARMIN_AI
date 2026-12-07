@@ -164,9 +164,8 @@ Deno.serve(async req=>{
   let goal=main
   if(req.method==='GET'){
    const portfolio=new URL(req.url).searchParams.get('portfolio')==='1'
-   const {data, error}=await db.from('garmin_race_event_research')
-    .select('id,race_date,event_url,event_title,details,evidence,reviewed_at,checked_at')
-    .eq('user_id',user.id).order('reviewed_at',{ascending:false}).limit(100)
+   const ownResearch=db.from('garmin_race_event_research').select('id,race_date,event_url,event_title,details,evidence,reviewed_at,checked_at').eq('user_id',user.id)
+   const {data,error}=await (portfolio?ownResearch:ownResearch.eq('race_date',goal.race_date)).order('reviewed_at',{ascending:false}).limit(100)
    if(error)return reply(503,{error:'Gespeicherte Recherchen nicht verfügbar'},h)
    const {data:archive,error:archiveError}=await db.from('garmin_race_event_archive')
     .select('id,canonical_url,event_name,template_details,evidence,last_race_date,updated_at')

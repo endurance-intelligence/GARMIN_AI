@@ -150,11 +150,12 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
   const fromRace=between(raceDate,start)
   const raceWeek=raceDate>=start&&raceDate<=end
   // Two protected recovery weeks after a near-term race. No invented next goal.
-  if(fromRace>14)break
+  if(fromRace>14||(prep.mode==='participation'&&prep.days===0&&fromRace>0))break
   let phase=raceWeek?'race':end<raceDate?(prep.mode==='classic'?phaseForDays(between(end,raceDate)):between(end,raceDate)<=prep.days?'taper':'base'):'recovery'
-  if(raceWeek)phase='race'
+  const routineWeek=raceWeek&&prep.mode==='participation'&&prep.days===0
+  if(raceWeek)phase=routineWeek?'base':'race'
   const protectedRecovery=!!pendingRecentRecovery&&!raceWeek&&start<=pendingRecentRecovery.until&&end>=today
-  if(protectedRecovery||currentProtection&&i===0&&!raceWeek)phase='recovery'
+  if(protectedRecovery||currentProtection&&i===0&&(!raceWeek||routineWeek))phase='recovery'
   let focus=brief[phase]||brief.base
   let key=phase==='specific'?'Versorgung und Tempo für '+(name||'dein Rennen')+' testen':
    phase==='build'?'Konstanz und ruhigen Umfang aufbauen':
@@ -220,7 +221,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
    'Polarisiert: alle anderen Lauftage im Sprechtempo, maximal ein harter Intervalltag '+
    'nur bei guter Erholung und genügend lockeren Einheiten. Mittlere Intensität möglichst wenig.'):
    'Polarisiert: lockere Ausdauer und Erholung. Keine harte Einheit nur für eine 80/20-Quote.'
-  weeks.push({index:i+1,start,end,phase,phaseLabel:phaseName[phase],deload,
+  weeks.push({index:i+1,start,end,phase,phaseLabel:routineWeek&&phase==='base'?'Mitlaufen · normale Trainingswoche':phaseName[phase],deload,
    trainingMethod:'polarized',qualityOptions:controlledQuality?(athlete?1:Math.max(1,clubSlots)):0,polarization,
    focus,key,targetKm,longRunMinutes,kind,
    isCurrent:i===0,isRaceWeek:raceWeek,

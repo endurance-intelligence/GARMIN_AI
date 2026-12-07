@@ -144,7 +144,7 @@ export function buildSevenDayCoach(input){
  const prep=preparationProfile(goal)
  const others=Array.isArray(input.racePortfolio?.others)?input.racePortfolio.others:[]
  const classicRaceDate=prep.mode==='classic'?goal?.race_date:null
- const upcomingPrep=Array.from({length:7},(_,i)=>preparationForDay(goal,others,coachAddDays(today,i))).some(p=>p&&p.remaining>0&&p.days>0&&p.mode!=='classic'||p&&p.secondary&&p.remaining>0)
+ const upcomingPrep=Array.from({length:7},(_,i)=>preparationForDay(goal,others,coachAddDays(today,i))).some(p=>p&&p.remaining>0&&p.days>0&&(p.mode!=='classic'||p.secondary))
  const raceDate=typeof goal?.race_date==='string'&&
   /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(goal.race_date)?goal.race_date:null
  const raceOffset=raceDate?Math.round((Date.parse(raceDate+'T12:00:00Z')-Date.parse(today+'T12:00:00Z'))/ONE_DAY):null
@@ -189,7 +189,7 @@ export function buildSevenDayCoach(input){
   plans:input.plans,life:input.life})
  const allowWeekAdjustment=completedWeek.adjustment==='shorten'&&!structuredCaution&&!returnProtected&&!ill&&!returning&&!postIllness&&
   !caution&&!input.symptoms&&!feedbackCaution&&!trendReducing&&!trendShortening&&
-  (raceOffset===null||raceOffset>10)
+  (prep.mode!=='classic'||raceOffset===null||raceOffset>10)&&!upcomingPrep
  const last7=activities.filter(a=>String(a.start_time_local||'').slice(0,10)>=coachAddDays(today,-6)&&
    String(a.start_time_local||'').slice(0,10)<=today)
  const crossEvidence=crossTrainingEvidence({today,boards:input.boards})
@@ -287,10 +287,6 @@ export function buildSevenDayCoach(input){
     '. Keine ORC-Einheit und kein zusätzliches Training. '+
     (existing?'Achtung: gespeicherten Trainingstermin am Renntag prüfen.':'')+
     (isUnavailable(day)?' Achtung: eigener Sperrtag überschneidet sich mit dem Rennen.':''))
-  }
-  if(eventPrep?.secondary&&eventPrep.remaining===0&&!isUnavailable(day)&&!existing&&!done){
-   const event=eventPrep.goal
-   return make(day,'race',event.race_name+' · '+event.distance_km+' km',null,eventPrep.label+'. '+eventPrep.reason+' Ersetzt die reguläre Trainingseinheit; keine zusätzliche Belastung.')
   }
   const block=isUnavailable(day)
   if(block)
@@ -425,6 +421,11 @@ export function buildSevenDayCoach(input){
    return make(day,'easy','Behutsam zurück · '+minutes+' Min. locker',minutes,
     'Barometer '+reportedExhaustion+'/10, '+daysPostRace+' Tage nach dem Rennen. '+
     'Nur symptomfrei im Sprechtempo, keine Intervalle und kein Nachholen. Am Folgetag bewerten.'+crossNote)
+  }
+  if(eventPrep?.secondary&&eventPrep.remaining===0&&!isUnavailable(day)&&!existing&&!done){
+   const event=eventPrep.goal
+   if(!dataReady||caution||dayFeedbackCaution||feedbackCaution||trendReducing||trendShortening||observationLimited||sustainedRecovery)return make(day,'recovery','Teilnahme prüfen · '+event.race_name,null,'Aktuelle Erholungs- oder Belastungssignale haben Vorrang. Kein Startzwang; bei Beschwerden auslassen.')
+   return make(day,'race',event.race_name+' · '+event.distance_km+' km',null,eventPrep.label+'. '+eventPrep.reason+' Ersetzt die reguläre Trainingseinheit; keine zusätzliche Belastung. Kein Startzwang und keine automatische Freigabe. Bei Warnsignalen auslassen.')
   }
   const option=options.find(o=>o.enabled&&o.weekday===weekday(day))
   const choice=option?choices.find(c=>c.training_date===day&&c.option_code===option.code)?.choice:null
@@ -631,7 +632,7 @@ export function buildSevenDayCoach(input){
  const effectiveVolume=(profileMaintain||prep.mode!=='classic'||trainingGoalMode.mode!=='race'&&raceDate)&&guardedVolume.status==='progress'?
   {...volume,status:'maintain',title:'Trainingsniveau beibehalten',changeMinutes:0,
    reason:profileMaintain?'Dein Ziel ist Fitness erhalten. Keine automatische Umfangssteigerung.':trainingGoalMode.mode==='maintenance'?'Fit halten · '+trainingGoalMode.weeklyKm+' km/Woche als Richtwert. Keine automatische Umfangssteigerung.':'Wettkampf vorbei. Erst neues Ziel oder Trainingsniveau wählen.'}:guardedVolume
- const volumeStep=returnProtected||structuredCaution||weekAdjusted||adapted.impact.effect==='shortened'?{days:adapted.days,appliedDate:null}:applyAdaptiveVolume(adapted.days,effectiveVolume,{today})
+ const volumeStep=returnProtected||structuredCaution||upcomingPrep||weekAdjusted||adapted.impact.effect==='shortened'?{days:adapted.days,appliedDate:null}:applyAdaptiveVolume(adapted.days,effectiveVolume,{today})
  if(volumeStep.appliedDate)flags.push('Adaptive Umfangssteuerung ('+
   volumeStep.appliedDate+'): '+volume.reason)
  // A workout-type signal can only refine an open suggestion in normal
@@ -677,7 +678,7 @@ export function buildSevenDayCoach(input){
   !personalRecovery&&!ill&&!returning&&!postIllness&&!input.symptoms&&!caution&&!hardCross&&!feedbackCaution&&
   !trendReducing&&!trendShortening&&!observationLimited&&!healthRisk.missingMorning.length&&healthRisk.mainCount===0&&
   !archivedLearning.caution&&!allowWeekAdjustment&&adapted.impact.effect!=='shortened'&&!fourWeekReview.qualityCaution&&!typeCaution&&
-  !(prep.mode==='classic'&&raceOffset!==null&&raceOffset>=0&&raceOffset<=10)||upcomingPrep?today:null
+  !((prep.mode==='classic'&&raceOffset!==null&&raceOffset>=0&&raceOffset<=10)||upcomingPrep)?today:null
  const rhythmProposed=applyTrainingRhythm(polarized.days,input.life?.trainingRhythm,{today,protectedPhase:supplementInput.protectedPhase||globalCrossProtection,qualityDay:polarized.qualityDay,evidence:crossEvidence.rows,equipment:input.life?.equipmentProfile,options,choices,recoveryMovementDate:raceSupplementDate})
  const rhythmProtected=protectRhythmReplacements(polarized.days,rhythmProposed,budgetFor)
  const crossProposed=applyAthleteCrossPreferences(rhythmProtected,athlete,{today,protectedPhase:supplementInput.protectedPhase||globalCrossProtection,equipment:input.life?.equipmentProfile,rhythm:input.life?.trainingRhythm,evidence:crossEvidence.rows,qualityDay:polarized.qualityDay})
