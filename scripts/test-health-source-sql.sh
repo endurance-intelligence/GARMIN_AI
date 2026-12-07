@@ -218,3 +218,52 @@ begin
 end $$;
 SQL
 echo "Isolated Berlin morning completion and retry gate passed."
+
+# The extended Intervals-only policy is enabled explicitly by an administrator.
+# Historic rows stay intact; all new data must be actually observed.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+alter table public.garmin_sync_runs add column message text;
+truncate public.garmin_daily_metrics;
+truncate public.garmin_sync_runs;
+update public.garmin_intervals_health_gate set next_allowed_at='-infinity' where id;
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/hotfix_316_intervals_exclusive_health.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if exists(select 1 from public.garmin_health_source_policy where intervals_only_from is not null)
+ or has_table_privilege('service_role','public.garmin_health_source_policy','update')
+ or has_function_privilege('anon','public.garmin_merge_health_sources(text,jsonb,timestamptz)','execute')
+ or has_function_privilege('authenticated','public.garmin_intervals_morning_complete(timestamptz)','execute') then raise exception 'exclusive policy activation and ACL'; end if;
+end $$;
+insert into public.garmin_daily_metrics(metric_date,hrv_ms,resting_heart_rate,sleep_seconds,stress_avg,body_battery_max,raw_metrics)
+values((now() at time zone 'Europe/Berlin')::date-2,45,50,25000,20,80,'{"recovery_sleep_v1":{"score":70,"deepSeconds":1800}}');
+update public.garmin_health_source_policy set intervals_only_from=(now() at time zone 'Europe/Berlin')::date where id;
+set role service_role;
+do $$
+declare d date:=(now() at time zone 'Europe/Berlin')::date; r public.garmin_daily_metrics%rowtype; a jsonb; t timestamptz:=now();
+begin
+ a:=public.garmin_merge_health_sources('garmin',jsonb_build_array(jsonb_build_object('metric_date',d,'hrv_ms',99)),t);
+ if a->>'disabled' is distinct from 'true' or exists(select 1 from public.garmin_daily_metrics where metric_date=d) then raise exception 'direct Garmin write must be retired'; end if;
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(
+  jsonb_build_object('metric_date',d-2,'hrv_ms',66,'stress_avg',90,'body_battery_max',10,'sleepDetail',jsonb_build_object('score',99,'deepSeconds',3600,'lightSeconds',12000,'remSeconds',5400,'awakeSeconds',300)),
+  jsonb_build_object('metric_date',d-1,'stress_avg',22,'body_battery_max',86),
+  jsonb_build_object('metric_date',d,'hrv_ms',46,'resting_heart_rate',50,'sleep_seconds',25200,'stress_avg',99,'body_battery_max',99,'sleepDetail',jsonb_build_object('score',80,'deepSeconds',3600,'sleepStress',15))
+ ),t);
+ select * into r from public.garmin_daily_metrics where metric_date=d-2;
+ if r.hrv_ms<>45 or r.stress_avg<>20 or r.body_battery_max<>80 or r.raw_metrics#>>'{recovery_sleep_v1,deepSeconds}' is distinct from '1800' or r.raw_metrics#>>'{recovery_sleep_v1,score}' is distinct from '70' then raise exception 'historic direct observations preserved'; end if;
+ select * into r from public.garmin_daily_metrics where metric_date=d-1;
+ if r.stress_avg is distinct from 22 or r.body_battery_max is distinct from 86 or r.raw_metrics#>>'{health_sources_v1,stress_avg,source}' is distinct from 'intervals' or r.raw_metrics#>>'{health_sources_v1,body_battery_max,source}' is distinct from 'intervals' then raise exception 'real completed-day custom fields not saved'; end if;
+ select * into r from public.garmin_daily_metrics where metric_date=d;
+ if r.stress_avg is not null or r.body_battery_max is not null or r.raw_metrics#>>'{recovery_sleep_v1,deepSeconds}' is distinct from '3600' or r.raw_metrics#>'{recovery_sleep_v1,lightSeconds}' is not null or r.raw_metrics#>>'{health_sources_v1,sleep_stages,source}' is distinct from 'intervals' then raise exception 'partial stage without invented values or unfinished daily totals'; end if;
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d,'sleepDetail',jsonb_build_object('deepSeconds',3600,'lightSeconds',12000,'remSeconds',5400,'awakeSeconds',0))),t);
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d,'sleepDetail',jsonb_build_object('deepSeconds',3000))),t);
+ select * into r from public.garmin_daily_metrics where metric_date=d;
+ if r.raw_metrics#>>'{recovery_sleep_v1,deepSeconds}' is distinct from '3600' or r.raw_metrics#>>'{recovery_sleep_v1,awakeSeconds}' is distinct from '0' or r.raw_metrics#>>'{recovery_sleep_v1,score}' is distinct from '80' or r.raw_metrics#>>'{recovery_sleep_v1,sleepStress}' is distinct from '15' then raise exception 'full snapshot survives partial response; score and sleep stress independent'; end if;
+ insert into public.garmin_sync_runs(source,result,finished_at,message) values('intervals-health','success',t,'wellness-read; persisted-coverage-checked');
+ if public.garmin_intervals_morning_complete(t) then raise exception 'one extended inspection required after cutover'; end if;
+ insert into public.garmin_sync_runs(source,result,finished_at,message) values('intervals-health','success',t,'wellness-read; extended-v1; body_battery_max=0');
+ if not public.garmin_intervals_morning_complete(t) then raise exception 'unsupported optional fields cannot trigger endless polling'; end if;
+end $$;
+SQL
+echo "Isolated Intervals-only extended health passed."
