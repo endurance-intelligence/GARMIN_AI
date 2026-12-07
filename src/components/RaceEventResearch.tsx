@@ -325,7 +325,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
     </button>
    </div>
    {goal?.raceDate?<p>Aktives Ziel: <b>{goal.raceName}</b> · {goal.raceDate.split('-').reverse().join('.')}</p>:
-    <p>Du kannst eine Veranstaltung auch ohne Hauptziel recherchieren und als weiteres Ziel speichern.</p>
+    <p>Du kannst eine Veranstaltung auch ohne Hauptziel recherchieren und als weiteres Ziel speichern.</p>}
   </div>
   {chosen&&<div className="rer-result">
    <div className="rer-result-title"><div>
