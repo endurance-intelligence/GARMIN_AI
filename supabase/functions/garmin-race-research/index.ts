@@ -157,13 +157,14 @@ Deno.serve(async req=>{
   const {data:main,error:goalError}=await db.from('garmin_coach_goals')
    .select('race_name,race_date,race_location,race_start_time').eq('user_id',user.id).maybeSingle()
   if(goalError)return reply(503,{error:'Race goal unavailable'},h)
-  if(!main)return reply(409,{error:'Bitte zuerst dein Hauptziel speichern.'},h)
   const {data:otherGoals,error:portfolioError}=await db.from('garmin_coach_secondary_goals').select('id,race_name,race_date,race_location,race_start_time').eq('user_id',user.id).order('race_date',{ascending:true}).limit(100)
   if(portfolioError)return reply(503,{error:'Weitere Ziele nicht verfügbar'},h)
-  const targets=[{...main,id:'primary'},...(otherGoals||[])]
-  let goal=main
+  const targets=[...(main?[{...main,id:'primary'}]:[]),...(otherGoals||[])]
+  // Empty context is not a goal: only independent portfolio actions may use it.
+  let goal=main??{race_name:'',race_date:'',race_location:'',race_start_time:null}
   if(req.method==='GET'){
    const portfolio=new URL(req.url).searchParams.get('portfolio')==='1'
+   if(!main&&!portfolio)return reply(409,{error:'Bitte zuerst dein Hauptziel speichern.'},h)
    const ownResearch=db.from('garmin_race_event_research').select('id,race_date,event_url,event_title,details,evidence,reviewed_at,checked_at').eq('user_id',user.id)
    const {data,error}=await (portfolio?ownResearch:ownResearch.eq('race_date',goal.race_date)).order('reviewed_at',{ascending:false}).limit(100)
    if(error)return reply(503,{error:'Gespeicherte Recherchen nicht verfügbar'},h)
@@ -182,6 +183,10 @@ Deno.serve(async req=>{
    if(!data||typeof data!=='object'||Array.isArray(data))throw Error('Invalid')
    input=data
   }catch{return reply(422,{error:'Ungültige Eingabe'},h)}
+  if(!main&&!['suggest_venues','save_route','save_new_goal'].includes(String(input.action))&&
+     !(input.action==='scan'&&input.independent===true)&&
+     !(input.action==='save'&&typeof input.targetGoalId==='string'))
+   return reply(409,{error:'Bitte zuerst ein passendes Ziel auswählen oder anlegen.'},h)
   if(input.targetGoalId!==undefined){
    const target=targets.find(x=>x.id===input.targetGoalId)
    if(!target)return reply(409,{error:'Ausgewähltes Ziel nicht mehr vorhanden. Bitte aktualisieren.'},h)
@@ -301,7 +306,7 @@ Deno.serve(async req=>{
       }
      }else addressResolution='missing_city'
     }
-    if(result.details.eventDate&&result.details.eventDate!==goal.race_date)
+    if(goal.race_date&&result.details.eventDate&&result.details.eventDate!==goal.race_date)
      warnings.push('Der gefundene Termin gehört möglicherweise zu einem weiteren Ziel. Wähle das passende Ziel oder lege ein neues an.')
     return reply(200,{sourceUrl:root.url,...result,warnings,
      complete:result.missing.length===0,needsReview:true,saved:false,

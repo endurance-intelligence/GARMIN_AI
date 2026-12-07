@@ -122,7 +122,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
      /heartbeat ultra/i.test(result.goal.raceName)?'https://www.heartbeat-ultra.de/':'')
    }
    setGoal(result.goal)
-   setTargets(result.targets||[{id:'primary',...result.goal}])
+   setTargets(result.targets||(result.goal.raceDate?[{id:'primary',...result.goal}]:[]))
    setSaved(result.saved||[])
    setArchive(result.archive||[])
    const matchingSaved=(result.saved||[]).find(x=>x.race_date===result.goal.raceDate&&((x.details as Details&{goalName?:string}).goalName? (x.details as Details&{goalName?:string}).goalName===result.goal.raceName:true))
@@ -265,7 +265,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
  }
  function useArchived(item:ArchiveEvent){
   if(!goal)return
-  const reused={...item.template_details,eventDate:goal.raceDate} as Details
+  const reused={...item.template_details,eventDate:goal.raceDate||null} as Details
   setTargetId('');setPersonalDistance('');setPreparationMode('participation')
   const preserved=item.evidence.filter(x=>!['eventDate','startTime','endTime'].includes(x.field))
   setScan({sourceUrl:item.canonical_url,details:reused,sources:preserved,
@@ -310,7 +310,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
        {item.template_details?.officialLoopKm?' · Runde '+item.template_details.officialLoopKm+' km':''}</small>
       <span>{item.template_details?.venue||item.template_details?.city||'Startort nicht hinterlegt'}</span></div>
      <button type="button" disabled={!goal||!!busy} onClick={()=>useArchived(item)}>
-      Für aktuelles Ziel übernehmen
+      {goal?.raceDate?'Für aktuelles Ziel übernehmen':'Für ein Ziel übernehmen'}
      </button>
     </article>)}
    </div>:<p className="rer-empty-archive">Noch kein archiviertes Event. Nach dem ersten bestätigten Speichern erscheint es hier – auch für die nächste Austragung.</p>}
@@ -324,8 +324,8 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
      {busy==='scan'?'Prüfe Website …':'Website analysieren'}
     </button>
    </div>
-   {goal?<p>Aktives Ziel: <b>{goal.raceName}</b> · {goal.raceDate.split('-').reverse().join('.')}</p>:
-    <p>Bitte zuerst oben dein Wettkampfziel speichern. Danach kannst du den Event Scout starten.</p>}
+   {goal?.raceDate?<p>Aktives Ziel: <b>{goal.raceName}</b> · {goal.raceDate.split('-').reverse().join('.')}</p>:
+    <p>Du kannst eine Veranstaltung auch ohne Hauptziel recherchieren und als weiteres Ziel speichern.</p>
   </div>
   {chosen&&<div className="rer-result">
    <div className="rer-result-title"><div>
@@ -335,7 +335,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
    </div><span>NOCH NICHT GESPEICHERT</span></div>
    {fromArchive&&<div className="rer-reuse-note">
     <strong>Aus dem Archiv: {fromArchive}</strong>
-    <span>Strecke und Veranstaltungsort übernommen. Datum aus deinem aktuellen Ziel. Bitte Startzeiten und Streckenstand prüfen.</span>
+    <span>Strecke und Veranstaltungsort übernommen. Bitte Datum, Startzeiten und Streckenstand für diese Austragung prüfen.</span>
     <button type="button" onClick={()=>setRouteEdit(x=>!x)}>
      {routeEdit?'Strecke beibehalten':'Strecke für diese Austragung ändern'}</button>
    </div>}

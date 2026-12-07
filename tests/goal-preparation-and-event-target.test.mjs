@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
 import {preparationProfile,preparationForDay,recommendPreparation,routineParticipation} from '../src/lib/goalPreparation.mjs'
 import {researchForGoal} from '../supabase/functions/_shared/race-event-archive.mjs'
 const main={race_name:'Primary fixture',race_date:'2027-05-01',distance_km:50,preparation_mode:'adapted'}
@@ -22,4 +23,13 @@ test('goal association does not borrow another goal on the same date',()=>{
  const goal={race_name:'Primary fixture',race_date:'2027-05-01'}
  const rows=[{race_date:goal.race_date,event_title:'Other',details:{goalName:'Other'}},{race_date:goal.race_date,event_title:'Legacy unrelated',details:{}},{race_date:goal.race_date,event_title:'Primary fixture',details:{goalName:goal.race_name}}]
  assert.deepEqual(researchForGoal(rows,goal,true),[rows[2]])
+})
+
+test('independent Event Scout does not require or fabricate a primary goal',()=>{
+ const api=readFileSync(new URL('../supabase/functions/garmin-race-research/index.ts',import.meta.url),'utf8')
+ assert.match(api,/if\(!main&&!portfolio\)/)
+ assert.match(api,/main\?\[\{\.\.\.main,id:'primary'\}\]:\[\]/)
+ assert.match(api,/input\.action==='scan'&&input\.independent===true/)
+ assert.match(api,/input\.action==='save'&&typeof input\.targetGoalId==='string'/)
+ assert.doesNotMatch(api,/if\(!main\)return reply/)
 })
