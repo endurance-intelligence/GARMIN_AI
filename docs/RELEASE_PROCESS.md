@@ -24,6 +24,12 @@
 
 ## Health-Datenversorgung · #316
 
+### Intervals-Wellness-Abschluss (07.12.2026)
+
+- Live-GET nach #321: die vier Morgenfelder sind verfügbar, die optionalen Schlafphasen, Gerätestress und Body Battery waren nicht befüllt. Die offizielle Intervals-Integration unterstützt BodyBatteryMax nach Anlage des numerischen Wellness-Feldes; Custom-Felddefinitionen für Schlafphasen/Gerätestress allein erzeugen keine Daten. Quellen: https://forum.intervals.icu/t/solved-hrv-tracking-via-garmin-body-battery/36154 , https://forum.intervals.icu/t/fill-in-more-wellness-data-read-from-garmin/56055 , https://intervals.icu/api/v1/docs .
+- `hotfix_316_intervals_body_battery_setup.sql` ergänzt einen privaten, admin-only angeforderten, atomar einmalig beanspruchten Setup-Status und den bestehenden Due-Check. `sync-intervals-health` verwendet nur den bereits autorisierten, bestätigten Owner-Schlüssel. GET `/athlete/0/custom-item`, bei eindeutig fehlendem Code BodyBatteryMax genau einen POST für eine private numerische INPUT_FIELD-Definition, danach GET-Readback. Bestehende Definitionen niemals ändern, löschen oder duplizieren. Kein Schreiben von Messwerten, kein neuer Datenprovider, keine Zugangsdaten/Antwortpayloads im Log. Bei unklarer Antwort, Konflikt oder Verbindungswechsel blockieren, nicht automatisch wiederholen; 429/5xx-Backoff erhalten. Admin-Setup erst nach Migration und geprüftem Worker-Bundle beider Projekte anfordern, bestehendes Gate nicht umgehen. Nach der Konfiguration weiterhin echte Wellness-Werte abwarten; Felddefinition ist kein Messwert. Kein historisches Backfill versprechen.
+- Coach/Health zeigen fehlende Schlafphasen kompakt und erklären fehlende abgeschlossene Tageswerte; bestehende Historie und Coach-Berechnungen bleiben unangetastet. Weitere optionale Daten benötigen eine echte autorisierte Quelle in Intervals; keine zusätzliche direkte Garmin- oder inoffizielle Bridge. Kein weiterer Release allein für leere Felder. Aktivitäten/Workout-Übertragung getrennt belassen.
+
 ### Intervals-only Wellness (Nutzerentscheidung 07.12.2026)
 
 - Die direkte Garmin-Health-Abfrage wird nach verifiziertem Rollout durch eine private, admin-kontrollierte `intervals_only_from`-Policy abgeschaltet. Der authentifizierte Garmin-Health-Worker prüft die Policy vor dem Providerzugriff, der atomare Merge verhindert weitere direkte Garmin-Health-Schreibvorgänge; die beiden reinen Health-Crons werden reversibel deaktiviert. Aktivitäten, Original-FIT, Gewichts- und Workout-Flows nicht ungeprüft abschalten.

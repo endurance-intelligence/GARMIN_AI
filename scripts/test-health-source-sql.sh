@@ -267,3 +267,29 @@ begin
 end $$;
 SQL
 echo "Isolated Intervals-only extended health passed."
+
+# Owner-approved setup is independent from four-field completion but consumes
+# a request once, cannot override provider backoff or authorize itself.
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/hotfix_316_intervals_body_battery_setup.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+reset role;
+do $$
+begin
+ if has_table_privilege('anon','public.garmin_intervals_body_battery_setup','select')
+ or has_column_privilege('service_role','public.garmin_intervals_body_battery_setup','requested_at','update')
+ or has_function_privilege('authenticated','public.garmin_intervals_body_battery_setup_claim()','execute') then raise exception 'setup ACL'; end if;
+ if public.garmin_intervals_body_battery_setup_claim() is not null then raise exception 'setup must be admin-requested'; end if;
+end $$;
+update public.garmin_intervals_body_battery_setup set requested_at=now() where id;
+update public.garmin_intervals_health_gate set next_allowed_at='-infinity' where id;
+set role service_role;
+do $$
+declare t timestamptz:=((now() at time zone 'Europe/Berlin')::date+time '12:00') at time zone 'Europe/Berlin';
+begin
+ if not public.garmin_intervals_health_due(t) then raise exception 'pending setup must be due'; end if;
+ if public.garmin_intervals_body_battery_setup_claim() is null or public.garmin_intervals_body_battery_setup_claim() is not null then raise exception 'exactly one setup claim'; end if;
+ update public.garmin_intervals_body_battery_setup set outcome='blocked',checked_at=now() where id;
+ if exists(select 1 from public.garmin_intervals_body_battery_setup where requested_at is distinct from attempted_request_at) then raise exception 'blocked attempt cannot repeat automatically'; end if;
+end $$;
+SQL
+echo "Isolated one-time private Intervals field configuration passed."
