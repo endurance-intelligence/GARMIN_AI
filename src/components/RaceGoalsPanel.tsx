@@ -1,3 +1,4 @@
+import {preparationProfile,type PreparationMode} from '../lib/goalPreparation.mjs'
 import {useEffect,useState} from 'react'
 import {berlinDateToday} from '../lib/coachGoal'
 import {Icon} from './Icon'
@@ -5,9 +6,9 @@ import {GoalLogoEditor} from './GoalLogoEditor'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import '../styles/race-goal-portfolio.css'
 type Race={id?:string;race_name:string;race_date:string;distance_km:number;
- target_hours:number|null;race_location:string;race_start_time:string|null;coach_note:string;goal_logo?:string|null}
+ target_hours:number|null;race_location:string;race_start_time:string|null;coach_note:string;goal_logo?:string|null;preparation_mode?:PreparationMode|null}
 const fresh={race_name:'',race_date:'',distance_km:10,target_hours:null,
- race_location:'',race_start_time:null,coach_note:''} as Race
+ race_location:'',race_start_time:null,coach_note:'',preparation_mode:'participation'} as Race
 async function call(action?:Record<string,unknown>){
  if(!garminSupabase)throw Error('Bitte anmelden.')
  const {data:{session}}=await garminSupabase.auth.getSession()
@@ -69,7 +70,7 @@ export function RaceGoalsPanel({active,onPrimaryChange,onPortfolioChange}:{activ
  const upcoming=others.filter(x=>x.race_date>=today).sort((a,b)=>a.race_date.localeCompare(b.race_date))
  const past=others.filter(x=>x.race_date<today).sort((a,b)=>b.race_date.localeCompare(a.race_date))
  const renderRace=(x:Race)=><div className="rgp-item" key={x.id}>
-    <div className="rgp-goal-heading"><span className="rgp-date-tile"><strong>{x.race_date.slice(8,10)}</strong><small>{new Date(x.race_date+'T12:00:00Z').toLocaleDateString('de-DE',{month:'short',timeZone:'UTC'})}</small></span>{x.goal_logo&&<img className="rgp-goal-logo" src={x.goal_logo} alt=""/>}<div><strong>{x.race_name}</strong><span>{x.race_date.slice(0,4)} · {x.distance_km} km{ x.target_hours!==null?' · Ziel '+x.target_hours+' h':''} · {x.race_location||'Ort offen'}</span></div></div>
+    <div className="rgp-goal-heading"><span className="rgp-date-tile"><strong>{x.race_date.slice(8,10)}</strong><small>{new Date(x.race_date+'T12:00:00Z').toLocaleDateString('de-DE',{month:'short',timeZone:'UTC'})}</small></span>{x.goal_logo&&<img className="rgp-goal-logo" src={x.goal_logo} alt=""/>}<div><strong>{x.race_name}</strong><span>{x.race_date.slice(0,4)} · {x.distance_km} km{ x.target_hours!==null?' · Ziel '+x.target_hours+' h':''} · {x.race_location||'Ort offen'} · {preparationProfile(x,{secondary:true}).label}</span></div></div>
     <div className="rgp-actions">
      {confirm===x.id+'-promote'?<>
       <button type="button" disabled={busy} onClick={()=>void action({action:'promote',id:x.id})}>Als Hauptziel bestätigen</button>
@@ -110,12 +111,15 @@ export function RaceGoalsPanel({active,onPrimaryChange,onPortfolioChange}:{activ
      onChange={e=>setDraft(x=>({...x,race_location:e.target.value}))}/></label>
     <label>Startzeit (optional)<input type="time" value={draft.race_start_time||''}
      onChange={e=>setDraft(x=>({...x,race_start_time:e.target.value||null}))}/></label>
+    <label className="rgp-note">Vorbereitung<select value={preparationProfile(draft,{secondary:true}).mode} onChange={e=>setDraft(x=>({...x,preparation_mode:e.target.value as PreparationMode}))}>
+     <option value="classic">Klassische Vorbereitung</option><option value="adapted">Gezielt entlasten</option><option value="participation">Nebenbei mitlaufen</option></select>
+     <small>{preparationProfile(draft,{secondary:true}).reason}</small></label>
     <label className="rgp-note">Hinweis für den Coach<textarea rows={2} maxLength={600} value={draft.coach_note}
      onChange={e=>setDraft(x=>({...x,coach_note:e.target.value}))}/></label>
    </div>
    <button type="button" disabled={busy||logoPreparing||!draft.race_name||!draft.race_date} onClick={()=>void action({
     action:editId?'update':'add',...(editId?{id:editId}:{}),raceName:draft.race_name,raceDate:draft.race_date,distanceKm:draft.distance_km,
-    targetHours:draft.target_hours,raceLocation:draft.race_location,raceStartTime:draft.race_start_time,coachNote:draft.coach_note,
+    targetHours:draft.target_hours,raceLocation:draft.race_location,raceStartTime:draft.race_start_time,coachNote:draft.coach_note,preparationMode:preparationProfile(draft,{secondary:true}).mode,
     ...(logoDraft===undefined?{}:{logoData:logoDraft})
    })}>{busy?'Speichere …':editId?'Änderungen speichern':'Als weiteres Ziel speichern'}</button>
   </div>}

@@ -59,10 +59,10 @@ export function venueAddressMatch(venue,city,features){
  return hits[0]||null
 }
 export function photonLookupURL(venue,city){
- if(!venue||!city||String(venue).length>150||String(city).length>100)
+ if(!venue||String(venue).length>150||String(city||'').length>100)
   throw Error('Missing venue or city')
  const url=new URL('https://photon.komoot.io/api/')
- url.searchParams.set('q',String(venue).trim()+', '+String(city).trim())
+ url.searchParams.set('q',[String(venue).trim(),String(city||'').trim()].filter(Boolean).join(', '))
  url.searchParams.set('limit','8')
  url.searchParams.set('lang','de')
  return url.href

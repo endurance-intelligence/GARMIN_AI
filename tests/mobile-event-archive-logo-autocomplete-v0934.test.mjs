@@ -70,7 +70,7 @@ test('venue autocomplete is on-demand, owner-authorized and rate-limited',()=>{
  assert.match(api,/user\.email_confirmed_at/)
  assert.match(api,/garmin_race_venue_geocode_cache/)
  assert.match(ui,/setTimeout\(\(\)=>/)
- assert.match(ui,/\},750\)/)
+ assert.match(ui,/\},1250\)/)
  assert.match(ui,/onClick=\{\(\)=>select\(item\)\}/)
  assert.match(ui,/Ab 4 Zeichen erscheinen Vorschläge/)
 })
@@ -87,3 +87,5 @@ test('visible archive lets user reuse old route or edit it for new edition',()=>
  assert.match(goal,/garmin-race-research/)
  assert.doesNotMatch(race,/setEventLogo|onLogoChange/)
 })
+
+test('street-only search results retain actual city and address',()=>{const out=formatVenueSuggestions([venue({name:null,city:null,municipality:'Beispielstadt',street:'Beispielstraße',housenumber:'7',postcode:'33397'})],'Beispielstadt');assert.equal(out[0].address,'Beispielstraße 7, 33397 Beispielstadt');assert.equal(out[0].city,'Beispielstadt')})

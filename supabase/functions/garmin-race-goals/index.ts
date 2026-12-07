@@ -34,10 +34,11 @@ function validGoal(v:Record<string,unknown>){
    v.targetHours>0&&v.targetHours<=100)&&
   typeof v.raceLocation==='string'&&v.raceLocation.length<=120&&
   typeof v.coachNote==='string'&&v.coachNote.length<=600&&
+  (v.preparationMode===undefined||['classic','adapted','participation'].includes(String(v.preparationMode)))&&
   (v.raceStartTime===null||typeof v.raceStartTime==='string'&&
    /^([01]\d|2[0-3]):[0-5]\d$/.test(v.raceStartTime))
 }
-const fields='id,race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,updated_at'
+const fields='id,race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,preparation_mode,updated_at'
 Deno.serve(async req=>{
  const origin=req.headers.get('origin'),h=cors(origin)
  if(origin&&!h['Access-Control-Allow-Origin'])return reply(403,{error:'Origin not allowed'},h)
@@ -57,7 +58,7 @@ Deno.serve(async req=>{
   const includeLogo=new URL(req.url).searchParams.get('includeLogo')==='1'
   if(req.method==='GET'){
    const [main,other]=await Promise.all([
-    db.from('garmin_coach_goals').select('race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,updated_at'+(includeLogo?',goal_logo':'')).eq('user_id',user.id).maybeSingle(),
+    db.from('garmin_coach_goals').select('race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,preparation_mode,updated_at'+(includeLogo?',goal_logo':'')).eq('user_id',user.id).maybeSingle(),
     db.from('garmin_coach_secondary_goals').select(fields+(includeLogo?',goal_logo':'')).eq('user_id',user.id).order('race_date',{ascending:true}).limit(60)
    ])
    if(main.error||other.error)return reply(503,{error:'Wettkampfziele nicht verfügbar'},h)
@@ -80,7 +81,7 @@ Deno.serve(async req=>{
    const row={user_id:user.id,race_name:String(input.raceName).trim(),
     race_date:input.raceDate,distance_km:input.distanceKm,target_hours:input.targetHours,
     race_location:String(input.raceLocation).trim(),race_start_time:input.raceStartTime,
-    coach_note:String(input.coachNote).trim(),updated_at:new Date().toISOString(),...(input.logoData===undefined?{}:{goal_logo:input.logoData})}
+    coach_note:String(input.coachNote).trim(),...(input.preparationMode===undefined?{}:{preparation_mode:input.preparationMode}),updated_at:new Date().toISOString(),...(input.logoData===undefined?{}:{goal_logo:input.logoData})}
    const {data,error:saveError}=await db.from('garmin_coach_secondary_goals')
     .upsert(row,{onConflict:'user_id,race_name,race_date'}).select(fields).single()
    if(saveError||!data)return reply(503,{error:'Weiteres Ziel konnte nicht gespeichert werden.'},h)
@@ -93,7 +94,7 @@ Deno.serve(async req=>{
    const {data:main,error:mainError}=await db.from('garmin_coach_goals').select('race_name,race_date').eq('user_id',user.id).maybeSingle()
    if(mainError)return reply(503,{error:'Hauptziel nicht verfügbar'},h)
    if(main?.race_name===String(input.raceName).trim()&&main?.race_date===input.raceDate)return reply(409,{error:'Dieses Rennen ist bereits dein Hauptziel.'},h)
-   const {data,error}=await db.from('garmin_coach_secondary_goals').update({race_name:String(input.raceName).trim(),race_date:input.raceDate,distance_km:input.distanceKm,target_hours:input.targetHours,race_location:String(input.raceLocation).trim(),race_start_time:input.raceStartTime,coach_note:String(input.coachNote).trim(),updated_at:new Date().toISOString(),...(input.logoData===undefined?{}:{goal_logo:input.logoData})})
+   const {data,error}=await db.from('garmin_coach_secondary_goals').update({race_name:String(input.raceName).trim(),race_date:input.raceDate,distance_km:input.distanceKm,target_hours:input.targetHours,race_location:String(input.raceLocation).trim(),race_start_time:input.raceStartTime,coach_note:String(input.coachNote).trim(),...(input.preparationMode===undefined?{}:{preparation_mode:input.preparationMode}),updated_at:new Date().toISOString(),...(input.logoData===undefined?{}:{goal_logo:input.logoData})})
     .eq('user_id',user.id).eq('id',input.id).select(fields).maybeSingle()
    if(error)return reply(409,{error:'Änderung nicht gespeichert. Prüfe, ob das Ziel bereits existiert.'},h)
    if(!data)return reply(404,{error:'Ziel nicht gefunden'},h)

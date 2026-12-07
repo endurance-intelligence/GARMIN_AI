@@ -27,7 +27,7 @@ export function VenueAutocomplete({value,city,disabled,onChange,onPick,request}:
     if(sequence.current===n){setSuggestions([]);setMessage(
       e instanceof Error?e.message:'Keine Ortsvorschläge verfügbar.')}
    }).finally(()=>{if(sequence.current===n)setSearching(false)})
-  },750)
+  },1250)
   return ()=>{clearTimeout(timer);sequence.current++}
  },[value,city,disabled,focused,confirmed,request])
  const select=(item:VenueSuggestion)=>{
@@ -55,6 +55,6 @@ export function VenueAutocomplete({value,city,disabled,onChange,onPick,request}:
      </button>)}
     {!searching&&message&&<div className="rer-suggest-status">{message}</div>}
    </div>}
-  <small className="rer-suggest-help">Ab 4 Zeichen erscheinen Vorschläge. Auswählen übernimmt nur Ort, Stadt und eine vorhandene vollständige Adresse.</small>
+  <small className="rer-suggest-help">Ab 4 Zeichen erscheinen Vorschläge. Du kannst auch ohne Vorschlag eine Adresse oder einen Startort manuell angeben.</small>
  </div>
 }

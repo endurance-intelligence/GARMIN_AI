@@ -1,3 +1,4 @@
+import {preparationProfile} from './goalPreparation.mjs'
 /** Goal-dependent priorities; never infer terrain from race title or manufacture fitness data.
  * Phase targets are coaching heuristics, not validated individual prescriptions.
  * Complementary sessions are optional alternatives, not extra training or automatic calendar writes.
@@ -13,7 +14,7 @@ const monday=d=>add(d,-((new Date(d+'T12:00:00Z').getUTCDay()+6)%7))
 const offset=(a,b)=>Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/86400000)
 export function exactGoalRoute(goal,records){
  if(!goal||!validDate(goal.race_date)||typeof goal.race_name!=='string'||!Array.isArray(records))return null
- const matches=records.filter(r=>r?.event_title===goal.race_name&&r.race_date===goal.race_date&&finite(r.details?.ascentM)&&r.details.ascentM>=0&&r.details.ascentM<=30000)
+ const matches=records.filter(r=>(r?.details?.goalName??r?.event_title)===goal.race_name&&r.race_date===goal.race_date&&finite(r.details?.ascentM)&&r.details.ascentM>=0&&r.details.ascentM<=30000)
  if(matches.length!==1)return null
  return {raceName:goal.race_name,raceDate:goal.race_date,ascentM:matches[0].details.ascentM}
 }
@@ -37,7 +38,7 @@ export function buildGoalProfile({today,goal,route}={}){
  unknown:['Ziel und Distanz festlegen']
  }
  return {kind,label:labels[kind],km,ascentM:ascent,ascentPerKm:density,hills,
-  daysUntil:upcoming?offset(today,target.race_date):null,
+  preparationDays:preparationProfile(target).days,daysUntil:upcoming?offset(today,target.race_date):null,
   name:upcoming?target.race_name:null,
   requirements:[...requirements[kind],...(hills?['Bergauf-Ausdauer und kontrollierte Bergabbelastung']:[])],
   terrainNote:ascent===null?'Höhenprofil nicht bekannt – keine Annahme über Gelände.':hills?'Höhenmeter sind als eigener Trainingsschwerpunkt berücksichtigt.':'Höhenmeter bekannt; Gelände und technische Schwierigkeit daraus nicht ableitbar.'}
@@ -170,7 +171,7 @@ export function buildGoalSupplement({today,profile,days,boards,protectedPhase,qu
  const evidence=crossTrainingEvidence({today,boards})
  const none=(reason)=>({suggestion:null,evidence,reason})
  if(!validDate(today)||!profile||!Array.isArray(days)||profile.kind==='unknown')return none('Konkretes Ziel oder Trainingsniveau fehlt.')
- if(protectedPhase||profile.daysUntil!==null&&profile.daysUntil<=10||evidence.recentHard)return none('Erholung und bestehende Belastung haben Vorrang.')
+ if(protectedPhase||profile.daysUntil!==null&&profile.daysUntil<=(profile.preparationDays??10)||evidence.recentHard)return none('Erholung und bestehende Belastung haben Vorrang.')
  if(!evidence.complete)return none('Ergänzende Aktivitäten der letzten sieben Tage nicht vollständig geladen.')
  if(!normalizeEquipmentProfile(equipment))return none('Ausrüstungsprofil noch nicht bestätigt. Unter Einstellungen verfügbare Trainingsmöglichkeiten auswählen.')
  const open=d=>(!candidateDate||d.date===candidateDate)&&d.date>=today&&d.date<=add(today,6)&&d.approvable&&!d.decision&&!d.selectedGroup&&finite(d.minutes)&&d.minutes>=15
@@ -204,7 +205,7 @@ export function buildDailyTrainingAlternatives(input){
  if(!Array.isArray(input?.days))return []
  const {today,profile,equipment,protectedPhase,qualityDay,athleteProfile}=input
  const evidence=crossTrainingEvidence(input)
- if(!validDate(today)||!profile||protectedPhase||profile.daysUntil!==null&&profile.daysUntil<=10||!evidence.complete||evidence.recentHard||!normalizeEquipmentProfile(equipment))return []
+ if(!validDate(today)||!profile||protectedPhase||profile.daysUntil!==null&&profile.daysUntil<=(profile.preparationDays??10)||!evidence.complete||evidence.recentHard||!normalizeEquipmentProfile(equipment))return []
  return input.days.filter(d=>['easy','rowing','mobility','cycling'].includes(d.kind)&&d.approvable&&!d.decision&&!d.selectedGroup&&d.date>=today&&d.date<=add(today,6)&&d.date!==qualityDay&&!d.recoveryMobility&&!d.qualityIntent&&finite(d.minutes)&&d.minutes>=15).flatMap(day=>{
   if(day.kind==='easy'){
    if(profile.kind==='unknown')return []

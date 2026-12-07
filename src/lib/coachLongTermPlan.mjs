@@ -1,3 +1,4 @@
+import {preparationProfile,recommendPreparation,routineParticipation} from './goalPreparation.mjs'
 import {planningAthleteProfile,athleteAllowsSport,athleteRunDays,athleteSessionCap,athleteQualityAllowed} from './athleteProfile.mjs'
 import {recentStructuredFeedback} from './recentPurposeFeedback.mjs'
 import {isOrcTrack} from './clubQuality.mjs'
@@ -48,14 +49,16 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
  const athlete=planningAthleteProfile(life?.athleteProfile)
  const target=goal?.goal||null
  const trainingMode=getTrainingGoalMode(target,today)
+ const prep=preparationProfile(target)
+ const otherGoals=Array.isArray(racePortfolio?.others)?racePortfolio.others:[]
  const raceDate=validDate(target?.race_date)?target.race_date:null
  const name=typeof target?.race_name==='string'?target.race_name.trim():''
  const distance=Number(target?.distance_km)
  const ultra=number(distance,42,500)
  const kind=ultra?'Ultra':number(distance,15,41.99)?'Langer Lauf':'Lauf'
  const training=health?.training||null
- const recentRecovery=recentGoalRecovery({today,racePortfolio})
- const past=[target,...(Array.isArray(racePortfolio?.others)?racePortfolio.others:[])].filter(g=>validDate(g?.race_date)&&g.race_date<today&&Number(g.distance_km)>0).sort((a,b)=>b.race_date.localeCompare(a.race_date))[0]
+ const recentRecovery=recentGoalRecovery({today,racePortfolio,boards,checks:life?.context?.race_recovery_checks})
+ const past=[target,...(Array.isArray(racePortfolio?.others)?racePortfolio.others:[])].filter(g=>validDate(g?.race_date)&&g.race_date<today&&Number(g.distance_km)>0&&!routineParticipation(g,boards,life?.context?.race_recovery_checks)).sort((a,b)=>b.race_date.localeCompare(a.race_date))[0]
  const returnState=assessRaceReturn({today,race:analyzeAutoRaceRecovery({today,goal:past,boards,health,life}),boards,health,life})
  // Retire only the calendar-based phase for the same race with a proven return.
  // Keep the rolling mileage exclusion independent from training readiness.
@@ -93,6 +96,8 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
  const adaptiveUntil=coachAddDays(today,6)
  const adaptWeek=(start,end)=>adaptive&&start<=adaptiveUntil&&end>=today
  const notes=[]
+ if(target&&prep.mode!=='classic')notes.push(prep.label+': '+prep.reason+' '+recommendPreparation(target,boards,today))
+ for(const event of otherGoals.filter(g=>validDate(g.race_date)&&g.race_date>=today&&g.preparation_mode))notes.push(event.race_name+' · '+preparationProfile(event,{secondary:true}).label+'. '+preparationProfile(event,{secondary:true}).reason+' '+recommendPreparation(event,boards,today))
  if(athlete)notes.push('Persönlicher Rahmen: bis zu '+athlete.daysPerWeek+' Trainingstage und '+capMinutes+' Minuten pro Einheit. Laufumfang nur aus belegter eigener Laufbasis und lockerem Tempo; kein Kilometerzwang.')
  if(athlete&&capacityKm===null)notes.push('Kein belastbarer laufbezogener Kilometerrahmen aus den gewählten Sportarten und beobachteten lockeren Läufen. Training nach Zeit und Verträglichkeit.')
  if(returnState.active)notes.push(returnState.reason+' Konkrete Wiedereinstiegs-Einheit und Folgetag prüfen; kein Wochenkilometerziel erzwingen.')
@@ -145,11 +150,12 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
   const fromRace=between(raceDate,start)
   const raceWeek=raceDate>=start&&raceDate<=end
   // Two protected recovery weeks after a near-term race. No invented next goal.
-  if(fromRace>14)break
-  let phase=raceWeek?'race':end<raceDate?phaseForDays(between(end,raceDate)):'recovery'
-  if(raceWeek)phase='race'
+  if(fromRace>14||(prep.mode==='participation'&&prep.days===0&&fromRace>0))break
+  let phase=raceWeek?'race':end<raceDate?(prep.mode==='classic'?phaseForDays(between(end,raceDate)):between(end,raceDate)<=prep.days?'taper':'base'):'recovery'
+  const routineWeek=raceWeek&&prep.mode==='participation'&&prep.days===0
+  if(raceWeek)phase=routineWeek?'base':'race'
   const protectedRecovery=!!pendingRecentRecovery&&!raceWeek&&start<=pendingRecentRecovery.until&&end>=today
-  if(protectedRecovery||currentProtection&&i===0&&!raceWeek)phase='recovery'
+  if(protectedRecovery||currentProtection&&i===0&&(!raceWeek||routineWeek))phase='recovery'
   let focus=brief[phase]||brief.base
   let key=phase==='specific'?'Versorgung und Tempo für '+(name||'dein Rennen')+' testen':
    phase==='build'?'Konstanz und ruhigen Umfang aufbauen':
@@ -175,7 +181,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
    const multiplier=slot===3?(0.80+group*.04):
     Math.min(1.24,1+group*.055+slot*.035)
    const phaseFactor=phase==='taper'?0.60:phase==='peak'?0.91:1
-   const base=boundedBase*multiplier*phaseFactor
+   const base=boundedBase*(prep.mode==='classic'?multiplier:Math.min(1,multiplier))*phaseFactor
    targetKm={
     low:Math.max(0,Math.round(base*.87)),
     high:Math.max(0,Math.round(base*1.05))
@@ -215,12 +221,12 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
    'Polarisiert: alle anderen Lauftage im Sprechtempo, maximal ein harter Intervalltag '+
    'nur bei guter Erholung und genügend lockeren Einheiten. Mittlere Intensität möglichst wenig.'):
    'Polarisiert: lockere Ausdauer und Erholung. Keine harte Einheit nur für eine 80/20-Quote.'
-  weeks.push({index:i+1,start,end,phase,phaseLabel:phaseName[phase],deload,
+  weeks.push({index:i+1,start,end,phase,phaseLabel:routineWeek&&phase==='base'?'Mitlaufen · normale Trainingswoche':phaseName[phase],deload,
    trainingMethod:'polarized',qualityOptions:controlledQuality?(athlete?1:Math.max(1,clubSlots)):0,polarization,
    focus,key,targetKm,longRunMinutes,kind,
    isCurrent:i===0,isRaceWeek:raceWeek,
    status:hold||earlyDeload?'caution':raceWeek?'race':'draft'})
-  if(raceWeek)notes.push('Rennwoche: kein Kilometerziel aus dem normalen Training ableiten.')
+  if(raceWeek)notes.push(prep.mode==='classic'?'Rennwoche: kein Kilometerziel aus dem normalen Training ableiten.':prep.reason+' Event zählt zur tatsächlichen Wochenbelastung; keine zusätzlichen Pflichtkilometer.')
  }
  if(raceOffset>=0&&raceOffset<=14)notes.push(
   'Nach dem Rennen hat Erholung Vorrang. Ein neuer Aufbau entsteht erst mit dem nächsten Ziel.')

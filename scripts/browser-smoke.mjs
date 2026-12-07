@@ -136,11 +136,30 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     }else throw Error('unexpected cycle action')
     return send(200,{...flow.cycle,saved:true})
    }
+   if(flow.designFixture&&name==='garmin-race-research'&&req.method()==='POST'){
+    if(body.action==='scan'){
+     assert.equal(body.independent,true)
+     assert.equal(body.raceDate,'')
+     const details={eventName:'Synthetic side event',eventDate:'2027-04-10',startTime:'10:00',endTime:null,venue:'Fixture park',venueAddress:null,city:'Fixture City',courseType:'loop',finishVenue:null,finishCity:null,finishAddress:null,officialLoopKm:null,maximumDistanceKm:50,routeNotes:null,routeUrl:null,gpxUrl:null,logoUrl:null}
+     return send(200,{sourceUrl:'https://example.com/synthetic-race',details,sources:[],missing:[],discoveredPages:['https://example.com/synthetic-race'],warnings:[],needsReview:true,saved:false,routeMetadataStatus:'not_found',addressResolution:'not_found'})
+    }
+    if(body.action==='suggest_venues'){
+     assert.equal(body.query,'Fixture street')
+     return send(200,{suggestions:[{name:'Fixture street',city:'Fixture City',address:'Fixture street 1, Fixture City',subtitle:'Fixture City',source:'https://www.openstreetmap.org/way/1',hasFullAddress:true}]})
+    }
+    if(body.action==='save_new_goal'){
+     assert.equal(body.confirm,true);assert.equal(body.distanceKm,10);assert.equal(body.preparationMode,'participation')
+     assert.equal(body.raceDate,'');assert.equal(body.details.eventDate,'2027-04-10')
+     assert.equal(body.details.venueAddress,'Fixture street 1, Fixture City');assert.equal(body.details.maximumDistanceKm,50)
+     flow.syntheticEventSaved=true
+     return send(200,{saved:true,goalCreated:true,archiveSaved:true,record:{id:'synthetic-event',race_date:body.details.eventDate,event_url:body.sourceUrl,event_title:body.details.eventName,details:body.details,evidence:body.sources,reviewed_at:'2027-01-01T10:00:00Z'}})
+    }
+   }
    if(flow.designFixture&&req.method()==='GET'){
     const goal={...flow.snapshot.goal.goal,target_hours:8,race_location:'Fixture City',race_start_time:'09:00',coach_note:'Synthetische Designprüfung',updated_at:flow.snapshot.today+'T10:00:00Z'}
     if(name==='garmin-coach-goal')return send(200,{goal})
     if(name==='garmin-race-goals')return send(200,{others:[]})
-    if(name==='garmin-race-research')return send(200,{goal:{raceName:goal.race_name,raceDate:goal.race_date,raceLocation:goal.race_location,raceStartTime:goal.race_start_time},saved:[]})
+    if(name==='garmin-race-research')return send(200,flow.scoutWithoutMain&&u.searchParams.get('portfolio')==='1'?{goal:{raceName:'',raceDate:'',raceLocation:'',raceStartTime:null},saved:[],archive:[],targets:[]}:{goal:{raceName:goal.race_name,raceDate:goal.race_date,raceLocation:goal.race_location,raceStartTime:goal.race_start_time},saved:[]})
     if(name==='garmin-connect-snapshot')return send(200,{snapshot:{gear:[{id:'fixture-shoe',name:'Fixture Laufschuh',brand:'Fixture',model:'Road',type:'shoes',status:'active'}],schedule:[],activity_gear:[],activity_gear_scope:'complete',checked_at:goal.updated_at,synced_at:goal.updated_at},usage:[{gearId:'fixture-shoe',linkedActivities:2,missingActivities:0,knownDistanceKm:42}]})
    }
    if(flow.syncFixture&&name==='garmin-sync-center'&&req.method()==='GET')return send(200,flow.syncFixture)
@@ -1020,6 +1039,52 @@ try{
  await designNav.getByRole('button',{name:'Goals',exact:true}).click()
  await design.page.locator('.goals-page .cg-root').getByText('Synthetic race',{exact:false}).first().waitFor()
  await designSurface('.goals-page .cg-root','design-goals')
+ {
+  // Capture the changed controls rather than only the closed Goals overview.
+  async function goalVisual(locator,name){
+   const previous=design.page.viewportSize()
+   try{
+    for(const width of [320,390,820,1440]){
+     await design.page.setViewportSize({width,height:844})
+     await locator.scrollIntoViewIfNeeded()
+     assert.ok(await locator.isVisible(),name+' visible '+width)
+     assert.ok(await design.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),name+' fits '+width)
+     if(visualDir)await design.page.screenshot({path:join(visualDir,secondary?'secondary':'primary',name+'-'+width+'.png'),animations:'disabled'})
+    }
+   }finally{if(previous)await design.page.setViewportSize(previous)}
+  }
+  await design.page.getByRole('button',{name:'Weitere Ziele',exact:true}).click()
+  const portfolio=design.page.locator('dialog.goals-portfolio-dialog')
+  await portfolio.getByRole('button',{name:'+ Weiteres Ziel',exact:true}).click()
+  const sideMode=portfolio.locator('.rgp-form select')
+  await sideMode.selectOption('adapted')
+  await goalVisual(sideMode,'goal-secondary-preparation')
+  await portfolio.getByRole('button',{name:'Abbrechen',exact:true}).click()
+  designFlow.scoutWithoutMain=true
+  await portfolio.locator('.goals-event-scout > summary').click()
+  const scout=portfolio.locator('.rer-root')
+  await scout.getByText('Du kannst eine Veranstaltung auch ohne Hauptziel recherchieren und als weiteres Ziel speichern.').waitFor()
+  await scout.locator('#rer-url').fill('https://example.com/synthetic-race')
+  await scout.getByRole('button',{name:'Website analysieren'}).click()
+  await scout.getByText('Gefunden und zur Prüfung vorbereitet').waitFor()
+  const address=scout.getByRole('textbox',{name:'Adresse suchen oder eingeben'})
+  await address.fill('Fixture street')
+  const suggestion=scout.getByRole('option',{name:/Fixture street/})
+  await suggestion.waitFor()
+  await goalVisual(suggestion,'goal-event-address')
+  await suggestion.click()
+  const eventTarget=scout.locator('.rer-field').filter({hasText:'Veranstaltung speichern für'}).locator('select')
+  await eventTarget.selectOption('new')
+  await scout.getByPlaceholder('z. B. 10').fill('10')
+  const mode=scout.locator('.rer-field').filter({hasText:'Vorbereitung'}).locator('select')
+  await mode.selectOption('participation')
+  await goalVisual(mode,'goal-event-save')
+  await scout.getByRole('button',{name:'Diese Angaben und Quellen speichern'}).click()
+  await scout.getByText('Weiteres Ziel und Veranstaltung gespeichert. Dein Hauptziel bleibt unverändert.').waitFor()
+  assert.equal(designFlow.syntheticEventSaved,true)
+  designFlow.scoutWithoutMain=false
+  await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
+ }
  await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
  await design.page.locator('.red-header h2').filter({hasText:'Synthetic race'}).waitFor()
  await designSurface('.race-prep-page .red-root','design-race-prep')

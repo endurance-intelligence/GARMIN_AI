@@ -1,3 +1,4 @@
+import {preparationProfile,type PreparationMode} from '../lib/goalPreparation.mjs'
 import {useEffect,useState} from 'react'
 import type {CoachGoal} from '../lib/coachGoal'
 import {phaseForRace,berlinDateToday,suggestedGoal} from '../lib/coachGoal'
@@ -24,16 +25,16 @@ async function goalRequest(body?:Record<string,unknown>):Promise<{goal:CoachGoal
  if(!res.ok)throw Error(result.error||'Ziel nicht erreichbar ('+res.status+')')
  return result
 }
-type Draft={raceName:string;raceDate:string;distanceKm:string;targetHours:string;raceLocation:string;raceStartTime:string;coachNote:string}
+type Draft={raceName:string;raceDate:string;distanceKm:string;targetHours:string;raceLocation:string;raceStartTime:string;coachNote:string;preparationMode:PreparationMode}
 const asDraft=(x:Omit<CoachGoal,'updated_at'>):Draft=>({
  raceName:x.race_name,raceDate:x.race_date,distanceKm:String(x.distance_km),
  targetHours:x.target_hours===null?'':String(x.target_hours),
  raceLocation:x.race_location,raceStartTime:(x.race_start_time||'').slice(0,5),
- coachNote:x.coach_note
+ coachNote:x.coach_note,preparationMode:preparationProfile(x).mode
 })
 export function CoachGoalPanel({active,compact=false,onEdit,onSaved,logoUrl,onForecastOpen,routeSummary}:{active:boolean;compact?:boolean;onEdit?:()=>void;onSaved?:()=>void;logoUrl?:string|null;onForecastOpen?:()=>void;routeSummary?:GoalRouteSummary|null}){
  const [goal,setGoal]=useState<CoachGoal|null>(null)
- const [draft,setDraft]=useState<Draft>(()=>({raceName:'',raceDate:'',distanceKm:'',targetHours:'',raceLocation:'',raceStartTime:'',coachNote:''}))
+ const [draft,setDraft]=useState<Draft>(()=>({raceName:'',raceDate:'',distanceKm:'',targetHours:'',raceLocation:'',raceStartTime:'',coachNote:'',preparationMode:'classic'}))
  const [editOpen,setEditOpen]=useState(false)
  const [logoDraft,setLogoDraft]=useState<string|undefined>(undefined)
  const [logoPreparing,setLogoPreparing]=useState(false)
@@ -89,7 +90,7 @@ export function CoachGoalPanel({active,compact=false,onEdit,onSaved,logoUrl,onFo
    const response=await goalRequest({action:'save',confirm:true,
     raceName:draft.raceName.trim(),raceDate:draft.raceDate,
     distanceKm:distance,targetHours:hours,raceLocation:draft.raceLocation.trim(),
-    raceStartTime:draft.raceStartTime||null,coachNote:draft.coachNote.trim(),
+    raceStartTime:draft.raceStartTime||null,coachNote:draft.coachNote.trim(),preparationMode:draft.preparationMode,
     ...(logoDraft===undefined?{}:{logoData:logoDraft})
    })
    if(!response.saved||!response.goal)throw Error('Speicherung nicht bestätigt.')
@@ -116,7 +117,7 @@ export function CoachGoalPanel({active,compact=false,onEdit,onSaved,logoUrl,onFo
  if(!active)return null
  if(!ready)return <section className="cg-root" aria-label="Trainingsziel"><p className="cg-info">{error||'Lade dein Trainingsziel …'}</p></section>
  const current=goal||suggestedGoal
- const phase=phaseForRace(current.race_date,berlinDateToday())
+ const phase=phaseForRace(current.race_date,berlinDateToday(),preparationProfile(current))
  const goalIsPast=Boolean(goal&&phase.daysUntil<0)
  const trainingMode=getTrainingGoalMode(goal,berlinDateToday())
  const maintaining=trainingMode.mode==='maintenance'
@@ -215,6 +216,9 @@ export function CoachGoalPanel({active,compact=false,onEdit,onSaved,logoUrl,onFo
       onChange={e=>setDraft(d=>({...d,raceLocation:e.target.value}))} placeholder="z. B. Fulda"/></label>
      <label>Startzeit (optional)<input type="time" value={draft.raceStartTime}
       onChange={e=>setDraft(d=>({...d,raceStartTime:e.target.value}))}/></label>
+     <label className="cg-wide">Vorbereitung<select value={draft.preparationMode} onChange={e=>setDraft(d=>({...d,preparationMode:e.target.value as PreparationMode}))}>
+      <option value="classic">Klassische Vorbereitung</option><option value="adapted">Gezielt entlasten</option><option value="participation">Nebenbei mitlaufen</option>
+     </select><small>{preparationProfile({preparation_mode:draft.preparationMode,distance_km:Number(draft.distanceKm)}).reason}</small></label>
      <label className="cg-wide">Was soll der Coach berücksichtigen?
       <textarea rows={3} maxLength={600} value={draft.coachNote}
        onChange={e=>setDraft(d=>({...d,coachNote:e.target.value}))}

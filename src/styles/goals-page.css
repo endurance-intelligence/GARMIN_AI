@@ -147,3 +147,14 @@
 .race-prep-page .challenge-editor .challenge-actions{margin:5px 0}
 .race-prep-page .challenge-editor .challenge-form{padding:16px;border:1px solid #344354;border-radius:12px;background:#151f2e}
 @media(max-width:680px){.goals-header-actions{justify-content:flex-start}.goals-portfolio-dialog{width:calc(100% - 16px);max-height:calc(100dvh - 24px);padding:12px}}
+
+/* Event Scout: recover usable field width inside the nested mobile dialog. */
+@media(max-width:360px){
+ .goals-portfolio-dialog{padding:8px}
+ .goals-portfolio-dialog .goals-event-scout>.rer-root{margin:0 2px 6px;padding:8px}
+ .goals-portfolio-dialog .rer-result{padding:8px}
+ .goals-portfolio-dialog .rer-field select{font-size:14px;padding:8px 26px 8px 8px;min-height:44px}
+ .goals-portfolio-dialog .rer-field input{min-height:44px}
+ .goals-portfolio-dialog .rer-save{width:100%;min-height:44px}
+ .goals-portfolio-dialog .rer-head{flex-wrap:wrap;gap:8px}
+}

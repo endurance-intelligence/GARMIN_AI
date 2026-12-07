@@ -22,10 +22,10 @@
 .cg-edit-head strong{font-size:16px}.cg-edit-head small{font-size:11px;color:#a3b5d2}
 .cg-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .cg-fields label{display:flex;flex-direction:column;gap:7px;min-width:0;font-size:11px;font-weight:700;color:#b5c2df}
-.cg-fields input,.cg-fields textarea{box-sizing:border-box;max-width:100%;min-width:0;width:100%;font:inherit;color:#f1f5ff;
+.cg-fields input,.cg-fields select,.cg-fields textarea{box-sizing:border-box;max-width:100%;min-width:0;width:100%;font:inherit;color:#f1f5ff;
  background:#0e192e;border:1px solid rgba(158,179,222,.29);border-radius:12px;padding:12px}
-.cg-fields input{min-height:44px}.cg-fields textarea{resize:vertical;min-height:78px}
-.cg-fields input:focus,.cg-fields textarea:focus{outline:2px solid #9b9ef5;outline-offset:2px}
+.cg-fields input,.cg-fields select{min-height:44px}.cg-fields textarea{resize:vertical;min-height:78px}
+.cg-fields input:focus,.cg-fields select:focus,.cg-fields textarea:focus{outline:2px solid #9b9ef5;outline-offset:2px}
 .cg-wide{grid-column:1/-1}
 .cg-actions{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-top:17px}
 .cg-actions button,.cg-link{min-height:44px;border-radius:12px;border:1px solid rgba(186,176,248,.4);
