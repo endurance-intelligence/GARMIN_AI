@@ -3,7 +3,7 @@
  */
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {validGoalLogo,MAX_LOGO_LENGTH} from '../_shared/goal-logo.mjs'
-const fields='race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,updated_at,maintenance_weekly_km'
+const fields='race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,updated_at,maintenance_weekly_km,preparation_mode'
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
 const isDev=(x:string)=>/^http:\/\/(localhost|127\.0\.0\.1):517[3-9]$/.test(x)
@@ -80,6 +80,7 @@ Deno.serve(async req=>{
     !(v.targetHours===null||finite(v.targetHours,0.1,100))||
     typeof v.raceLocation!=='string'||v.raceLocation.length>120||
     typeof v.coachNote!=='string'||v.coachNote.length>600||
+    (v.preparationMode!==undefined&&!['classic','adapted','participation'].includes(String(v.preparationMode)))||
     !(v.raceStartTime===null||
       (typeof v.raceStartTime==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(v.raceStartTime))))
    return response(422,{error:'Bitte Ziel und Wettkampfdatum prüfen.'},h)
@@ -87,7 +88,7 @@ Deno.serve(async req=>{
    user_id:user.id,race_name:v.raceName.trim(),race_date:v.raceDate,
    distance_km:v.distanceKm,target_hours:v.targetHours,
    race_location:v.raceLocation.trim(),race_start_time:v.raceStartTime,
-   coach_note:v.coachNote.trim(),updated_at:new Date().toISOString(),
+   coach_note:v.coachNote.trim(),...(v.preparationMode===undefined?{}:{preparation_mode:v.preparationMode}),updated_at:new Date().toISOString(),
    ...(v.logoData===undefined?{}:{goal_logo:v.logoData})
   }
   const {data,error:saveError}=await db.from('garmin_coach_goals')

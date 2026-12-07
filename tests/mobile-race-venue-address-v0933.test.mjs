@@ -49,7 +49,7 @@ test('one narrow single venue lookup is constructed, no autocomplete or bulk',()
 test('scanner only geocodes when address missing and caches result',()=>{
  const code=read('supabase/functions/garmin-race-research/index.ts')
  assert.match(code,/if\(!result\.details\.venueAddress&&result\.details\.venue\)/)
- assert.match(code,/result\.details\.city\|\|goal\.race_location/)
+ assert.match(code,/result\.details\.city\|\|\(input\.independent===true\?'':goal\.race_location\)/)
  assert.match(code,/resolveVenueAddress\(db,user\.id/)
  assert.match(code,/garmin_race_venue_geocode_cache/)
  assert.match(code,/30\*86400000/)

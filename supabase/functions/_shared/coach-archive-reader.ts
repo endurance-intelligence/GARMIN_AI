@@ -13,7 +13,7 @@ const metricFields='metric_date,hrv_ms,resting_heart_rate,sleep_seconds,stress_a
 const activityFields='activity_id,activity_name,start_time_local,sport_type,distance_m,duration_s,average_heart_rate,rpe_raw'
 import {orderedFitLaps} from '../../../src/lib/orderedFitSteps.mjs'
 const planFields='id,training_date,title,session_type,sport,garmin_workout_id,notes,state,revision,approved_at,confirmed_at,garmin_remote_id,intervals_event_id,intervals_published_revision,intervals_sync_status,intervals_export_version,archive_workout_id,archive_group,archive_snapshot,created_at,updated_at'
-const goalFields='race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,updated_at,maintenance_weekly_km'
+const goalFields='race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,preparation_mode,updated_at,maintenance_weekly_km'
 const contextFields='user_id,illness_state,illness_started_on,illness_expected_end_on,illness_kind,return_started_on,blocked_periods,run_reviews,day_decisions,race_recovery_checks,race_activity_links,post_workout_feedback,updated_at'
 async function rows(q:PromiseLike<{data:any;error:any}>,name:string,cap?:number){
  const {data,error}=await q
@@ -51,7 +51,7 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
   rows(db.from('garmin_training_plan').select(planFields).gte('training_date',since).order('training_date',{ascending:true}).limit(180),'training plan',180),
   one(db.from('garmin_coach_goals').select(goalFields).eq('user_id',userId).maybeSingle(),'goal'),
   one(db.from('garmin_coach_context').select(contextFields).eq('user_id',userId).maybeSingle(),'context'),
-  rows(db.from('garmin_coach_secondary_goals').select('id,race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,updated_at').eq('user_id',userId).order('race_date',{ascending:true}).limit(60),'race portfolio',60),
+  rows(db.from('garmin_coach_secondary_goals').select('id,race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,preparation_mode,updated_at').eq('user_id',userId).order('race_date',{ascending:true}).limit(60),'race portfolio',60),
   one(db.from('garmin_equipment_profile').select('available,treadmill_max_incline_pct,kettlebell_weights_kg,kettlebell_count,kettlebell_experience,kettlebell_swing_confirmed').eq('user_id',userId).maybeSingle(),'equipment'),
   one(db.from('garmin_training_rhythm').select('rhythm').eq('user_id',userId).maybeSingle(),'rhythm'),
   rows(db.from('garmin_workout_archive').select('id,title,workout,source_kind,created_at').order('created_at',{ascending:false}).order('id',{ascending:false}).limit(101),'workout archive').then(a=>a.slice(0,100)),

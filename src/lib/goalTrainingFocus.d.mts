@@ -1,5 +1,5 @@
 export type GoalRouteEvidence={raceName:string;raceDate:string;ascentM:number}
-export type GoalProfile={kind:'short'|'half'|'marathon'|'ultra'|'maintenance'|'unknown';label:string;km:number|null;ascentM:number|null;ascentPerKm:number|null;hills:boolean;daysUntil:number|null;name:string|null;requirements:string[];terrainNote:string}
+export type GoalProfile={kind:'short'|'half'|'marathon'|'ultra'|'maintenance'|'unknown';label:string;km:number|null;ascentM:number|null;ascentPerKm:number|null;hills:boolean;daysUntil:number|null;preparationDays?:number;name:string|null;requirements:string[];terrainNote:string}
 export type ComplementaryLoadProfile='kettlebell'|'stability'|'strength'|'mobility'|'football'|'rowing'|'cycling'|'running'|'hiking'|'other'
 export type ComplementaryLoadEvidence={profile:ComplementaryLoadProfile;loadFamily:'muscular'|'mobility'|'aerobic';intensity:'recovery'|'light'|'moderate'|'high'|'unknown';rpe:number|null;qualityCaution:boolean;blocksQuality:boolean;label:string;description:string}
 export type CrossTrainingRow={date:string;kind:string;minutes:number;rpe:number|null;source:string;activityName?:string;exerciseIds?:string[]}&ComplementaryLoadEvidence

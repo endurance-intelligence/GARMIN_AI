@@ -111,6 +111,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
     setDetails((draft?.details||null) as Details|null)
     setEdited(Array.isArray(draft?.edited)?draft.edited as string[]:[])
     setFromArchive(typeof draft?.fromArchive==='string'?draft.fromArchive:null)
+    setTargetId(typeof draft?.targetId==='string'?draft.targetId:'');setPersonalDistance(typeof draft?.personalDistance==='string'?draft.personalDistance:'');setPreparationMode(typeof draft?.preparationMode==='string'?draft.preparationMode:'participation')
     setSelectedSources(Array.isArray(draft?.selectedSources)?draft.selectedSources as Evidence[]:[])
     setAddressInput(typeof draft?.addressInput==='string'?draft.addressInput:'')
     setFinishAddressInput(typeof draft?.finishAddressInput==='string'?draft.finishAddressInput:'')
@@ -143,10 +144,10 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
   try{
    sessionStorage.setItem(cacheKey(goal.raceDate),JSON.stringify({
     raceDate:goal.raceDate,url,scan,details,edited,fromArchive,selectedSources,
-    addressInput,finishAddressInput,routeDraft,routeEditing,routeEdit
+    addressInput,finishAddressInput,routeDraft,routeEditing,routeEdit,targetId,personalDistance,preparationMode
    }))
   }catch{/* Session storage may be disabled; keep in-memory state. */}
- },[goal,url,scan,details,edited,fromArchive,selectedSources,addressInput,finishAddressInput,routeDraft,routeEditing,routeEdit])
+ },[goal,url,scan,details,edited,fromArchive,selectedSources,addressInput,finishAddressInput,routeDraft,routeEditing,routeEdit,targetId,personalDistance,preparationMode])
  function clearCurrentDraft(){
   if(goal)try{sessionStorage.removeItem(cacheKey(goal.raceDate))}catch{}
  }
