@@ -68,3 +68,68 @@ begin
 end $$;
 SQL
 echo "Isolated health merge and gate passed."
+
+# Follow-up migration: initially compare without switching the source.
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/hotfix_316_intervals_primary.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if has_table_privilege('anon','public.garmin_health_source_policy','select')
+ or has_table_privilege('authenticated','public.garmin_health_source_comparisons','select')
+ or has_table_privilege('service_role','public.garmin_health_source_policy','update')
+ or not has_table_privilege('service_role','public.garmin_health_source_comparisons','insert')
+ or exists(select 1 from pg_class where oid in ('public.garmin_health_source_policy'::regclass,'public.garmin_health_source_comparisons'::regclass) and not relrowsecurity)
+ then raise exception 'source preference ACL'; end if;
+ if exists(select 1 from public.garmin_health_source_policy where cardinality(intervals_preferred_fields)<>0) then raise exception 'preference must be opt-in after evidence'; end if;
+end $$;
+truncate public.garmin_daily_metrics;
+set role service_role;
+do $$
+declare d date:=(now() at time zone 'Europe/Berlin')::date; r public.garmin_daily_metrics%rowtype;
+begin
+ perform public.garmin_merge_health_sources('garmin',jsonb_build_array(jsonb_build_object('metric_date',d-2,'hrv_ms',45,'resting_heart_rate',50,'sleep_seconds',25200,'sleepDetail',jsonb_build_object('score',80))),now());
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d-2,'hrv_ms',46,'resting_heart_rate',50,'sleep_seconds',25260,'sleepDetail',jsonb_build_object('score',90))),now());
+ select * into r from public.garmin_daily_metrics where metric_date=d-2;
+ if r.hrv_ms<>45 or r.sleep_seconds<>25200 or r.raw_metrics#>>'{recovery_sleep_v1,score}' is distinct from '80' then raise exception 'comparison mode must retain source'; end if;
+ if (select count(*) from public.garmin_health_source_comparisons where metric_date=d-2 and within_rounding)<>3
+ or (select count(*) from public.garmin_health_source_comparisons where metric_date=d-2 and not within_rounding and field='sleep_score')<>1 then raise exception 'comparison evidence'; end if;
+end $$;
+reset role;
+update public.garmin_health_source_policy set intervals_preferred_fields=array['hrv_ms','resting_heart_rate','sleep_seconds','sleep_score'] where id;
+set role service_role;
+do $$
+declare d date:=(now() at time zone 'Europe/Berlin')::date; r public.garmin_daily_metrics%rowtype; t timestamptz:=now();
+begin
+ -- A historical day cannot be switched across sources, even with preference active.
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d-2,'hrv_ms',48,'sleep_seconds',26000,'sleepDetail',jsonb_build_object('score',95))),t);
+ select * into r from public.garmin_daily_metrics where metric_date=d-2;
+ if r.hrv_ms<>45 or r.sleep_seconds<>25200 or r.raw_metrics#>>'{recovery_sleep_v1,score}' is distinct from '80' then raise exception 'historical source protection'; end if;
+ -- Garmin may fill current morning before Intervals arrives; Intervals wins
+ -- afterwards, but Garmin-only stages/stress survive.
+ perform public.garmin_merge_health_sources('garmin',jsonb_build_array(jsonb_build_object('metric_date',d,'hrv_ms',45,'resting_heart_rate',50,'sleep_seconds',25000,'stress_avg',24,'body_battery_max',80,'sleepDetail',jsonb_build_object('score',70,'deepSeconds',1800,'awakeSeconds',300))),t);
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d,'hrv_ms',46,'sleep_seconds',25200,'sleepDetail',jsonb_build_object('score',75))),t);
+ perform public.garmin_merge_health_sources('garmin',jsonb_build_array(jsonb_build_object('metric_date',d,'hrv_ms',99,'resting_heart_rate',49,'sleep_seconds',26000,'stress_avg',26,'sleepDetail',jsonb_build_object('score',99,'deepSeconds',1900,'awakeSeconds',400))),t);
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d,'hrv_ms',47,'resting_heart_rate',48,'sleepDetail',jsonb_build_object('score',76))),t);
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d,'hrv_ms',90,'resting_heart_rate',90,'sleep_seconds',10000,'sleepDetail',jsonb_build_object('score',99))),t-interval '1 minute');
+ select * into r from public.garmin_daily_metrics where metric_date=d;
+ if r.hrv_ms is distinct from 47 or r.resting_heart_rate is distinct from 48 or r.sleep_seconds is distinct from 25200 or r.stress_avg is distinct from 26 or r.body_battery_max is distinct from 80
+ or r.raw_metrics#>>'{recovery_sleep_v1,score}' is distinct from '76' or r.raw_metrics#>>'{recovery_sleep_v1,deepSeconds}' is distinct from '1900'
+ or r.raw_metrics#>>'{health_sources_v1,hrv_ms,source}' is distinct from 'intervals' or r.raw_metrics#>>'{health_sources_v1,sleep_score,source}' is distinct from 'intervals'
+ or r.raw_metrics#>>'{health_sources_v1,stress_avg,source}' is distinct from 'garmin' then raise exception 'Intervals precedence, missing and stale fields, or Garmin-only preservation'; end if;
+end $$;
+SQL
+# Repeat both arrival orders concurrently on the cutover day (pure fixtures).
+psql -X -v ON_ERROR_STOP=1 -c "truncate public.garmin_daily_metrics;" >/dev/null
+psql -X -v ON_ERROR_STOP=1 -c "set role service_role; select public.garmin_merge_health_sources('garmin',jsonb_build_array(jsonb_build_object('metric_date',(now() at time zone 'Europe/Berlin')::date,'hrv_ms',45,'stress_avg',20)),now());" >/dev/null &
+a=$!
+psql -X -v ON_ERROR_STOP=1 -c "set role service_role; select public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',(now() at time zone 'Europe/Berlin')::date,'hrv_ms',46,'sleep_seconds',25200)),now());" >/dev/null &
+b=$!
+wait "$a"
+wait "$b"
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if not exists(select 1 from public.garmin_daily_metrics where metric_date=(now() at time zone 'Europe/Berlin')::date and hrv_ms=46 and stress_avg=20 and sleep_seconds=25200 and raw_metrics#>>'{health_sources_v1,hrv_ms,source}'='intervals') then raise exception 'priority must be independent of concurrent arrival order'; end if;
+end $$;
+SQL
+echo "Isolated Intervals preferred field policy passed."
