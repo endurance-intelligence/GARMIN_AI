@@ -1039,50 +1039,52 @@ try{
  await designNav.getByRole('button',{name:'Goals',exact:true}).click()
  await design.page.locator('.goals-page .cg-root').getByText('Synthetic race',{exact:false}).first().waitFor()
  await designSurface('.goals-page .cg-root','design-goals')
- // Capture the changed controls rather than only the closed Goals overview.
- async function goalVisual(locator,name){
-  const previous=design.page.viewportSize()
-  try{
-   for(const width of [320,390,820,1440]){
-    await design.page.setViewportSize({width,height:844})
-    await locator.scrollIntoViewIfNeeded()
-    assert.ok(await locator.isVisible(),name+' visible '+width)
-    assert.ok(await design.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),name+' fits '+width)
-    if(visualDir)await design.page.screenshot({path:join(visualDir,secondary?'secondary':'primary',name+'-'+width+'.png'),animations:'disabled'})
-   }
-  }finally{if(previous)await design.page.setViewportSize(previous)}
+ {
+  // Capture the changed controls rather than only the closed Goals overview.
+  async function goalVisual(locator,name){
+   const previous=design.page.viewportSize()
+   try{
+    for(const width of [320,390,820,1440]){
+     await design.page.setViewportSize({width,height:844})
+     await locator.scrollIntoViewIfNeeded()
+     assert.ok(await locator.isVisible(),name+' visible '+width)
+     assert.ok(await design.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),name+' fits '+width)
+     if(visualDir)await design.page.screenshot({path:join(visualDir,secondary?'secondary':'primary',name+'-'+width+'.png'),animations:'disabled'})
+    }
+   }finally{if(previous)await design.page.setViewportSize(previous)}
+  }
+  await design.page.getByRole('button',{name:'Weitere Ziele',exact:true}).click()
+  const portfolio=design.page.locator('dialog.goals-portfolio-dialog')
+  await portfolio.getByRole('button',{name:'+ Weiteres Ziel',exact:true}).click()
+  const sideMode=portfolio.locator('.rgp-form select')
+  await sideMode.selectOption('adapted')
+  await goalVisual(sideMode,'goal-secondary-preparation')
+  await portfolio.getByRole('button',{name:'Abbrechen',exact:true}).click()
+  designFlow.scoutWithoutMain=true
+  await portfolio.locator('.goals-event-scout > summary').click()
+  const scout=portfolio.locator('.rer-root')
+  await scout.getByText('Du kannst eine Veranstaltung auch ohne Hauptziel recherchieren und als weiteres Ziel speichern.').waitFor()
+  await scout.locator('#rer-url').fill('https://example.com/synthetic-race')
+  await scout.getByRole('button',{name:'Website analysieren'}).click()
+  await scout.getByText('Gefunden und zur Prüfung vorbereitet').waitFor()
+  const address=scout.getByRole('textbox',{name:'Adresse suchen oder eingeben'})
+  await address.fill('Fixture street')
+  const suggestion=scout.getByRole('option',{name:/Fixture street/})
+  await suggestion.waitFor()
+  await goalVisual(suggestion,'goal-event-address')
+  await suggestion.click()
+  const eventTarget=scout.locator('.rer-field').filter({hasText:'Veranstaltung speichern für'}).locator('select')
+  await eventTarget.selectOption('new')
+  await scout.getByPlaceholder('z. B. 10').fill('10')
+  const mode=scout.locator('.rer-field').filter({hasText:'Vorbereitung'}).locator('select')
+  await mode.selectOption('participation')
+  await goalVisual(mode,'goal-event-save')
+  await scout.getByRole('button',{name:'Diese Angaben und Quellen speichern'}).click()
+  await scout.getByText('Weiteres Ziel und Veranstaltung gespeichert. Dein Hauptziel bleibt unverändert.').waitFor()
+  assert.equal(designFlow.syntheticEventSaved,true)
+  designFlow.scoutWithoutMain=false
+  await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
  }
- await design.page.getByRole('button',{name:'Weitere Ziele',exact:true}).click()
- const portfolio=design.page.locator('dialog.goals-portfolio-dialog')
- await portfolio.getByRole('button',{name:'+ Weiteres Ziel',exact:true}).click()
- const sideMode=portfolio.locator('.rgp-form select')
- await sideMode.selectOption('adapted')
- await goalVisual(sideMode,'goal-secondary-preparation')
- await portfolio.getByRole('button',{name:'Abbrechen',exact:true}).click()
- designFlow.scoutWithoutMain=true
- await portfolio.locator('.goals-event-scout > summary').click()
- const scout=portfolio.locator('.rer-root')
- await scout.getByText('Du kannst eine Veranstaltung auch ohne Hauptziel recherchieren und als weiteres Ziel speichern.').waitFor()
- await scout.locator('#rer-url').fill('https://example.com/synthetic-race')
- await scout.getByRole('button',{name:'Website analysieren'}).click()
- await scout.getByText('Gefunden und zur Prüfung vorbereitet').waitFor()
- const address=scout.getByRole('textbox',{name:'Adresse suchen oder eingeben'})
- await address.fill('Fixture street')
- const suggestion=scout.getByRole('option',{name:/Fixture street/})
- await suggestion.waitFor()
- await goalVisual(suggestion,'goal-event-address')
- await suggestion.click()
- const target=scout.locator('.rer-field').filter({hasText:'Veranstaltung speichern für'}).locator('select')
- await target.selectOption('new')
- await scout.getByPlaceholder('z. B. 10').fill('10')
- const mode=scout.locator('.rer-field').filter({hasText:'Vorbereitung'}).locator('select')
- await mode.selectOption('participation')
- await goalVisual(mode,'goal-event-save')
- await scout.getByRole('button',{name:'Diese Angaben und Quellen speichern'}).click()
- await scout.getByText('Weiteres Ziel und Veranstaltung gespeichert. Dein Hauptziel bleibt unverändert.').waitFor()
- assert.equal(designFlow.syntheticEventSaved,true)
- designFlow.scoutWithoutMain=false
- await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
  await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
  await design.page.locator('.red-header h2').filter({hasText:'Synthetic race'}).waitFor()
  await designSurface('.race-prep-page .red-root','design-race-prep')

@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
+import {spawnSync} from 'node:child_process'
+import {fileURLToPath} from 'node:url'
 import {preparationProfile,preparationForDay,recommendPreparation,routineParticipation} from '../src/lib/goalPreparation.mjs'
 import {researchForGoal} from '../supabase/functions/_shared/race-event-archive.mjs'
 const main={race_name:'Primary fixture',race_date:'2027-05-01',distance_km:50,preparation_mode:'adapted'}
@@ -32,4 +34,11 @@ test('independent Event Scout does not require or fabricate a primary goal',()=>
  assert.match(api,/input\.action==='scan'&&input\.independent===true/)
  assert.match(api,/input\.action==='save'&&typeof input\.targetGoalId==='string'/)
  assert.doesNotMatch(api,/if\(!main\)return reply/)
+})
+
+test('browser smoke runner parses before the production build',()=>{
+ const runner=fileURLToPath(new URL('../scripts/browser-smoke.mjs',import.meta.url))
+ const result=spawnSync(process.execPath,['--check',runner],{encoding:'utf8'})
+ assert.equal(result.error,undefined)
+ assert.equal(result.status,0,result.stderr)
 })
