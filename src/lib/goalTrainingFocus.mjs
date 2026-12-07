@@ -13,7 +13,7 @@ const monday=d=>add(d,-((new Date(d+'T12:00:00Z').getUTCDay()+6)%7))
 const offset=(a,b)=>Math.round((Date.parse(b+'T12:00:00Z')-Date.parse(a+'T12:00:00Z'))/86400000)
 export function exactGoalRoute(goal,records){
  if(!goal||!validDate(goal.race_date)||typeof goal.race_name!=='string'||!Array.isArray(records))return null
- const matches=records.filter(r=>r?.event_title===goal.race_name&&r.race_date===goal.race_date&&finite(r.details?.ascentM)&&r.details.ascentM>=0&&r.details.ascentM<=30000)
+ const matches=records.filter(r=>(r?.details?.goalName??r?.event_title)===goal.race_name&&r.race_date===goal.race_date&&finite(r.details?.ascentM)&&r.details.ascentM>=0&&r.details.ascentM<=30000)
  if(matches.length!==1)return null
  return {raceName:goal.race_name,raceDate:goal.race_date,ascentM:matches[0].details.ascentM}
 }

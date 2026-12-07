@@ -18,7 +18,8 @@ type SavedResearch={id:string;event_url:string;event_title:string;race_date:stri
  details:Details;evidence:Evidence[];reviewed_at:string}
 type ArchiveEvent={id:string;canonical_url:string;event_name:string;
  template_details:Details;evidence:Evidence[];last_race_date:string|null;updated_at:string}
-type GoalStatus={goal:{raceDate:string;raceName:string;raceLocation:string};saved:SavedResearch[];archive:ArchiveEvent[]}
+type Target={id:string;raceDate:string;raceName:string;raceLocation:string}
+type GoalStatus={goal:{raceDate:string;raceName:string;raceLocation:string};saved:SavedResearch[];archive:ArchiveEvent[];targets?:Target[]}
 const labels:Record<Field,string>={
  eventName:'Veranstaltung',eventDate:'Veranstaltungsdatum',
  startTime:'Frühester Start',endTime:'Zielschluss',
@@ -34,7 +35,7 @@ async function request(body?:Record<string,unknown>):Promise<Record<string,unkno
  if(!garminSupabase)throw Error('Bitte erst anmelden.')
  const {data:{session}}=await garminSupabase.auth.getSession()
  if(!session)throw Error('Bitte erst anmelden.')
- const response=await fetch(garminSupabaseUrl+'/functions/v1/garmin-race-research',{
+ const response=await fetch(garminSupabaseUrl+'/functions/v1/garmin-race-research?portfolio=1',{
   method:body?'POST':'GET',cache:'no-store',
   headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey,
    ...(body?{'content-type':'application/json'}:{})},
@@ -58,6 +59,10 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
  onCourseChange?:(course:{courseType:string|null;finishCity:string|null}|null)=>void
 }){
  const [goal,setGoal]=useState<GoalStatus['goal']|null>(null)
+ const [targets,setTargets]=useState<Target[]>([])
+ const [targetId,setTargetId]=useState('')
+ const [personalDistance,setPersonalDistance]=useState('')
+ const [preparationMode,setPreparationMode]=useState('participation')
  const [url,setUrl]=useState('')
  const [scan,setScan]=useState<ScanResult|null>(null)
  const [details,setDetails]=useState<Details|null>(null)
@@ -116,9 +121,10 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
      /heartbeat ultra/i.test(result.goal.raceName)?'https://www.heartbeat-ultra.de/':'')
    }
    setGoal(result.goal)
+   setTargets(result.targets||[{id:'primary',...result.goal}])
    setSaved(result.saved||[])
    setArchive(result.archive||[])
-   const matchingSaved=(result.saved||[])[0]
+   const matchingSaved=(result.saved||[]).find(x=>x.race_date===result.goal.raceDate&&((x.details as Details&{goalName?:string}).goalName? (x.details as Details&{goalName?:string}).goalName===result.goal.raceName:true))
    onEventCityChange?.(typeof matchingSaved?.details?.city==='string'?matchingSaved.details.city:null)
    onCourseChange?.(matchingSaved?{
     courseType:String(matchingSaved.details.courseType||'')||null,
@@ -128,7 +134,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
    onLogoChange?.(String(matchingSaved?.details?.logoUrl||matchingArchive?.template_details?.logoUrl||'')||null)
    // Existing user draft takes precedence over reloading the saved event.
    if(!readDraft(result.goal.raceDate)&&result.saved?.length&&
-      !scan&&!details)setUrl(result.saved[0].event_url)
+      !scan&&!details&&matchingSaved)setUrl(matchingSaved.event_url)
   }).catch(e=>{if(mounted)setError(e instanceof Error?e.message:'Daten nicht abrufbar')})
   return ()=>{mounted=false}
  },[active,refreshKey])
@@ -148,7 +154,8 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
   if(!goal||busy)return
   setBusy('scan');setError('');setNotice('');setScan(null);setDetails(null);setEdited([])
   try{
-   const result=await request({action:'scan',raceDate:goal.raceDate,url}) as unknown as ScanResult
+   const result=await request({action:'scan',raceDate:goal.raceDate,url,independent:true}) as unknown as ScanResult
+   setTargetId('');setPersonalDistance('');setPreparationMode('participation');
    setScan(result);setDetails(result.details);setAddressInput(String(result.details.venueAddress||''))
    setFinishAddressInput(String(result.details.finishAddress||''))
    setFromArchive(null);setSelectedSources([]);setRouteEdit(false)
@@ -163,6 +170,8 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
    (value===''?null:Number(value.replace(',','.'))):value===''?null:value
   setDetails({...details,[field]:parsed,
    ...(field==='courseType'&&parsed!=='point_to_point'?{finishVenue:null,finishCity:null,finishAddress:null}:{})})
+  setSelectedSources(old=>old.filter(s=>s.field!==field))
+  if(field==='eventDate')setTargetId('')
   if(field==='courseType'&&parsed!=='point_to_point')setFinishAddressInput('')
   if(field==='venueAddress')setAddressInput(value)
   if(field==='finishAddress')setFinishAddressInput(value)
@@ -174,14 +183,14 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
   setBusy('save');setError('');setNotice('')
   try{
    const sources=[...scan.sources.filter(s=>!edited.includes(s.field)),...selectedSources]
-   // An unselected search query is not a verified street address.
-   if(details.venueAddress&&
-     !/\b\d+[a-z]?\s*,?\s*\d{4,6}\s+\S/i.test(String(details.venueAddress))&&
-     !selectedSources.some(x=>x.field==='venueAddress')&&
-     edited.includes('venueAddress'))
-    throw Error('Bitte eine vollständige Adresse wählen oder Straße, Hausnummer und PLZ eingeben.')
-   const result=await request({action:'save',confirm:true,raceDate:goal.raceDate,
-    sourceUrl:scan.sourceUrl,details,sources})
+   const selected=targets.find(x=>x.id===targetId)
+   const defaultTarget=targets.find(x=>x.id==='primary'&&x.raceDate===details.eventDate&&(!details.eventName||String(details.eventName).toLocaleLowerCase('de-DE')===x.raceName.toLocaleLowerCase('de-DE')))
+   const target=selected||(!targetId?defaultTarget:null)
+   const creating=targetId==='new'
+   if(!creating&&!target)throw Error('Bitte ein passendes Ziel auswählen oder als weiteres Ziel anlegen.')
+   if(creating&&(!personalDistance||!Number.isFinite(Number(personalDistance))||Number(personalDistance)<0.1||Number(personalDistance)>500))throw Error('Bitte deine persönliche Laufdistanz eintragen.')
+   const result=await request({action:creating?'save_new_goal':'save',confirm:true,raceDate:target?.raceDate||goal.raceDate,
+    ...(target?{targetGoalId:target.id}:{}),...(creating?{distanceKm:Number(personalDistance),preparationMode}:{}),sourceUrl:scan.sourceUrl,details,sources})
    if(result.saved!==true)throw Error('Die Speicherung wurde nicht bestätigt.')
    const record=result.record as SavedResearch
    setSaved(old=>[record,...old.filter(x=>x.id!==record.id)])
@@ -196,6 +205,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
    onEventSaved?.()
    setNotice(result.archiveSaved===false?
     'Austragung gespeichert; Archiv konnte nicht aktualisiert werden. Bitte später erneut speichern.':
+    result.goalCreated===true?'Weiteres Ziel und Veranstaltung gespeichert. Dein Hauptziel bleibt unverändert.':
     'Veranstaltung und ihre Strecke im Archiv gespeichert. Dein persönliches Trainingsziel bleibt unverändert.')
    clearCurrentDraft()
    setScan(null);setDetails(null);setEdited([]);setSelectedSources([]);setFromArchive(null)
@@ -208,12 +218,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
   if(!route){setError('Bitte einen gültigen Komoot-Tour-Link verwenden.');return}
   setBusy('save');setError('');setNotice('')
   try{
-   const changed={...item.details,routeUrl:routeDraft.trim()}
-   const evidence=item.evidence.filter(x=>x.field!=='routeUrl')
-   evidence.push({field:'routeUrl',url:route.canonicalUrl,
-    evidence:'Komoot-Tour vom Athleten für diese Austragung ausgewählt'})
-   const result=await request({action:'save',confirm:true,raceDate:goal.raceDate,
-    sourceUrl:item.event_url,details:changed,sources:evidence})
+   const result=await request({action:'save_route',confirm:true,recordId:item.id,routeUrl:routeDraft.trim()})
    if(result.saved!==true||!result.record)throw Error('Streckenlink wurde nicht bestätigt.')
    const record=result.record as SavedResearch
    setSaved(old=>[record,...old.filter(x=>x.id!==record.id)])
@@ -244,7 +249,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
    {field:'city',url:item.source,evidence:'Aus Ortsauswahl: '+item.city},
    ...(address?[{field:'venueAddress',url:item.source,evidence:'Ortsauswahl: '+address}]:[])
   ]
-  setSelectedSources(sources)
+  setSelectedSources(old=>[...old.filter(s=>!['venue','city','venueAddress'].includes(s.field)),...sources])
   setNotice(address?'Adresse aus Ortsauswahl übernommen.':'Ort gefunden – genaue Straße und Hausnummer fehlen beim Kartendienst.')
  }
  function pickFinish(item:VenueSuggestion){
@@ -260,6 +265,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
  function useArchived(item:ArchiveEvent){
   if(!goal)return
   const reused={...item.template_details,eventDate:goal.raceDate} as Details
+  setTargetId('');setPersonalDistance('');setPreparationMode('participation')
   const preserved=item.evidence.filter(x=>!['eventDate','startTime','endTime'].includes(x.field))
   setScan({sourceUrl:item.canonical_url,details:reused,sources:preserved,
    missing:[],discoveredPages:[],warnings:[
@@ -363,7 +369,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
         city={String(chosen.finishCity||'')} disabled={!!busy} request={suggest}
         onPick={pickFinish} onChange={v=>update('finishAddress',v)}/>:
        field==='venueAddress'?<VenueAutocomplete
-        value={addressInput} city={String(chosen.city||goal?.raceLocation||'')} disabled={!!busy}
+        value={addressInput} city={String(chosen.city||'')} disabled={!!busy}
         request={suggest} onPick={pickVenue}
         onChange={v=>update('venueAddress',v)}/>:
        isLong?<textarea value={value===null?'':String(value)} rows={2}
@@ -399,6 +405,18 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
     Ein gefundener Komoot-Link bedeutet noch nicht, dass GPX, Höhenmeter und Untergrund erfolgreich ausgelesen wurden.
     Die persönlichen Wettkampfkilometer werden niemals aus der Rundenlänge überschrieben.
    </p>
+   <div className="rer-grid">
+    <label className="rer-field rer-wide"><span>Veranstaltung speichern für</span>
+     <select value={targetId||targets.find(x=>x.id==='primary'&&x.raceDate===chosen.eventDate&&(!chosen.eventName||String(chosen.eventName).toLocaleLowerCase('de-DE')===x.raceName.toLocaleLowerCase('de-DE')))?.id||''} onChange={e=>setTargetId(e.target.value)}>
+      <option value="">Bitte Ziel auswählen</option>
+      {targets.filter(x=>!chosen.eventDate||x.raceDate===chosen.eventDate).map(x=><option key={x.id} value={x.id}>{x.raceName} · {x.raceDate.split('-').reverse().join('.')}{x.id==='primary'?' · Hauptziel':''}</option>)}
+      <option value="new">Als weiteres Ziel anlegen</option>
+     </select>
+     <small>Dein Hauptziel wird nicht geändert. Veranstaltungsdistanz und persönliche Laufdistanz sind getrennt.</small>
+    </label>
+    {targetId==='new'&&<><label className="rer-field"><span>Meine Laufdistanz (km)</span><input type="number" min="0.1" max="500" step="0.1" value={personalDistance} onChange={e=>setPersonalDistance(e.target.value)} placeholder="z. B. 10"/></label>
+     <label className="rer-field"><span>Vorbereitung</span><select value={preparationMode} onChange={e=>setPreparationMode(e.target.value)}><option value="classic">Klassische Vorbereitung</option><option value="adapted">Gezielt entlasten</option><option value="participation">Nebenbei mitlaufen</option></select></label></>}
+   </div>
    <button type="button" className="rer-save" disabled={!!busy} onClick={()=>void save()}>
     {busy==='save'?'Speichere …':'Diese Angaben und Quellen speichern'}
    </button>

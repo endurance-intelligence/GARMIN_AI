@@ -6,11 +6,13 @@ export function formatVenueSuggestions(features,cityHint=''){
  if(!Array.isArray(features))return [];
  const seen=new Set(),out=[];
  for(const feature of features.slice(0,14)){
-  const p=feature?.properties||{},name=clean(p.name),city=clean(p.city||p.town||p.village);
+  const p=feature?.properties||{},city=clean(p.city||p.town||p.village||p.municipality||p.locality);
+  const name=clean(p.name)||[clean(p.street),clean(p.housenumber)].filter(Boolean).join(' ');
   // Never assign the requested city to a POI in another or unknown city.
   const normalizeCity=v=>clean(v).toLocaleLowerCase('de-DE').normalize('NFKD')
     .replace(/[\u0300-\u036f]/g,'');
-  if(!name||!city||(cityHint&&normalizeCity(city)!==normalizeCity(cityHint)))continue;
+  if(!name||!city)continue;
+  const preferred=!!cityHint&&normalizeCity(city)===normalizeCity(cityHint);
   const street=clean(p.street),number=clean(p.housenumber),postcode=clean(p.postcode);
   const complete=!!street&&!!number&&!!postcode&&!!city;
   const address=complete?street+' '+number+', '+postcode+' '+city:null;
@@ -26,10 +28,9 @@ export function formatVenueSuggestions(features,cityHint=''){
   if(seen.has(id))continue;
   seen.add(id);
   out.push({name:name.slice(0,150),city:(city||cityHint).slice(0,100),address,
-   subtitle:shortAddress.slice(0,190),source,hasFullAddress:complete,latitude:coords[1],longitude:coords[0]});
-  if(out.length===6)break;
+   subtitle:shortAddress.slice(0,190),source,hasFullAddress:complete,latitude:coords[1],longitude:coords[0],preferred});
  }
- return out;
+ return out.sort((a,b)=>Number(b.preferred)-Number(a.preferred)).slice(0,6).map(({preferred,...item})=>item);
 }
 export function archiveCanonicalUrl(input){
  const value=new URL(input);
@@ -44,4 +45,11 @@ export function archiveForNewEdition(template,raceDate){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(raceDate))throw Error('Invalid goal date');
  const src=template&&typeof template==='object'?template:{};
  return {...src,eventDate:raceDate};
+}
+
+/** Explicit association beats legacy date-only association. */
+export function researchForGoal(rows,goal,competing=false){
+ if(!Array.isArray(rows)||!goal)return []
+ const norm=x=>clean(x).toLocaleLowerCase('de-DE')
+ return rows.filter(r=>r?.race_date===goal.race_date && (typeof r.details?.goalName==='string'?norm(r.details.goalName)===norm(goal.race_name):!competing||norm(r.event_title)===norm(goal.race_name)))
 }
