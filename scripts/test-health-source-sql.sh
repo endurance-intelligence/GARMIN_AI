@@ -133,3 +133,45 @@ begin
 end $$;
 SQL
 echo "Isolated Intervals preferred field policy passed."
+
+# Guarded provider preference: the same numeric tolerances remain in force.
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/hotfix_316_intervals_conflict_guard.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+truncate public.garmin_daily_metrics;
+truncate public.garmin_health_source_comparisons;
+update public.garmin_health_source_policy set effective_from=(now() at time zone 'Europe/Berlin')::date-1,intervals_preferred_fields=array['hrv_ms','resting_heart_rate','sleep_seconds','sleep_score'] where id;
+set role service_role;
+do $$
+declare d date:=(now() at time zone 'Europe/Berlin')::date; r public.garmin_daily_metrics%rowtype; t timestamptz:=now();
+begin
+ -- Garmin first, then conflicting Intervals: direct observations retained.
+ perform public.garmin_merge_health_sources('garmin',jsonb_build_array(jsonb_build_object('metric_date',d,'resting_heart_rate',50,'sleep_seconds',25200,'hrv_ms',45,'sleepDetail',jsonb_build_object('score',70,'deepSeconds',1800))),t);
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d,'resting_heart_rate',60,'sleep_seconds',28800,'hrv_ms',46,'sleepDetail',jsonb_build_object('score',75))),t);
+ select * into r from public.garmin_daily_metrics where metric_date=d;
+ if r.resting_heart_rate is distinct from 50 or r.sleep_seconds is distinct from 25200 or r.hrv_ms is distinct from 46
+ or r.raw_metrics#>>'{health_sources_v1,resting_heart_rate,source}' is distinct from 'garmin'
+ or r.raw_metrics#>>'{health_sources_v1,sleep_seconds,source}' is distinct from 'garmin'
+ or r.raw_metrics#>>'{recovery_sleep_v1,score}' is distinct from '75'
+ or (select count(*) from public.garmin_health_source_comparisons where metric_date=d and not within_rounding and field in ('resting_heart_rate','sleep_seconds'))<>2
+ then raise exception 'guard must preserve direct values, not disable other priorities'; end if;
+ -- Intervals first: actual missing-day measurements remain available, then a
+ -- conflicting Garmin observation becomes the direct fallback.
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d-1,'resting_heart_rate',60,'sleep_seconds',28800)),t);
+ select * into r from public.garmin_daily_metrics where metric_date=d-1;
+ if r.resting_heart_rate is distinct from 60 or r.sleep_seconds is distinct from 28800 then raise exception 'Intervals first must fill missing values'; end if;
+ perform public.garmin_merge_health_sources('garmin',jsonb_build_array(jsonb_build_object('metric_date',d-1,'resting_heart_rate',50,'sleep_seconds',25200)),t);
+ select * into r from public.garmin_daily_metrics where metric_date=d-1;
+ if r.resting_heart_rate is distinct from 50 or r.sleep_seconds is distinct from 25200 or r.raw_metrics#>>'{health_sources_v1,sleep_seconds,source}' is distinct from 'garmin' then raise exception 'conflict must resolve identically in reverse order'; end if;
+ -- Agreement after corrected source data restores Intervals priority.
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d,'resting_heart_rate',51,'sleep_seconds',25260)),t);
+ perform public.garmin_merge_health_sources('garmin',jsonb_build_array(jsonb_build_object('metric_date',d,'resting_heart_rate',50,'sleep_seconds',25200)),t);
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d,'resting_heart_rate',65,'sleep_seconds',28800)),t-interval '1 minute');
+ select * into r from public.garmin_daily_metrics where metric_date=d;
+ if r.resting_heart_rate is distinct from 51 or r.sleep_seconds is distinct from 25260 or r.raw_metrics#>>'{health_sources_v1,resting_heart_rate,source}' is distinct from 'intervals' or r.raw_metrics#>>'{health_sources_v1,sleep_seconds,source}' is distinct from 'intervals' or r.raw_metrics#>>'{recovery_sleep_v1,deepSeconds}' is distinct from '1800' then raise exception 'corrected and matching measurements must prefer Intervals, preserve Garmin stages, reject stale same-source data'; end if;
+ perform public.garmin_merge_health_sources('garmin',jsonb_build_array(jsonb_build_object('metric_date',d-2,'resting_heart_rate',50,'sleep_seconds',25200)),t);
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d-2,'resting_heart_rate',51,'sleep_seconds',25260)),t);
+ select * into r from public.garmin_daily_metrics where metric_date=d-2;
+ if r.resting_heart_rate is distinct from 50 or r.sleep_seconds is distinct from 25200 or r.raw_metrics#>>'{health_sources_v1,sleep_seconds,source}' is distinct from 'garmin' then raise exception 'no historical source replacement'; end if;
+end $$;
+SQL
+echo "Isolated guarded Intervals preference passed."
