@@ -175,3 +175,46 @@ begin
 end $$;
 SQL
 echo "Isolated guarded Intervals preference passed."
+
+# Morning completion tests use explicit Berlin wall-clock timestamps, not the
+# runner's actual time. Mock only local database tables; no network calls.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+create table public.garmin_sync_runs(source text,result text,finished_at timestamptz);
+grant select,insert on public.garmin_sync_runs to service_role;
+truncate public.garmin_daily_metrics;
+update public.garmin_intervals_health_gate set next_allowed_at='-infinity' where id;
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/hotfix_316_intervals_morning_completion.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if has_function_privilege('anon','public.garmin_intervals_morning_complete(timestamptz)','execute')
+ or has_function_privilege('authenticated','public.garmin_intervals_health_due(timestamptz)','execute')
+ or has_function_privilege('anon','public.garmin_intervals_health_claim()','execute')
+ or not has_function_privilege('service_role','public.garmin_intervals_health_due(timestamptz)','execute') then raise exception 'morning gate ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare winter timestamptz:='2025-01-15 04:30:00+01'; summer timestamptz:='2025-07-15 04:30:00+02'; d date:='2025-01-15';
+begin
+ if public.garmin_intervals_health_due(winter-interval '1 minute') or public.garmin_intervals_health_due(summer-interval '1 minute')
+ or not public.garmin_intervals_health_due(winter) or not public.garmin_intervals_health_due(summer)
+ or public.garmin_intervals_health_due(winter+interval '16 hours 30 minutes') then raise exception 'Berlin morning window / DST'; end if;
+ insert into public.garmin_daily_metrics(metric_date,hrv_ms,resting_heart_rate,sleep_seconds,raw_metrics) values(d,45,50,25200,'{"recovery_sleep_v1":{"score":"80"}}');
+ insert into public.garmin_sync_runs values('intervals-health','success',winter-interval '1 minute');
+ if public.garmin_intervals_morning_complete(winter) or not public.garmin_intervals_health_due(winter) then raise exception 'string score must not complete'; end if;
+ update public.garmin_daily_metrics set raw_metrics='{"recovery_sleep_v1":{"score":0}}' where metric_date=d;
+ if not public.garmin_intervals_morning_complete(winter) or public.garmin_intervals_health_due(winter) or public.garmin_intervals_health_due(winter+interval '8 hours') then raise exception 'complete day must not dispatch; zero score valid'; end if;
+ if not public.garmin_intervals_health_due(winter+interval '1 day') then raise exception 'new day resets completion'; end if;
+ update public.garmin_daily_metrics set sleep_seconds=null where metric_date=d;
+ if not public.garmin_intervals_health_due(winter) then raise exception 'missing field reopens retry'; end if;
+ update public.garmin_intervals_health_gate set next_allowed_at=winter+interval '1 hour' where id;
+ if public.garmin_intervals_health_due(winter+interval '59 minutes') or not public.garmin_intervals_health_due(winter+interval '1 hour') then raise exception 'provider backoff respected'; end if;
+ update public.garmin_intervals_health_gate set next_allowed_at='-infinity' where id;
+ insert into public.garmin_daily_metrics(metric_date,hrv_ms,resting_heart_rate,sleep_seconds,raw_metrics) values('2025-07-15',45,50,25200,'{"recovery_sleep_v1":{"score":80}}');
+ insert into public.garmin_sync_runs values('garmin-health','success',summer-interval '1 minute'),('intervals-health','error',summer-interval '1 minute'),('intervals-health','success',summer+interval '1 minute');
+ if public.garmin_intervals_morning_complete(summer) or not public.garmin_intervals_health_due(summer) then raise exception 'must attempt Intervals once, failure or future success not completion'; end if;
+ if public.garmin_intervals_health_due(summer+interval '1 minute') then raise exception 'same-day successful import and complete data stop'; end if;
+end $$;
+SQL
+echo "Isolated Berlin morning completion and retry gate passed."
