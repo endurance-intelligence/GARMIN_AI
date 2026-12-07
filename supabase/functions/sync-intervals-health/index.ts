@@ -3,7 +3,7 @@
  */
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {berlinHealthWindow} from '../../../src/lib/healthIngestionCoverage.mjs'
-import {normalizeIntervalsWellness,intervalsRetrySeconds} from '../../../src/lib/intervalsHealth.mjs'
+import {normalizeIntervalsWellness,intervalsRetrySeconds,intervalsExtendedCoverage} from '../../../src/lib/intervalsHealth.mjs'
 const project=Deno.env.get('SUPABASE_URL')||''
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
 function adminKey(){
@@ -50,9 +50,11 @@ Deno.serve(async req=>{
   if(connection.error||!connection.data||current.error||current.data!==secret.data){category='connection-changed';throw Error(category)}
   const stored=await db.rpc('garmin_merge_health_sources',{p_source:'intervals',p_days:incoming,p_observed_at:observed.toISOString()})
   if(stored.error||stored.data?.saved!==true){category='wellness-save-unconfirmed';throw Error(category)}
-  const log=await db.from('garmin_sync_runs').insert({source:'intervals-health',result:'success',activity_count:0,message:'wellness-read; persisted-coverage-checked',finished_at:new Date().toISOString()})
+  const extended=intervalsExtendedCoverage(incoming,end)
+  // Fixed allowlisted presence flags only, no raw provider fields or values.
+  const log=await db.from('garmin_sync_runs').insert({source:'intervals-health',result:'success',activity_count:0,message:'wellness-read; extended-v1; '+Object.entries(extended).map(([field,present])=>field+'='+Number(present)).join(','),finished_at:new Date().toISOString()})
   if(log.error)return reply(503,{ok:false,error:'Wellness logging unconfirmed'})
-  return reply(200,{ok:true,source:'Intervals.icu',updatedDays:stored.data.updatedDays,morningSaved:stored.data.morningSaved})
+  return reply(200,{ok:true,source:'Intervals.icu',updatedDays:stored.data.updatedDays,morningSaved:stored.data.morningSaved,extendedCoverage:extended})
  }catch{
   await db.from('garmin_sync_runs').insert({source:'intervals-health',result:'error',activity_count:0,message:category,finished_at:new Date().toISOString()})
   return reply(503,{ok:false,error:category})
