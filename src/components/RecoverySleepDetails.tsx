@@ -4,7 +4,7 @@ import {Icon} from './Icon'
 import {RecoveryStatusMark} from './RecoveryStatusMark'
 import type {RecoveryStatus} from '../lib/recoveryStatus.mjs'
 const stages=[['deepSeconds','Tiefschlaf','deep'],['lightSeconds','Leichtschlaf','light'],['remSeconds','REM','rem'],['awakeSeconds','Wach','awake']] as const
-export function RecoverySleepDetails({value,status,scoreSource}:{value:unknown;status:RecoveryStatus;scoreSource?:unknown}){
+export function RecoverySleepDetails({value,status,scoreSource,stageSource}:{value:unknown;status:RecoveryStatus;scoreSource?:unknown;stageSource?:unknown}){
  const data=sanitizeSleep(value),composition=sleepComposition(data)
  if(!data)return <p className="p10-sleep-unavailable" role="status"><Icon name="moon"/> Schlafphasen noch nicht verfügbar.</p>
  return <section className="co-sleep-detail" aria-label="Schlafqualität und Schlafphasen">
@@ -13,7 +13,7 @@ export function RecoverySleepDetails({value,status,scoreSource}:{value:unknown;s
   {composition&&<div className="co-sleep-bar" role="img" aria-label="Anteile der geschätzten Schlafphasen und Wachzeit, keine zeitliche Abfolge">{stages.map(([key,label,tone])=><span key={key} className={'co-sleep-stage '+tone} style={{flexGrow:data?.[key]??0}} title={label+' '+formatSleep(data?.[key]??null)}/>)}</div>}
   <div className="co-sleep-legend">{stages.map(([key,label,tone])=><div key={key}><span className={'co-sleep-dot '+tone}/><span>{label}</span><strong>{formatSleep(data?.[key]??null)}</strong></div>)}</div>
   {typeof data?.sleepStress==='number'&&<p>Garmin-Schlafstress: {data.sleepStress} / 100</p>}
-  {!data&&<p role="status">Schlafdetails noch nicht importiert oder von Garmin nicht verfügbar.</p>}
-  <small>Geschätzte Phasen, keine Schlaflabor-Messung. {composition?'Balken zeigt gemessene Anteile, nicht den zeitlichen Verlauf.':'Keine vollständige Phasenverteilung verfügbar.'} Der Coach bewertet Schlafqualität zusammen mit Dauer und Verlauf.</small>
+  {!data&&<p role="status">Schlafdetails noch nicht importiert.</p>}
+  <small>{stageSource==='intervals'?'Schlafphasen: Intervals.icu · ':stageSource==='garmin'?'Schlafphasen: Garmin · ':''}Geschätzte Phasen, keine Schlaflabor-Messung. {composition?'Balken zeigt gemessene Anteile, nicht den zeitlichen Verlauf.':'Keine vollständige Phasenverteilung importiert. Intervals.icu kann nur dort vorhandene Phasen liefern.'} Der Coach bewertet Schlafqualität zusammen mit Dauer und Verlauf.</small>
  </section>
 }
