@@ -293,3 +293,35 @@ begin
 end $$;
 SQL
 echo "Isolated one-time private Intervals field configuration passed."
+
+# Isolated optional Garmin supplementation; core stays exclusively Intervals.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+reset role;
+create table public.garmin_personal_api_state(generation uuid,expires_at timestamptz,blocked_until timestamptz);
+grant select on public.garmin_personal_api_state to service_role;
+truncate public.garmin_daily_metrics,public.garmin_sync_runs;
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/hotfix_316_special_health.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+update public.garmin_health_source_policy set garmin_special_enabled=true where id;
+insert into public.garmin_personal_api_state values('00000000-0000-0000-0000-000000000001',now()+interval '1 day',null);
+set role service_role;
+do $$
+declare d date:=(now() at time zone 'Europe/Berlin')::date; t timestamptz:=now(); r public.garmin_daily_metrics%rowtype;
+begin
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d,'hrv_ms',45,'resting_heart_rate',50,'sleep_seconds',25200,'sleepDetail',jsonb_build_object('score',80)),jsonb_build_object('metric_date',d-1,'stress_avg',20)),t);
+ if cardinality(public.garmin_special_health_missing(t))<>2 then raise exception 'missing special fields'; end if;
+ perform public.garmin_merge_health_sources('garmin',jsonb_build_array(jsonb_build_object('metric_date',d,'hrv_ms',99,'resting_heart_rate',99,'sleep_seconds',12345,'stress_avg',99,'body_battery_max',99,'sleepDetail',jsonb_build_object('score',99,'deepSeconds',3600,'lightSeconds',12000,'remSeconds',5400,'awakeSeconds',0)),jsonb_build_object('metric_date',d-1,'stress_avg',99,'body_battery_max',86),jsonb_build_object('metric_date',d-2,'body_battery_max',99)),t);
+ select * into r from public.garmin_daily_metrics where metric_date=d;
+ if r.hrv_ms is distinct from 45 or r.resting_heart_rate is distinct from 50 or r.sleep_seconds is distinct from 25200 or r.stress_avg is not null or r.body_battery_max is not null or r.raw_metrics#>>'{recovery_sleep_v1,score}' is distinct from '80' or r.raw_metrics#>>'{recovery_sleep_v1,awakeSeconds}' is distinct from '0' or r.raw_metrics#>>'{health_sources_v1,sleep_stages,source}' is distinct from 'garmin' then raise exception 'special only guard'; end if;
+ select * into r from public.garmin_daily_metrics where metric_date=d-1;
+ if r.stress_avg is distinct from 20 or r.body_battery_max is distinct from 86 or exists(select 1 from public.garmin_daily_metrics where metric_date=d-2) then raise exception 'completed-day missing-only guard'; end if;
+ if cardinality(public.garmin_special_health_missing(t))<>0 then raise exception 'all optional present'; end if;
+end $$;
+reset role;
+do $$
+begin
+ if has_function_privilege('anon','public.garmin_special_health_claim()','execute') or has_table_privilege('authenticated','public.garmin_special_health_gate','select') or has_column_privilege('service_role','public.garmin_health_source_policy','garmin_special_enabled','update') then raise exception 'special ACL'; end if;
+end $$;
+SQL
+echo "Isolated Garmin missing-special-only supplement passed."

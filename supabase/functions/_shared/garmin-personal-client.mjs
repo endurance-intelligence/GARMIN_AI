@@ -36,7 +36,7 @@ export function parsePersonalToken(body,now=Date.now()){
  if(until<=now+60000)throw Error('garmin_token_expiry')
  return {token,expiresAt:new Date(until).toISOString()}
 }
-export async function createGarminPersonalClient(db,key,project,{fetcher=fetch,now=Date.now}={}){
+export async function createGarminPersonalClient(db,key,project,{fetcher=fetch,now=Date.now,cachedOnly=false}={}){
  if(typeof key!=='string'||!key||typeof project!=='string'||!project)throw Error('garmin_configuration')
  const hash=await crypto.subtle.digest('SHA-256',enc.encode('garmin-personal-api:v1\0'+project+'\0'+key))
  const fingerprint=Array.from(new Uint8Array(hash),x=>x.toString(16).padStart(2,'0')).join('')
@@ -55,6 +55,8 @@ export async function createGarminPersonalClient(db,key,project,{fetcher=fetch,n
   if(state.status==='cached'&&typeof state.token==='string'&&tokenPattern.test(state.token)&&UUID.test(state.generation)){generation=state.generation;return state.token}
   if(state.status!=='refresh'||!UUID.test(state.lease))throw new GarminPersonalDeferred(503)
   const lease=state.lease
+  // A special-health fallback must never initiate a new token exchange.
+  if(cachedOnly){await rpc('fail',{p_lease:lease}).catch(()=>{});throw new GarminPersonalDeferred(503)}
   try{
    const response=await fetcher(BASE+TOKEN_PATH,{method:'POST',headers:{Authorization:'ApiKey '+key},signal:AbortSignal.timeout(25000)})
    if(response.status===429)await block(response)

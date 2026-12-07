@@ -31,7 +31,7 @@ const isolation:Plugin={
 // Release metadata is embedded into the exact artifact served to the browser.
 // GitHub Actions provides the checked-out SHA for both production instances.
 const appVersion=JSON.parse(readFileSync(new URL('./package.json',import.meta.url),'utf8')).version
-if(typeof appVersion!=='string'||!/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/.test(appVersion))throw Error('Invalid GARMIN_AI release version')
+if(typeof appVersion!=='string'||!/^\d+\.\d+\.\d+(?:\+hotfix\.[1-9]\d*)?$/.test(appVersion))throw Error('Invalid GARMIN_AI release version')
 const gitSha=process.env.GITHUB_SHA||''
 if(process.env.GITHUB_ACTIONS==='true'&&!/^[0-9a-f]{40}$/.test(gitSha))throw Error('Missing GitHub build SHA')
 const buildMetadata={version:appVersion,commit:/^[0-9a-f]{40}$/.test(gitSha)?gitSha:null,instance}
