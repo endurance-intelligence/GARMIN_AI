@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {releaseDisplayVersion} from '../src/lib/releaseVersion.mjs'
 import {createRequire} from 'node:module'
 import {createHash} from 'node:crypto'
 import {validateTrainerWorkout} from '../supabase/functions/_shared/workout-archive-schema.mjs'
@@ -14,7 +15,8 @@ import {assessPlanActual} from '../src/lib/planActual.mjs'
 import {relativeActivityRoute,geographicActivityRoute} from '../supabase/functions/garmin-intervals-insights/intervalsInsights.mjs'
 const require=createRequire(join(process.env.SMOKE_TOOLS_DIR,'package.json'))
 const {chromium}=require('playwright')
-const expectedVersion=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version
+const canonicalVersion=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version
+const expectedVersion=releaseDisplayVersion(canonicalVersion)
 const expectedBuild=/^[0-9a-f]{40}$/.test(process.env.GITHUB_SHA||'')?process.env.GITHUB_SHA:'lokal'
 const origin='http://127.0.0.1:'+(process.env.SMOKE_PORT||'4173')
 const secondary=process.env.VITE_GARMIN_INSTANCE==='secondary'
