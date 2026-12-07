@@ -11,6 +11,7 @@ import {recoveryMetricMeaning} from '../lib/recoveryMeaning.mjs'
 import {coachRecoveryAdvice,recoveryAdviceForSnapshot} from '../lib/coachRecoveryAdvice.mjs'
 import type {SevenDayPlan} from '../lib/coachSevenDay.mjs'
 import {CoachRecoverySummary} from './CoachRecoverySummary'
+import {SPECIAL_HEALTH_UNAVAILABLE} from '../lib/specialHealthNotice.mjs'
 import {RecoverySleepDetails} from './RecoverySleepDetails'
 import {HealthFreshness} from './HealthFreshness'
 import {RecoveryStatusMark} from './RecoveryStatusMark'
@@ -209,7 +210,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
           <strong className="co-trend-value">{valText(entry.signal?.value,'/ 100')}</strong>
           <RecoveryStatusMark status={recoveryStatus(entry.key,entry.signal?.value,entry.signal?.base)}/>
           {entry.signal&&<RecoverySparkline history={recoveryHistory} metric={entry.key} day={entry.signal.date} median={entry.signal.base} label={entry.label}/>}
-          <p className="co-trend-meaning">{entry.signal?.value==null?'Kein aktueller Messwert für gestern. Intervals.icu liefert nur vorhandene Werte.':entry.signal.base===null?'Noch kein persönlicher Vergleich.':entry.key==='stress_avg'?(entry.signal.delta!>=10?'Gestern mehr Stress als üblich.':'Gestern keine deutliche Stresszunahme.'):(entry.signal.delta!<=-15?'Gestern geringeres Maximum als üblich.':'Gestern kein deutlich vermindertes Maximum.')}</p>
+          <p className="co-trend-meaning">{entry.signal?.value==null?'Kein aktueller Messwert für gestern. '+SPECIAL_HEALTH_UNAVAILABLE:entry.signal.base===null?'Noch kein persönlicher Vergleich.':entry.key==='stress_avg'?(entry.signal.delta!>=10?'Gestern mehr Stress als üblich.':'Gestern keine deutliche Stresszunahme.'):(entry.signal.delta!<=-15?'Gestern geringeres Maximum als üblich.':'Gestern kein deutlich vermindertes Maximum.')}</p>
         </div>)}</div>
       </section>
     </div>

@@ -43,8 +43,10 @@ test('extended wellness uses explicit source field codes, minutes to seconds, co
 })
 test('direct Garmin health checks private mode before provider access',()=>{
  const s=readFileSync(new URL('../supabase/functions/sync-garmin-health/index.ts',import.meta.url),'utf8')
- assert.ok(s.indexOf('if (policy.data.intervals_only_from)')<s.indexOf('await createGarminPersonalClient'))
+ assert.ok(s.indexOf('if (policy.data.intervals_only_from && !special)')<s.indexOf('await createGarminPersonalClient'))
  const i=readFileSync(new URL('../supabase/functions/sync-intervals-health/index.ts',import.meta.url),'utf8')
  assert.match(i,/wellness-read; extended-v1;/)
  assert.match(i,/intervalsExtendedCoverage/)
 })
+
+test('special fallback cannot request core health or bypass the gate',()=>{const s=readFileSync(new URL('../supabase/functions/sync-garmin-health/index.ts',import.meta.url),'utf8');assert.ok(s.indexOf('garmin_special_health_claim')<s.indexOf('await createGarminPersonalClient'));assert.match(s,/cachedOnly:special/);assert.match(s,/delete row\.hrv_ms/);assert.match(s,/delete row\.sleepDetail\.score/);assert.match(s,/special\?\[\]:missingMorningDirectRequests/);})
