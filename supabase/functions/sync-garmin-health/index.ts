@@ -130,6 +130,12 @@ Deno.serve(async (req: Request) => {
   }
   if (allowed !== true) return json({ error: 'Unauthorized' }, 401)
 
+  // This guard is owner/server-side and runs before ANY direct Garmin API
+  // request. The health-source policy is private and admin-controlled.
+  const policy = await admin.from('garmin_health_source_policy').select('intervals_only_from').eq('id',true).single()
+  if (policy.error || !policy.data) return json({ error: 'Health source policy unavailable' }, 503)
+  if (policy.data.intervals_only_from) return json({ ok: true, deferred: true, reason: 'Direct Garmin health disabled; use Intervals.icu' }, 200)
+
   const observed = new Date()
   const {start,end} = berlinHealthWindow(observed,DAYS_BACK)
   try {
