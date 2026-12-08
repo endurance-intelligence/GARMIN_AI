@@ -15,16 +15,16 @@ type Draft={route:string;course:string;start:string;city:string;venue:string;lat
 const blank=(city=''):Draft=>({route:'',course:'',start:'',city,venue:'',lat:'',lon:'',finish:'',finishCity:'',ascent:'',notes:''})
 const courses=[['','Noch offen'],['out_and_back','Hin und zurück'],['loop','Rundkurs'],['point_to_point','A nach B'],['multi_loop','Mehrere Runden']]
 const asDraft=(d:Details,city:string):Draft=>({route:d.routeUrl||'',course:d.courseType||'',start:d.venueAddress||d.venue||'',city:d.city||city,venue:d.venue||'',lat:d.startLatitude==null?'':String(d.startLatitude),lon:d.startLongitude==null?'':String(d.startLongitude),finish:d.finishAddress||d.finishVenue||'',finishCity:d.finishCity||'',ascent:d.ascentM==null?'':String(d.ascentM),notes:d.routeNotes||''})
-async function request(body?:object){
+async function request(body?:object,targetGoalId?:string){
  if(!garminSupabase)throw Error('Bitte anmelden.')
  const {data:{session}}=await garminSupabase.auth.getSession()
  if(!session)throw Error('Bitte anmelden.')
- const res=await fetch(garminSupabaseUrl+'/functions/v1/garmin-race-research',{method:body?'POST':'GET',cache:'no-store',headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{})})
+ const res=await fetch(garminSupabaseUrl+'/functions/v1/garmin-race-research'+(!body&&targetGoalId?'?targetGoalId='+encodeURIComponent(targetGoalId):''),{method:body?'POST':'GET',cache:'no-store',headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey,...(body?{'content-type':'application/json'}:{})},...(body?{body:JSON.stringify({...body,...(targetGoalId?{targetGoalId}:{})})}:{})})
  const result=await res.json()
  if(!res.ok)throw Error(result.error||'Zieldetails nicht verfügbar.')
  return result
 }
-export function ChallengeSetup({active,revision,onSaved,onEventScout,onRouteSummary,summaryOnly=false}:{active:boolean;revision:number;onSaved:()=>void;onEventScout?:()=>void;onRouteSummary?:(value:GoalRouteSummary|null)=>void;summaryOnly?:boolean}){
+export function ChallengeSetup({active,revision,onSaved,onEventScout,onRouteSummary,summaryOnly=false,targetGoalId}:{active:boolean;revision:number;onSaved:()=>void;onEventScout?:()=>void;onRouteSummary?:(value:GoalRouteSummary|null)=>void;summaryOnly?:boolean;targetGoalId?:string}){
  const [goal,setGoal]=useState<Goal|null>(null),[saved,setSaved]=useState<Details|null>(null)
  const [draft,setDraft]=useState<Draft>(blank()),[editing,setEditing]=useState(false)
  const [imported,setImported]=useState<ImportedTour|null>(null),[importing,setImporting]=useState(false),[importMessage,setImportMessage]=useState(''),[importRetry,setImportRetry]=useState(0)
@@ -32,14 +32,14 @@ export function ChallengeSetup({active,revision,onSaved,onEventScout,onRouteSumm
  useEffect(()=>{
   if(!active)return
   let alive=true;setLoading(true);setError('')
-  void request().then(data=>{
+  void request(undefined,targetGoalId).then(data=>{
    if(!alive)return
    const g=data.goal as Goal
    const row=(data.saved as RecordRow[]||[]).find(x=>x.event_title===g.raceName&&x.race_date===g.raceDate)||null
    setGoal(g);setSaved(row?.details||null);setDraft(row?asDraft(row.details,g.raceLocation):blank(g.raceLocation));setEditing(false)
   }).catch(e=>{if(alive){setGoal(null);setError(e instanceof Error?e.message:'Nicht verfügbar')}}).finally(()=>{if(alive)setLoading(false)})
   return ()=>{alive=false}
- },[active,revision])
+ },[active,revision,targetGoalId])
  // Only import while editing, after a complete URL has been pasted.
  // An obsolete response may never update a different tour or goal.
  useEffect(()=>{
@@ -49,7 +49,7 @@ export function ChallengeSetup({active,revision,onSaved,onEventScout,onRouteSumm
   const link=draft.route
   const timer=window.setTimeout(()=>{
    setImporting(true)
-   void request({action:'import_komoot',raceDate:goal.raceDate,raceName:goal.raceName,url:link}).then(result=>{
+   void request({action:'import_komoot',raceDate:goal.raceDate,raceName:goal.raceName,url:link},targetGoalId).then(result=>{
     if(!alive)return
     if(!result.available||!result.metadata){setImportMessage(result.message||'Komoot liefert keine auslesbaren Tourdaten.');return}
     const m=result.metadata as ImportedTour
@@ -62,7 +62,7 @@ export function ChallengeSetup({active,revision,onSaved,onEventScout,onRouteSumm
    }).catch(()=>{if(alive)setImportMessage('Tourdaten nicht abrufbar. Karte oder GPX verwenden.')}).finally(()=>{if(alive)setImporting(false)})
   },650)
   return ()=>{alive=false;window.clearTimeout(timer)}
- },[active,summaryOnly,editing,goal?.raceDate,goal?.raceName,draft.route,importRetry])
+ },[active,summaryOnly,editing,goal?.raceDate,goal?.raceName,draft.route,importRetry,targetGoalId])
  function applyTour(){
   if(!imported||busy)return
   setDraft(d=>({...d,ascent:imported.ascentM===null?d.ascent:String(imported.ascentM),
@@ -74,9 +74,9 @@ export function ChallengeSetup({active,revision,onSaved,onEventScout,onRouteSumm
   onRouteSummary?.({...saved,raceName:goal.raceName,raceDate:goal.raceDate})
  },[active,loading,goal,saved,onRouteSummary])
  const suggest=useCallback(async(query:string,city:string):Promise<VenueSuggestion[]>=>{
-  const data=await request({action:'suggest_venues',raceDate:goal?.raceDate,query,city})
+  const data=await request({action:'suggest_venues',raceDate:goal?.raceDate,query,city},targetGoalId)
   return Array.isArray(data.suggestions)?data.suggestions:[]
- },[goal?.raceDate])
+ },[goal?.raceDate,targetGoalId])
  async function inspectGpx(file:File|undefined){
   if(!file||busy)return
   setError('');setNotice('')
@@ -107,7 +107,7 @@ export function ChallengeSetup({active,revision,onSaved,onEventScout,onRouteSumm
     routeUrl:draft.route.trim()||null,courseType:draft.course||null,venue:draft.venue||draft.start||null,venueAddress:draft.start||null,city:draft.city||null,
     startLatitude:draft.lat.trim()?Number(draft.lat):null,startLongitude:draft.lon.trim()?Number(draft.lon):null,
     finishVenue:draft.finish||null,finishCity:draft.finishCity||null,finishAddress:draft.finish||null,ascentM:draft.ascent.trim()?Number(draft.ascent):null,routeNotes:draft.notes||null
-   }})
+   }},targetGoalId)
    if(!result.saved||!result.record)throw Error('Speicherung nicht bestätigt.')
    setSaved(result.record.details);setEditing(false);setNotice('Challenge gespeichert. Race Prep übernimmt deine Streckendaten.');onSaved()
   }catch(e){setError(e instanceof Error?e.message:'Speichern fehlgeschlagen.')}

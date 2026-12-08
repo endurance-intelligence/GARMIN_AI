@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {CoachGoalPanel} from '../components/CoachGoalPanel'
+import {GoalTimeline} from '../components/GoalTimeline'
 import {RaceGoalsPanel} from '../components/RaceGoalsPanel'
 import {CoachLongTermPlan} from '../components/CoachLongTermPlan'
 import {ChallengeSetup} from '../components/ChallengeSetup'
@@ -57,6 +58,7 @@ export function GoalsPage({active,onGo,onOpenRaceWeather}:{active:boolean;onGo:(
    </div>
   </header>
   <CoachGoalPanel key={'primary-'+revision} active={active} onSaved={changed} routeSummary={routeSummary} onForecastOpen={onOpenRaceWeather}/>
+  <GoalTimeline active={active} onOpen={()=>onGo('race')} onManage={openPortfolio}/>
   {loading&&<p role="status" className="goals-status">Trainingsfahrplan wird aktualisiert …</p>}
   {error&&<p role="alert" className="goals-status">{error}</p>}
   {snapshot&&!loading&&!error&&<CoachLongTermPlan today={berlinDateToday()} snapshot={snapshot}/>}

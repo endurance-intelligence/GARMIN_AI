@@ -7,3 +7,21 @@
 .race-prep-page .rer-root{margin-top:14px}
 @media(max-width:660px){.race-prep-intro{display:grid;gap:14px}
  .race-prep-goals-link{justify-self:start}}
+
+/* B1: one compact event card, on-demand details, shared Stabi/Mobility tokens. */
+.race-b1{display:grid;gap:16px;min-width:0}.race-b1-select{display:grid;gap:8px;font-size:13px;font-weight:700;color:var(--ds-muted);min-width:0}
+.race-b1-select select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;background:var(--ds-inset);color:var(--ds-ink);border:1px solid var(--ds-border);border-radius:var(--ds-radius-button);padding:10px 12px;font:inherit;font-weight:600}
+.race-b1-title small,.race-b1-modal-header small{font-size:11px;color:var(--ds-muted);letter-spacing:.06em;font-weight:750;overflow-wrap:anywhere}
+.race-b1-title h2{margin:8px 0;font-size:clamp(23px,3vw,34px);line-height:1.2;overflow-wrap:anywhere}
+.race-b1-title p{color:var(--ds-muted);font-size:13px;margin:0;line-height:1.6}
+.race-b1-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;border-top:1px solid var(--ds-border);padding-top:16px}
+.race-b1-actions button,.race-prep-empty button{display:flex;align-items:center;gap:10px;min-height:52px;padding:12px;border:1px solid var(--ds-border);background:var(--ds-raised);color:var(--ds-ink);border-radius:var(--ds-radius-inset);font:inherit;font-weight:700;font-size:13px;text-align:left;cursor:pointer;min-width:0}
+.race-b1-actions button>.ic{width:20px;height:20px;flex:none;color:var(--ds-focus)}.race-b1-actions button>.ic:last-child{width:14px;height:14px;color:var(--ds-muted)}.race-b1-actions button span{flex:1;min-width:0;overflow-wrap:break-word}
+.race-b1-actions button:hover,.race-b1-actions button:focus-visible,.race-b1-select select:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
+.race-b1-modal{width:min(920px,calc(100% - 24px));max-height:calc(100dvh - 28px);box-sizing:border-box;overflow:auto;overscroll-behavior:contain;margin:auto;padding:var(--ds-pad);border:1px solid var(--ds-border);border-radius:var(--ds-radius-card);background:var(--ds-panel);color:var(--ds-ink);box-shadow:0 20px 70px #0008}
+.race-b1-modal:not([open]){display:none}.race-b1-modal::backdrop{background:#080c16ba;backdrop-filter:blur(4px)}
+.race-b1-modal-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;min-width:0}.race-b1-modal-header h2{margin:5px 0;font-size:var(--ds-heading);overflow-wrap:anywhere}.race-b1-modal-header>div{min-width:0}
+.race-b1-modal [hidden]{display:none!important}.race-b1-modal .rfc-root,.race-b1-modal .rrv-root,.race-b1-modal .rsp-root{margin:0;max-width:100%;box-sizing:border-box}
+.race-b1-guidance,.race-prep-empty{padding:var(--ds-pad);margin-bottom:12px;background:var(--ds-inset);border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);color:var(--ds-ink);overflow-wrap:anywhere}.race-b1-guidance p,.race-prep-empty p{font-size:13px;color:var(--ds-muted);line-height:1.6}
+@media(max-width:450px){.race-b1-actions button{min-height:48px;padding:8px;gap:5px;font-size:12px}.race-b1-actions button>.ic:first-child{width:16px;height:16px}.race-b1-actions button>.ic:last-child{display:none}.race-b1-modal{width:calc(100% - 12px);max-height:calc(100dvh - 16px);padding:10px}}
+@media(max-width:360px){.race-b1-actions{grid-template-columns:minmax(0,1fr)}}

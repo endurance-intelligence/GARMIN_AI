@@ -16,7 +16,7 @@ test('Goals contains only main goal and plan by default; portfolio controls stay
 })
 test('Race Prep owns a single map and editable challenge route, saved summary still matches primary goal',()=>{
  const p=read('src/pages/RacePage.tsx'),v=read('src/components/RaceRouteViewer.tsx'),c=read('src/components/ChallengeSetup.tsx')
- assert.match(p,/routeEditor=\{<ChallengeSetup active=\{active\}/)
+ assert.match(p,/routeEditor=\{<ChallengeSetup active=\{modal==='route'\}/)
  assert.match(v,/\{routeEditor\}/)
  assert.equal((v.match(/<iframe/g)||[]).length,1)
  assert.doesNotMatch(c,/<iframe/)

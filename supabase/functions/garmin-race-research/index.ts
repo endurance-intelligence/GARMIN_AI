@@ -164,7 +164,12 @@ Deno.serve(async req=>{
   let goal=main??{race_name:'',race_date:'',race_location:'',race_start_time:null}
   if(req.method==='GET'){
    const portfolio=new URL(req.url).searchParams.get('portfolio')==='1'
-   if(!main&&!portfolio)return reply(409,{error:'Bitte zuerst dein Hauptziel speichern.'},h)
+   const targetGoalId=new URL(req.url).searchParams.get('targetGoalId')
+   if(targetGoalId){
+    const target=targets.find(x=>x.id===targetGoalId)
+    if(!target||portfolio)return reply(409,{error:'Ausgewähltes Ziel nicht mehr vorhanden. Bitte aktualisieren.'},h)
+    goal=target
+   }else if(!main&&!portfolio)return reply(409,{error:'Bitte zuerst dein Hauptziel speichern.'},h)
    const ownResearch=db.from('garmin_race_event_research').select('id,race_date,event_url,event_title,details,evidence,reviewed_at,checked_at').eq('user_id',user.id)
    const {data,error}=await (portfolio?ownResearch:ownResearch.eq('race_date',goal.race_date)).order('reviewed_at',{ascending:false}).limit(100)
    if(error)return reply(503,{error:'Gespeicherte Recherchen nicht verfügbar'},h)
@@ -173,7 +178,7 @@ Deno.serve(async req=>{
     .eq('user_id',user.id).order('updated_at',{ascending:false}).limit(30)
    if(archiveError)return reply(503,{error:'Wettkampfarchiv nicht verfügbar'},h)
    return reply(200,{goal:{raceName:goal.race_name,raceDate:goal.race_date,raceLocation:goal.race_location,raceStartTime:goal.race_start_time},
-    saved:portfolio?data||[]:researchForGoal(data||[],goal,targets.filter(x=>x.race_date===goal.race_date).length>1).slice(0,5),archive:archive||[],...(portfolio?{targets:targets.map(x=>({id:x.id,raceName:x.race_name,raceDate:x.race_date,raceLocation:x.race_location}))}:{}),autoSaved:false},h)
+    saved:portfolio?data||[]:researchForGoal(data||[],goal,targets.filter(x=>x.race_date===goal.race_date).length>1||!!targetGoalId).slice(0,5),archive:archive||[],...(portfolio?{targets:targets.map(x=>({id:x.id,raceName:x.race_name,raceDate:x.race_date,raceLocation:x.race_location}))}:{}),autoSaved:false},h)
   }
   const raw=await req.text()
   if(raw.length>22000)return reply(413,{error:'Anfrage zu groß'},h)
@@ -185,7 +190,8 @@ Deno.serve(async req=>{
   }catch{return reply(422,{error:'Ungültige Eingabe'},h)}
   if(!main&&!['suggest_venues','save_route','save_new_goal'].includes(String(input.action))&&
      !(input.action==='scan'&&input.independent===true)&&
-     !(input.action==='save'&&typeof input.targetGoalId==='string'))
+     !(input.action==='save'&&typeof input.targetGoalId==='string')&&
+     !(['save_challenge','import_komoot'].includes(String(input.action))&&typeof input.targetGoalId==='string'))
    return reply(409,{error:'Bitte zuerst ein passendes Ziel auswählen oder anlegen.'},h)
   if(input.targetGoalId!==undefined){
    const target=targets.find(x=>x.id===input.targetGoalId)
@@ -321,6 +327,7 @@ Deno.serve(async req=>{
     const fields=reviewed(input.details)
     if(fields.eventDate!==goal.race_date)return reply(409,{error:'Zieldatum hat sich geändert.'},h)
     fields.eventName=goal.race_name
+    fields.goalName=goal.race_name
     fields.eventKind='challenge'
     const supplied=input.details as Record<string,unknown>
     const lat=numberValue(supplied.startLatitude,-90,90),lon=numberValue(supplied.startLongitude,-180,180)

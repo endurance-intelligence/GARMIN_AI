@@ -36,9 +36,9 @@ const summary=(hours:WeatherHour[])=>{
 }
 type CourseInfo={courseType:string|null;finishCity:string|null;startLatitude?:number|null;startLongitude?:number|null;startName?:string|null}
 type RaceStage={label:string;fraction:number;km?:number;where:string;weather:WeatherHour}
-export function RaceForecastCompact({active,refreshKey=0,onForecast,eventCity,course,routePoints}:{
+export function RaceForecastCompact({active,refreshKey=0,onForecast,eventCity,course,routePoints,selectedGoal,eventEndTime}:{
  active:boolean;refreshKey?:number;onForecast?:(report:Forecast|null)=>void;eventCity?:string|null;
- course?:CourseInfo|null;routePoints?:Point[]|null
+ course?:CourseInfo|null;routePoints?:Point[]|null;selectedGoal?:Race;eventEndTime?:string|null
 }){
  const [race,setRace]=useState<Race|null>(null)
  const [report,setReport]=useState<Forecast|null>(null)
@@ -60,7 +60,7 @@ export function RaceForecastCompact({active,refreshKey=0,onForecast,eventCity,co
   setLoading(true);setReport(null);setError('');setStages([]);setStageError('');onForecast?.(null)
   void (async()=>{
    try{
-    const goal=await raceGoal()
+    const goal=selectedGoal??await raceGoal()
     if(cancelled)return
     setRace(goal)
     const location=(eventCity||goal?.race_location||'').trim()
@@ -75,7 +75,7 @@ export function RaceForecastCompact({active,refreshKey=0,onForecast,eventCity,co
    finally{if(!cancelled)setLoading(false)}
   })()
   return ()=>{cancelled=true}
- },[active,refreshKey,eventCity,course?.startLatitude,course?.startLongitude,course?.startName])
+ },[active,refreshKey,eventCity,course?.startLatitude,course?.startLongitude,course?.startName,selectedGoal?.race_name,selectedGoal?.race_date,selectedGoal?.race_start_time,selectedGoal?.target_hours])
  useEffect(()=>{
   if(!active||course?.courseType!=='point_to_point'||!report||!race)return
   const existing=loadedStage.current
@@ -128,7 +128,11 @@ export function RaceForecastCompact({active,refreshKey=0,onForecast,eventCity,co
  },[active,refreshKey,report,race,course?.courseType,course?.finishCity,routePoints])
  if(!active)return null
  const start=race?.race_start_time?Number(race.race_start_time.slice(0,2)):null
- const duration=race?.target_hours?Math.max(1,Math.ceil(race.target_hours)):null
+ const minute=(v:string|null|undefined)=>v&&/^\d{2}:\d{2}/.test(v)?Number(v.slice(0,2))*60+Number(v.slice(3,5)):null
+ const startMinute=minute(race?.race_start_time),endMinute=minute(eventEndTime)
+ const eventWindow=!race?.target_hours&&startMinute!==null&&endMinute!==null&&endMinute>startMinute?(endMinute-startMinute)/60:null
+ const startOnly=!race?.target_hours&&!eventWindow&&start!==null
+ const duration=race?.target_hours?Math.max(1,Math.ceil(race.target_hours)):eventWindow?Math.max(1,Math.ceil(eventWindow+(startMinute!%60)/60)):startOnly?1:null
  const full=report&&race&&start!==null&&duration!==null?
   raceSegments(report,race.race_date,start,duration):null
  // raceSegments returns every three hours, so compute overall min/max from the full
@@ -162,10 +166,10 @@ export function RaceForecastCompact({active,refreshKey=0,onForecast,eventCity,co
   }
  }
  return <section id="race-detailed-forecast" tabIndex={-1} className="rfc-root"
-  aria-label="Detaillierte Wetterprognose für dein aktuelles Hauptziel">
+  aria-label="Detaillierte Wetterprognose für dein aktuelles Event">
   <div className="rfc-head"><div><small>RACE INTELLIGENCE / RENNWETTER</small>
    <h2>Wetter am Renntag.</h2>
-   <p>{race?race.race_date.split('-').reverse().join('.')+' · '+race.race_name:'Dein nächstes Hauptziel'} · {placeName||race?.race_location||'Ort offen'}</p>
+   <p>{race?race.race_date.split('-').reverse().join('.')+' · '+race.race_name:'Dein nächstes Event'} · {placeName||race?.race_location||'Ort offen'}</p>
   </div><div className="rfc-head-side">
    <span className={'rfc-status '+status.tone} title={status.description} role="status">{status.label}</span>
    {info&&race&&<button type="button" className="rfc-share" onClick={shareWeather}
@@ -176,9 +180,10 @@ export function RaceForecastCompact({active,refreshKey=0,onForecast,eventCity,co
   {loading&&<p className="rfc-info">Prüfe die verfügbare Stundenprognose …</p>}
   {pointToPoint&&stageLoading&&<p className="rfc-info">Prüfe getrennte Wetterstandorte zur erwarteten Durchgangszeit …</p>}
   {pointToPoint&&stageError&&<p className="rfc-info">{stageError} Keine Stadtprognose als Gesamtstreckenwetter ausgegeben.</p>}
-  {!loading&&!race&&<p className="rfc-info">Speichere zuerst ein Hauptziel.</p>}
-  {!loading&&race&&!race.race_start_time&&<p className="rfc-info">Startzeit im Hauptziel ergänzen, damit wir das Wetter entlang deines Rennzeitraums prüfen.</p>}
-  {!loading&&race&&!race.target_hours&&<p className="rfc-info">Zielzeit ergänzen, um den Wetterverlauf bis zum Ziel zu prüfen.</p>}
+  {!loading&&!race&&<p className="rfc-info">Speichere zuerst ein Event.</p>}
+  {!loading&&race&&!race.race_start_time&&<p className="rfc-info">Startzeit im Event ergänzen, damit wir das Wetter entlang deines Rennzeitraums prüfen.</p>}
+  {!loading&&race&&eventWindow&&<p className="rfc-info">Wetter für das gespeicherte Veranstaltungszeitfenster, nicht für eine persönliche Zielzeit.</p>}
+  {!loading&&race&&startOnly&&<p className="rfc-info">Nur Startstunde: Zielzeit und Veranstaltungsende fehlen. Kein vollständiger Rennverlauf.</p>}
   {!loading&&!pointToPoint&&race&&start!==null&&duration!==null&&!complete&&
    <p className="rfc-info">Für den kompletten Zeitraum liegt noch keine belastbare Stundenprognose vor.
     Wir zeigen bewusst keine erfundenen Werte. Der Forecast wird näher am Renntag automatisch verfügbar.</p>}

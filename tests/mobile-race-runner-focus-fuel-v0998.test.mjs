@@ -99,7 +99,7 @@ test('runner mode UI is pressure-free and does not display distance or time comp
  assert.match(driver,/runnerCompleted:nextCompleted/)
  assert.match(driver,/Math.max\(model.recorded,runnerCompleted\)/)
  assert.match(driver,/<details className="rrf-crew">/)
- assert.match(strategy,/<details className="rsp-details">/)
+ assert.match(strategy,/<details className="rsp-details" open=\{section\?true:undefined\}>/)
  assert.match(strategy,/Rennplan, Gel Buddy und weitere Einstellungen öffnen/)
  assert.match(css,/@media\(max-width:600px\)/)
  assert.doesNotMatch(focus,/\bkm\b|\bKilometer\b|\bPace\b|\bZeitpuffer\b|\bRückstand\b|\bVorsprung\b/)
