@@ -1,5 +1,7 @@
 # GARMIN_AI – verbindliche Projektregeln
 
+**Verbindlich seit 08.12.2026:** `docs/PRODUCT_RULES.md` vor jedem Arbeitsschritt vollständig lesen. Produkt-End-to-End-Vertrag, EI-Referenzprüfung, selbstständige Release-Verantwortung und B1 Goals/Race Prep/Kalender sind Teil der Definition of Done. Die Chat-Startanweisung steht dort; aktuelle #262-Übergabe einschließlich letzter Kommentare abgleichen.
+
 Vor jeder Änderung `docs/DESIGN_SYSTEM.md` vollständig lesen. Stabi & Mobility ist die verbindliche visuelle Referenz, nicht ein beliebiger neuer Look. Verwende vorhandene Komponenten, gemeinsame Tokens, eindeutige Seitenzuständigkeiten und hochwertige konsistente Original-Comics. Keine SVG-Strichfiguren als Ersatz für die freigegebene Premium-Serie. Siehe #294 und #295.
 
 Beide Produktionsinstanzen erhalten dieselben Funktionen/Assets, aber ausschließlich eigene persönliche Daten. Keine neuen parallelen Trainingssysteme, keine privaten Daten in Tickets, keine Testschreibvorgänge in Produktion und keine automatische Übertragung ohne ausdrückliche Nutzerfreigabe. Gemeinsame Coach-Logik zwischen Browser und Backend konsistent halten.
