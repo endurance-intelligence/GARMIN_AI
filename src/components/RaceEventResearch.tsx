@@ -201,25 +201,28 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
  },[goal?.raceDate])
  function pickVenue(item:VenueSuggestion){
   if(!details)return
-  const address=item.address
-  setDetails({...details,venue:item.name,city:item.city,venueAddress:address})
+  const address=item.address,keepVenue=item.kind==='street'||item.kind==='address'
+  setDetails({...details,venue:keepVenue?details.venue:item.name,city:item.city,venueAddress:address})
   setAddressInput(address||item.name)
-  setEdited(old=>[...new Set([...old,'venue','city','venueAddress'])])
+  const changed:Field[]=keepVenue?['city','venueAddress']:['venue','city','venueAddress']
+  setEdited(old=>[...new Set([...old,...changed])])
   const sources:Evidence[]=[
-   {field:'venue',url:item.source,evidence:'Aus Ortsauswahl: '+item.name},
+   ...(keepVenue?[]:[{field:'venue',url:item.source,evidence:'Aus Ortsauswahl: '+item.name}]),
    {field:'city',url:item.source,evidence:'Aus Ortsauswahl: '+item.city},
    ...(address?[{field:'venueAddress',url:item.source,evidence:'Ortsauswahl: '+address}]:[])
   ]
-  setSelectedSources(old=>[...old.filter(s=>!['venue','city','venueAddress'].includes(s.field)),...sources])
-  setNotice(address?'Adresse aus Ortsauswahl übernommen.':'Ort gefunden – genaue Straße und Hausnummer fehlen beim Kartendienst.')
+  setSelectedSources(old=>[...old.filter(s=>!changed.includes(s.field as Field)),...sources])
+  setNotice(item.hasFullAddress?'Adresse aus Ortsauswahl übernommen.':address?'Straße übernommen. Hausnummer bei Bedarf ergänzen.':'Ort gefunden – genaue Straße und Hausnummer fehlen beim Kartendienst.')
  }
  function pickFinish(item:VenueSuggestion){
   if(!details)return
-  setDetails({...details,finishVenue:item.name,finishCity:item.city,finishAddress:item.address})
+  const keepVenue=item.kind==='street'||item.kind==='address'
+  setDetails({...details,finishVenue:keepVenue?details.finishVenue:item.name,finishCity:item.city,finishAddress:item.address})
   setFinishAddressInput(item.address||item.name)
-  setEdited(old=>[...new Set([...old,'finishVenue','finishCity','finishAddress'])])
-  setSelectedSources(old=>[...old.filter(s=>!['finishVenue','finishCity','finishAddress'].includes(s.field)),
-   {field:'finishVenue',url:item.source,evidence:'Aus Ortsauswahl: '+item.name},
+  const changed:Field[]=keepVenue?['finishCity','finishAddress']:['finishVenue','finishCity','finishAddress']
+  setEdited(old=>[...new Set([...old,...changed])])
+  setSelectedSources(old=>[...old.filter(s=>!changed.includes(s.field as Field)),
+   ...(keepVenue?[]:[{field:'finishVenue',url:item.source,evidence:'Aus Ortsauswahl: '+item.name}]),
    {field:'finishCity',url:item.source,evidence:'Aus Ortsauswahl: '+item.city},
    ...(item.address?[{field:'finishAddress',url:item.source,evidence:'Aus Ortsauswahl: '+item.address}]:[])])
  }
@@ -276,7 +279,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
    </div>:<p className="rer-empty-archive">Noch kein archiviertes Event. Nach dem ersten bestätigten Speichern erscheint es hier – auch für die nächste Austragung.</p>}
   </div>
   <div className="rer-entry">
-   <button type="button" className="rer-fresh" disabled={!!busy} onClick={()=>resetDraft()}>Neue Veranstaltung · leeres Formular</button>
+   <button type="button" className="rer-fresh" disabled={!!busy} onClick={()=>resetDraft()}>Neue Veranstaltung</button>
    <label htmlFor="rer-url">Veranstalter-Webseite (HTTPS)</label>
    <div className="rer-url-row">
     <input type="url" id="rer-url" placeholder="https://www.mein-wettkampf.de/" value={url}

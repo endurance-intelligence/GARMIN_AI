@@ -150,8 +150,9 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
      return send(200,{sourceUrl:'https://example.com/synthetic-race',details,sources:[],missing:[],discoveredPages:['https://example.com/synthetic-race'],warnings:[],needsReview:true,saved:false,routeMetadataStatus:'not_found',addressResolution:'not_found'})
     }
     if(body.action==='suggest_venues'){
+     if(body.query==='Fixture avenue')return send(200,{suggestions:[{name:'Fixture avenue',city:'Fixture City',address:'Fixture avenue, 12345 Fixture City',subtitle:'12345 Fixture City',source:'https://www.openstreetmap.org/way/2',hasFullAddress:false,kind:'street'}]})
      assert.equal(body.query,'Fixture street')
-     return send(200,{suggestions:[{name:'Fixture street',city:'Fixture City',address:'Fixture street 1, Fixture City',subtitle:'Fixture City',source:'https://www.openstreetmap.org/way/1',hasFullAddress:true}]})
+     return send(200,{suggestions:[{name:'Fixture street',city:'Fixture City',address:'Fixture street 1, Fixture City',subtitle:'Fixture City',source:'https://www.openstreetmap.org/way/1',hasFullAddress:true,kind:'address'}]})
     }
     if(body.action==='save_course'){
      assert.equal(body.confirm,true);assert.equal(body.targetGoalId,flow.sideGoal.id);assert.equal(body.recordId,flow.sideRecord.id);assert.equal(body.reviewedAt,flow.sideRecord.reviewed_at)
@@ -180,7 +181,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     if(name==='garmin-coach-goal')return send(200,{goal})
     if(name==='garmin-race-goals')return send(200,{primary:goal,others:flow.sideGoal?[flow.sideGoal]:[]})
     if(name==='garmin-race-research'){
-     if(flow.scoutWithoutMain&&u.searchParams.get('portfolio')==='1')return send(200,{goal:{raceName:'',raceDate:'',raceLocation:'',raceStartTime:null},saved:[],archive:[],targets:[]})
+     if(flow.scoutWithoutMain&&u.searchParams.get('portfolio')==='1')return send(200,{goal:{raceName:'',raceDate:'',raceLocation:'',raceStartTime:null},saved:[],archive:[{id:'old-fixture',canonical_url:'https://example.com/old-fixture',event_name:'Synthetic archived event',last_race_date:'2025-01-01',template_details:{eventName:'Synthetic archived event',eventDate:'2025-01-01',startTime:'08:00',endTime:'09:00',venue:'Old venue',city:'Old city',venueAddress:'Old road 1',courseType:'loop',officialLoopKm:2,maximumDistanceKm:10,routeNotes:null,routeUrl:null,gpxUrl:null,logoUrl:null,finishVenue:null,finishCity:null,finishAddress:null},evidence:[]}],targets:[]})
      const id=u.searchParams.get('targetGoalId'),selected=id&&id!=='primary'?flow.sideGoal:goal
      if(!selected||id&&id!=='primary'&&selected.id!==id)return send(409,{error:'Goal missing'})
      return send(200,{goal:{raceName:selected.race_name,raceDate:selected.race_date,raceLocation:selected.race_location,raceStartTime:selected.race_start_time},saved:id&&id!=='primary'&&flow.sideRecord?.race_date===selected.race_date?[flow.sideRecord]:[]})
@@ -1098,10 +1099,23 @@ try{
   await portfolio.locator('.goals-event-scout > summary').click()
   const scout=portfolio.locator('.rer-root')
   await scout.getByText('Du kannst eine Veranstaltung auch ohne Hauptziel recherchieren und als weiteres Ziel speichern.').waitFor()
+  assert.equal(await scout.locator('#rer-url').inputValue(),'','new event starts without old URL')
+  assert.equal(await scout.locator('.rer-result').count(),0)
+  await scout.getByRole('button',{name:'Archivvorlage übernehmen'}).click()
+  assert.equal(await scout.locator('input[type=date]').inputValue(),'','archive must not carry old or primary date')
+  for(const field of await scout.locator('input[type=time]').all())assert.equal(await field.inputValue(),'')
+  await scout.getByRole('button',{name:'Neue Veranstaltung',exact:true}).click()
+  assert.equal(await scout.locator('#rer-url').inputValue(),'')
+  assert.equal(await scout.locator('.rer-result').count(),0)
   await scout.locator('#rer-url').fill('https://example.com/synthetic-race')
   await scout.getByRole('button',{name:'Website analysieren'}).click()
   await scout.getByText('Gefunden und zur Prüfung vorbereitet').waitFor()
-  const address=scout.getByRole('textbox',{name:'Adresse suchen oder eingeben'})
+  const address=scout.getByRole('combobox',{name:'Adresse suchen oder eingeben'})
+  await address.fill('Fixture avenue')
+  await scout.getByRole('option',{name:/Fixture avenue/}).waitFor()
+  await address.press('ArrowDown')
+  await address.press('Enter')
+  assert.equal(await address.inputValue(),'Fixture avenue, 12345 Fixture City','street without house number selectable with keyboard')
   await address.fill('Fixture street')
   const suggestion=scout.getByRole('option',{name:/Fixture street/})
   await suggestion.waitFor()
@@ -1116,6 +1130,8 @@ try{
   await scout.getByRole('button',{name:'Diese Angaben und Quellen speichern'}).click()
   await scout.getByText('Weiteres Ziel und Veranstaltung gespeichert. Dein Hauptziel bleibt unverändert.').waitFor()
   assert.equal(designFlow.syntheticEventSaved,true)
+  assert.equal(await scout.locator('#rer-url').inputValue(),'','successful save clears input')
+  assert.equal(await scout.locator('.rer-result').count(),0,'no saved draft stays in editor')
   designFlow.scoutWithoutMain=false
   await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
   const timeline=design.page.locator('.goal-timeline')
