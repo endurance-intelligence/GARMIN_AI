@@ -83,7 +83,7 @@ Deno.serve(async req=>{
   ])
   if(eventError||mainCount.error||otherCount.error)return reply(503,{error:'Streckenzuordnung nicht verfügbar'},h)
   const competing=(mainCount.count||0)+(otherCount.count||0)>1
-  const event=(events||[]).find(r=>typeof r.details?.goalName==='string'?r.details.goalName===goal.race_name:(!competing&&targetGoalId==='primary')||r.event_title===goal.race_name)
+  const event=(events||[]).find(r=>typeof r.details?.goalName==='string'?r.details.goalName===goal.race_name:(!competing&&!new URL(req.url).searchParams.has('targetGoalId'))||r.event_title===goal.race_name)
   const routeUrl=typeof event?.details?.routeUrl==='string'?event.details.routeUrl:null
   if(!routeUrl)return reply(200,{route:null,reason:'no_saved_route_link',raceName:goal.race_name,raceDate:goal.race_date,raceStartTime:goal.race_start_time},h)
   if(req.method==='GET'){

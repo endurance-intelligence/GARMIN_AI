@@ -140,7 +140,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     if(body.action==='scan'){
      assert.equal(body.independent,true)
      assert.equal(body.raceDate,'')
-     const details={eventName:'Synthetic side event',eventDate:'2027-04-10',startTime:'10:00',endTime:null,venue:'Fixture park',venueAddress:null,city:'Fixture City',courseType:'loop',finishVenue:null,finishCity:null,finishAddress:null,officialLoopKm:null,maximumDistanceKm:50,routeNotes:null,routeUrl:null,gpxUrl:null,logoUrl:null}
+     const details={eventName:'Synthetic side event',eventDate:coachAddDays(flow.snapshot.today,2),startTime:'10:00',endTime:null,venue:'Fixture park',venueAddress:null,city:'Fixture City',courseType:'loop',finishVenue:null,finishCity:null,finishAddress:null,officialLoopKm:null,maximumDistanceKm:50,routeNotes:null,routeUrl:null,gpxUrl:null,logoUrl:null}
      return send(200,{sourceUrl:'https://example.com/synthetic-race',details,sources:[],missing:[],discoveredPages:['https://example.com/synthetic-race'],warnings:[],needsReview:true,saved:false,routeMetadataStatus:'not_found',addressResolution:'not_found'})
     }
     if(body.action==='suggest_venues'){
@@ -149,20 +149,35 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     }
     if(body.action==='save_new_goal'){
      assert.equal(body.confirm,true);assert.equal(body.distanceKm,10);assert.equal(body.preparationMode,'participation')
-     assert.equal(body.raceDate,'');assert.equal(body.details.eventDate,'2027-04-10')
+     assert.equal(body.raceDate,'');assert.equal(body.details.eventDate,coachAddDays(flow.snapshot.today,2))
      assert.equal(body.details.venueAddress,'Fixture street 1, Fixture City');assert.equal(body.details.maximumDistanceKm,50)
      flow.syntheticEventSaved=true
-     return send(200,{saved:true,goalCreated:true,archiveSaved:true,record:{id:'synthetic-event',race_date:body.details.eventDate,event_url:body.sourceUrl,event_title:body.details.eventName,details:body.details,evidence:body.sources,reviewed_at:'2027-01-01T10:00:00Z'}})
+     flow.sideGoal={id:'00000000-0000-4000-8000-000000000230',race_name:body.details.eventName,race_date:body.details.eventDate,distance_km:10,race_location:body.details.city,race_start_time:body.details.startTime,target_hours:null,preparation_mode:'participation',coach_note:'',updated_at:flow.snapshot.today+'T11:00:00Z'}
+     flow.sideRecord={id:'synthetic-event',race_date:body.details.eventDate,event_url:body.sourceUrl,event_title:body.details.eventName,details:{...body.details,goalName:body.details.eventName},evidence:body.sources,reviewed_at:flow.snapshot.today+'T11:00:00Z'}
+     return send(200,{saved:true,goalCreated:true,archiveSaved:true,record:flow.sideRecord})
     }
    }
    if(flow.designFixture&&req.method()==='GET'){
     const goal={...flow.snapshot.goal.goal,target_hours:8,race_location:'Fixture City',race_start_time:'09:00',coach_note:'Synthetische Designprüfung',updated_at:flow.snapshot.today+'T10:00:00Z'}
     if(name==='garmin-coach-goal')return send(200,{goal})
-    if(name==='garmin-race-goals')return send(200,{others:[]})
-    if(name==='garmin-race-research')return send(200,flow.scoutWithoutMain&&u.searchParams.get('portfolio')==='1'?{goal:{raceName:'',raceDate:'',raceLocation:'',raceStartTime:null},saved:[],archive:[],targets:[]}:{goal:{raceName:goal.race_name,raceDate:goal.race_date,raceLocation:goal.race_location,raceStartTime:goal.race_start_time},saved:[]})
+    if(name==='garmin-race-goals')return send(200,{primary:goal,others:flow.sideGoal?[flow.sideGoal]:[]})
+    if(name==='garmin-race-research'){
+     if(flow.scoutWithoutMain&&u.searchParams.get('portfolio')==='1')return send(200,{goal:{raceName:'',raceDate:'',raceLocation:'',raceStartTime:null},saved:[],archive:[],targets:[]})
+     const id=u.searchParams.get('targetGoalId'),selected=id&&id!=='primary'?flow.sideGoal:goal
+     if(!selected||id&&id!=='primary'&&selected.id!==id)return send(409,{error:'Goal missing'})
+     return send(200,{goal:{raceName:selected.race_name,raceDate:selected.race_date,raceLocation:selected.race_location,raceStartTime:selected.race_start_time},saved:id&&id!=='primary'&&flow.sideRecord?.race_date===selected.race_date?[flow.sideRecord]:[]})
+    }
+    if(name==='garmin-race-route'){
+     const id=u.searchParams.get('targetGoalId'),selected=id&&id!=='primary'?flow.sideGoal:goal
+     if(!selected||id&&id!=='primary'&&selected.id!==id)return send(409,{error:'Goal missing'})
+     return send(200,{raceName:selected.race_name,raceDate:selected.race_date,raceStartTime:selected.race_start_time,route:null,reason:'no_saved_route_link',reusedFrom:null})
+    }
+    if(name==='garmin_race_strategy'||name==='garmin_gel_plan_settings'){assert.ok(u.searchParams.get('race_name')?.startsWith('eq.Synthetic '));return send(200,[])}
+    if(['garmin_weight_outbox','garmin_gel_catalog','garmin_gel_inventory'].includes(name))return send(200,[])
     if(name==='garmin-connect-snapshot')return send(200,{snapshot:{gear:[{id:'fixture-shoe',name:'Fixture Laufschuh',brand:'Fixture',model:'Road',type:'shoes',status:'active'}],schedule:[],activity_gear:[],activity_gear_scope:'complete',checked_at:goal.updated_at,synced_at:goal.updated_at},usage:[{gearId:'fixture-shoe',linkedActivities:2,missingActivities:0,knownDistanceKm:42}]})
    }
    if(flow.syncFixture&&name==='garmin-sync-center'&&req.method()==='GET')return send(200,flow.syncFixture)
+   if(name==='garmin-race-goals'&&req.method()==='GET')return send(200,{primary:flow.snapshot.goal?.goal??null,others:flow.snapshot.racePortfolio?.others??[]})
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET'&&u.searchParams.get('assignment')==='1')return send(200,{assignments:[],options:flow.plan?[{source:'plan',id:flow.plan.id,title:flow.plan.title,revision:flow.plan.revision,groups:[flow.plan.archive_snapshot.group],warmup:flow.plan.archive_snapshot.warmup,cooldown:flow.plan.archive_snapshot.cooldown}]:[],activity:flow.sessionFixture.activity})
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
@@ -1084,10 +1099,46 @@ try{
   assert.equal(designFlow.syntheticEventSaved,true)
   designFlow.scoutWithoutMain=false
   await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
+  const timeline=design.page.locator('.goal-timeline')
+  await timeline.getByRole('button',{name:/Synthetic side event/}).waitFor()
+  assert.match(await timeline.locator('.goal-timeline-row').first().innerText(),/Synthetic side event/)
+  await goalVisual(timeline,'b1-goal-timeline')
+  await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
+  const workspace=design.page.locator('.race-b1')
+  await workspace.getByRole('heading',{name:'Synthetic side event'}).waitFor()
+  const selector=workspace.getByLabel('Veranstaltung auswählen')
+  assert.equal(await selector.inputValue(),designFlow.sideGoal.id)
+  await goalVisual(workspace,'b1-race-prep')
+  for(const [label,slug] of [['Rennwetter','weather'],['Strecke & Höhenprofil','route'],['Verpflegung','fuel'],['Wettkampfstrategie','strategy']]){
+   const button=workspace.getByRole('button',{name:label,exact:true})
+   await button.click()
+   const modal=design.page.getByRole('dialog',{name:label,exact:true})
+   await modal.waitFor()
+   assert.match(await modal.locator('header').first().innerText(),/Synthetic side event/)
+   await goalVisual(modal,'b1-modal-'+slug)
+   await modal.getByRole('button',{name:'Detailansicht schließen'}).click()
+   await modal.waitFor({state:'hidden'})
+   assert.ok(await button.evaluate(el=>document.activeElement===el),'modal returns focus')
+  }
+  await selector.selectOption('primary')
+  await workspace.getByRole('heading',{name:'Synthetic race',exact:true}).waitFor()
+  await selector.selectOption(designFlow.sideGoal.id)
+  await workspace.getByRole('heading',{name:'Synthetic side event',exact:true}).waitFor()
+  await designNav.getByRole('button',{name:'Kalender',exact:true}).click()
+  const weekRace=design.page.locator('.hwb-card.is-race').filter({hasText:'Synthetic side event'})
+  await weekRace.waitFor()
+  await weekRace.click()
+  await design.page.getByLabel('Gespeicherte Wettkampfziele').getByText('Synthetic side event',{exact:true}).waitFor()
+  await goalVisual(weekRace,'b1-calendar-week')
+  await design.page.getByRole('button',{name:'Monat',exact:true}).click()
+  const monthRace=design.page.locator('.cmb-event-list').getByRole('button',{name:/Synthetic side event/})
+  await monthRace.waitFor()
+  await monthRace.click()
+  await goalVisual(monthRace,'b1-calendar-month')
+  await designNav.getByRole('button',{name:'Goals',exact:true}).click()
+  await timeline.getByRole('button',{name:/Synthetic side event/}).waitFor()
  }
- await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
- await design.page.locator('.red-header h2').filter({hasText:'Synthetic race'}).waitFor()
- await designSurface('.race-prep-page .red-root','design-race-prep')
+
  await designNav.getByRole('button',{name:'Mehr',exact:true}).click()
  await design.page.getByRole('button',{name:/Equipment/}).click()
  await design.page.getByText('Fixture Laufschuh',{exact:true}).waitFor()

@@ -104,7 +104,7 @@ function RaceWorkspace({goal,upcoming,revision,initialModal,onInitialHandled,onS
      course={course} routePoints={routePoints} refreshKey={revision} onForecast={setRaceForecast}/>
    </div>
    <div hidden={modal!=='route'}>
-    <RaceRouteViewer active={openedRoute} refreshKey={revision} targetGoalId={goal.id} raceName={goal.race_name}
+    <RaceRouteViewer active={openedRoute} refreshKey={revision} targetGoalId={goal.id} raceName={goal.race_name} raceDate={goal.race_date}
      forecast={raceForecast} onTrack={setRoutePoints}
      routeEditor={<ChallengeSetup active={modal==='route'} revision={revision} targetGoalId={goal.id} onSaved={()=>window.dispatchEvent(new Event('garmin-ai-coach-changed'))} onEventScout={()=>onGo('goals')}/>}/>
    </div>
