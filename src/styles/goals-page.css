@@ -158,3 +158,16 @@
  .goals-portfolio-dialog .rer-save{width:100%;min-height:44px}
  .goals-portfolio-dialog .rer-head{flex-wrap:wrap;gap:8px}
 }
+
+/* B1 – chronological goals are visible outside the editing dialog. */
+.goal-timeline{margin:var(--ds-page-gap) 0;padding:var(--ds-pad);border:1px solid var(--ds-border);border-radius:var(--ds-radius-card);background:var(--ds-panel);color:var(--ds-ink);min-width:0}
+.goal-timeline header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.goal-timeline header small{font-size:10px;font-weight:800;letter-spacing:.1em;color:var(--ds-muted)}
+.goal-timeline h2{margin:5px 0;font-size:var(--ds-heading);letter-spacing:-.03em}
+.goal-timeline p{font-size:13px;color:var(--ds-muted)}
+.goal-timeline-manage,.goal-timeline [role=alert] button{min-height:44px;background:var(--ds-raised);color:var(--ds-ink);border:1px solid var(--ds-border);border-radius:var(--ds-radius-button);padding:10px 12px;display:inline-flex;align-items:center;gap:7px;cursor:pointer;font:inherit;font-size:12px}
+.goal-timeline-row{display:flex;align-items:center;gap:12px;text-align:left;width:100%;min-width:0;border:0;border-top:1px solid var(--ds-border);background:transparent;color:inherit;padding:12px 0;font:inherit;cursor:pointer}
+.goal-timeline-row.past{cursor:default}.goal-timeline-row>.ic{width:18px;height:18px;flex:none;color:var(--ds-muted)}
+.goal-date{display:grid;place-items:center;gap:2px;min-width:52px;padding:8px;background:var(--ds-inset);border-radius:var(--ds-radius-inset);font-variant-numeric:tabular-nums}.goal-date b{font-size:22px;line-height:1}.goal-date small{font-size:10px;text-transform:uppercase;color:var(--ds-muted)}
+.goal-timeline-copy{display:grid;gap:5px;flex:1;min-width:0;overflow-wrap:anywhere}.goal-timeline-copy strong{font-size:15px}.goal-timeline-copy span,.goal-timeline-copy small{color:var(--ds-muted);font-size:12px;line-height:1.45}
+.goal-timeline details summary{min-height:44px;display:flex;align-items:center;color:var(--ds-muted);font-size:13px;cursor:pointer}.goal-timeline button:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
