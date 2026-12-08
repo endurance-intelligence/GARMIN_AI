@@ -750,7 +750,7 @@ export function buildSevenDayCoach(input){
   garminPerception,purposeFeedback,
   completedWeek,
   fourWeekReview,
-  autoRaceRecovery:raceReturn.status==='routine'?{...autoRaceRecovery,title:'Trainingsroutine wieder aufgenommen',next:raceReturn.reason}:autoRaceRecovery,raceReturn,personalRecovery,
+  autoRaceRecovery:raceReturn.status==='routine'?{...autoRaceRecovery,title:'Trainingsroutine wieder aufgenommen',next:raceReturn.reason,signals:autoRaceRecovery.signals.filter(s=>s!=='Wettkampf in Garmin als sehr anstrengend bewertet'&&s!=='Garmin-Gefühl nach dem Wettkampf schwach'),recoveryCaution:autoRaceRecovery.signals.some(s=>s!=='Wettkampf in Garmin als sehr anstrengend bewertet'&&s!=='Garmin-Gefühl nach dem Wettkampf schwach')}:autoRaceRecovery,raceReturn,personalRecovery,
   nextImpact:adapted.impact,
   trainingGoalMode,
   adaptiveVolume:{...effectiveVolume,appliedDate:volumeStep.appliedDate},
