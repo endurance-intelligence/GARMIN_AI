@@ -3,7 +3,6 @@ import {Icon} from '../components/Icon'
 import {RaceEventDossier} from '../components/RaceEventDossier'
 import {RaceForecastCompact} from '../components/RaceForecastCompact'
 import {RaceRouteViewer} from '../components/RaceRouteViewer'
-import {ChallengeSetup} from '../components/ChallengeSetup'
 import {RaceStrategyCard} from '../components/RaceStrategyCard'
 import {useRacePortfolio} from '../lib/useRacePortfolio'
 import {upcomingRaceGoals,chooseRaceGoal,goalIdentity,raceGoalMeta,racePreparationLabel} from '../lib/goalPortfolio.mjs'
@@ -15,32 +14,30 @@ import type {Page} from '../navigation'
 import '../styles/goals-page.css'
 import '../styles/race-prep-layout.css'
 
-type Modal='weather'|'route'|'fuel'|'strategy'
+type Modal='fuel'|'strategy'
 const actions=[
- {id:'weather',label:'Rennwetter',icon:'wind'},
- {id:'route',label:'Strecke & Höhenprofil',icon:'activity'},
  {id:'fuel',label:'Verpflegung',icon:'droplets'},
  {id:'strategy',label:'Wettkampfstrategie',icon:'clipboard-list'}
 ] as const
 
 export function RacePage({active,onGo,focusWeatherToken=0}:{active:boolean;onGo:(page:Page)=>void;focusWeatherToken?:number}){
- const {goals,loading,error,retry}=useRacePortfolio(active)
+ const {goals,loading,error,retry}=useRacePortfolio(active,0,true)
  const [selectedId,setSelectedId]=useState<string|null>(null)
- const [initialModal,setInitialModal]=useState<Modal|null>(null)
+ const [focusWeather,setFocusWeather]=useState(false)
  const [revision,setRevision]=useState(0)
  const lastWeatherFocus=useRef(0)
  useEffect(()=>{
-  const select=(e:Event)=>{const id=(e as CustomEvent<string>).detail;if(typeof id==='string'){setSelectedId(id);setInitialModal(null)}}
+  const select=(e:Event)=>{const id=(e as CustomEvent<string>).detail;if(typeof id==='string'){setSelectedId(id);setFocusWeather(false)}}
   const changed=()=>setRevision(x=>x+1)
   window.addEventListener('garmin-ai-race-select',select)
   window.addEventListener('garmin-ai-coach-changed',changed)
   return ()=>{window.removeEventListener('garmin-ai-race-select',select);window.removeEventListener('garmin-ai-coach-changed',changed)}
  },[])
  useEffect(()=>{
-  if(!active){setSelectedId(null);setInitialModal(null);return}
+  if(!active){setSelectedId(null);setFocusWeather(false);return}
   if(focusWeatherToken!==0&&focusWeatherToken!==lastWeatherFocus.current){
    lastWeatherFocus.current=focusWeatherToken
-   setSelectedId('primary');setInitialModal('weather')
+   setSelectedId('primary');setFocusWeather(true)
   }
  },[active,focusWeatherToken])
  const today=berlinDateToday(),upcoming=upcomingRaceGoals(goals,today)
@@ -53,14 +50,14 @@ export function RacePage({active,onGo,focusWeatherToken=0}:{active:boolean;onGo:
   </header>
   {active&&(loading?<p role="status">Veranstaltungen werden geladen …</p>:error?<div role="alert" className="race-prep-empty"><p>{error}</p><button type="button" onClick={retry}>Erneut laden</button></div>:!selected?<div className="race-prep-empty"><strong>Kein kommendes Event gespeichert.</strong><p>Lege unter Goals eine Veranstaltung an.</p>{past.length>0&&<button type="button" onClick={()=>setSelectedId(past[0].id)}>Letztes Event ansehen</button>}</div>:
    <RaceWorkspace key={selected.id+goalIdentity(selected)} goal={selected} upcoming={upcoming} past={past} revision={revision}
-    initialModal={initialModal} onInitialHandled={()=>setInitialModal(null)}
-    onSelect={id=>{setSelectedId(id);setInitialModal(null)}} onGo={onGo}/>)}
+    focusWeather={focusWeather} onInitialHandled={()=>setFocusWeather(false)}
+    onSelect={id=>{setSelectedId(id);setFocusWeather(false)}} onGo={onGo}/>)}
  </section>
 }
 
 type Course={courseType:string|null;finishCity:string|null;startLatitude?:number|null;startLongitude?:number|null;startName?:string|null}
 type EventDetails={city?:string|null;courseType?:string|null;officialLoopKm?:number|null;startTime?:string|null;endTime?:string|null;routeNotes?:string|null}
-function RaceWorkspace({goal,upcoming,past,revision,initialModal,onInitialHandled,onSelect,onGo}:{goal:PortfolioGoal;upcoming:PortfolioGoal[];past:PortfolioGoal[];revision:number;initialModal:Modal|null;onInitialHandled:()=>void;onSelect:(id:string)=>void;onGo:(page:Page)=>void}){
+function RaceWorkspace({goal,upcoming,past,revision,focusWeather,onInitialHandled,onSelect,onGo}:{goal:PortfolioGoal;upcoming:PortfolioGoal[];past:PortfolioGoal[];revision:number;focusWeather:boolean;onInitialHandled:()=>void;onSelect:(id:string)=>void;onGo:(page:Page)=>void}){
  const [modal,setModal]=useState<Modal|null>(null)
  const dialog=useRef<HTMLDialogElement>(null)
  const opener=useRef<HTMLButtonElement|null>(null)
@@ -69,18 +66,15 @@ function RaceWorkspace({goal,upcoming,past,revision,initialModal,onInitialHandle
  const [course,setCourse]=useState<Course|null>(null)
  const [details,setDetails]=useState<EventDetails|null>(null)
  const [routePoints,setRoutePoints]=useState<Point[]|null>(null)
- const [openedWeather,setOpenedWeather]=useState(false)
- const [openedRoute,setOpenedRoute]=useState(false)
  const [openedStrategy,setOpenedStrategy]=useState(false)
- const open=(id:Modal)=>{setModal(id);if(id==='weather')setOpenedWeather(true);if(id==='route'||id==='weather')setOpenedRoute(true);if(id==='fuel'||id==='strategy')setOpenedStrategy(true)}
+ const open=(id:Modal)=>{setModal(id);setOpenedStrategy(true)}
  useEffect(()=>{
-  if(initialModal){open(initialModal);onInitialHandled()}
- },[initialModal])
+  if(focusWeather){const target=document.getElementById('race-detailed-forecast');target?.scrollIntoView({block:'start'});target?.focus({preventScroll:true});onInitialHandled()}
+ },[focusWeather])
  useEffect(()=>{
   const el=dialog.current
   if(modal&&el&&!el.open)el.showModal()
   if(!modal&&el?.open)el.close()
-  if(modal==='weather'&&el){const target=document.getElementById('race-detailed-forecast');target?.focus({preventScroll:true})}
  },[modal])
  const close=()=>{setModal(null);opener.current?.focus()}
  const selectedLabel=actions.find(a=>a.id===modal)?.label||'Race Prep'
@@ -94,21 +88,16 @@ function RaceWorkspace({goal,upcoming,past,revision,initialModal,onInitialHandle
    </label>
    <div className="red-header race-b1-title">
     <small>{past.some(x=>x.id===goal.id)?'VERGANGENES EVENT':goal.id===upcoming[0]?.id?'NÄCHSTES EVENT':goal.primary?'HAUPTZIEL':'WEITERES ZIEL'}{goal.primary&&goal.id===upcoming[0]?.id?' · HAUPTZIEL':''}</small>
-    <h2>{goal.race_name}</h2><p>{raceGoalMeta(goal)}{goal.race_location?' · '+goal.race_location:''}</p>
+    <div className="race-b1-identity">{goal.goal_logo?<img className="race-b1-logo" src={goal.goal_logo} alt=""/>:<span className="race-b1-logo"><Icon name="flag"/></span>}<h2>{goal.race_name}</h2></div><p>{raceGoalMeta(goal)}{goal.race_location?' · '+goal.race_location:''}</p>
    </div>
+   <RaceForecastCompact active={active} eventCity={eventCity} selectedGoal={goal} eventEndTime={details?.endTime}
+    course={course} routePoints={routePoints} refreshKey={revision} onForecast={setRaceForecast}/>
+   <RaceRouteViewer active={active} refreshKey={revision} targetGoalId={goal.id} raceName={goal.race_name} raceDate={goal.race_date}
+    forecast={raceForecast} onTrack={setRoutePoints} readOnly/>
    <div className="race-b1-actions">{actions.map(a=><button type="button" key={a.id} onClick={e=>{opener.current=e.currentTarget;open(a.id)}}><Icon name={a.icon}/><span>{a.label}</span><Icon name="arrow-up-right"/></button>)}</div>
   </div>
   <dialog ref={dialog} className="race-b1-modal" aria-labelledby="race-b1-modal-title" onClose={close}>
    <header className="race-b1-modal-header"><div><small>{goal.race_name}</small><h2 id="race-b1-modal-title">{selectedLabel}</h2></div><button type="button" className="goals-dialog-close" aria-label="Detailansicht schließen" onClick={()=>dialog.current?.close()}><Icon name="x"/></button></header>
-   <div hidden={modal!=='weather'}>
-    <RaceForecastCompact active={openedWeather} eventCity={eventCity} selectedGoal={goal} eventEndTime={details?.endTime}
-     course={course} routePoints={routePoints} refreshKey={revision} onForecast={setRaceForecast}/>
-   </div>
-   <div hidden={modal!=='route'}>
-    <RaceRouteViewer active={openedRoute} refreshKey={revision} targetGoalId={goal.id} raceName={goal.race_name} raceDate={goal.race_date}
-     forecast={raceForecast} onTrack={setRoutePoints}
-     routeEditor={<ChallengeSetup active={modal==='route'} revision={revision} targetGoalId={goal.id} onSaved={()=>window.dispatchEvent(new Event('garmin-ai-coach-changed'))} onEventScout={()=>onGo('goals')}/>}/>
-   </div>
    <div hidden={modal!=='fuel'&&modal!=='strategy'}>
     {modal==='strategy'&&<div className="race-b1-guidance"><strong>{racePreparationLabel(goal)}</strong><p>{mode==='participation'?'Mitlaufen statt Leistung erzwingen. Den Renntag in die normale Trainingswoche integrieren und die Belastung anhand des aktuellen Coach-Checks anpassen.':mode==='adapted'?'Gezielt entlasten, ohne den langfristigen Trainingsfokus zu ändern. Tagesform und Erholung haben Vorrang.':'Trainingsaufbau und Entlastung am persönlichen Ziel ausrichten. Aktuelle Coach-Empfehlungen und Erholung beachten.'}</p>{goal.coach_note&&<p>{goal.coach_note}</p>}</div>}
     {openedStrategy&&<RaceStrategyCard active={active} forecast={raceForecast} onCoach={()=>onGo('home')} selectedGoal={goal} section={modal==='fuel'?'fuel':'strategy'}/>}

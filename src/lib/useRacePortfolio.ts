@@ -5,7 +5,7 @@ import type {PortfolioGoal} from './goalPortfolio.mjs'
 
 /** Independently read the existing owner API. No dependence on health or Coach.
  * Refetch on activation and the shared confirmed-change event; abort stale reads. */
-export function useRacePortfolio(active:boolean,refreshKey=0){
+export function useRacePortfolio(active:boolean,refreshKey=0,includeLogo=false){
  const [goals,setGoals]=useState<PortfolioGoal[]>([])
  const [loading,setLoading]=useState(true)
  const [error,setError]=useState('')
@@ -24,7 +24,7 @@ export function useRacePortfolio(active:boolean,refreshKey=0){
    if(!garminSupabase)throw Error('Bitte anmelden.')
    const {data:{session}}=await garminSupabase.auth.getSession()
    if(!session)throw Error('Bitte anmelden.')
-   const res=await fetch(garminSupabaseUrl+'/functions/v1/garmin-race-goals',{
+   const res=await fetch(garminSupabaseUrl+'/functions/v1/garmin-race-goals'+(includeLogo?'?includeLogo=1':''),{
     cache:'no-store',signal:controller.signal,headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey}
    })
    const data=await res.json().catch(()=>({}))
@@ -32,7 +32,7 @@ export function useRacePortfolio(active:boolean,refreshKey=0){
    if(live)setGoals(normalizeRacePortfolio(data))
   })().catch(e=>{if(live&&e?.name!=='AbortError'){setGoals([]);setError(e instanceof Error?e.message:'Ziele nicht verfügbar.')}}).finally(()=>{if(live)setLoading(false)})
   return ()=>{live=false;controller.abort()}
- },[active,revision,refreshKey])
+ },[active,revision,refreshKey,includeLogo])
  return {goals,loading,error,retry:()=>setRevision(n=>n+1)}
 }
 export function openRaceGoal(id:string){

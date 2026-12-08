@@ -8,7 +8,7 @@ import type {Point} from '../lib/gpxRaceRoute.mjs'
 import '../styles/race-route-viewer.css'
 type Saved={race_date:string;route_url:string;coordinates:Point[];distance_m:number;
  ascent_m:number;descent_m:number;saved_at:string}
-type Loaded={route:Saved|null;reusedFrom:string|null;routeUrl?:string;raceDate?:string;raceName?:string;
+type Loaded={route:Saved|null;reusedFrom:string|null;routeUrl?:string;trackKey?:string;raceDate?:string;raceName?:string;
  raceStartTime?:string|null;reason?:string}
 type Draft={points:Point[];distanceM:number;ascentM:number;descentM:number;originalPoints:number}
 async function request(body?:Record<string,unknown>,targetGoalId?:string):Promise<Loaded&{saved?:boolean}>{
@@ -25,7 +25,7 @@ async function request(body?:Record<string,unknown>,targetGoalId?:string):Promis
  if(!result.ok)throw Error(json.error||'Streckenservice nicht erreichbar')
  return json
 }
-export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEditor,targetGoalId,raceName,raceDate}:{active:boolean;refreshKey?:number;forecast:Forecast|null;onTrack?:(points:Point[]|null)=>void;routeEditor?:ReactNode;targetGoalId?:string;raceName?:string;raceDate?:string}){
+export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEditor,targetGoalId,raceName,raceDate,readOnly=false,editorOnly=false,onSaved}:{active:boolean;refreshKey?:number;forecast:Forecast|null;onTrack?:(points:Point[]|null)=>void;routeEditor?:ReactNode;targetGoalId?:string;raceName?:string;raceDate?:string;readOnly?:boolean;editorOnly?:boolean;onSaved?:()=>void}){
  const [loaded,setLoaded]=useState<Loaded|null>(null)
  const [draft,setDraft]=useState<Draft|null>(null)
  const [busy,setBusy]=useState(false)
@@ -42,7 +42,7 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
  },[active,refreshKey,targetGoalId,raceName,raceDate])
  useEffect(()=>{
   if(!loaded)return
-  onTrack?.(draft?.points||loaded.route?.coordinates||null)
+  onTrack?.(loaded.route?.coordinates||null)
  },[loaded?.route,draft])
  async function openFile(file:File|undefined){
   if(!file)return
@@ -54,15 +54,15 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
   }catch(e){setError(e instanceof Error?e.message:'Datei nicht lesbar')}
  }
  async function save(){
-  if(!loaded?.routeUrl||!loaded.raceDate||!draft||busy)return
+  if(!(loaded?.trackKey||loaded?.routeUrl)||!loaded?.raceDate||!draft||busy)return
   setBusy(true);setError('')
   try{
-   const response=await request({action:'save',confirm:true,routeUrl:loaded.routeUrl,
+   const response=await request({action:'save',confirm:true,routeUrl:loaded.trackKey||loaded.routeUrl,
     raceDate:loaded.raceDate,raceName,coordinates:draft.points},targetGoalId)
    if(!response.saved||!response.route)throw Error('GPX nicht bestätigt.')
    setLoaded(old=>({...old!,route:response.route,reusedFrom:null}))
    setDraft(null)
-   setNotice('Strecke für diese Austragung gespeichert. Ältere Ausgaben bleiben erhalten.')
+   setNotice('Strecke für diese Austragung gespeichert. Ältere Ausgaben bleiben erhalten.');onSaved?.()
   }catch(e){setError(e instanceof Error?e.message:'Speichern fehlgeschlagen')}
   finally{setBusy(false)}
  }
@@ -92,7 +92,7 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
    Originalkarte öffnen</a>}</div>
   {routeEditor}
   {!loaded&&!error&&<p className="rrv-info">Lade deine gespeicherte Wettkampfstrecke …</p>}
-  {komoot&&<div className="rrv-komoot">
+  {!editorOnly&&komoot&&<div className="rrv-komoot">
    <div className="rrv-komoot-top"><strong>Komoot · Interaktive Karte & Höhenprofil</strong>
     <span>Direkt aus der gespeicherten Event-Strecke</span></div>
    <iframe title={'Komoot-Karte und Höhenprofil der Tour '+komoot.id}
@@ -102,8 +102,8 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
     eingeschränkt sein. Über „Originalkarte öffnen“ gelangst du immer direkt zur Quelle.</p>
   </div>}
   {loaded?.reason==='no_saved_route_link'&&
-   <p className="rrv-info">Noch keine Strecke verknüpft. Ergänze die Challenge-Strecke hier oder nutze den Event Scout unter Goals.</p>}
-  {loaded?.routeUrl&&<details className="rrv-gpx-advanced"><summary>Optionale GPX-Analyse für Gegenwindabschnitte</summary><div className="rrv-tools">
+   <p className="rrv-info">Noch keine Strecke verknüpft. Speichere zuerst die Streckendaten unter Goals.</p>}
+  {!readOnly&&(loaded?.trackKey||loaded?.routeUrl)&&<details className="rrv-gpx-advanced" open={editorOnly?true:undefined}><summary>Optionale GPX-Analyse für Gegenwindabschnitte</summary><div className="rrv-tools">
    <label className="rrv-file">GPX-Strecke auswählen
     <input type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml"
      onChange={e=>{void openFile(e.target.files?.[0]);e.target.value=''}}/></label>
@@ -116,7 +116,7 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
    </details>}
   {loaded?.routeUrl&&!model&&!komoot&&<p className="rrv-info">Dieser Link kann nicht direkt
    als Komoot-Tour eingebettet werden. Nutze die Originalkarte oder lade optional eine GPX-Datei für eigene Streckenanalysen.</p>}
-  {model&&<details className="rrv-own-analysis"><summary>Eigene GPX-Streckenanalyse & Gegenwind anzeigen</summary><div className="rrv-canvas">
+  {model&&<details className="rrv-own-analysis" open={readOnly||editorOnly?true:undefined}><summary>Eigene GPX-Streckenanalyse & Gegenwind anzeigen</summary><div className="rrv-canvas">
    <div className="rrv-map">
     <svg viewBox="0 0 640 300" role="img" aria-label="Geometrischer Streckenverlauf mit ausgewähltem Punkt">
      <defs><linearGradient id="rrv-line" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#80a6ff"/><stop offset="1" stopColor="#9ae6cb"/></linearGradient></defs>
