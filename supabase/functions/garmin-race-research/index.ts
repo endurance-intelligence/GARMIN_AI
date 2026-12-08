@@ -178,7 +178,7 @@ Deno.serve(async req=>{
     .eq('user_id',user.id).order('updated_at',{ascending:false}).limit(30)
    if(archiveError)return reply(503,{error:'Wettkampfarchiv nicht verfügbar'},h)
    return reply(200,{goal:{raceName:goal.race_name,raceDate:goal.race_date,raceLocation:goal.race_location,raceStartTime:goal.race_start_time},
-    saved:portfolio?data||[]:researchForGoal(data||[],goal,targets.filter(x=>x.race_date===goal.race_date).length>1||!!targetGoalId&&targetGoalId!=='primary').slice(0,5),archive:archive||[],...(portfolio?{targets:targets.map(x=>({id:x.id,raceName:x.race_name,raceDate:x.race_date,raceLocation:x.race_location}))}:{}),autoSaved:false},h)
+    saved:portfolio?data||[]:researchForGoal(data||[],goal,targets.filter(x=>x.race_date===goal.race_date).length>1||!!targetGoalId).slice(0,5),archive:archive||[],...(portfolio?{targets:targets.map(x=>({id:x.id,raceName:x.race_name,raceDate:x.race_date,raceLocation:x.race_location}))}:{}),autoSaved:false},h)
   }
   const raw=await req.text()
   if(raw.length>22000)return reply(413,{error:'Anfrage zu groß'},h)

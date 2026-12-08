@@ -138,7 +138,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section}:
     .eq('race_name',nextGoal.race_name).maybeSingle()
    if(dbError)throw Error('Rennstrategie derzeit nicht verfügbar: '+dbError.message)
    if(!live)return
-   const suggested=recommendRacePlan(nextGoal)
+   const suggested=selectedGoal?null:recommendRacePlan(nextGoal)
    const resolved=data?asDraft(data as Record<string,unknown>):suggested??blank
    setDraft(resolved)
    setSaved(Boolean(data));setOfflineMode(false)
@@ -263,7 +263,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section}:
     <span>{goal?goal.race_name+' · '+goal.race_date.split('-').reverse().join('.'):
      'Bitte zuerst dein Hauptziel unter Goals festlegen.'}</span>
    </span>
-   <span className="rsp-state">{isPastRace?'Rennen beendet':saved?'Gespeichert':loading?'Lädt …':goal&&recommendRacePlan(goal)?'Auto-Plan':'Entwurf'}</span>
+   <span className="rsp-state">{isPastRace?'Rennen beendet':saved?'Gespeichert':loading?'Lädt …':goal&&!selectedGoal&&recommendRacePlan(goal)?'Auto-Plan':'Entwurf'}</span>
    <Icon name="chevron-down"/>
   </summary>
   <div className="rsp-body">

@@ -23,7 +23,7 @@ export function normalizeRacePortfolio(portfolio){
 export function upcomingRaceGoals(goals,today){return goals.filter(g=>g.race_date>=today)}
 export function chooseRaceGoal(goals,today,selectedId){
  const upcoming=upcomingRaceGoals(goals,today)
- return upcoming.find(g=>g.id===selectedId)||upcoming[0]||null
+ return goals.find(g=>g.id===selectedId)||upcoming[0]||null
 }
 export function calendarRaceGoals(goals,date){return goals.filter(g=>g.race_date===date)}
 export function racePreparationLabel(goal){

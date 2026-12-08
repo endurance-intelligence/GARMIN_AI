@@ -16,7 +16,7 @@ export function GoalTimeline({active,onOpen,onManage}:{active:boolean;onOpen:()=
     <span className="goal-date"><b>{goal.race_date.slice(8)}</b><small>{new Date(goal.race_date+'T12:00:00Z').toLocaleDateString('de-DE',{month:'short',timeZone:'UTC'})}</small></span>
     <span className="goal-timeline-copy"><strong>{goal.race_name}</strong><span>{raceGoalMeta(goal)}</span><small>{i===0?'Nächstes Event · ':''}{goal.primary?'Hauptziel':'Weiteres Ziel'}{goal.race_location?' · '+goal.race_location:''}</small></span><Icon name="arrow-up-right"/>
    </button>)}
-   {past.length>0&&<details><summary>Vergangene Ziele ({past.length})</summary>{[...past].reverse().map(goal=><div className="goal-timeline-row past" key={goal.id}><span className="goal-timeline-copy"><strong>{goal.race_name}</strong><small>{goal.race_date.split('-').reverse().join('.')} · {raceGoalMeta(goal)}</small></span></div>)}</details>}
+   {past.length>0&&<details><summary>Vergangene Ziele ({past.length})</summary>{[...past].reverse().map(goal=><button type="button" className="goal-timeline-row past" key={goal.id} onClick={()=>{openRaceGoal(goal.id);onOpen()}}><span className="goal-timeline-copy"><strong>{goal.race_name}</strong><small>{goal.race_date.split('-').reverse().join('.')} · {raceGoalMeta(goal)}</small></span><Icon name="arrow-up-right"/></button>)}</details>}
   </>}
  </section>
 }

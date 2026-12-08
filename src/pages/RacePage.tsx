@@ -45,13 +45,14 @@ export function RacePage({active,onGo,focusWeatherToken=0}:{active:boolean;onGo:
  },[active,focusWeatherToken])
  const today=berlinDateToday(),upcoming=upcomingRaceGoals(goals,today)
  const selected=chooseRaceGoal(goals,today,selectedId)
+ const past=goals.filter(g=>g.race_date<today).reverse()
  return <section className={active?'page active race-prep-page':'page race-prep-page'} aria-label="Vorbereitung auf das kommende Event">
   <header className="page-intro race-prep-intro">
    <div><div className="eyebrow">GARMIN_AI / RACE PREP</div><h1>Bereit für den Start.</h1><p>Deine Veranstaltung. Dein Plan.</p></div>
    <button type="button" className="race-prep-goals-link" onClick={()=>onGo('goals')}><Icon name="target"/> Ziele verwalten <Icon name="arrow-up-right"/></button>
   </header>
-  {active&&(loading?<p role="status">Veranstaltungen werden geladen …</p>:error?<div role="alert" className="race-prep-empty"><p>{error}</p><button type="button" onClick={retry}>Erneut laden</button></div>:!selected?<div className="race-prep-empty"><strong>Kein kommendes Event gespeichert.</strong><p>Lege unter Goals eine Veranstaltung an.</p></div>:
-   <RaceWorkspace key={selected.id+goalIdentity(selected)} goal={selected} upcoming={upcoming} revision={revision}
+  {active&&(loading?<p role="status">Veranstaltungen werden geladen …</p>:error?<div role="alert" className="race-prep-empty"><p>{error}</p><button type="button" onClick={retry}>Erneut laden</button></div>:!selected?<div className="race-prep-empty"><strong>Kein kommendes Event gespeichert.</strong><p>Lege unter Goals eine Veranstaltung an.</p>{past.length>0&&<button type="button" onClick={()=>setSelectedId(past[0].id)}>Letztes Event ansehen</button>}</div>:
+   <RaceWorkspace key={selected.id+goalIdentity(selected)} goal={selected} upcoming={upcoming} past={past} revision={revision}
     initialModal={initialModal} onInitialHandled={()=>setInitialModal(null)}
     onSelect={id=>{setSelectedId(id);setInitialModal(null)}} onGo={onGo}/>)}
  </section>
@@ -59,7 +60,7 @@ export function RacePage({active,onGo,focusWeatherToken=0}:{active:boolean;onGo:
 
 type Course={courseType:string|null;finishCity:string|null;startLatitude?:number|null;startLongitude?:number|null;startName?:string|null}
 type EventDetails={city?:string|null;courseType?:string|null;officialLoopKm?:number|null;startTime?:string|null;endTime?:string|null;routeNotes?:string|null}
-function RaceWorkspace({goal,upcoming,revision,initialModal,onInitialHandled,onSelect,onGo}:{goal:PortfolioGoal;upcoming:PortfolioGoal[];revision:number;initialModal:Modal|null;onInitialHandled:()=>void;onSelect:(id:string)=>void;onGo:(page:Page)=>void}){
+function RaceWorkspace({goal,upcoming,past,revision,initialModal,onInitialHandled,onSelect,onGo}:{goal:PortfolioGoal;upcoming:PortfolioGoal[];past:PortfolioGoal[];revision:number;initialModal:Modal|null;onInitialHandled:()=>void;onSelect:(id:string)=>void;onGo:(page:Page)=>void}){
  const [modal,setModal]=useState<Modal|null>(null)
  const dialog=useRef<HTMLDialogElement>(null)
  const opener=useRef<HTMLButtonElement|null>(null)
@@ -89,10 +90,10 @@ function RaceWorkspace({goal,upcoming,revision,initialModal,onInitialHandled,onS
   onEventCityChange={setEventCity} onCourseChange={setCourse} onDetails={setDetails}>
   <div className="race-b1">
    <label className="race-b1-select">Veranstaltung auswählen
-    <select value={goal.id} onChange={e=>onSelect(e.target.value)}>{upcoming.map(event=><option key={event.id} value={event.id}>{event.race_date.split('-').reverse().join('.')} – {event.race_name}</option>)}</select>
+    <select value={goal.id} onChange={e=>onSelect(e.target.value)}>{upcoming.length>0&&<optgroup label="Kommende Events">{upcoming.map(event=><option key={event.id} value={event.id}>{event.race_date.split('-').reverse().join('.')} – {event.race_name}</option>)}</optgroup>}{past.length>0&&<optgroup label="Vergangene Events">{past.map(event=><option key={event.id} value={event.id}>{event.race_date.split('-').reverse().join('.')} – {event.race_name}</option>)}</optgroup>}</select>
    </label>
    <div className="red-header race-b1-title">
-    <small>{goal.id===upcoming[0]?.id?'NÄCHSTES EVENT':goal.primary?'HAUPTZIEL':'WEITERES ZIEL'}{goal.primary&&goal.id===upcoming[0]?.id?' · HAUPTZIEL':''}</small>
+    <small>{past.some(x=>x.id===goal.id)?'VERGANGENES EVENT':goal.id===upcoming[0]?.id?'NÄCHSTES EVENT':goal.primary?'HAUPTZIEL':'WEITERES ZIEL'}{goal.primary&&goal.id===upcoming[0]?.id?' · HAUPTZIEL':''}</small>
     <h2>{goal.race_name}</h2><p>{raceGoalMeta(goal)}{goal.race_location?' · '+goal.race_location:''}</p>
    </div>
    <div className="race-b1-actions">{actions.map(a=><button type="button" key={a.id} onClick={e=>{opener.current=e.currentTarget;open(a.id)}}><Icon name={a.icon}/><span>{a.label}</span><Icon name="arrow-up-right"/></button>)}</div>

@@ -15,12 +15,19 @@
 | --- | --- | --- |
 | Trainingsaktivitäten, Erholung, RPE | Garmin-Import bzw. persistierte Garmin-Daten | Coach, Analyse, Kalender |
 | Trainingsplanung/Übertragung | GARMIN_AI Coach, explizite Freigabe vor Änderungen | Garmin bzw. Intervals.icu je Integration |
-| Hauptziel/Wettkampf | `garmin-coach-goal` Funktion und Ziel-Datenbank | Goals; Race Prep liest das aktive Ziel |
+| Haupt-/Zwischenziele | `garmin-race-goals` owner-API, bestehende Ziel-Datenbank | Goals, Race Prep, Kalender; Hauptziel bleibt Coach-Fokus |
 | Rennablauf/KH/Stundenwerte | `public.garmin_race_strategy` | Race Prep, Runden- und Energiekalkulation |
 | Gel-Produkte | `public.garmin_gel_catalog` (nur Lesen per Client) | Marken, Varianten, Hersteller-Nährwerte |
 | Persönlicher Gel-Vorrat und Geschmack | `public.garmin_gel_inventory` (RLS pro User) | Verteilung nach Stückzahl/Prio; keine automatische Abbuchung |
 | Gel-Getränke-KH und Koffein-Freigabe | `public.garmin_gel_plan_settings` pro Ziel | Gel-Plan für den aktuellen Wettkampf |
 | Wetterdaten und gefühlte Temperatur | Wetter-Client/Forecast im `RacePage` | Race Prep Wetter/Wetterverlauf, keine erfundenen Werte |
+
+## B1 · Goals und Race Prep (#325)
+
+- Race Prep öffnet chronologisch das nächste Event; frühere Events nur explizit auswählen. Keine Änderung des Hauptziels durch die Auswahl. Alle vier Detailmodals verwenden die gewählte Zielidentität. Rennwetter ohne Zielzeit nutzt nur das belegte Event-Zeitfenster oder die Startstunde.
+- Week-/Month-/Tagesansicht lesen Ziele unabhängig von Coach und Trainingshistorie; keine künstlichen Aktivitäten oder externen Workout-Schreibvorgänge. Bestätigte Trainings bleiben sichtbar, Konflikte werden markiert.
+- Wettkampfdaten, Strategie und Gel-Einstellungen nach Datum/Name zugeordnet. Bei Namens- oder Terminwechsel bleiben frühere Austragungen erhalten; keine automatische Übernahme einer möglicherweise falschen Strecke. Angaben der neuen Austragung erneut prüfen.
+- Vor Freigabe: beide Builds, sämtliche Tests, echter Browser-Flow mit synthetischem Save/Readback, Auswahl und vier Dialogen, beide Kalenderansichten, Screenshots bei 320/390/820/1440 px, Live-Readback und beide Edge-Deployments. Siehe `PRODUCT_RULES.md`.
 
 ## Health-Datenversorgung · #316
 
