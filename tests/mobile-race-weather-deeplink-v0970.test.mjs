@@ -28,7 +28,7 @@ test('one tap switches Race Prep and focuses the detailed weather section',()=>{
  assert.match(app,/onOpenRaceWeather=\{openRaceWeather\}/)
  assert.match(app,/focusWeatherToken=\{raceWeatherFocus\}/)
  assert.match(race,/getElementById\('race-detailed-forecast'\)/)
- assert.match(race,/setInitialModal\('weather'\)/)
+ assert.match(race,/setFocusWeather\(true\)/)
  assert.match(race,/el\.showModal\(\)/)
  assert.match(race,/target\?\.focus\(\{preventScroll:true\}\)/)
  assert.match(race,/lastWeatherFocus\.current=focusWeatherToken/)

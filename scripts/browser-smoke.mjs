@@ -153,6 +153,12 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
      assert.equal(body.query,'Fixture street')
      return send(200,{suggestions:[{name:'Fixture street',city:'Fixture City',address:'Fixture street 1, Fixture City',subtitle:'Fixture City',source:'https://www.openstreetmap.org/way/1',hasFullAddress:true}]})
     }
+    if(body.action==='save_course'){
+     assert.equal(body.confirm,true);assert.equal(body.targetGoalId,flow.sideGoal.id);assert.equal(body.recordId,flow.sideRecord.id);assert.equal(body.reviewedAt,flow.sideRecord.reviewed_at)
+     assert.equal(body.details.officialLoopKm,2.5)
+     flow.sideRecord={...flow.sideRecord,details:{...flow.sideRecord.details,officialLoopKm:body.details.officialLoopKm,routeUrl:body.details.routeUrl,ascentM:body.details.ascentM},reviewed_at:flow.snapshot.today+'T12:00:00Z'}
+     return send(200,{saved:true,record:flow.sideRecord})
+    }
     if(body.action==='save_new_goal'){
      assert.equal(body.confirm,true);assert.equal(body.distanceKm,10);assert.equal(body.preparationMode,'participation')
      assert.equal(body.raceDate,'');assert.equal(body.details.eventDate,coachAddDays(flow.snapshot.today,2))
@@ -162,6 +168,12 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
      flow.sideRecord={id:'synthetic-event',race_date:body.details.eventDate,event_url:body.sourceUrl,event_title:body.details.eventName,details:{...body.details,goalName:body.details.eventName},evidence:body.sources,reviewed_at:flow.snapshot.today+'T11:00:00Z'}
      return send(200,{saved:true,goalCreated:true,archiveSaved:true,record:flow.sideRecord})
     }
+   }
+   if(flow.designFixture&&name==='garmin-race-route'&&req.method()==='POST'){
+    assert.equal(body.action,'save');assert.equal(body.confirm,true);assert.equal(u.searchParams.get('targetGoalId'),flow.sideGoal.id);assert.equal(body.raceName,flow.sideGoal.race_name);assert.equal(body.raceDate,flow.sideGoal.race_date);assert.equal(body.routeUrl,'https://endurance-intelligence.github.io/GARMIN_AI/track/synthetic-event')
+    assert.ok(body.coordinates.length>=3)
+    flow.sideTrack={race_date:body.raceDate,route_url:body.routeUrl,coordinates:body.coordinates,distance_m:2500,ascent_m:50,descent_m:50,saved_at:flow.snapshot.today+'T12:05:00Z'}
+    return send(200,{saved:true,route:flow.sideTrack})
    }
    if(flow.designFixture&&req.method()==='GET'){
     const goal={...flow.snapshot.goal.goal,target_hours:8,race_location:'Fixture City',race_start_time:'09:00',coach_note:'Synthetische Designprüfung',updated_at:flow.snapshot.today+'T10:00:00Z'}
@@ -176,7 +188,8 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     if(name==='garmin-race-route'){
      const id=u.searchParams.get('targetGoalId'),selected=id&&id!=='primary'?flow.sideGoal:goal
      if(!selected||id&&id!=='primary'&&selected.id!==id)return send(409,{error:'Goal missing'})
-     return send(200,{raceName:selected.race_name,raceDate:selected.race_date,raceStartTime:selected.race_start_time,route:null,reason:'no_saved_route_link',reusedFrom:null})
+     const hasRecord=id&&id!=='primary'&&flow.sideRecord?.race_date===selected.race_date
+     return send(200,{raceName:selected.race_name,raceDate:selected.race_date,raceStartTime:selected.race_start_time,route:hasRecord?flow.sideTrack??null:null,...(hasRecord?{trackKey:'https://endurance-intelligence.github.io/GARMIN_AI/track/synthetic-event'}:{reason:'no_saved_route_link'}),reusedFrom:null})
     }
     if(name==='garmin_race_strategy'||name==='garmin_gel_plan_settings'){assert.ok(u.searchParams.get('race_name')?.startsWith('eq.Synthetic '));return send(200,[])}
     if(['garmin_weight_outbox','garmin_gel_catalog','garmin_gel_inventory'].includes(name))return send(200,[])
@@ -1109,18 +1122,45 @@ try{
   await timeline.getByRole('button',{name:/Synthetic side event/}).waitFor()
   assert.match(await timeline.locator('.goal-timeline-row').first().innerText(),/Synthetic side event/)
   await goalVisual(timeline,'b1-goal-timeline')
+  await design.page.getByRole('button',{name:'Weitere Ziele',exact:true}).click()
+  const courseItem=portfolio.locator('.rgp-item').filter({hasText:'Synthetic side event'})
+  await courseItem.getByRole('button',{name:'Bearbeiten'}).click()
+  const courseEditor=portfolio.getByLabel('Strecke des ausgewählten Ziels bearbeiten')
+  const loopInput=courseEditor.getByLabel('Offizielle Rundenlänge (km, optional)')
+  await loopInput.fill('2.5')
+  await courseEditor.getByRole('button',{name:'Streckendaten speichern'}).click()
+  await courseEditor.getByText('Streckendaten gespeichert. Race Prep übernimmt deine Streckendaten.').waitFor()
+  await goalVisual(loopInput,'b1-course-edit')
+  const gpx=Buffer.from('<gpx><trk><trkseg><trkpt lat="51" lon="8"><ele>100</ele></trkpt><trkpt lat="51.01" lon="8"><ele>150</ele></trkpt><trkpt lat="51" lon="8"><ele>100</ele></trkpt></trkseg></trk></gpx>')
+  await courseEditor.locator('.rrv-file input').setInputFiles({name:'synthetic.gpx',mimeType:'application/gpx+xml',buffer:gpx})
+  await courseEditor.getByRole('button',{name:'Diese Strecke speichern'}).click()
+  await courseEditor.getByText('Strecke für diese Austragung gespeichert. Ältere Ausgaben bleiben erhalten.').waitFor()
+  await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
   await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
   const workspace=design.page.locator('.race-b1')
   await workspace.getByRole('heading',{name:'Synthetic side event'}).waitFor()
   const selector=workspace.getByLabel('Veranstaltung auswählen')
   assert.equal(await selector.inputValue(),designFlow.sideGoal.id)
   await goalVisual(workspace,'b1-race-prep')
-  for(const [label,slug] of [['Rennwetter','weather'],['Strecke & Höhenprofil','route'],['Verpflegung','fuel'],['Wettkampfstrategie','strategy']]){
+  const inlineWeather=workspace.locator('.rfc-root')
+  const inlineRoute=workspace.locator('.rrv-root')
+  await inlineWeather.waitFor();await inlineRoute.getByRole('img',{name:'Geometrischer Streckenverlauf mit ausgewähltem Punkt'}).waitFor()
+  assert.equal(await workspace.getByRole('button',{name:'Rennwetter',exact:true}).count(),0)
+  assert.equal(await workspace.getByRole('button',{name:'Strecke & Höhenprofil',exact:true}).count(),0)
+  const trackLine=inlineRoute.locator('.rrv-map polyline')
+  // A true north-south GPX polyline has zero geometric width; the SVG stroke still paints it.
+  assert.ok(await inlineRoute.locator('.rrv-map svg').isVisible(),'GPX map is directly visible')
+  const trackPaint=await trackLine.evaluate(el=>({stroke:getComputedStyle(el).stroke,length:el.getTotalLength(),width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height}))
+  assert.equal(trackPaint.stroke,'rgb(154, 230, 203)','standalone stroke also works with a hidden Goals route editor')
+  assert.ok(trackPaint.length>100&&Math.max(trackPaint.width,trackPaint.height)>30,'GPX geometry spans visible map')
+  await goalVisual(inlineWeather,'b1-inline-weather');await goalVisual(inlineRoute,'b1-inline-route')
+  for(const [label,slug] of [['Verpflegung','fuel'],['Wettkampfstrategie','strategy']]){
    const button=workspace.getByRole('button',{name:label,exact:true})
    await button.click()
    const modal=design.page.getByRole('dialog',{name:label,exact:true})
    await modal.waitFor()
    assert.match(await modal.locator('header').first().innerText(),/Synthetic side event/)
+   await modal.getByLabel('Automatische Empfehlung aus deinen Zieldaten').getByText(/4 × 2,5 km/).waitFor()
    await goalVisual(modal,'b1-modal-'+slug)
    await modal.getByRole('button',{name:'Detailansicht schließen'}).click()
    await modal.waitFor({state:'hidden'})
