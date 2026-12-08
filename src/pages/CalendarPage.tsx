@@ -16,6 +16,8 @@ import {quickCoachAction,quickDecisionAvailable} from '../lib/calendarQuickAccep
 import type {QuickDecisionChoice} from '../lib/calendarQuickAccept.mjs'
 import type {CoachContextPayload} from '../components/CoachLifeContext'
 import {CalendarMonthBoard} from '../components/CalendarMonthBoard'
+import {useRacePortfolio,openRaceGoal} from '../lib/useRacePortfolio'
+import {calendarRaceGoals,raceGoalMeta} from '../lib/goalPortfolio.mjs'
 import {calendarWeekOffset,isRecordedRestDay} from '../lib/calendarMonth.mjs'
 import {saveTrainingWeek} from '../lib/trainingHistoryApi'
 import {CalendarWeekBoard} from '../components/CalendarWeekBoard'
@@ -140,6 +142,10 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const quickLock=useRef(false)
  const lastFocusToken=useRef<number|null>(null)
  const [refresh,setRefresh]=useState(0)
+ const racePortfolio=useRacePortfolio(active,refresh)
+ const raceGoals=racePortfolio.goals
+ const selectedRaces=calendarRaceGoals(raceGoals,selected)
+ const maxWeek=Math.max(6,week,...raceGoals.map(g=>calendarWeekOffset(g.race_date,today)??0))
  const start=moveDay(monday(today),week*7)
  // Current week: forward-looking seven days. Following week: the full
  // visible Monday-Sunday, so Saturday race day cannot fall off the edge.
@@ -156,7 +162,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const archiveSnapshot=currentBudget&&coachPlan&&coachSnapshot?makePlanSnapshot({budget:currentBudget,days:coachPlan.days,plans:coachSnapshot.plans.entries,options:coachSnapshot.options.options,choices:coachSnapshot.options.choices,today,goalName:coachPlan.goalProfile?.name??null}):null
  const canReviewSelected=selected>=today&&selected<=moveDay(today,13)
  const decisionReady=!!coachSnapshot&&!coachLoading&&!coachError&&snapshotStart===start&&!!coachPlan?.days.some(d=>d.date===decisionFocus?.date)
- const coachPreview=coachDay&&(coachDay.selectedGroup||(!['existing','completed','chosen','option'].includes(coachDay.kind)&&
+ const coachPreview=coachDay&&!(coachDay.kind==='race'&&selectedRaces.length>0)&&(coachDay.selectedGroup||(!['existing','completed','chosen','option'].includes(coachDay.kind)&&
   !plans.some(p=>p.training_date===selected&&p.state!=='cancelled')))?coachDay:null
  const days=Array.from({length:7},(_,i)=>moveDay(start,i))
  const entries=useMemo<CalendarEntry[]>(()=>plans.filter(p=>p.state!=='cancelled').map(p=>({
@@ -177,7 +183,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const unmatchedActivities=completedActivities.filter(a=>!dayCompletion.byActivity.has(String(a.activity_id)))
  const openPlanCount=matching.filter(e=>!dayCompletion.byPlan.has(e.key.slice(2))).length
  const manualOnSelected=weekActivities?.start===start&&weekActivities.manualDates.includes(selected)
- const restDay=isRecordedRestDay(selected,today,weekActivities?.start===start,planHistoryFrom,completedActivities.length+(manualOnSelected?1:0),matching.length)
+ const restDay=!selectedRaces.length&&isRecordedRestDay(selected,today,weekActivities?.start===start,planHistoryFrom,completedActivities.length+(manualOnSelected?1:0),matching.length)
  const cleanupPending=plans.filter(p=>p.state==='cancelled'&&p.intervals_event_id&&p.intervals_sync_status==='needs_review')
  const countInWeek=entries.filter(e=>e.date>=start&&e.date<=days[6]).length
  const suggestionsInWeek=coachPlan?.days.filter(d=>d.date>=start&&d.date<=days[6]&&
@@ -195,13 +201,14 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   if(!/^\d{4}-\d{2}-\d{2}$/.test(focus.date))return
   const targetWeek=Math.round((Date.parse(monday(focus.date)+'T12:00:00Z')-
    Date.parse(monday(today)+'T12:00:00Z'))/(7*86400000))
-  if(!Number.isFinite(targetWeek)||targetWeek< -25||targetWeek>6)return
+  if(!Number.isFinite(targetWeek)||targetWeek< -25||targetWeek>maxWeek)return
   lastFocusToken.current=focus.token
   setWeek(targetWeek);setSelected(focus.date);setVisibleMonth(focus.date.slice(0,7));setCoachReview(null)
- },[active,focus,today])
+ },[active,focus,today,maxWeek])
  useEffect(()=>{
   if(!active||!garminSupabase)return
   let mounted=true
+  if(start>moveDay(today,180)){setCoachSnapshot(null);setCoachLoading(false);setCoachError('Wettkampf außerhalb des aktuellen Trainingsplanungshorizonts.');return}
   const controller=new AbortController()
   setCoachLoading(true);setCoachError('');setCoachSnapshot(null)
   void (async()=>{
@@ -533,11 +540,11 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  }
  function selectMonthDay(day:string){
   const offset=calendarWeekOffset(day,today)
-  if(offset===null||offset< -25||offset>6)return
+  if(offset===null||offset< -25||offset>maxWeek)return
   setWeek(offset);setVisibleMonth(day.slice(0,7));selectCalendarDay(day)
  }
  function changeWeek(delta:number){
-  const next=Math.max(-25,Math.min(6,week+delta))
+  const next=Math.max(-25,Math.min(maxWeek,week+delta))
   setWeek(next)
   setSelected(next===0?today:moveDay(monday(today),next*7));setCoachReview(null)
   setNotice('')
@@ -573,8 +580,9 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   </div>}
   {error&&<p className="hc-error" role="alert">{error}</p>}
   {notice&&<p className="hc-notice" role="status">{notice}</p>}
-   {raceInWeek&&<div className="hc-race-priority" role="status">
-    <span className="hc-race-priority-label"><Icon name="flag-triangle-right"/> HAUPTZIEL / RENNTAG</span>
+   {racePortfolio.error&&<p className="hc-error" role="alert">Zielportfolio: {racePortfolio.error} <button type="button" className="hc-refresh" onClick={racePortfolio.retry}>Erneut laden</button></p>}
+   {raceInWeek&&!raceGoals.some(g=>g.race_date===raceInWeek.date)&&<div className="hc-race-priority" role="status">
+    <span className="hc-race-priority-label"><Icon name="flag-triangle-right"/> COACH / RENNTAG</span>
     <strong>{raceInWeek.title}</strong>
     <p>{longDate(raceInWeek.date)} · {raceInWeek.reason}</p>
     <small>Der Wettkampf ist bereits als Coach-Ziel hinterlegt. Keine zusätzliche Freigabe oder
@@ -587,7 +595,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     <div className="hc-weekactions" hidden={calendarView==='month'}>
      <button type="button" aria-label="Vorherige Woche" onClick={()=>changeWeek(-1)} disabled={week<=-25}>‹</button>
      <button type="button" aria-label="Zur aktuellen Woche" onClick={()=>{setWeek(0);setSelected(today);setCoachReview(null)}}>Heute</button>
-     <button type="button" aria-label="Nächste Woche" onClick={()=>changeWeek(1)} disabled={week>=6}>›</button>
+     <button type="button" aria-label="Nächste Woche" onClick={()=>changeWeek(1)} disabled={week>=maxWeek}>›</button>
     </div>
    </div>
    <div className="hc-coach-legend" aria-label="Kalenderstatus erklärt">
@@ -596,15 +604,19 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     <span><i className="hc-key-coach"/> Coach · Vorschlag</span>
     <span><i className="hc-key-option"/> ORC · optional</span>
    </div>
-   {calendarView==='month'&&<CalendarMonthBoard active={active} month={visibleMonth} selected={selected} today={today} plans={plans} planHistoryFrom={planHistoryFrom} trackLinks={trackLinks} completionSnapshot={completionSnapshot} coachDays={coachPlan?.days||[]} options={Array.isArray(coachSnapshot?.options.options)?coachSnapshot.options.options:[]} choices={Array.isArray(coachSnapshot?.options.choices)?coachSnapshot.options.choices:[]} refreshKey={refresh} onMonth={setVisibleMonth} onSelect={selectMonthDay}/>}
+   {calendarView==='month'&&<CalendarMonthBoard active={active} month={visibleMonth} selected={selected} today={today} plans={plans} planHistoryFrom={planHistoryFrom} trackLinks={trackLinks} completionSnapshot={completionSnapshot} coachDays={coachPlan?.days||[]} raceGoals={raceGoals} maxWeek={maxWeek} options={Array.isArray(coachSnapshot?.options.options)?coachSnapshot.options.options:[]} choices={Array.isArray(coachSnapshot?.options.choices)?coachSnapshot.options.choices:[]} refreshKey={refresh} onMonth={setVisibleMonth} onSelect={selectMonthDay}/>}
    <div hidden={calendarView==='month'}><CalendarWeekBoard active={active} start={start} selected={selected}
     today={today} onSelect={selectCalendarDay}
-    onActivities={setWeekActivities} plans={plans} planHistoryFrom={planHistoryFrom} trackLinks={trackLinks} completionSnapshot={completionSnapshot} coachDays={coachPlan?.days||[]} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/></div>
+    onActivities={setWeekActivities} plans={plans} planHistoryFrom={planHistoryFrom} trackLinks={trackLinks} completionSnapshot={completionSnapshot} coachDays={coachPlan?.days||[]} raceGoals={raceGoals} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/></div>
    <div className="hc-day-content" ref={dayDetail}>
     <div className="hc-day-heading">
      <div><span>AUSGEWÄHLTER TAG</span><h3>{longDate(selected)}</h3></div>
-     <span className="hc-day-count">{openPlanCount} {openPlanCount===1?'offener Termin':'offene Termine'}{completedActivities.length?' · '+completedActivities.length+' absolviert':''}{coachPreview?' · 1 Coach-Hinweis':''}</span>
+     <span className="hc-day-count">{selectedRaces.length>0?selectedRaces.length+' Event'+(selectedRaces.length===1?'':'s')+' · ':''}{openPlanCount} {openPlanCount===1?'offener Termin':'offene Termine'}{completedActivities.length?' · '+completedActivities.length+' absolviert':''}{coachPreview?' · 1 Coach-Hinweis':''}</span>
     </div>
+    {selectedRaces.length>0&&<div className="hc-entries" aria-label="Gespeicherte Wettkampfziele">{selectedRaces.map(goal=><article className="hc-entry hc-race-priority" key={goal.id}>
+     <div className="hc-entry-symbol"><Icon name="flag"/></div><div className="hc-entry-copy"><span className="hc-entry-state">{selected<today?'Vergangenes Ziel':goal.primary?'Hauptziel · Event':'Weiteres Ziel · Event'}</span><strong>{goal.race_name}</strong><small>{raceGoalMeta(goal)}{goal.race_location?' · '+goal.race_location:''}</small>
+      {selected>=today&&<button type="button" className="hc-coach-accept" onClick={()=>{openRaceGoal(goal.id);onGo('race')}}><Icon name="arrow-up-right"/> Race Prep öffnen</button>}
+     </div></article>)}{coachDay?.kind==='race'&&<small>{coachDay.reason}</small>}{matching.length>0&&selected>=today&&<p className="hc-coach-unavailable">Zusätzlich gespeichertes Training am Renntag. Belastung prüfen; bestehende Einheiten werden nicht automatisch gelöscht oder übertragen.</p>}</div>}
     {unmatchedActivities.length>0&&<div className="hc-entries" aria-label="Absolvierte Garmin-Aktivitäten">{unmatchedActivities.map(a=>{
      const isRun=/run|jog|trail|treadmill/i.test(a.sport_type)
      const rpe=normalizeGarminRpe(a.rpe_raw)
@@ -749,7 +761,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
        </article>
       })}
      </div>:
-     !coachPreview&&!coachLoading&&!completedActivities.length&&<div className="hc-empty">
+     !coachPreview&&!coachLoading&&!completedActivities.length&&!selectedRaces.length&&<div className="hc-empty">
       <div className="hc-empty-icon"><Icon name="calendar-days"/></div>
       <strong>{restDay?'Erholung / Regeneration':manualOnSelected?'Ergänzungstraining erfasst':selected<today?'Keine weiteren bestätigten Daten':'Noch kein eigener Trainingsplan.'}</strong>
       <span>{restDay?'Keine Aktivität oder Planung für diesen vergangenen Tag erfasst.':manualOnSelected?'Das absolvierte Ergänzungstraining steht in der Wochenübersicht.':selected<today?'Fehlende Daten werden nicht als Ruhetag gewertet.':'Freiwillige Gruppentermine findest du in der Wochenübersicht.'}</span>

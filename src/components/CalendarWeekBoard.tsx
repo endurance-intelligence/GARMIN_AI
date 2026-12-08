@@ -18,6 +18,8 @@ import {calendarPlanCompletion,completionLabel} from '../lib/calendarPlanComplet
 import {storedTrackAppointment} from '../lib/trackPlanLink.mjs'
 import type {TrackPlanLink} from '../lib/trackPlanLink.mjs'
 import {isRecordedRestDay} from '../lib/calendarMonth.mjs'
+import {calendarRaceGoals,raceGoalMeta} from '../lib/goalPortfolio.mjs'
+import type {PortfolioGoal} from '../lib/goalPortfolio.mjs'
 import {completionPerformanceSummary} from '../lib/movementCompletion.mjs'
 
 export type CalendarActivity={activity_id:string;activity_name:string|null;start_time_local:string;
@@ -31,7 +33,7 @@ type Opportunity={code:string;weekday:number;start_time:string;title:string;loca
 type Choice={option_code:string;training_date:string;choice:string}
 export type BoardPlan={id:string;training_date:string;title:string;state:string;session_type:string;archive_snapshot?:unknown}
 type Props={active:boolean;start:string;selected:string;today:string;
- onSelect:(day:string)=>void;plans:BoardPlan[];planHistoryFrom?:string|null;trackLinks?:TrackPlanLink[];completionSnapshot?:unknown;coachDays?:CoachDay[];refreshKey?:number;quickAction?:(date:string)=>QuickCoachAction;quickDecision?:(date:string)=>boolean;onQuickAccept?:(day:CoachDay,choice:QuickDecisionChoice)=>void;quickBusy?:boolean;onActivities?:(value:{start:string;activities:CalendarActivity[];manualDates:string[]}|null)=>void}
+ onSelect:(day:string)=>void;plans:BoardPlan[];planHistoryFrom?:string|null;trackLinks?:TrackPlanLink[];completionSnapshot?:unknown;coachDays?:CoachDay[];raceGoals?:PortfolioGoal[];refreshKey?:number;quickAction?:(date:string)=>QuickCoachAction;quickDecision?:(date:string)=>boolean;onQuickAccept?:(day:CoachDay,choice:QuickDecisionChoice)=>void;quickBusy?:boolean;onActivities?:(value:{start:string;activities:CalendarActivity[];manualDates:string[]}|null)=>void}
 const plusDay=(date:string,n:number)=>
  new Date(Date.parse(date+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
 function weekNumber(date:string){
@@ -57,7 +59,7 @@ async function read(endpoint:string){
  if(!response.ok)throw Error('Kalenderdaten derzeit nicht erreichbar ('+response.status+')')
  return await response.json() as Record<string,unknown>
 }
-export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,planHistoryFrom=null,trackLinks=[],completionSnapshot,coachDays=[],refreshKey=0,quickAction,quickDecision,onQuickAccept,quickBusy=false,onActivities}:Props){
+export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,planHistoryFrom=null,trackLinks=[],completionSnapshot,coachDays=[],raceGoals=[],refreshKey=0,quickAction,quickDecision,onQuickAccept,quickBusy=false,onActivities}:Props){
  const [data,setData]=useState<WeekResponse|null>(null)
  const [options,setOptions]=useState<Opportunity[]>([])
  const [choices,setChoices]=useState<Choice[]>([])
@@ -67,6 +69,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
   if(!active)return
   let mounted=true
   setLoading(true);setError('');setData(null);setOptions([]);setChoices([])
+  if(start>plusDay(today,180)){setLoading(false);setError('Außerhalb des aktuellen Trainingsdatenhorizonts. Gespeicherte Ziele bleiben sichtbar.');return}
   void Promise.allSettled([
    read('garmin-week-board?start='+encodeURIComponent(start)),
    read('garmin-weekly-options')
@@ -81,7 +84,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
    }
   }).finally(()=>{if(mounted)setLoading(false)})
   return ()=>{mounted=false}
- },[active,start,refreshKey])
+ },[active,start,refreshKey,today])
  // Never show another week's activity totals during loading.
  const visibleData=data?.start===start?data:null
  useEffect(()=>{onActivities?.(visibleData?{start:visibleData.start,activities:visibleData.activities,manualDates:(visibleData.manual||[]).map(m=>m.session_date)}:null)},[visibleData,onActivities])
@@ -96,15 +99,17 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
   const completion=calendarPlanCompletion({date:day,today,plans,activities:visibleData?.activities,snapshot:completionSnapshot,trackLinks})
   const local=saved.filter(p=>!completion.byPlan.has(p.id))
   const candidate=coachDays.find(x=>x.date===day)
-  const linked=candidate?.kind==='race'?null:trackLinks.find(l=>l.date===day&&saved.some(p=>p.id===l.planId))
+  const races=calendarRaceGoals(raceGoals,day)
+  const raceDay=races.length>0||candidate?.kind==='race'
+  const linked=trackLinks.find(l=>l.date===day&&saved.some(p=>p.id===l.planId))
   // The recorded race takes precedence over the regular Saturday club slot.
   const slot=options.filter(x=>x.enabled!==false&&x.weekday===index+1&&day>=today&&
-    candidate?.kind!=='race'&&x.code!==linked?.code&&!completedWeeklyOption(x,day,acts,options))
+    (!raceDay||choices.some(c=>c.training_date===day&&c.option_code===x.code&&c.choice==='selected'))&&x.code!==linked?.code&&!completedWeeklyOption(x,day,acts,options))
   // Even a conflicting local plan must never hide the real race goal.
-  const coach=day>=today&&candidate&&
+  const coach=day>=today&&candidate&&!(races.length&&candidate.kind==='race')&&
    (candidate.kind==='race'||(!candidate.selectedGroup&&!local.length&&!acts.length&&!manual.length&&
     !['existing','completed','chosen','option'].includes(candidate.kind)))?candidate:null
-  return {day,index,acts,manual,local,slot,linked,completion,coach,groupAdvice:candidate?.selectedGroup,dayIntent:candidate,rhythm:candidate?.rhythm||[]}
+  return {day,index,acts,manual,local,slot,linked,completion,coach,races,raceDay,groupAdvice:candidate?.selectedGroup,dayIntent:candidate,rhythm:candidate?.rhythm||[]}
  })
  return <section className="hwb-root" aria-label="Wochenübersicht mit echten Garmin-Aktivitäten und Gesundheitsdaten">
   <div className="hwb-title">
@@ -115,7 +120,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
   <div className="hwb-layout">
    <div className="hwb-scroll" role="region" aria-label="Sieben Wochentage" tabIndex={0}>
     <div className="hwb-days">
-     {calendarDays.map(({day,acts,manual,local,slot,linked,completion,coach,groupAdvice,dayIntent,rhythm})=>
+     {calendarDays.map(({day,acts,manual,local,slot,linked,completion,coach,races,raceDay,groupAdvice,dayIntent,rhythm})=>
       <section key={day} className={'hwb-day'+(day===selected?' is-selected':'')+(day===today?' is-today':'')}
        aria-label={shortDay(day)+' '+dayLabel(day)}>
        <button type="button" className="hwb-day-header"
@@ -124,6 +129,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
         <span className="hwb-day-hint">{day===today?'Heute':day===selected?'Ausgewählt':''}</span>
        </button>
        <div className="hwb-day-cards">
+        {races.map(goal=><button type="button" className="hwb-card is-coach is-race" key={'event-'+goal.id} onClick={()=>onSelect(day)}><span className="hwb-card-label">🏁 {day<today?'VERGANGENES ZIEL':goal.primary?'EVENT / HAUPTZIEL':'EVENT / WEITERES ZIEL'}</span><strong>{goal.race_name}</strong><span>{raceGoalMeta(goal)}</span>{goal.race_location&&<small>{goal.race_location}</small>}</button>)}
         {acts.map(activity=>{
          const type=sportKind(activity.sport_type)
          const match=completion.byActivity.get(String(activity.activity_id))
@@ -162,7 +168,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
         {coach&&<div key={'coach-'+day} className="hwb-coach-stack"><button type="button" onClick={()=>onSelect(day)}
          className={'hwb-card is-coach'+(coach.kind==='race'?' is-race':coach.approvable?' is-coach-offer':' is-coach-info')+(coach.decision==='declined'?' is-rejected':'')}>
          <span className="hwb-card-label">{coach.kind==='race'?
-          '🏁 RENNTAG / HAUPTZIEL':coach.approvable?
+          '🏁 RENNTAG / COACH':coach.approvable?
           '✦ COACH / VORSCHLAG':coach.decision==='declined'?'✕ COACH / ABGELEHNT':'✦ COACH / ANSAGE'}</span>
          <strong>{coach.title}</strong>{coach.kind!=='option'&&<TrainingQualityMark compact intent={coach.qualityIntent} blocked={coach.qualityBlocked}/>}{coach.recoveryMobility&&<small>Optional: 5–10 Min. sanfte Mobility</small>}
          {coach.minutes!==null&&<span>{coach.minutes} Minuten{coach.decision?'':' · noch nicht eingetragen'}</span>}
@@ -175,13 +181,14 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
          const choice=groupAdvice?.code===option.code?'selected':choices.find(x=>x.training_date===day&&x.option_code===option.code)?.choice||'open'
          const selected=choice==='selected'
          const guidance=groupAdvice?.code===option.code?groupAdvice:null
-         const discouraged=guidance?.advice==='skip'||coach?.reason.startsWith('Coach-Entscheidung:')||false
+         const discouraged=raceDay||guidance?.advice==='skip'||coach?.reason.startsWith('Coach-Entscheidung:')||false
          return <button type="button" key={'o-'+option.code}
            onClick={()=>onSelect(day)} className={'hwb-card '+(selected?'is-confirmed-group':'is-option')+(choice==='skipped'?' is-muted':'')+
             (discouraged?' is-discouraged':'')}>
           <span className="hwb-card-label">{selected?'✓ TEILNAHME BESTÄTIGT':choice==='skipped'?'ABGESAGT / AUSGELASSEN':discouraged?'◇ OPTION / COACH RÄT AB':'◇ OPTION / OFFEN'}</span>
           <strong>{option.title}</strong>
           {choice!=='skipped'&&!discouraged&&(dayIntent?.selectedGroup?.code===option.code||!dayIntent?.selectedGroup&&(dayIntent?.title===option.title||dayIntent?.title===option.title+' (optional)'))&&<TrainingQualityMark compact intent={dayIntent?.qualityIntent} blocked={dayIntent?.qualityBlocked}/>}
+          {selected&&raceDay&&<small className="hwb-group-guidance">Zusätzliches Training am Eventtag · Belastung prüfen</small>}
           {selected&&guidance&&<small className="hwb-group-guidance">{guidance.advice==='skip'?'Coach rät ab · Hinweise ansehen':guidance.advice==='easy'?'Coach: verkürzt & sehr locker':'Coach-Hinweise ansehen'}</small>}
           {discouraged&&!selected&&choice!=='skipped'&&<small>Coach-Empfehlung oben hat Vorrang; keine automatische Trainingsfreigabe.</small>}
           <span>{option.start_time.slice(0,5)} Uhr · {option.location_label}</span>
@@ -189,7 +196,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
            location={option.location_label} latitude={option.location_lat} longitude={option.location_lon}/>}
          </button>
         })}
-        {!acts.length&&!manual.length&&!local.length&&!slot.length&&!coach&&!rhythm.length&&
+        {!acts.length&&!manual.length&&!local.length&&!slot.length&&!coach&&!rhythm.length&&!races.length&&
          <span className="hwb-empty">{loading?"Lade …":!visibleData?"Daten fehlen":isRecordedRestDay(day,today,true,planHistoryFrom,0,0)?"Erholung / Regeneration":day<today?"Planungsdaten nicht vollständig":"Noch nichts eingetragen"}</span>}
        </div>
       </section>
@@ -200,7 +207,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
   {error&&<p className="hwb-error" role="alert">{error}</p>}
   <p className="hwb-foot">Garmin = tatsächlich absolviert · GARMIN_AI = gespeicherter Plan ·
    Coach-Vorschlag = noch nicht übernommen · Option = freiwilliger Gruppentermin.
-   Coach-Hinweise sind keine Kalendereinträge. Über die Tagesdetails erreichst du den Coach.</p>
+   Gespeicherte Wettkampfziele sind eigenständige Termine. Coach-Hinweise sind keine Kalendereinträge. Über die Tagesdetails erreichst du den Coach.</p>
  </section>
 }
 
