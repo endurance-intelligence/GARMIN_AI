@@ -230,7 +230,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
    'Polarisiert: alle anderen Lauftage im Sprechtempo, maximal ein harter Intervalltag '+
    'nur bei guter Erholung und genügend lockeren Einheiten. Mittlere Intensität möglichst wenig.'):
    'Polarisiert: lockere Ausdauer und Erholung. Keine harte Einheit nur für eine 80/20-Quote.'
-  weeks.push({index:i+1,start,end,phase,phaseLabel:routineWeek&&phase==='base'?'Mitlaufen · normale Trainingswoche':phaseName[phase],deload,
+  weeks.push({index:i+1,start,end,phase,phaseLabel:routineWeek&&phase==='base'?'Mitlaufen · normale Trainingswoche':partialTaper&&['peak','base'].includes(phase)?'Übergang zum Tapering':phaseName[phase],deload,
    trainingMethod:'polarized',qualityOptions:controlledQuality?(athlete?1:Math.max(1,clubSlots)):0,polarization,
    focus,key,targetKm,longRunMinutes,kind,
    isCurrent:i===0,isRaceWeek:raceWeek,
