@@ -152,6 +152,10 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
   // Two protected recovery weeks after a near-term race. No invented next goal.
   if(fromRace>14||(prep.mode==='participation'&&prep.days===0&&fromRace>0))break
   let phase=raceWeek?'race':end<raceDate?(prep.mode==='classic'?phaseForDays(between(end,raceDate)):between(end,raceDate)<=prep.days?'taper':'base'):'recovery'
+  // Only a whole week inside the actual taper window is a taper week.
+  const taperStart=coachAddDays(raceDate,-prep.days)
+  const partialTaper=phase==='taper'&&start<taperStart&&end>=taperStart
+  if(partialTaper)phase=prep.mode==='classic'?'peak':'base'
   const routineWeek=raceWeek&&prep.mode==='participation'&&prep.days===0
   if(raceWeek)phase=routineWeek?'base':'race'
   const protectedRecovery=!!pendingRecentRecovery&&!raceWeek&&start<=pendingRecentRecovery.until&&end>=today
@@ -169,6 +173,10 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
   if(ultra&&phase==='specific')
    focus='Zeit auf den Beinen, Lauf-/Gehstrategie und Verpflegung kontrolliert testen.'
   if(ultra&&phase==='peak')focus='Keine neuen Extremumfänge. Bestehende lange Einheiten gut erholen.'
+  if(partialTaper&&!protectedRecovery&&!(currentProtection&&i===0)){
+   key='Letzte kontrollierte Reize · dann entlasten'
+   focus='Bis '+coachAddDays(taperStart,-1).slice(8)+'.'+coachAddDays(taperStart,-1).slice(5,7)+'. im verträglichen Rahmen vorbereiten; ab '+taperStart.slice(8)+'.'+taperStart.slice(5,7)+'. gezielt reduzieren. Keine versäumten Kilometer nachholen; aktuelle Tagesempfehlung hat Vorrang.'
+  }
   const unavailable=blocks.some(b=>validDate(b.start)&&validDate(b.end)&&b.start<=end&&b.end>=start)
   const hold=sick||unavailable||(returning&&i<2)||((feedback.kind==='reduce')&&i<2)
   const earlyDeload=adaptWeek(start,end)&&!hold&&!['race','recovery','taper','paused'].includes(phase)
@@ -180,7 +188,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
    const group=Math.floor(i/4),slot=i%4
    const multiplier=slot===3?(0.80+group*.04):
     Math.min(1.24,1+group*.055+slot*.035)
-   const phaseFactor=phase==='taper'?0.60:phase==='peak'?0.91:1
+   const phaseFactor=phase==='taper'?0.60:partialTaper?((7-(between(taperStart,end)+1))*(prep.mode==='classic'?.91:1)+(between(taperStart,end)+1)*.60)/7:phase==='peak'?0.91:1
    const base=boundedBase*(prep.mode==='classic'?multiplier:Math.min(1,multiplier))*phaseFactor
    targetKm={
     low:Math.max(0,Math.round(base*.87)),
@@ -192,6 +200,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
     longRunMinutes=round5(Math.min(110,longBase+Math.min(i,8)*4))
     if(slot===3)longRunMinutes=round5(longRunMinutes*.76)
     if(phase==='peak')longRunMinutes=Math.min(longRunMinutes,90)
+    if(partialTaper)longRunMinutes=null // no long-run prescription across the taper boundary
    }else longRunMinutes=30
    if(athlete){const high=Math.min(targetKm.high,capacityKm);targetKm={low:Math.min(targetKm.low,high),high};longRunMinutes=Math.min(longRunMinutes,capMinutes)}
   }
@@ -215,7 +224,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
   if(feedback.kind==='reduce'&&i<2&&!sick&&!unavailable&&!returning){
    phase='paused';focus='Mehrere belastende Einheiten gemeldet. Kein neuer Umfangsvorschlag.';key='Feedback zuerst prüfen'
   }
-  const controlledQuality=qualityAllowed&&boundedBase!==null&&!hold&&
+  const controlledQuality=qualityAllowed&&boundedBase!==null&&!hold&&!partialTaper&&
    !['taper','race','recovery','paused'].includes(phase)&&!deload
   const polarization=controlledQuality?(clubSlots===2?'Polarisiert: bis zu zwei reguläre ORC-Qualitätstermine, übrige Läufe locker; Fußball und Erholung mit einbeziehen. Keine Ersatzpflicht.':
    'Polarisiert: alle anderen Lauftage im Sprechtempo, maximal ein harter Intervalltag '+

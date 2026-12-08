@@ -218,3 +218,34 @@ test('12.6: proven routine clears stale portfolio recovery text and group-only r
  assert.equal(taperPlan.raceReturn.status,'routine')
  assert.notEqual(taperPlan.days[0].selectedGroup.advice,'review')
 })
+
+test('FW2: missed morning observations do not reopen proven late race return; current risk remains independent',()=>{
+ const x=raceCase('2026-10-27')
+ for(const [d,id] of [['2026-10-21','late-a'],['2026-10-23','late-b'],['2026-10-25','late-c']])addRun(x,d,id,{duration_s:2700})
+ x.life.context.race_recovery_checks[0].reportedOn='2026-10-21'
+ const last=x.health.metrics.at(-1);last.hrv_ms=null;last.sleep_seconds=null
+ assert.equal(returnState(x).status,'routine')
+ assert.match(returnState(x).reason,/fehlend bedeutet nicht schlecht/)
+ x.racePortfolio={others:[x.goal.goal]}
+ x.goal={goal:{race_date:'2026-11-16',race_name:'Next synthetic event',distance_km:50}}
+ const p=buildSevenDayCoach(x)
+ assert.equal(p.raceReturn.status,'routine')
+ assert.ok(p.recoveryEvidence.limited)
+ assert.ok(!p.days.some(d=>d.kind==='intervals'||/Wettkampf-Wiedereinstieg/.test(d.title)))
+ assert.ok(!p.autoRaceRecovery.signals.some(s=>s==='Garmin-Gefühl nach dem Wettkampf schwach'))
+ const road=buildLongTermCoachPlan(x)
+ assert.notEqual(road.weeks[0].phase,'recovery')
+ assert.equal(road.weeks[1].phase,'peak')
+ assert.match(road.weeks[1].focus,/ab 06\.11\./)
+ assert.equal(road.weeks[1].qualityOptions,0)
+ assert.equal(road.weeks[2].phase,'taper')
+ const negative=structuredClone(x);negative.goal={goal:negative.racePortfolio.others[0]}
+ negative.life.context.race_recovery_checks[0].warning=true
+ assert.notEqual(returnState(negative).status,'routine')
+ const incomplete=structuredClone(x);incomplete.goal={goal:incomplete.racePortfolio.others[0]};incomplete.health.training.truncated=true
+ assert.notEqual(returnState(incomplete).status,'routine')
+ const adverse=structuredClone(x);adverse.goal={goal:adverse.racePortfolio.others[0]};adverse.life.context.post_workout_feedback=[{activityId:'late-c',symptoms:'clear',rpe:8}]
+ assert.notEqual(returnState(adverse).status,'routine')
+ const realRisk=structuredClone(x);realRisk.goal={goal:realRisk.racePortfolio.others[0]};realRisk.health.metrics.at(-1).resting_heart_rate=60
+ assert.notEqual(returnState(realRisk).status,'routine')
+})
