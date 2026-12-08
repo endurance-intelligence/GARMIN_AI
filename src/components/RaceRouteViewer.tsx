@@ -70,7 +70,7 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
  if(!active)return null
  const komoot=komootEmbedFromTour(loaded?.routeUrl||null)
  const points=draft?.points||loaded?.route?.coordinates||[]
- const model=routeSvg(points)
+ const model=routeSvg(points,640,300)
  const inferred=inferCourseType(points)
  const selected=model?Math.round(position/100*(model.positions.length-1)):0
  const selectedPoint=model?.positions[selected]
@@ -120,10 +120,9 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
   {model&&<details className="rrv-own-analysis" open={readOnly||editorOnly?true:undefined}><summary>Eigene GPX-Streckenanalyse & Gegenwind anzeigen</summary><div className="rrv-canvas">
    <div className="rrv-map">
     <svg viewBox="0 0 640 300" role="img" aria-label="Geometrischer Streckenverlauf mit ausgewähltem Punkt">
-     <defs><linearGradient id="rrv-line" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#80a6ff"/><stop offset="1" stopColor="#9ae6cb"/></linearGradient></defs>
      <rect width="640" height="300" fill="#101e32" rx="18"/>
      <path d="M20 75H620M20 150H620M20 225H620M160 20V280M320 20V280M480 20V280" stroke="#273752" strokeWidth="1" fill="none"/>
-     <polyline points={model.polyline} fill="none" stroke="url(#rrv-line)" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round"/>
+     <polyline points={model.polyline} fill="none" stroke="#9ae6cb" strokeWidth="5" strokeLinejoin="round" strokeLinecap="round"/>
      <circle cx={model.positions[0][0]} cy={model.positions[0][1]} r="8" fill="#8fe2b2" stroke="#0b1b2b" strokeWidth="2"/>
      {selectedPoint&&<circle cx={selectedPoint[0]} cy={selectedPoint[1]} r="7" fill="#e8d5ff" stroke="#1f234a" strokeWidth="2"/>}
     </svg>

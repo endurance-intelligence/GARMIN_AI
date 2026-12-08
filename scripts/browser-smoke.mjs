@@ -1147,6 +1147,11 @@ try{
   await inlineWeather.waitFor();await inlineRoute.getByRole('img',{name:'Geometrischer Streckenverlauf mit ausgewähltem Punkt'}).waitFor()
   assert.equal(await workspace.getByRole('button',{name:'Rennwetter',exact:true}).count(),0)
   assert.equal(await workspace.getByRole('button',{name:'Strecke & Höhenprofil',exact:true}).count(),0)
+  const trackLine=inlineRoute.locator('.rrv-map polyline')
+  assert.ok(await trackLine.isVisible(),'GPX track is directly visible')
+  const trackPaint=await trackLine.evaluate(el=>({stroke:getComputedStyle(el).stroke,length:el.getTotalLength(),width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height}))
+  assert.equal(trackPaint.stroke,'rgb(154, 230, 203)','standalone stroke also works with a hidden Goals route editor')
+  assert.ok(trackPaint.length>100&&Math.max(trackPaint.width,trackPaint.height)>30,'GPX geometry spans visible map')
   await goalVisual(inlineWeather,'b1-inline-weather');await goalVisual(inlineRoute,'b1-inline-route')
   for(const [label,slug] of [['Verpflegung','fuel'],['Wettkampfstrategie','strategy']]){
    const button=workspace.getByRole('button',{name:label,exact:true})
