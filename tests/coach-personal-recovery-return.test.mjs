@@ -6,6 +6,7 @@ import {personalRecoveryWindow} from '../src/lib/coachRecoveryDuration.mjs'
 import {buildLongTermCoachPlan} from '../src/lib/coachLongTermPlan.mjs'
 import {applyRecentCoachImpact} from '../src/lib/coachNextImpact.mjs'
 import {coachRecoveryAdvice} from '../src/lib/coachRecoveryAdvice.mjs'
+import {buildCoachDailyBrief} from '../src/lib/coachDailyBrief.mjs'
 import {buildCoachStructuredSnapshot,coachWorkoutAllowed,coachWorkoutDuration} from '../supabase/functions/_shared/coach-structured-workout.mjs'
 import {readFileSync} from 'node:fs'
 const shift=coachAddDays
@@ -233,6 +234,9 @@ test('FW2: missed morning observations do not reopen proven late race return; cu
  assert.ok(p.recoveryEvidence.limited)
  assert.ok(!p.days.some(d=>d.kind==='intervals'||/Wettkampf-Wiedereinstieg/.test(d.title)))
  assert.ok(!p.autoRaceRecovery.signals.some(s=>s==='Garmin-Gefühl nach dem Wettkampf schwach'))
+ const brief=buildCoachDailyBrief({plan:p,health:x.health,today:x.today})
+ assert.equal(brief.race.routine,true)
+ assert.match(brief.dataNote,/kein negatives Erholungssignal/)
  const road=buildLongTermCoachPlan(x)
  assert.notEqual(road.weeks[0].phase,'recovery')
  assert.equal(road.weeks[1].phase,'peak')

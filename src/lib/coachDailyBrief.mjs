@@ -64,7 +64,8 @@ export function buildCoachDailyBrief({plan,health,today}={}){
   daysSince:raceDays,
   actualKm:raceKm,
   linkConfirmed:race?.matchStatus==='confirmed',
-  dataMissing:race?.status!=='matched'
+  dataMissing:race?.status!=='matched',
+  routine:plan.raceReturn?.status==='routine'
  }:null
  const healthRows=Array.isArray(health?.metrics)?health.metrics:[]
  const latestHealth=healthRows.map(x=>x?.metric_date)
@@ -80,7 +81,7 @@ export function buildCoachDailyBrief({plan,health,today}={}){
  if(evidence?.missingMorning?.length){
   const labels={sleep_seconds:'Schlaf',hrv_ms:'HRV',resting_heart_rate:'Ruhepuls'}
   const names=evidence.missingMorning.map(key=>labels[key]||key).join(', ')
-  dataNote=(dataNote?dataNote+' ':'')+'Heute fehlen '+names+'. '+(!dataNote&&evidence.latestDay?'Letzter verfügbarer Morgenwert: '+evidence.latestDay+'. ':'')+(!dataNote?'Keine Trainingsfreigabe aus fehlenden Daten.':'')
+  dataNote=(dataNote?dataNote+' ':'')+'Heute fehlen '+names+'. '+(!dataNote&&evidence.latestDay?'Letzter verfügbarer Morgenwert: '+evidence.latestDay+'. ':'')+(!dataNote?'Keine Trainingsfreigabe aus fehlenden Daten.':'')+' Fehlende Messungen (z. B. Laden oder Nichttragen der Uhr) sind kein negatives Erholungssignal.'
  }
  const extraCaution=kind==='existing'&&raceActive&&raceDays<=9?
   'Achtung: Trotz Regenerationsphase steht bereits ein Termin im Kalender. Bitte vor Belastung selbst prüfen.':null
