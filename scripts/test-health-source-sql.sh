@@ -351,3 +351,47 @@ begin
  if not exists(select 1 from public.garmin_coach_goals where user_id=u and preparation_mode='participation') or not exists(select 1 from public.garmin_coach_secondary_goals where user_id=u and preparation_mode='adapted' and goal_logo='logo-fixture') then raise exception 'lost preparation or logo'; end if;
 end $$;
 SQL
+
+# FW2: distinct measured completeness and owner-reported nightly gap settlement.
+psql -X -v ON_ERROR_STOP=1 -c 'reset role' >/dev/null
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/hotfix_316_morning_gap_reason.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$ begin
+ if has_table_privilege('authenticated','public.garmin_health_gap_reports','select')
+ or has_table_privilege('anon','public.garmin_health_gap_reports','insert')
+ or has_function_privilege('authenticated','public.garmin_night_not_recorded(timestamptz)','execute')
+ or has_function_privilege('anon','public.garmin_intervals_morning_settled(timestamptz)','execute')
+ or not (select relrowsecurity from pg_class where oid='public.garmin_health_gap_reports'::regclass)
+ then raise exception 'private gap ACL'; end if;
+end $$;
+truncate public.garmin_daily_metrics,public.garmin_sync_runs;
+update public.garmin_intervals_health_gate set next_allowed_at='-infinity' where id;
+set role service_role;
+do $$
+declare d date:=(now() at time zone 'Europe/Berlin')::date; t timestamptz:=(d+time '12:00') at time zone 'Europe/Berlin'; u uuid:='00000000-0000-4000-8000-000000000001'; v uuid:='00000000-0000-4000-8000-000000000002';
+begin
+ insert into public.garmin_health_gap_reports values(u,d,'not_worn',t);
+ if public.garmin_intervals_morning_settled(t) then raise exception 'cannot skip pulse or successful import'; end if;
+ insert into public.garmin_daily_metrics(metric_date,resting_heart_rate) values(d,45);
+ if public.garmin_intervals_morning_settled(t) then raise exception 'cannot skip successful import'; end if;
+ insert into public.garmin_sync_runs(source,result,finished_at,message) values('intervals-health','success',t,'wellness-read; extended-v1; body_battery_max=0');
+ if public.garmin_intervals_morning_complete(t) or not public.garmin_intervals_morning_settled(t) or public.garmin_intervals_health_due(t) then raise exception 'settlement is not measured completeness'; end if;
+ if public.garmin_special_health_missing(t) is distinct from array['stress','battery']::text[] then raise exception 'other specialties must remain eligible'; end if;
+ if public.garmin_night_not_recorded(t+interval '1 day') or public.garmin_intervals_morning_settled(t+interval '1 day') then raise exception 'date scoped'; end if;
+ insert into public.garmin_health_gap_reports values(v,d,'not_worn',t);
+ if public.garmin_intervals_morning_settled(t) then raise exception 'ambiguous owner must fail conservative'; end if;
+ delete from public.garmin_health_gap_reports where user_id=v and metric_date=d;
+ update public.garmin_health_gap_reports set reason='sync_pending' where user_id=u and metric_date=d;
+ if public.garmin_intervals_morning_settled(t) or not public.garmin_intervals_health_due(t) then raise exception 'pending sync must retry'; end if;
+ update public.garmin_health_gap_reports set reason='other' where user_id=u and metric_date=d;
+ if public.garmin_intervals_morning_settled(t) then raise exception 'unknown reason must retry'; end if;
+ update public.garmin_health_gap_reports set reason='not_worn' where user_id=u and metric_date=d;
+ if not public.garmin_intervals_morning_settled(t) then raise exception 'changed reason not applied'; end if;
+ delete from public.garmin_health_gap_reports where user_id=u and metric_date=d;
+ if public.garmin_intervals_morning_settled(t) then raise exception 'cleared report must retry'; end if;
+ insert into public.garmin_health_gap_reports values(u,d,'not_worn',t);
+ perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d,'hrv_ms',46,'sleep_seconds',25200,'sleepDetail',jsonb_build_object('score',80))),t);
+ if not public.garmin_intervals_morning_complete(t) then raise exception 'real later values take precedence'; end if;
+end $$;
+SQL
+echo "Isolated dated measurement gap settlement passed."

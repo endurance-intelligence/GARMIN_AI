@@ -159,7 +159,10 @@ Deno.serve(async (req: Request) => {
     catch (caught) {
       console.error('GARMIN_AI training summary unavailable:', caught instanceof Error ? caught.message : 'unexpected')
     }
-    return reply({ source: 'Garmin / Intervals.icu / Supabase', requestedDays: 30, metrics: (data ?? []).map(publicRecoveryRow), training }, 200, headers)
+    const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+    const gap=await admin.from('garmin_health_gap_reports').select('metric_date,reason,reported_at').eq('user_id',user.id).eq('metric_date',today).maybeSingle()
+    if(gap.error)return reply({error:'Messlückenangabe nicht abrufbar'},502,headers)
+    return reply({ source: 'Garmin / Intervals.icu / Supabase', requestedDays: 30, metrics: (data ?? []).map(publicRecoveryRow), training, gapReport:gap.data }, 200, headers)
   } catch {
     return reply({ error: 'Private data endpoint unavailable' }, 503, headers)
   }
