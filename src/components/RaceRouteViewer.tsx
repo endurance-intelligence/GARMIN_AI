@@ -11,11 +11,11 @@ type Saved={race_date:string;route_url:string;coordinates:Point[];distance_m:num
 type Loaded={route:Saved|null;reusedFrom:string|null;routeUrl?:string;raceDate?:string;
  raceStartTime?:string|null;reason?:string}
 type Draft={points:Point[];distanceM:number;ascentM:number;descentM:number;originalPoints:number}
-async function request(body?:Record<string,unknown>):Promise<Loaded&{saved?:boolean}>{
+async function request(body?:Record<string,unknown>,targetGoalId?:string):Promise<Loaded&{saved?:boolean}>{
  if(!garminSupabase)throw Error('Bitte anmelden.')
  const {data:{session}}=await garminSupabase.auth.getSession()
  if(!session)throw Error('Bitte anmelden.')
- const result=await fetch(garminSupabaseUrl+'/functions/v1/garmin-race-route',{
+ const result=await fetch(garminSupabaseUrl+'/functions/v1/garmin-race-route'+(targetGoalId?'?targetGoalId='+encodeURIComponent(targetGoalId):''),{
   method:body?'POST':'GET',cache:'no-store',
   headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey,
    ...(body?{'content-type':'application/json'}:{})},
@@ -25,7 +25,7 @@ async function request(body?:Record<string,unknown>):Promise<Loaded&{saved?:bool
  if(!result.ok)throw Error(json.error||'Streckenservice nicht erreichbar')
  return json
 }
-export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEditor}:{active:boolean;refreshKey?:number;forecast:Forecast|null;onTrack?:(points:Point[]|null)=>void;routeEditor?:ReactNode}){
+export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEditor,targetGoalId,raceName}:{active:boolean;refreshKey?:number;forecast:Forecast|null;onTrack?:(points:Point[]|null)=>void;routeEditor?:ReactNode;targetGoalId?:string;raceName?:string}){
  const [loaded,setLoaded]=useState<Loaded|null>(null)
  const [draft,setDraft]=useState<Draft|null>(null)
  const [busy,setBusy]=useState(false)
@@ -37,9 +37,9 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
   // Keep the loaded GPX and any unsaved preview while changing app tabs.
   if(!active||loadedRefreshKey.current===refreshKey)return
   let alive=true;setLoaded(null);setDraft(null);setError('')
-  void request().then(x=>{if(alive){setLoaded(x);loadedRefreshKey.current=refreshKey}}).catch(e=>{if(alive)setError(e instanceof Error?e.message:'Strecke nicht abrufbar')})
+  void request(undefined,targetGoalId).then(x=>{if(alive){setLoaded(x);loadedRefreshKey.current=refreshKey}}).catch(e=>{if(alive)setError(e instanceof Error?e.message:'Strecke nicht abrufbar')})
   return ()=>{alive=false}
- },[active,refreshKey])
+ },[active,refreshKey,targetGoalId])
  useEffect(()=>{
   if(!loaded)return
   onTrack?.(draft?.points||loaded.route?.coordinates||null)
@@ -58,7 +58,7 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
   setBusy(true);setError('')
   try{
    const response=await request({action:'save',confirm:true,routeUrl:loaded.routeUrl,
-    raceDate:loaded.raceDate,coordinates:draft.points})
+    raceDate:loaded.raceDate,raceName,coordinates:draft.points},targetGoalId)
    if(!response.saved||!response.route)throw Error('GPX nicht bestätigt.')
    setLoaded(old=>({...old!,route:response.route,reusedFrom:null}))
    setDraft(null)
