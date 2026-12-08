@@ -1496,7 +1496,8 @@ try{
  await photoBrowser.ctx.close()
  const safeFlow={...libraryFlow,plan:null,writes:[],reviewRequired:false,savedArchive:null,expectedOwn:true}
  const safe=await context('owner',390,844,safeFlow)
- const importKey='garmin-ai:workout-draft:v1:'+supabase.origin+':'+uid
+ // Secondary build namespaces all app-owned sessionStorage keys at compile time.
+ const importKey=prefix+'garmin-ai:workout-draft:v1:'+supabase.origin+':'+uid
  const pendingImport={workout:{...structuredClone(librarySource.workout),title:'Synthetic unfinished import'},kind:'trainer_photo',hash:'b'.repeat(64),id:'00000000-0000-4000-8000-000000000098',locked:true,originalConfirmed:true}
  await safe.page.evaluate(({key,draft})=>sessionStorage.setItem(key,JSON.stringify(draft)),{key:importKey,draft:pendingImport})
  await safe.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
