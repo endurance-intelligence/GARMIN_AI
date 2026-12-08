@@ -202,7 +202,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
     if(phase==='peak')longRunMinutes=Math.min(longRunMinutes,90)
     if(partialTaper)longRunMinutes=null // no long-run prescription across the taper boundary
    }else longRunMinutes=30
-   if(athlete){const high=Math.min(targetKm.high,capacityKm);targetKm={low:Math.min(targetKm.low,high),high};longRunMinutes=Math.min(longRunMinutes,capMinutes)}
+   if(athlete){const high=Math.min(targetKm.high,capacityKm);targetKm={low:Math.min(targetKm.low,high),high};if(longRunMinutes!==null)longRunMinutes=Math.min(longRunMinutes,capMinutes)}
   }
   if(deload){
    key='Entlastungswoche · leichter als die Wochen davor'
