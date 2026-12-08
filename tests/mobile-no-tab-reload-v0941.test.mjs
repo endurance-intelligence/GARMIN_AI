@@ -23,7 +23,7 @@ test('logout and account switch never bypass server-side owner verification',()=
  assert.match(gate,/garmin-app-access/)
  assert.match(gate,/lastVerifiedToken\.current=next==='authorized'\?session\.access_token:null/)
 })
-test('Race Prep keeps unsaved Event Scout and GPX state on app tab changes',()=>{
+test('Race Prep preserves GPX/weather and the Event Scout offers explicit draft recovery',()=>{
  const scout=read('src/components/RaceEventResearch.tsx')
  const route=read('src/components/RaceRouteViewer.tsx')
  const weather=read('src/components/RaceForecastCompact.tsx')
@@ -34,5 +34,7 @@ test('Race Prep keeps unsaved Event Scout and GPX state on app tab changes',()=>
  assert.match(weather,/loadedWeatherKey\.current===key/)
  assert.match(weather,/loadedWeatherKey\.current=key/)
  assert.match(weather,/loadedStage\.current/)
- assert.match(scout,/sessionStorage\.setItem\(cacheKey\(goal\.raceDate\)/)
+ assert.match(scout,/sessionStorage\.setItem\(scope,raw\)/)
+ assert.match(scout,/onClick=\{resumeDraft\}/)
+ assert.doesNotMatch(scout,/cacheKey\(goal\.raceDate\)/)
 })

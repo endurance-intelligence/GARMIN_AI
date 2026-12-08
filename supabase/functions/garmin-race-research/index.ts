@@ -6,7 +6,7 @@ import {createClient} from 'npm:@supabase/supabase-js@2'
 import {safeWebsiteUrl,parseEventPages,rankEventPages,discoverEventLogo} from '../_shared/race-event-extract.mjs'
 import {formatVenueSuggestions,archiveCanonicalUrl,researchForGoal} from '../_shared/race-event-archive.mjs'
 import {komootTourRequest,parseKomootTour} from '../_shared/komoot-tour-import.mjs'
-import {venueAddressMatch,photonLookupURL} from '../_shared/race-venue-geocode.mjs'
+import {venueAddressMatch,photonLookupURL,photonAutocompleteURL} from '../_shared/race-venue-geocode.mjs'
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
 const isDev=(s:string)=>/^http:\/\/(localhost|127\.0\.0\.1):517[3-9]$/.test(s)
@@ -233,7 +233,7 @@ Deno.serve(async req=>{
    const query=String(input.query||'').trim(),city=String(input.city||'').trim()
    if(query.length<4||query.length>80||city.length>100)
     return reply(422,{error:'Bitte mindestens vier Zeichen eingeben.'},h)
-   const cacheKey=('suggest|v3|'+query.toLocaleLowerCase('de-DE')+'|'+city.toLocaleLowerCase('de-DE')).slice(0,300)
+   const cacheKey=('suggest|v4|'+query.toLocaleLowerCase('de-DE')+'|'+city.toLocaleLowerCase('de-DE')).slice(0,300)
    const {data:cached,error:cacheError}=await db.from('garmin_race_venue_geocode_cache')
     .select('result,checked_at').eq('user_id',user.id).eq('query_key',cacheKey).maybeSingle()
    if(cacheError)return reply(503,{error:'Adresssuche gerade nicht verfügbar'},h)
@@ -247,7 +247,7 @@ Deno.serve(async req=>{
     return reply(429,{error:'Bitte einen Moment warten und weitertippen.'},h)
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),6500)
    try{
-    const endpoint=photonLookupURL(query,city)
+    const endpoint=photonAutocompleteURL(query,city)
     const upstream=await fetch(endpoint,{redirect:'error',signal:controller.signal,
      headers:{Accept:'application/json','User-Agent':'GARMIN_AI Event Scout (https://github.com/endurance-intelligence/GARMIN_AI)'}})
     if(!upstream.ok)throw Error('Kartendienst HTTP '+upstream.status)
