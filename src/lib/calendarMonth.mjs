@@ -17,7 +17,7 @@ export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],
   // Confirmed or completed dates suppress unaccepted Coach proposals.
   const coach=coachDays.find(d=>d.date===date&&(d.kind==='race'||d.selectedGroup||d.approvable&&!d.decision))
   const groups=choices.filter(c=>c.training_date===date&&c.choice==='selected'&&c.option_code!==linked?.code).flatMap(c=>{const option=options.find(o=>o.code===c.option_code&&o.enabled);return option?[{code:option.code,title:option.title}]:[]})
-  const suggestion=coach&&!(races.length&&coach.kind==='race')&&date>=today&&(coach.kind==='race'||coach.selectedGroup&&coach.selectedGroup.code!==linked?.code||(!saved.length&&!done.length))?coach:null
+  const suggestion=coach&&!races.length&&date>=today&&(coach.kind==='race'||coach.selectedGroup&&coach.selectedGroup.code!==linked?.code||(!saved.length&&!done.length))?coach:null
   return {date,groups,races,matchedTitle:completion?.byActivity.values().next().value?.title??null,rest:!races.length&&!groups.length&&isRecordedRestDay(date,today,actualAvailable,planHistoryFrom,done.length,saved.length),inMonth:date>=b.start&&date<=b.end,actual:actualAvailable?done:null,saved:saved.map(p=>({id:p.id,title:p.title,kind:sportGroup(p.sport,p.title),state:p.state})),suggestion}
  })
 }

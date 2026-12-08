@@ -106,7 +106,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
   const slot=options.filter(x=>x.enabled!==false&&x.weekday===index+1&&day>=today&&
     (!raceDay||choices.some(c=>c.training_date===day&&c.option_code===x.code&&c.choice==='selected'))&&x.code!==linked?.code&&!completedWeeklyOption(x,day,acts,options))
   // Even a conflicting local plan must never hide the real race goal.
-  const coach=day>=today&&candidate&&!(races.length&&candidate.kind==='race')&&
+  const coach=day>=today&&candidate&&!races.length&&
    (candidate.kind==='race'||(!candidate.selectedGroup&&!local.length&&!acts.length&&!manual.length&&
     !['existing','completed','chosen','option'].includes(candidate.kind)))?candidate:null
   return {day,index,acts,manual,local,slot,linked,completion,coach,races,raceDay,groupAdvice:candidate?.selectedGroup,dayIntent:candidate,rhythm:candidate?.rhythm||[]}

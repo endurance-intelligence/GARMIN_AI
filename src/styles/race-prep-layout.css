@@ -23,5 +23,5 @@
 .race-b1-modal-header{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;min-width:0}.race-b1-modal-header h2{margin:5px 0;font-size:var(--ds-heading);overflow-wrap:anywhere}.race-b1-modal-header>div{min-width:0}
 .race-b1-modal [hidden]{display:none!important}.race-b1-modal .rfc-root,.race-b1-modal .rrv-root,.race-b1-modal .rsp-root{margin:0;max-width:100%;box-sizing:border-box}
 .race-b1-guidance,.race-prep-empty{padding:var(--ds-pad);margin-bottom:12px;background:var(--ds-inset);border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);color:var(--ds-ink);overflow-wrap:anywhere}.race-b1-guidance p,.race-prep-empty p{font-size:13px;color:var(--ds-muted);line-height:1.6}
-@media(max-width:450px){.race-b1-actions button{min-height:48px;padding:9px;gap:7px}.race-b1-actions button>.ic:last-child{display:none}.race-b1-modal{width:calc(100% - 12px);max-height:calc(100dvh - 16px);padding:10px}}
+@media(max-width:450px){.race-b1-actions button{min-height:48px;padding:8px;gap:5px;font-size:12px}.race-b1-actions button>.ic:first-child{width:16px;height:16px}.race-b1-actions button>.ic:last-child{display:none}.race-b1-modal{width:calc(100% - 12px);max-height:calc(100dvh - 16px);padding:10px}}
 @media(max-width:360px){.race-b1-actions{grid-template-columns:minmax(0,1fr)}}

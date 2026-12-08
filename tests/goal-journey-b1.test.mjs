@@ -22,3 +22,11 @@ test('calendar tracks goal updates and deletions independently of Coach, no dupl
  const day=calendarMonthDays('2027-01',{today:'2027-01-01',raceGoals:races,coachDays:[{date:side.race_date,kind:'race',title:'Coach duplicate'}]}).find(d=>d.date===side.race_date)
  assert.equal(day.races.length,1);assert.equal(day.suggestion,null)
 })
+
+test('saved race does not share the day with contradictory unconfirmed rest or training proposals',()=>{
+ const raceGoals=normalizeRacePortfolio({others:[side]})
+ for(const kind of ['rest','easy','race']){
+  const day=calendarMonthDays('2027-01',{today:'2027-01-01',raceGoals,coachDays:[{date:side.race_date,kind,title:'Unconfirmed',approvable:true}],plans:[{id:'p',training_date:side.race_date,title:'Saved training',sport:'running',state:'draft'}]}).find(d=>d.date===side.race_date)
+  assert.equal(day.races.length,1);assert.equal(day.suggestion,null);assert.equal(day.saved.length,1)
+ }
+})
