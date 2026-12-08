@@ -392,6 +392,7 @@ begin
  insert into public.garmin_health_gap_reports values(u,d,'not_worn',t);
  perform public.garmin_merge_health_sources('intervals',jsonb_build_array(jsonb_build_object('metric_date',d,'hrv_ms',46,'sleep_seconds',25200,'sleepDetail',jsonb_build_object('score',80))),t);
  if not public.garmin_intervals_morning_complete(t) then raise exception 'real later values take precedence'; end if;
+ if not ('sleep'=any(public.garmin_special_health_missing(t))) then raise exception 'real sleep evidence restores eligibility for missing stages'; end if;
 end $$;
 SQL
 echo "Isolated dated measurement gap settlement passed."

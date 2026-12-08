@@ -2,7 +2,7 @@
 export const GAP_REASONS={not_worn:'Uhr geladen / nicht getragen',sync_pending:'Synchronisierung steht noch aus',other:'Anderer Grund'}
 const numeric=(x,lo,hi)=>typeof x==='number'&&Number.isFinite(x)&&x>=lo&&x<=hi
 export function normalizeGapReport(value,today){
- if(!value||typeof value!=='object'||Array.isArray(value)||value.metric_date!==today||!Object.hasOwn(GAP_REASONS,value.reason)||typeof value.reported_at!=='string'||!Number.isFinite(Date.parse(value.reported_at)))return null
+ if(!value||typeof value!=='object'||Array.isArray(value)||value.metric_date!==today||typeof value.reason!=='string'||!Object.hasOwn(GAP_REASONS,value.reason)||typeof value.reported_at!=='string'||!Number.isFinite(Date.parse(value.reported_at)))return null
  return {metric_date:today,reason:value.reason,reported_at:value.reported_at}
 }
 export function missingMorningFields(rows,today){

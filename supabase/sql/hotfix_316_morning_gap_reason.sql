@@ -53,7 +53,7 @@ grant execute on function public.garmin_intervals_health_due(timestamptz) to ser
 create or replace function public.garmin_special_health_missing(p_at timestamptz)
 returns text[] language sql stable security invoker set search_path='' as $$
  select array_remove(array[
-  case when not public.garmin_night_not_recorded(p_at) and not exists(select 1 from public.garmin_daily_metrics where metric_date=(p_at at time zone 'Europe/Berlin')::date and
+  case when (not public.garmin_night_not_recorded(p_at) or exists(select 1 from public.garmin_daily_metrics where metric_date=(p_at at time zone 'Europe/Berlin')::date and (sleep_seconds between 1 and 86400 or jsonb_typeof(raw_metrics#>'{recovery_sleep_v1,score}')='number'))) and not exists(select 1 from public.garmin_daily_metrics where metric_date=(p_at at time zone 'Europe/Berlin')::date and
     jsonb_typeof(raw_metrics#>'{recovery_sleep_v1,deepSeconds}')='number' and
     jsonb_typeof(raw_metrics#>'{recovery_sleep_v1,lightSeconds}')='number' and
     jsonb_typeof(raw_metrics#>'{recovery_sleep_v1,remSeconds}')='number' and
