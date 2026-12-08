@@ -132,7 +132,7 @@ export function RaceForecastCompact({active,refreshKey=0,onForecast,eventCity,co
  const startMinute=minute(race?.race_start_time),endMinute=minute(eventEndTime)
  const eventWindow=!race?.target_hours&&startMinute!==null&&endMinute!==null&&endMinute>startMinute?(endMinute-startMinute)/60:null
  const startOnly=!race?.target_hours&&!eventWindow&&start!==null
- const duration=race?.target_hours?Math.max(1,Math.ceil(race.target_hours)):eventWindow?Math.max(1,Math.ceil(eventWindow+(startMinute!%60)/60)):startOnly?1:null
+ const duration=race?.target_hours?Math.max(1,Math.ceil(race.target_hours+(startMinute!==null?startMinute%60:0)/60)):eventWindow?Math.max(1,Math.ceil(eventWindow+(startMinute!%60)/60)):startOnly?1:null
  const full=report&&race&&start!==null&&duration!==null?
   raceSegments(report,race.race_date,start,duration):null
  // raceSegments returns every three hours, so compute overall min/max from the full

@@ -84,7 +84,10 @@ Deno.serve(async req=>{
   if(eventError||mainCount.error||otherCount.error)return reply(503,{error:'Streckenzuordnung nicht verfügbar'},h)
   const competing=(mainCount.count||0)+(otherCount.count||0)>1
   const event=(events||[]).find(r=>typeof r.details?.goalName==='string'?r.details.goalName===goal.race_name:(!competing&&!new URL(req.url).searchParams.has('targetGoalId'))||r.event_title===goal.race_name)
-  const routeUrl=typeof event?.details?.routeUrl==='string'?event.details.routeUrl:null
+  const rawRoute=event?.details?.routeUrl
+  const legacyGpx=event?.details?.gpxUrl
+  const legacyKomoot=typeof legacyGpx==='string'&&/^https:\/\/(?:www\.)?komoot\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?tour\/[0-9]{5,15}(?:[/?#]|$)/i.test(legacyGpx)?legacyGpx:null
+  const routeUrl=typeof rawRoute==='string'&&rawRoute?rawRoute:legacyKomoot
   if(!event)return reply(200,{route:null,reason:'no_saved_route_link',raceName:goal.race_name,raceDate:goal.race_date,raceStartTime:goal.race_start_time},h)
   const trackKey=routeUrl||'https://endurance-intelligence.github.io/GARMIN_AI/track/'+event.id
   if(req.method==='GET'){

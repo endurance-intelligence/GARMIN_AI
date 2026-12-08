@@ -8,13 +8,13 @@ import {Icon} from './Icon'
 import type {GoalRouteSummary} from '../lib/goalRouteSummary'
 
 type Goal={raceDate:string;raceName:string;raceLocation:string;raceStartTime?:string|null}
-type Details={officialLoopKm?:number|null;eventKind?:string;routeUrl?:string|null;courseType?:string|null;venue?:string|null;venueAddress?:string|null;city?:string|null;finishVenue?:string|null;finishCity?:string|null;finishAddress?:string|null;startLatitude?:number|null;startLongitude?:number|null;ascentM?:number|null;routeNotes?:string|null}
+type Details={gpxUrl?:string|null;officialLoopKm?:number|null;eventKind?:string;routeUrl?:string|null;courseType?:string|null;venue?:string|null;venueAddress?:string|null;city?:string|null;finishVenue?:string|null;finishCity?:string|null;finishAddress?:string|null;startLatitude?:number|null;startLongitude?:number|null;ascentM?:number|null;routeNotes?:string|null}
 type ImportedTour={tourId:string;name:string|null;distanceM:number|null;ascentM:number|null;descentM:number|null;start:{latitude:number;longitude:number}|null}
 type RecordRow={id:string;reviewed_at:string;event_title:string;race_date:string;details:Details;event_url:string}
 type Draft={route:string;course:string;start:string;city:string;venue:string;lat:string;lon:string;finish:string;finishCity:string;ascent:string;notes:string;loop:string}
 const blank=(city=''):Draft=>({route:'',course:'',start:'',city,venue:'',lat:'',lon:'',finish:'',finishCity:'',ascent:'',notes:'',loop:''})
 const courses=[['','Noch offen'],['out_and_back','Hin und zurück'],['loop','Rundkurs'],['point_to_point','A nach B'],['multi_loop','Mehrere Runden']]
-const asDraft=(d:Details,city:string):Draft=>({route:d.routeUrl||'',course:d.courseType||'',start:d.venueAddress||d.venue||'',city:d.city||city,venue:d.venue||'',lat:d.startLatitude==null?'':String(d.startLatitude),lon:d.startLongitude==null?'':String(d.startLongitude),finish:d.finishAddress||d.finishVenue||'',finishCity:d.finishCity||'',ascent:d.ascentM==null?'':String(d.ascentM),notes:d.routeNotes||'',loop:d.officialLoopKm==null?'':String(d.officialLoopKm)})
+const asDraft=(d:Details,city:string):Draft=>({route:d.routeUrl||(komootEmbedFromTour(d.gpxUrl||null)?d.gpxUrl||'':''),course:d.courseType||'',start:d.venueAddress||d.venue||'',city:d.city||city,venue:d.venue||'',lat:d.startLatitude==null?'':String(d.startLatitude),lon:d.startLongitude==null?'':String(d.startLongitude),finish:d.finishAddress||d.finishVenue||'',finishCity:d.finishCity||'',ascent:d.ascentM==null?'':String(d.ascentM),notes:d.routeNotes||'',loop:d.officialLoopKm==null?'':String(d.officialLoopKm)})
 async function request(body?:object,targetGoalId?:string){
  if(!garminSupabase)throw Error('Bitte anmelden.')
  const {data:{session}}=await garminSupabase.auth.getSession()
@@ -86,7 +86,7 @@ export function ChallengeSetup({active,revision,onSaved,onEventScout,onRouteSumm
    const track=parseGpxTrack(await file.text()),inferred=inferCourseType(track.points),first=track.points[0]
    const altitudeAvailable=track.points.every(p=>p.length===3)
    setDraft(d=>({...d,course:inferred||d.course,lat:String(first[0]),lon:String(first[1]),ascent:altitudeAvailable?String(Math.round(track.ascentM)):d.ascent}))
-   setNotice('GPX ausgewertet: '+(track.distanceM/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' km. Startkoordinaten und erkannte Angaben bitte prüfen. Die Ziel-Distanz bleibt unverändert. GPS-Strecke bei Bedarf in Race Prep speichern.')
+   setNotice('GPX ausgewertet: '+(track.distanceM/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' km. Startkoordinaten und erkannte Angaben bitte prüfen. Die Ziel-Distanz bleibt unverändert. GPS-Strecke bei Bedarf unten im GPX-Bereich speichern.')
   }catch(e){setError(e instanceof Error?e.message:'GPX nicht lesbar.')}
  }
  const update=(key:keyof Draft,value:string)=>setDraft(d=>{

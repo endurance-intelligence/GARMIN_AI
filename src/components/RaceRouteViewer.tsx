@@ -41,9 +41,8 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
   return ()=>{alive=false}
  },[active,refreshKey,targetGoalId,raceName,raceDate])
  useEffect(()=>{
-  if(!loaded)return
-  onTrack?.(loaded.route?.coordinates||null)
- },[loaded?.route,draft])
+  onTrack?.(loaded?.route?.coordinates||null)
+ },[loaded?.route,onTrack])
  async function openFile(file:File|undefined){
   if(!file)return
   setError('');setNotice('')
@@ -60,7 +59,9 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
    const response=await request({action:'save',confirm:true,routeUrl:loaded.trackKey||loaded.routeUrl,
     raceDate:loaded.raceDate,raceName,coordinates:draft.points},targetGoalId)
    if(!response.saved||!response.route)throw Error('GPX nicht bestätigt.')
-   setLoaded(old=>({...old!,route:response.route,reusedFrom:null}))
+   const readback=await request(undefined,targetGoalId)
+   if(!readback.route||readback.route.saved_at!==response.route.saved_at||readback.raceDate!==loaded.raceDate||readback.raceName!==raceName)throw Error('GPX-Speicherung nicht durch erneutes Lesen bestätigt.')
+   setLoaded(readback)
    setDraft(null)
    setNotice('Strecke für diese Austragung gespeichert. Ältere Ausgaben bleiben erhalten.');onSaved?.()
   }catch(e){setError(e instanceof Error?e.message:'Speichern fehlgeschlagen')}
@@ -75,7 +76,7 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
  const selectedPoint=model?.positions[selected]
  const altitudes=points.filter(p=>p.length===3).map(p=>p[2])
  const altMin=Math.min(...altitudes),altMax=Math.max(...altitudes)
- const altPath=altitudes.length>2?altitudes.map((alt,i)=>{
+ const altPath=altitudes.length===points.length&&altitudes.length>2?altitudes.map((alt,i)=>{
   const x=16+i/(altitudes.length-1)*608
   const y=96-(alt-altMin)/Math.max(1,altMax-altMin)*73
   return (i?'L':'M')+x.toFixed(1)+','+y.toFixed(1)
@@ -101,7 +102,7 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
    <p>Offizielle Komoot-Einbettung. Bei privaten oder entfernten Touren kann die Karte
     eingeschränkt sein. Über „Originalkarte öffnen“ gelangst du immer direkt zur Quelle.</p>
   </div>}
-  {loaded?.reason==='no_saved_route_link'&&
+  {loaded&&!loaded.route&&!loaded.routeUrl&&
    <p className="rrv-info">Noch keine Strecke verknüpft. Speichere zuerst die Streckendaten unter Goals.</p>}
   {!readOnly&&(loaded?.trackKey||loaded?.routeUrl)&&<details className="rrv-gpx-advanced" open={editorOnly?true:undefined}><summary>Optionale GPX-Analyse für Gegenwindabschnitte</summary><div className="rrv-tools">
    <label className="rrv-file">GPX-Strecke auswählen
@@ -131,8 +132,8 @@ export function RaceRouteViewer({active,refreshKey=0,forecast,onTrack,routeEdito
    <p className="rrv-info">Streckentyp aus GPS-Geometrie: {inferred==='out_and_back'?'Hin und zurück':inferred==='loop'?'Rundkurs (Start und Ziel nahe beieinander)':inferred==='point_to_point'?'A nach B':'Nicht eindeutig erkennbar'} · Vorschlag, bitte prüfen.</p>
    <div className="rrv-info-grid">
     <span><b>{(model.totalM/1000).toLocaleString('de-DE',{maximumFractionDigits:2})} km</b> GPS-Distanz</span>
-    <span><b>{Math.round(draft?.ascentM||loaded?.route?.ascent_m||0)} m</b> Anstieg (GPX)</span>
-    <span><b>{Math.round(draft?.descentM||loaded?.route?.descent_m||0)} m</b> Abstieg (GPX)</span>
+    <span><b>{altitudes.length===points.length?Math.round(draft?.ascentM??loaded?.route?.ascent_m??0)+' m':'Offen'}</b> Anstieg (GPX)</span>
+    <span><b>{altitudes.length===points.length?Math.round(draft?.descentM??loaded?.route?.descent_m??0)+' m':'Offen'}</b> Abstieg (GPX)</span>
    </div>
    <label className="rrv-scrub">Strecke erkunden · bei km {(model.cumulative[selected]/1000).toLocaleString('de-DE',{maximumFractionDigits:2})}
     <input type="range" min="0" max="100" step="1" value={position} onChange={e=>setPosition(Number(e.target.value))}/></label>
