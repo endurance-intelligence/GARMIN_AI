@@ -44,7 +44,9 @@ export function RaceGoalsPanel({active,onPrimaryChange,onPortfolioChange}:{activ
  },[active])
  async function refresh(){
   const data=await call()
-  setOthers(Array.isArray(data.others)?data.others as Race[]:[])
+  if(!Array.isArray(data.others))throw Error('Zielportfolio unvollständig.')
+  setOthers(data.others as Race[])
+  return data
  }
  useEffect(()=>{
   if(!active)return
@@ -59,9 +61,15 @@ export function RaceGoalsPanel({active,onPrimaryChange,onPortfolioChange}:{activ
   try{
    const result=await call(data)
    if(!result.saved&&!result.promoted&&!result.removed)throw Error('Keine Speicherung bestätigt.')
-   await refresh()
+   const before=others.find(x=>x.id===data.id)
+   const readback=await refresh()
+   const confirmed=readback.others as Race[]
+   if(data.action==='add'||data.action==='update'){
+    const savedGoal=result.goal as Race|undefined
+    if(!savedGoal?.id||!confirmed.some(x=>x.id===savedGoal.id&&x.race_date===savedGoal.race_date&&x.race_name===savedGoal.race_name&&Number(x.distance_km)===Number(savedGoal.distance_km)&&x.preparation_mode===savedGoal.preparation_mode))throw Error('Speicherung nicht durch erneutes Lesen bestätigt. Bitte aktualisieren, bevor du erneut speicherst.')
+   }else if(data.action==='remove'&&confirmed.some(x=>x.id===data.id))throw Error('Entfernung nicht bestätigt. Bitte erneut laden.')
    if(data.action==='promote'){onPrimaryChange();setNotice('Das Hauptziel wurde gewechselt. Das bisherige Hauptziel bleibt als weiteres Ziel erhalten.')}
-   else setNotice(data.action==='add'?'Weiteres Ziel gespeichert. Wähle es als Hauptziel, wenn der Coach darauf ausgerichtet werden soll.':data.action==='update'?'Änderungen am Ziel gespeichert.':'Zusätzliches Ziel entfernt.')
+   else setNotice(data.action==='add'?'Weiteres Ziel gespeichert. Wähle es als Hauptziel, wenn der Coach darauf ausgerichtet werden soll.':data.action==='update'?'Änderungen am Ziel gespeichert.'+(before&&(before.race_date!==data.raceDate||before.race_name!==String(data.raceName).trim())?' Frühere Veranstaltungsdaten bleiben im Archiv; Strecke und Strategie der neuen Austragung erneut prüfen.':''):'Zusätzliches Ziel entfernt.')
    if(data.action!=='promote'){onPortfolioChange?.();window.dispatchEvent(new Event('garmin-ai-coach-changed'))}
    setEditing(false);setConfirm(null);setEditId(null);setLogoDraft(undefined);setDraft({...fresh})
   }catch(e){setError(e instanceof Error?e.message:'Änderung fehlgeschlagen.')}

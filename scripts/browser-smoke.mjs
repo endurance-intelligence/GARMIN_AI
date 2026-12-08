@@ -136,6 +136,12 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     }else throw Error('unexpected cycle action')
     return send(200,{...flow.cycle,saved:true})
    }
+   if(flow.designFixture&&name==='garmin-race-goals'&&req.method()==='POST'){
+    assert.equal(body.confirm,true);assert.equal(body.id,flow.sideGoal?.id)
+    if(body.action==='update'){flow.sideGoal={...flow.sideGoal,race_name:body.raceName,race_date:body.raceDate,distance_km:body.distanceKm,preparation_mode:body.preparationMode,race_start_time:body.raceStartTime,race_location:body.raceLocation,coach_note:body.coachNote};return send(200,{saved:true,goal:flow.sideGoal,primaryUnchanged:true})}
+    if(body.action==='remove'){flow.sideGoal=null;return send(200,{removed:true,primaryUnchanged:true})}
+    throw Error('unexpected goal mutation')
+   }
    if(flow.designFixture&&name==='garmin-race-research'&&req.method()==='POST'){
     if(body.action==='scan'){
      assert.equal(body.independent,true)
@@ -1137,6 +1143,28 @@ try{
   await goalVisual(monthRace,'b1-calendar-month')
   await designNav.getByRole('button',{name:'Goals',exact:true}).click()
   await timeline.getByRole('button',{name:/Synthetic side event/}).waitFor()
+  await design.page.getByRole('button',{name:'Weitere Ziele',exact:true}).click()
+  const item=portfolio.locator('.rgp-item').filter({hasText:'Synthetic side event'})
+  await item.getByRole('button',{name:'Bearbeiten'}).click()
+  await portfolio.getByLabel('Datum',{exact:true}).fill(coachAddDays(today,3))
+  await portfolio.getByRole('button',{name:'Änderungen speichern'}).click()
+  await portfolio.getByText(/Änderungen am Ziel gespeichert/).waitFor()
+  await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
+  await designNav.getByRole('button',{name:'Kalender',exact:true}).click()
+  await design.page.getByRole('button',{name:'Woche',exact:true}).click()
+  await weekRace.waitFor()
+  assert.match(await weekRace.locator('xpath=ancestor::section[contains(@class,"hwb-day")]').innerText(),/20\.11/)
+  await designNav.getByRole('button',{name:'Goals',exact:true}).click()
+  await design.page.getByRole('button',{name:'Weitere Ziele',exact:true}).click()
+  await item.getByRole('button',{name:'Entfernen',exact:true}).click()
+  await item.getByRole('button',{name:'Entfernen bestätigen'}).click()
+  await portfolio.getByText('Zusätzliches Ziel entfernt.').waitFor()
+  await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
+  await timeline.getByRole('button',{name:/Synthetic side event/}).waitFor({state:'detached'})
+  await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
+  await workspace.getByRole('heading',{name:'Synthetic race',exact:true}).waitFor()
+  await designNav.getByRole('button',{name:'Kalender',exact:true}).click()
+  await weekRace.waitFor({state:'detached'})
  }
 
  await designNav.getByRole('button',{name:'Mehr',exact:true}).click()
