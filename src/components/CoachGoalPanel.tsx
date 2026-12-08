@@ -7,6 +7,7 @@ import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garm
 import '../styles/coach-goal.css'
 import {CoachRaceWeatherMini} from './CoachRaceWeatherMini'
 import {Icon} from './Icon'
+import {GoalCourseEditor} from './GoalCourseEditor'
 import {GoalLogoEditor} from './GoalLogoEditor'
 import {routeSummaryLabels} from '../lib/goalRouteSummary'
 import type {GoalRouteSummary} from '../lib/goalRouteSummary'
@@ -228,6 +229,7 @@ export function CoachGoalPanel({active,compact=false,onEdit,onSaved,logoUrl,onFo
       {saving?'Speichere Ziel …':goal?'Änderungen am Ziel speichern':'Dieses Ziel aktivieren'}
      </button>
      <small>Es werden keine Garmin-/Intervals-Workouts erzeugt oder automatisch geändert.</small></div>
+    {goal&&(draft.raceName===goal.race_name&&draft.raceDate===goal.race_date?<GoalCourseEditor key={goal.race_date+'|'+goal.race_name} id="primary" raceName={goal.race_name} raceDate={goal.race_date}/>:<p>Speichere zunächst die geänderte Zielidentität. Danach Strecke bearbeiten.</p>)}
    </div>}
   {loading&&<p className="cg-info">Lade gespeichertes Ziel …</p>}
   {error&&<p className="cg-error" role="alert">{error}</p>}

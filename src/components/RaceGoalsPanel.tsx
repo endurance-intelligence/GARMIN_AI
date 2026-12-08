@@ -2,6 +2,7 @@ import {preparationProfile,type PreparationMode} from '../lib/goalPreparation.mj
 import {useEffect,useState} from 'react'
 import {berlinDateToday} from '../lib/coachGoal'
 import {Icon} from './Icon'
+import {GoalCourseEditor} from './GoalCourseEditor'
 import {GoalLogoEditor} from './GoalLogoEditor'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import '../styles/race-goal-portfolio.css'
@@ -130,6 +131,8 @@ export function RaceGoalsPanel({active,onPrimaryChange,onPortfolioChange}:{activ
     targetHours:draft.target_hours,raceLocation:draft.race_location,raceStartTime:draft.race_start_time,coachNote:draft.coach_note,preparationMode:preparationProfile(draft,{secondary:true}).mode,
     ...(logoDraft===undefined?{}:{logoData:logoDraft})
    })}>{busy?'Speichere …':editId?'Änderungen speichern':'Als weiteres Ziel speichern'}</button>
+   {editId&&(others.some(x=>x.id===editId&&x.race_name===draft.race_name&&x.race_date===draft.race_date)?<GoalCourseEditor key={editId+'|'+draft.race_date+'|'+draft.race_name} id={editId} raceName={draft.race_name} raceDate={draft.race_date} onSaved={onPortfolioChange}/>:<p>Speichere zuerst den geänderten Namen oder Termin. Danach kannst du die Strecke dieser Austragung bearbeiten.</p>)}
+   {!editId&&<p>Nach dem Anlegen kannst du die Strecke direkt über Bearbeiten hinterlegen.</p>}
   </div>}
   {notice&&<p className="rgp-ok" role="status">{notice}</p>}
   {error&&<p className="rgp-error" role="alert">{error}</p>}

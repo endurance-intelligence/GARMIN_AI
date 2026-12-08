@@ -191,7 +191,7 @@ Deno.serve(async req=>{
   if(!main&&!['suggest_venues','save_route','save_new_goal'].includes(String(input.action))&&
      !(input.action==='scan'&&input.independent===true)&&
      !(input.action==='save'&&typeof input.targetGoalId==='string')&&
-     !(['save_challenge','import_komoot'].includes(String(input.action))&&typeof input.targetGoalId==='string'))
+     !(['save_challenge','save_course','import_komoot'].includes(String(input.action))&&typeof input.targetGoalId==='string'))
    return reply(409,{error:'Bitte zuerst ein passendes Ziel auswählen oder anlegen.'},h)
   if(input.targetGoalId!==undefined){
    const target=targets.find(x=>x.id===input.targetGoalId)
@@ -320,6 +320,25 @@ Deno.serve(async req=>{
      addressResolution},h)
    }catch(e){return reply(422,{error:'Webseite konnte nicht vollständig geprüft werden: '+
       (e instanceof Error?e.message:'Abruf fehlgeschlagen')},h)}
+  }
+  if(input.action==='save_course'){
+   if(input.confirm!==true||input.raceName!==goal.race_name||!goal.race_date||typeof input.recordId!=='string'||typeof input.reviewedAt!=='string')return reply(409,{error:'Ziel und Streckendaten erneut prüfen.'},h)
+   try{
+    const {data:record,error:readError}=await db.from('garmin_race_event_research').select('id,race_date,event_url,event_title,details,evidence,reviewed_at').eq('user_id',user.id).eq('id',input.recordId).eq('race_date',goal.race_date).maybeSingle()
+    if(readError||!record||record.reviewed_at!==input.reviewedAt||researchForGoal([record],goal,true).length!==1)return reply(409,{error:'Austragung geändert oder nicht diesem Ziel zugeordnet. Bitte neu laden.'},h)
+    const fields=reviewed(input.details),supplied=input.details as Record<string,unknown>
+    if(fields.eventDate!==goal.race_date)return reply(409,{error:'Zieldatum geändert.'},h)
+    const lat=numberValue(supplied.startLatitude,-90,90),lon=numberValue(supplied.startLongitude,-180,180)
+    if((lat===null)!==(lon===null))throw Error('Startkoordinaten müssen vollständig sein.')
+    const patch:Record<string,unknown>={startLatitude:lat,startLongitude:lon,ascentM:numberValue(supplied.ascentM,0,30000)}
+    for(const field of ['routeUrl','courseType','venue','venueAddress','city','finishVenue','finishCity','finishAddress','routeNotes','officialLoopKm'])patch[field]=fields[field]
+    const changed=Object.keys(patch).filter(k=>JSON.stringify(record.details?.[k]??null)!==JSON.stringify(patch[k]??null))
+    const details={...record.details,...patch,goalName:goal.race_name}
+    const evidence=(Array.isArray(record.evidence)?record.evidence:[]).filter((x:any)=>!changed.includes(x.field))
+    const {data,error}=await db.from('garmin_race_event_research').update({details,evidence,reviewed_at:new Date().toISOString()}).eq('user_id',user.id).eq('id',record.id).eq('reviewed_at',record.reviewed_at).select('id,race_date,event_url,event_title,details,evidence,reviewed_at,checked_at').single()
+    if(error||!data)return reply(409,{error:'Strecke nicht gespeichert; Austragung bitte neu laden.'},h)
+    return reply(200,{saved:true,record:data,trainingGoalChanged:false,garminChanged:false,intervalsChanged:false},h)
+   }catch(e){return reply(422,{error:e instanceof Error?e.message:'Streckendaten ungültig'},h)}
   }
   if(input.action==='save_challenge'){
    if(input.confirm!==true||input.raceName!==goal.race_name)return reply(409,{error:'Aktives Ziel prüfen und Angaben bestätigen.'},h)
