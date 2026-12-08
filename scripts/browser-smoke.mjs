@@ -1489,6 +1489,9 @@ try{
  await photoBrowser.ctx.close()
  const safeFlow={...libraryFlow,plan:null,writes:[],reviewRequired:false,savedArchive:null}
  const safe=await context('owner',390,844,safeFlow)
+ const importKey='garmin-ai:workout-draft:v1:'+supabase.origin+':'+uid
+ const pendingImport={workout:{...structuredClone(librarySource.workout),title:'Synthetic unfinished import'},kind:'trainer_photo',hash:'b'.repeat(64),id:'00000000-0000-4000-8000-000000000098',locked:true,originalConfirmed:true}
+ await safe.page.evaluate(({key,draft})=>sessionStorage.setItem(key,JSON.stringify(draft)),{key:importKey,draft:pendingImport})
  await safe.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  await safe.page.getByRole('button',{name:'Workout planen',exact:true}).click()
  await safe.page.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m.*Auswählen/}).click()
@@ -1502,7 +1505,16 @@ try{
  await safe.page.locator('.wa-orc-detail ol').getByText(/6:00\/km/).waitFor()
  assert.ok(await own.isEnabled(),'valid own pace can be reviewed')
  assert.deepEqual(safeFlow.writes,[],'pace preview remains read only')
- await safe.page.getByLabel('Tempo auswählen',{exact:true}).selectOption('group')
+ await own.click()
+ const ownReview=safe.page.getByRole('dialog',{name:'Trainertraining prüfen'})
+ await ownReview.waitFor()
+ assert.equal(await ownReview.getByText('Speicherauftrag prüfen',{exact:true}).count(),0,'import lock does not leak into library editor')
+ await safe.page.waitForFunction(key=>!!sessionStorage.getItem(key+':library'),importKey)
+ assert.deepEqual(await safe.page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)),importKey),pendingImport,'original uncertain import stays intact')
+ await safe.page.getByRole('dialog',{name:'Trainertraining prüfen'}).getByRole('button',{name:/Schließen/}).first().click()
+ await ownReview.waitFor({state:'hidden'})
+ assert.deepEqual(safeFlow.writes,[],'selection does not retry import or write workouts')
+ if(visualDir)await visual(safe.page,'library-independent-import')
  assert.deepEqual(safe.errors,[])
  await safe.ctx.close()
  const variantSource=structuredClone(librarySource)
