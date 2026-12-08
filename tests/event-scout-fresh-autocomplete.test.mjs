@@ -19,7 +19,10 @@ test('explicit city or postcode overrides the city hint; free text search uses t
 })
 test('new scout never resurrects old draft or main-goal URL; template adoption is explicit',()=>{
  const ui=readFileSync(new URL('../src/components/RaceEventResearch.tsx',import.meta.url),'utf8')
- assert.doesNotMatch(ui,/sessionStorage|setUrl\(matchingSaved.event_url\)|heartbeat ultra\/i/)
+ assert.doesNotMatch(ui,/cacheKey\(goal\.raceDate\)|setUrl\(matchingSaved.event_url\)|heartbeat ultra\/i/)
+ assert.match(ui,/setPendingDraft\(readSavedDraft\(key\)\)/)
+ assert.match(ui,/onClick=\{resumeDraft\}/)
+ assert.match(ui,/sessionStorage\.removeItem\(scope\)/)
  assert.match(ui,/eventDate:null,startTime:null,endTime:null/)
  assert.match(ui,/resetDraft\(true\)/)
  assert.match(ui,/onClick=\{\(\)=>resetDraft\(\)\}/)

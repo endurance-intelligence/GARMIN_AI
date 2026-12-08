@@ -31,7 +31,18 @@ const labels:Record<Field,string>={
  gpxUrl:'Öffentlicher GPX-Link',logoUrl:'Offizielles Logo (Bild-URL)'
 }
 const fields=Object.keys(labels) as Field[]
-async function request(body?:Record<string,unknown>):Promise<Record<string,unknown>>{
+type DraftSnapshot={url:string;scan:ScanResult|null;details:Details|null;edited:string[];fromArchive:string|null;selectedSources:Evidence[];addressInput:string;finishAddressInput:string;routeEdit:boolean;personalDistance:string;preparationMode:string}
+const draftKey=(ownerId:string)=>'garmin-ai:race-scout:explicit-draft:v2:'+encodeURIComponent(garminSupabaseUrl)+'|'+encodeURIComponent(ownerId)
+function readSavedDraft(key:string):DraftSnapshot|null{
+ try{
+  const raw=sessionStorage.getItem(key);if(!raw||raw.length>110000)return null
+  const value=JSON.parse(raw) as DraftSnapshot
+  if(typeof value.url!=='string'||!value.url.trim()||!Array.isArray(value.edited)||!Array.isArray(value.selectedSources))return null
+  if(value.scan&&(!value.details||!Array.isArray(value.scan.sources)||!Array.isArray(value.scan.warnings)||!Array.isArray(value.scan.discoveredPages)||!Array.isArray(value.scan.missing)))return null
+  return value
+ }catch{return null}
+}
+async function request(body?:Record<string,unknown>,onOwner?:(id:string)=>void):Promise<Record<string,unknown>>{
  if(!garminSupabase)throw Error('Bitte erst anmelden.')
  const {data:{session}}=await garminSupabase.auth.getSession()
  if(!session)throw Error('Bitte erst anmelden.')
@@ -43,6 +54,7 @@ async function request(body?:Record<string,unknown>):Promise<Record<string,unkno
  })
  const json=await response.json().catch(()=>({})) as Record<string,unknown>
  if(!response.ok)throw Error(String(json.error||'Race-Recherche nicht erreichbar (HTTP '+response.status+')'))
+ onOwner?.(session.user.id)
  return json
 }
 function formatField(field:Field,value:string|number|null){
@@ -80,13 +92,22 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
  const [notice,setNotice]=useState('')
  const [finishAddressInput,setFinishAddressInput]=useState('')
  const loadedRefreshKey=useRef<number|null>(null)
+ const draftScope=useRef<string|null>(null)
+ const [scope,setScope]=useState<string|null>(null)
+ const [pendingDraft,setPendingDraft]=useState<DraftSnapshot|null>(null)
  useEffect(()=>{
   // Switching between app sections must not re-fetch and overwrite the scout.
   if(!active||loadedRefreshKey.current===refreshKey)return
   let mounted=true
   // Archives are explicit templates, never defaults for a new event.
   setError('')
-  void request().then(value=>{
+  void request(undefined,ownerId=>{
+   if(!mounted)return
+   const key=draftKey(ownerId)
+   if(draftScope.current!==key){
+    draftScope.current=key;setScope(key);setPendingDraft(readSavedDraft(key))
+   }
+  }).then(value=>{
    if(!mounted)return
    const result=value as unknown as GoalStatus
    result.saved=(result.saved||[]).filter(x=>!x.event_url.includes('/GARMIN_AI/challenge/'))
@@ -106,7 +127,24 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
   }).catch(e=>{if(mounted)setError(e instanceof Error?e.message:'Daten nicht abrufbar')})
   return ()=>{mounted=false}
  },[active,refreshKey])
+ // Persist only active, unsaved input. Loading a pending snapshot does not populate any field.
+ useEffect(()=>{
+  if(!scope||!url.trim())return
+  const snapshot:DraftSnapshot={url,scan,details,edited,fromArchive,selectedSources,addressInput,finishAddressInput,routeEdit,personalDistance,preparationMode}
+  try{const raw=JSON.stringify(snapshot);if(raw.length<110000)sessionStorage.setItem(scope,raw)}catch{}
+ },[scope,url,scan,details,edited,fromArchive,selectedSources,addressInput,finishAddressInput,routeEdit,personalDistance,preparationMode])
+ function resumeDraft(){
+  if(!pendingDraft||busy)return
+  const draft=pendingDraft;setPendingDraft(null)
+  setUrl(draft.url);setScan(draft.scan);setDetails(draft.details);setEdited(draft.edited)
+  setFromArchive(draft.fromArchive);setSelectedSources(draft.selectedSources)
+  setAddressInput(draft.addressInput||'');setFinishAddressInput(draft.finishAddressInput||'');setRouteEdit(draft.routeEdit===true)
+  setTargetId('');setPersonalDistance(draft.personalDistance||'');setPreparationMode(draft.preparationMode||'participation')
+  setNotice('Ungespeicherten Entwurf übernommen. Zielzuordnung vor dem Speichern erneut auswählen.')
+ }
  function resetDraft(keepNotice=false){
+  if(scope)try{sessionStorage.removeItem(scope)}catch{}
+  setPendingDraft(null)
   setUrl('');setScan(null);setDetails(null);setEdited([]);setFromArchive(null);setSelectedSources([])
   setAddressInput('');setFinishAddressInput('');setRouteDraft('');setRouteEditing(null);setRouteEdit(false)
   setTargetId('');setPersonalDistance('');setPreparationMode('participation');setError('')
@@ -228,6 +266,7 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
  }
  function useArchived(item:ArchiveEvent){
   if(!goal)return
+  setPendingDraft(null)
   const reused={...item.template_details,eventDate:null,startTime:null,endTime:null} as Details
   setTargetId('');setPersonalDistance('');setPreparationMode('participation')
   const preserved=item.evidence.filter(x=>!['eventDate','startTime','endTime'].includes(x.field))
@@ -280,10 +319,11 @@ export function RaceEventResearch({active,refreshKey=0,onLogoChange,onEventSaved
   </div>
   <div className="rer-entry">
    <button type="button" className="rer-fresh" disabled={!!busy} onClick={()=>resetDraft()}>Neue Veranstaltung</button>
+   {pendingDraft&&!url&&!scan&&<button type="button" className="rer-fresh" disabled={!!busy} onClick={resumeDraft}>Ungespeicherten Entwurf fortsetzen</button>}
    <label htmlFor="rer-url">Veranstalter-Webseite (HTTPS)</label>
    <div className="rer-url-row">
     <input type="url" id="rer-url" placeholder="https://www.mein-wettkampf.de/" value={url}
-     onChange={e=>setUrl(e.target.value)} autoComplete="url" spellCheck={false}/>
+     onChange={e=>{setPendingDraft(null);setUrl(e.target.value)}} autoComplete="off" spellCheck={false}/>
     <button type="button" disabled={!!busy||!goal||!url.trim()} onClick={()=>void runScan()}>
      {busy==='scan'?'Prüfe Website …':'Website analysieren'}
     </button>
