@@ -11,7 +11,7 @@ type EventSummary={
 }
 type Goal={raceDate:string;raceName:string;raceLocation:string}
 export function RaceEventDossier({active,refreshKey=0,onEventCityChange,onCourseChange,children,selectedGoal,onDetails,compact=false}:{
- active:boolean;refreshKey?:number;selectedGoal?:PortfolioGoal;compact?:boolean;onDetails?:(details:EventSummary['details']|null)=>void;
+ active:boolean;refreshKey?:number;selectedGoal?:PortfolioGoal;compact?:boolean;onDetails?:(details:NonNullable<EventSummary['details']>|null)=>void;
  onEventCityChange?:(city:string|null)=>void;
  onCourseChange?:(course:{courseType:string|null;finishCity:string|null;startLatitude?:number|null;startLongitude?:number|null;startName?:string|null}|null)=>void;
  children:ReactNode

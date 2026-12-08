@@ -28,7 +28,7 @@ export function useRacePortfolio(active:boolean,refreshKey=0){
     cache:'no-store',signal:controller.signal,headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey}
    })
    const data=await res.json().catch(()=>({}))
-   if(!res.ok||!Array.isArray(data.others)||!Object.hasOwn(data,'primary'))throw Error(data.error||'Zielportfolio unvollständig.')
+   if(!res.ok||!Array.isArray(data.others)||!Object.prototype.hasOwnProperty.call(data,'primary'))throw Error(data.error||'Zielportfolio unvollständig.')
    if(live)setGoals(normalizeRacePortfolio(data))
   })().catch(e=>{if(live&&e?.name!=='AbortError'){setGoals([]);setError(e instanceof Error?e.message:'Ziele nicht verfügbar.')}}).finally(()=>{if(live)setLoading(false)})
   return ()=>{live=false;controller.abort()}
