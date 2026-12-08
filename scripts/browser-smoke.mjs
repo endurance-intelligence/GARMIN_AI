@@ -919,6 +919,71 @@ try{
  assert.deepEqual(returnFlow.writes,[],'postrace view never creates or publishes a workout')
  assert.deepEqual(returnCoach.errors,[])
  await returnCoach.ctx.close()
+
+ // FW2: resumed routine must not look like a fresh race return when
+ // today's watch observations are missing. Synthetic owner fixture only.
+ {
+  const d='2026-10-27',m='2026-10-26',race='2026-10-10'
+  const late=structuredClone(postRaceSnapshot)
+  late.today=d
+  late.goal={goal:{race_date:'2026-11-16',race_name:'Next synthetic event',distance_km:50}}
+  late.racePortfolio={others:[{race_date:race,race_name:'Synthetic previous event',distance_km:50}]}
+  late.health.metrics=Array.from({length:30},(_,i)=>({metric_date:coachAddDays(d,i-29),hrv_ms:50,resting_heart_rate:43,sleep_seconds:27000}))
+  Object.assign(late.health.metrics.at(-1),{hrv_ms:null,sleep_seconds:null})
+  late.health.longRecoveryMetrics=late.health.metrics
+  late.health.training={runKm7:20,previousRunKm7:30,truncated:false,historyStatus:'complete'}
+  late.boards=Array.from({length:5},(_,i)=>({start:coachAddDays(m,-7*i),activities:[],manual:[]}))
+  function addLate(date,id,fields){
+   const board=late.boards.find(b=>b.start<=date&&coachAddDays(b.start,6)>=date)
+   assert.ok(board,'synthetic activity must be in a supplied week')
+   board.activities.push({activity_id:id,start_time_local:date+'T10:00:00',sport_type:'running',...fields})
+  }
+  addLate(race,'fixture-late-race',{duration_s:21600,distance_m:50000,rpe_raw:90,feeling_raw:25})
+  for(const [date,id] of [['2026-10-21','fixture-late-a'],['2026-10-23','fixture-late-b'],['2026-10-25','fixture-late-c']])
+   addLate(date,id,{duration_s:2700,distance_m:3000,rpe_raw:30,feeling_raw:75})
+  late.life.context.race_recovery_checks=[{raceDate:race,raceName:'Synthetic previous event',reportedOn:'2026-10-21',fatigue:0,soreness:0,warning:false}]
+  const latePlan=buildSevenDayCoach(late)
+  assert.equal(latePlan.raceReturn.status,'routine')
+  assert.ok(latePlan.recoveryEvidence.limited)
+  assert.ok(!latePlan.days.some(day=>day.kind==='intervals'||/Wettkampf-Wiedereinstieg/.test(day.title)))
+  const lateFlow={snapshot:late,plan:null,writes:[]}
+  const lateBrowser=await context('owner',390,844,lateFlow)
+  const p=lateBrowser.page
+  const nav=p.locator('.footmobile')
+  async function fw2Visual(name){
+   const dir=visualDir?join(visualDir,secondary?'secondary':'primary'):null
+   if(dir)mkdirSync(dir,{recursive:true})
+   for(const width of [320,390,820,1440]){
+    await p.setViewportSize({width,height:900})
+    await p.evaluate(async()=>{await document.fonts.ready})
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'FW2 overflow '+name+' '+width)
+    if(dir)await p.screenshot({path:join(dir,'fw2-'+name+'-'+width+'.png'),fullPage:true,animations:'disabled'})
+   }
+   await p.setViewportSize({width:390,height:844})
+  }
+  await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  const brief=p.getByRole('region',{name:'Dein Coach heute: Empfehlung, Begründung und nächster Schritt'})
+  await brief.getByText('Datenbasis & Rennrückblick',{exact:true}).click()
+  await brief.getByText(/Trainingsroutine wieder aufgenommen – heutige Erholung separat prüfen/).waitFor()
+  await brief.getByText(/kein negatives Erholungssignal/).waitFor()
+  assert.doesNotMatch(await brief.innerText(),/Wettkampf-Wiedereinstieg/)
+  await fw2Visual('coach-missing-morning')
+  await nav.getByRole('button',{name:'Goals',exact:true}).click()
+  const roadmap=p.getByRole('region',{name:'Dein langfristiger Trainingsfahrplan'})
+  await roadmap.waitFor()
+  const transition=roadmap.getByRole('button',{name:/Übergang zum Tapering/})
+  await transition.click()
+  await roadmap.locator('.cltp-focus-copy').getByText(/ab 06\.11\./).waitFor()
+  assert.match(await roadmap.locator('.cltp-focus').innerText(),/Keine zusätzliche harte Einheit/)
+  await fw2Visual('taper-transition')
+  await p.reload()
+  await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  await brief.getByText('Datenbasis & Rennrückblick',{exact:true}).waitFor()
+  assert.deepEqual(lateFlow.writes,[],'FW2 navigation and reload never create or publish a workout')
+  assert.deepEqual(lateBrowser.errors,[])
+  await lateBrowser.ctx.close()
+ }
+
  const recommendation=buildSevenDayCoach(snapshot)
  const candidate=recommendation.days.find(d=>d.date<=coachAddDays(start,6)&&d.sport==='running'&&quickCoachAction(recommendation,d.date,today)==='draft')
  assert.ok(candidate,'fixture must offer a real draftable running recommendation')

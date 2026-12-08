@@ -56,3 +56,12 @@ test('P5 non-race goal has personal roadmap without fabricated mileage',()=>{
 test('P5 gym contributes to strength target without double counting',()=>{
  assert.equal(plannedSupplementDays({today,start:today,end:'2026-12-06',days:[day('2026-12-01','gym',25)]}).strengthTarget,1)
 })
+
+test('FW2: personal session cap must not turn no taper-boundary long run into a zero-minute prescription',()=>{
+ const plan=buildLongTermCoachPlan({today,goal:{goal:{race_date:'2026-12-18',race_name:'Synthetic future event',distance_km:30}},health:{metrics:[],training:{runKm7:20,previousRunKm7:22,historyStatus:'complete',truncated:false}},life:{athleteProfile:q,context:{illness_state:'well',blocked_periods:[]}},boards:[{start:'2026-11-23',manual:[],activities:[23,25,27].map(n=>({activity_id:'synthetic-run-'+n,sport_type:'running',start_time_local:'2026-11-'+n+'T12:00:00',distance_m:5000,duration_s:1800,rpe_raw:30}))}],plans:[]})
+ const transition=plan.weeks.find(w=>w.start==='2026-12-07')
+ assert.equal(transition.phaseLabel,'Übergang zum Tapering')
+ assert.ok(transition.targetKm!==null,'fixture has a measured running basis')
+ assert.equal(transition.longRunMinutes,null)
+ assert.equal(transition.qualityOptions,0)
+})

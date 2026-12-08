@@ -37,7 +37,15 @@ test('a future goal produces a 12-week progressive base/build/specific/peak/tape
  assert.equal(plan.weeks[0].phase,'build')
  assert.ok(plan.weeks.some(x=>x.phase==='specific'))
  assert.ok(plan.weeks.some(x=>x.phase==='peak'))
- assert.ok(plan.weeks.some(x=>x.phase==='taper'))
+ // Feb 5 is Friday. Ten-day taper starts Tue Jan 26; no complete
+ // non-race calendar week lies inside it.
+ const transition=plan.weeks.find(x=>x.start==='2027-01-25')
+ assert.equal(transition.phase,'peak')
+ assert.equal(transition.phaseLabel,'Übergang zum Tapering')
+ assert.match(transition.focus,/ab 26\.01\./)
+ assert.ok(!plan.weeks.some(x=>x.phase==='taper'))
+ const mondayRace=buildLongTermCoachPlan(source('2027-02-01'))
+ assert.equal(mondayRace.weeks.find(x=>x.start==='2027-01-25').phase,'taper')
  assert.equal(plan.weeks.at(-1).phase,'race')
  assert.ok(plan.weeks.filter(w=>w.targetKm!==null).every(w=>
   w.targetKm.low<=w.targetKm.high&&w.targetKm.high<=50))

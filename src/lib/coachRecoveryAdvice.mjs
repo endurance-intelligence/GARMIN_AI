@@ -20,7 +20,7 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  const returning=context?.illness_state==='returning'||currentPlan?.returning||day?.kind==='return_easy'
  const reasons=(currentPlan?.recoveryEvidence?.date===today?currentPlan.recoveryEvidence.objective:risk.evidence).map(e=>e.text)
  const missing=(currentPlan?.recoveryEvidence?.date===today?currentPlan.recoveryEvidence.missingMorning:risk.missingMorning).map(k=>({hrv_ms:'HRV',sleep_seconds:'Schlaf',resting_heart_rate:'Ruhepuls'})[k]||k)
- const missingText=missing.length?'Für heute fehlen '+missing.join(', ')+'.'+(latest?.metric_date?' Letzter Morgenwert: '+latest.metric_date+'.':''):''
+ const missingText=missing.length?'Für heute fehlen '+missing.join(', ')+'. Fehlende Messungen (etwa durch Laden oder Nichttragen der Uhr) sind kein negatives Erholungssignal.'+(latest?.metric_date?' Letzter Morgenwert: '+latest.metric_date+'.':''):''
  if(missingText)reasons.push(missingText)
  if(currentPlan?.checkedRecently&&finite(currentPlan.reportedExhaustion)&&currentPlan.reportedExhaustion<4&&!race?.check?.warning)reasons.push('Dein Erholungs-Check ist positiv ('+currentPlan.reportedExhaustion+'/10).')
  if(currentPlan?.raceReturn?.active&&currentPlan.raceReturn.reason)reasons.push(currentPlan.raceReturn.reason)
