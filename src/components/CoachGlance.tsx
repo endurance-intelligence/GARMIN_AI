@@ -14,6 +14,7 @@ import {CoachRecoverySummary} from './CoachRecoverySummary'
 import {SPECIAL_HEALTH_UNAVAILABLE} from '../lib/specialHealthNotice.mjs'
 import {RecoverySleepDetails} from './RecoverySleepDetails'
 import {HealthFreshness} from './HealthFreshness'
+import {MorningGapReport} from './MorningGapReport'
 import {RecoveryStatusMark} from './RecoveryStatusMark'
 import {recoveryStatus,sleepScoreStatus} from '../lib/recoveryStatus.mjs'
 import {analyzeLongTermRecovery} from '../lib/longTermRecovery.mjs'
@@ -30,7 +31,7 @@ type Overview={
   workout:CalendarWorkout|null;option:CalendarWorkout|null;plan:CoachPlan|null;
   blocked:'sick'|'returning'|'vacation'|'unavailable'|null;
   availabilityOk:boolean;health:HealthDay|null;healthHistory:HealthDay[];
-  calendarOk:boolean;healthOk:boolean;skipped:boolean;skippedTitle:string;doneLabel:string;completedCount:number
+  calendarOk:boolean;healthOk:boolean;gapReport:unknown;skipped:boolean;skippedTitle:string;doneLabel:string;completedCount:number
 }
 function today(){
  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date())
@@ -55,7 +56,8 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
  useEffect(()=>{
   const changed=()=>setRefresh(n=>n+1)
   window.addEventListener('garmin-ai-weekly-choice-changed',changed)
-  return ()=>window.removeEventListener('garmin-ai-weekly-choice-changed',changed)
+  window.addEventListener('garmin-ai-coach-changed',changed)
+  return ()=>{window.removeEventListener('garmin-ai-weekly-choice-changed',changed);window.removeEventListener('garmin-ai-coach-changed',changed)}
  },[])
  useEffect(()=>{
   if(!active||!garminSupabase)return
@@ -98,7 +100,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
      skipped:todayChoice.skipped,skippedTitle:todayChoice.skippedTitle,
      blocked,availabilityOk:!!life,health:latestHealth,
      healthHistory:Array.isArray(healthRows)?healthRows:[],
-     calendarOk:!!week&&!!plans,healthOk:!!health})
+     calendarOk:!!week&&!!plans,healthOk:!!health,gapReport:health?.gapReport})
   }
   if(sharedSnapshot){
    applySources(sharedSnapshot.options,sharedSnapshot.plans,sharedSnapshot.health,
@@ -178,6 +180,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
       <span className="co-data-day">{health?'Stand '+shortDay(health.metric_date):'Noch keine Daten'}</span>
     </div>
     {view?.healthOk&&<HealthFreshness rows={view.healthHistory} today={date}/>}
+    {view?.healthOk&&!loading&&<MorningGapReport today={date} rows={view.healthHistory} report={view.gapReport}/>}
     {!metricsOnly&&<CoachRecoverySummary guidance={guidance} narrative={recoveryNarrative(comparison)}/>}
     <div className="co-trend-grid" role="list" aria-label="Schlaf, HRV und Ruhepuls mit Verlauf der letzten sieben Tage">
       {([

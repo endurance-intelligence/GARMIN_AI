@@ -314,3 +314,13 @@ dialog.co-ask-dialog{width:min(calc(100% - 24px),720px);max-width:720px;margin:a
 dialog.co-ask-dialog::backdrop{background:rgba(4,7,17,.73);backdrop-filter:blur(6px)}
 dialog.co-ask-dialog .ask-coach{margin:0;min-width:0;max-width:none;width:100%;box-sizing:border-box}
 .co-daily-followup{margin:16px 0;padding:clamp(14px,2vw,22px);border:1px solid var(--line,rgba(127,127,127,.25));border-radius:16px;min-width:0}.co-daily-followup h2{margin:8px 0}.co-daily-followup p{margin:8px 0;overflow-wrap:anywhere}.co-daily-followup button{margin:6px 8px 0 0;max-width:100%;white-space:normal}
+
+/* FW2: use existing coach surfaces and native form controls. */
+.co-morning-gap{display:grid;gap:10px;padding:14px;border:1px solid var(--border,rgba(148,163,184,.24));border-radius:12px;min-width:0}
+.co-morning-gap header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.co-morning-gap header small{margin-left:auto}
+.co-morning-gap p{margin:0;overflow-wrap:anywhere}
+.co-morning-gap label{display:grid;gap:6px;min-width:0}
+.co-morning-gap select{width:100%;min-width:0;min-height:44px}
+.co-morning-gap-actions{display:flex;flex-wrap:wrap;gap:8px}
+.co-morning-gap-actions button{min-height:44px;max-width:100%;white-space:normal}
