@@ -32,7 +32,7 @@ test('calendar uses the same loaded week data, opens exact activity and suppress
  assert.match(board,/onActivities\?\.\(visibleData/)
  assert.match(page,/weekActivities\?\.start===start/)
  assert.match(page,/onOpenSession\(String\(a.activity_id\)\)/)
- assert.match(page,/!completedActivities.length&&<div className="hc-empty">/)
+ assert.match(page,/!completedActivities.length&&!selectedRaces.length&&<div className="hc-empty">/)
  assert.match(app,/<CalendarPage[^\n]+onOpenSession=\{openSession\}/)
  assert.match(analyst,/<CoachAvatar mood=\{context.mood\}/)
 })
