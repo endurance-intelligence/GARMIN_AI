@@ -1148,7 +1148,8 @@ try{
   assert.equal(await workspace.getByRole('button',{name:'Rennwetter',exact:true}).count(),0)
   assert.equal(await workspace.getByRole('button',{name:'Strecke & Höhenprofil',exact:true}).count(),0)
   const trackLine=inlineRoute.locator('.rrv-map polyline')
-  assert.ok(await trackLine.isVisible(),'GPX track is directly visible')
+  // A true north-south GPX polyline has zero geometric width; the SVG stroke still paints it.
+  assert.ok(await inlineRoute.locator('.rrv-map svg').isVisible(),'GPX map is directly visible')
   const trackPaint=await trackLine.evaluate(el=>({stroke:getComputedStyle(el).stroke,length:el.getTotalLength(),width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height}))
   assert.equal(trackPaint.stroke,'rgb(154, 230, 203)','standalone stroke also works with a hidden Goals route editor')
   assert.ok(trackPaint.length>100&&Math.max(trackPaint.width,trackPaint.height)>30,'GPX geometry spans visible map')
