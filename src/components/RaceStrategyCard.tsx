@@ -11,6 +11,7 @@ import {RaceDayCockpit} from './RaceDayCockpit'
 import type {GelPlanEvent} from '../lib/gelTiming.mjs'
 import {GelInventoryPlanner} from './GelInventoryPlanner'
 import {RaceAfterActionCard} from './RaceAfterActionCard'
+import type {EventRacePlan} from '../lib/raceEventPlan.mjs'
 import type {CoachGoal} from '../lib/coachGoal'
 import {berlinDateToday} from '../lib/coachGoal'
 import '../styles/race-strategy.css'
@@ -61,7 +62,7 @@ function NumberField({label,value,onChange,min,max,step='1',placeholder}:{
   min={min} max={max} step={step} placeholder={placeholder||'Optional'}
   onChange={e=>onChange(e.target.value)}/></label>
 }
-export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section}:{active:boolean;onCoach:()=>void;forecast?:Forecast|null;selectedGoal?:CoachGoal;section?:'fuel'|'strategy'}){
+export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,eventPlan}:{active:boolean;onCoach:()=>void;forecast?:Forecast|null;selectedGoal?:CoachGoal;section?:'fuel'|'strategy';eventPlan?:EventRacePlan}){
  const [goal,setGoal]=useState<CoachGoal|null>(null)
  const [viewerId,setViewerId]=useState('')
  const [offlineMode,setOfflineMode]=useState(false)
@@ -278,15 +279,15 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section}:
      input={executionInput} saved={saved} viewerId={viewerId}
      fuelSchedule={fuelSchedule} aidSchedule={aidSchedule}
      feelsLike={feels?[feels[0],feels[1]]:null}/>}
-    <details className="rsp-details" open={section?true:undefined}>
+    <details className="rsp-details" open={section==='fuel'?true:undefined}>
      <summary>Rennplan, Gel Buddy und weitere Einstellungen öffnen</summary>
      <div>
       {feels&&<p className="rsp-weather">🌡️ Rennwetter: gefühlt <strong>{feels[0]}–{feels[1]} °C</strong>.
        Kleidung und Trinkmenge an Wetter, Durst und Verträglichkeit anpassen.</p>}
     {section!=='fuel'&&calculation&&executionInput&&<RaceExecutionCard saved={saved} weightKg={weightKg} input={executionInput}/>}
     {section!=='strategy'&&(!offlineMode?<GelInventoryPlanner active={active} goal={goal}
-      durationMinutes={calculation?.totalMinutes??null} carbsGPerHour={get(draft.carbs)}
-      checkpoints={planCheckpoints}
+      durationMinutes={eventPlan?.durationMinutes??calculation?.totalMinutes??null} carbsGPerHour={get(draft.carbs)??eventPlan?.suggestedCarbsPerHour??null}
+      checkpoints={eventPlan?.checkpoints.length?eventPlan.checkpoints:planCheckpoints}
       onScheduleChange={onGelSchedule} onAidScheduleChange={onAidSchedule}/>:
      <p className="rsp-context">Gel Buddy nutzt offline den zuletzt gesicherten
       Einnahmeplan. Vorrat wird ohne Netz nicht verändert.</p>)}
@@ -295,7 +296,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section}:
      {section!=='fuel'&&draft.stopsNotes&&<article><strong>⏱️ Stopps und Wechsel</strong><p>{draft.stopsNotes}</p></article>}
      {section!=='fuel'&&draft.gearNotes&&<article><strong>🎒 Packliste</strong><p>{draft.gearNotes}</p></article>}
     </div>
-    <details className="rsp-edit" open={section?true:undefined}>
+    <details className="rsp-edit">
      <summary><Icon name="settings"/> Planwerte, Produkte und Stopps bei Bedarf bearbeiten</summary>
     {section!=='fuel'&&<div className="rsp-section">
      <h3><Icon name="clock"/> Renn- und Pausenstrategie</h3>

@@ -7,7 +7,7 @@ import '../styles/race-event-dossier.css'
 
 type EventSummary={
  event_title:string;race_date:string;
- details?:{city?:string|null;courseType?:string|null;finishCity?:string|null;startLatitude?:number|null;startLongitude?:number|null;venue?:string|null;venueAddress?:string|null;goalName?:string|null;startTime?:string|null;endTime?:string|null;officialLoopKm?:number|null;routeNotes?:string|null}
+ details?:{city?:string|null;courseType?:string|null;finishCity?:string|null;startLatitude?:number|null;startLongitude?:number|null;venue?:string|null;venueAddress?:string|null;goalName?:string|null;startTime?:string|null;endTime?:string|null;officialLoopKm?:number|null;ascentM?:number|null;routeNotes?:string|null}
 }
 type Goal={raceDate:string;raceName:string;raceLocation:string}
 export function RaceEventDossier({active,refreshKey=0,onEventCityChange,onCourseChange,children,selectedGoal,onDetails,compact=false}:{

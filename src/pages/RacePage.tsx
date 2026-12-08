@@ -3,6 +3,8 @@ import {Icon} from '../components/Icon'
 import {RaceEventDossier} from '../components/RaceEventDossier'
 import {RaceForecastCompact} from '../components/RaceForecastCompact'
 import {RaceRouteViewer} from '../components/RaceRouteViewer'
+import {EventRacePlanCard} from '../components/EventRacePlanCard'
+import {buildEventRacePlan} from '../lib/raceEventPlan.mjs'
 import {RaceStrategyCard} from '../components/RaceStrategyCard'
 import {useRacePortfolio} from '../lib/useRacePortfolio'
 import {upcomingRaceGoals,chooseRaceGoal,goalIdentity,raceGoalMeta,racePreparationLabel} from '../lib/goalPortfolio.mjs'
@@ -56,7 +58,7 @@ export function RacePage({active,onGo,focusWeatherToken=0}:{active:boolean;onGo:
 }
 
 type Course={courseType:string|null;finishCity:string|null;startLatitude?:number|null;startLongitude?:number|null;startName?:string|null}
-type EventDetails={city?:string|null;courseType?:string|null;officialLoopKm?:number|null;startTime?:string|null;endTime?:string|null;routeNotes?:string|null}
+type EventDetails={ascentM?:number|null;city?:string|null;courseType?:string|null;officialLoopKm?:number|null;startTime?:string|null;endTime?:string|null;routeNotes?:string|null}
 function RaceWorkspace({goal,upcoming,past,revision,focusWeather,onInitialHandled,onSelect,onGo}:{goal:PortfolioGoal;upcoming:PortfolioGoal[];past:PortfolioGoal[];revision:number;focusWeather:boolean;onInitialHandled:()=>void;onSelect:(id:string)=>void;onGo:(page:Page)=>void}){
  const [modal,setModal]=useState<Modal|null>(null)
  const dialog=useRef<HTMLDialogElement>(null)
@@ -80,6 +82,7 @@ function RaceWorkspace({goal,upcoming,past,revision,focusWeather,onInitialHandle
  const selectedLabel=actions.find(a=>a.id===modal)?.label||'Race Prep'
  const mode=goal.preparation_mode??(goal.primary?'classic':'participation')
  const active=true
+ const eventPlan=buildEventRacePlan({goal,details,points:routePoints,forecast:raceForecast})
  return <RaceEventDossier active={active} refreshKey={revision} selectedGoal={goal} compact
   onEventCityChange={setEventCity} onCourseChange={setCourse} onDetails={setDetails}>
   <div className="race-b1">
@@ -100,7 +103,8 @@ function RaceWorkspace({goal,upcoming,past,revision,focusWeather,onInitialHandle
    <header className="race-b1-modal-header"><div><small>{goal.race_name}</small><h2 id="race-b1-modal-title">{selectedLabel}</h2></div><button type="button" className="goals-dialog-close" aria-label="Detailansicht schließen" onClick={()=>dialog.current?.close()}><Icon name="x"/></button></header>
    <div hidden={modal!=='fuel'&&modal!=='strategy'}>
     {modal==='strategy'&&<div className="race-b1-guidance"><strong>{racePreparationLabel(goal)}</strong><p>{mode==='participation'?'Mitlaufen statt Leistung erzwingen. Den Renntag in die normale Trainingswoche integrieren und die Belastung anhand des aktuellen Coach-Checks anpassen.':mode==='adapted'?'Gezielt entlasten, ohne den langfristigen Trainingsfokus zu ändern. Tagesform und Erholung haben Vorrang.':'Trainingsaufbau und Entlastung am persönlichen Ziel ausrichten. Aktuelle Coach-Empfehlungen und Erholung beachten.'}</p>{goal.coach_note&&<p>{goal.coach_note}</p>}</div>}
-    {openedStrategy&&<RaceStrategyCard active={active} forecast={raceForecast} onCoach={()=>onGo('home')} selectedGoal={goal} section={modal==='fuel'?'fuel':'strategy'}/>}
+    {modal&&<EventRacePlanCard plan={eventPlan} section={modal}/>}
+    {openedStrategy&&<RaceStrategyCard active={active} forecast={raceForecast} onCoach={()=>onGo('home')} selectedGoal={goal} eventPlan={eventPlan} section={modal==='fuel'?'fuel':'strategy'}/>}
    </div>
   </dialog>
  </RaceEventDossier>
