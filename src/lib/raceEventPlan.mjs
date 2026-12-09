@@ -2,6 +2,7 @@
  * EI raceWeatherStrategy/raceFuelStrategy/raceRoute: explicit duration provenance,
  * direction-aware wind projection and round-aware fueling. No provider writes. */
 import {haversine,bearing} from './gpxRaceRoute.mjs'
+import {validRaceTrack} from './raceRouteEvidence.mjs'
 const positive=x=>x!==null&&x!==undefined&&x!==''&&Number.isFinite(Number(x))&&Number(x)>0?Number(x):null
 const round1=n=>Math.round(n*10)/10
 const minute=x=>typeof x==='string'&&/^([01]\d|2[0-3]):[0-5]\d/.test(x)?Number(x.slice(0,2))*60+Number(x.slice(3,5)):null
@@ -45,7 +46,7 @@ export function buildEventRacePlan({goal,details,points,forecast}={}){
  const hydrationAdvice=hot?'Warme Prognose: Trinkmöglichkeiten und Kühlung prüfen, Menge an Durst und bekannten Schweißverlust anpassen; nicht zwanghaft trinken.':
   cold?'Kühle Prognose: Durst kann schwächer sein, warme/trockene Ausrüstung und erreichbare Getränke einplanen; nicht zwanghaft trinken.':
   'Trinkmenge und Natrium an erprobten Bedarf, Durst, Schweißverlust und verfügbare Stationen anpassen.'
- const validPoints=Array.isArray(points)&&points.length>=3&&points.length<=1800&&points.every(p=>Array.isArray(p)&&(p.length===2||p.length===3)&&p.every(Number.isFinite)&&Math.abs(p[0])<=90&&Math.abs(p[1])<=180)
+ const validPoints=!!validRaceTrack(points)
  const elevationKnown=validPoints&&points.every(p=>p.length===3)
  let distanceM=0,ascentM=0
  const segments=[]

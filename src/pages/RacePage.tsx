@@ -11,7 +11,7 @@ import {upcomingRaceGoals,chooseRaceGoal,goalIdentity,raceGoalMeta,racePreparati
 import type {PortfolioGoal} from '../lib/goalPortfolio.mjs'
 import {berlinDateToday} from '../lib/coachGoal'
 import type {Forecast} from '../lib/weatherIntelligence'
-import type {Point} from '../lib/gpxRaceRoute.mjs'
+import type {RouteEvidence} from '../lib/raceRouteEvidence.mjs'
 import type {Page} from '../navigation'
 import '../styles/goals-page.css'
 import '../styles/race-prep-layout.css'
@@ -67,7 +67,8 @@ function RaceWorkspace({goal,upcoming,past,revision,focusWeather,onInitialHandle
  const [eventCity,setEventCity]=useState<string|null>(null)
  const [course,setCourse]=useState<Course|null>(null)
  const [details,setDetails]=useState<EventDetails|null>(null)
- const [routePoints,setRoutePoints]=useState<Point[]|null>(null)
+ const [routeEvidence,setRoutePoints]=useState<RouteEvidence>({status:'loading',points:null})
+ const routePoints=routeEvidence.points
  const [openedStrategy,setOpenedStrategy]=useState(false)
  const open=(id:Modal)=>{setModal(id);setOpenedStrategy(true)}
  useEffect(()=>{
@@ -103,7 +104,7 @@ function RaceWorkspace({goal,upcoming,past,revision,focusWeather,onInitialHandle
    <header className="race-b1-modal-header"><div><small>{goal.race_name}</small><h2 id="race-b1-modal-title">{selectedLabel}</h2></div><button type="button" className="goals-dialog-close" aria-label="Detailansicht schließen" onClick={()=>dialog.current?.close()}><Icon name="x"/></button></header>
    <div hidden={modal!=='fuel'&&modal!=='strategy'}>
     {modal==='strategy'&&<div className="race-b1-guidance"><strong>{racePreparationLabel(goal)}</strong><p>{mode==='participation'?'Mitlaufen statt Leistung erzwingen. Den Renntag in die normale Trainingswoche integrieren und die Belastung anhand des aktuellen Coach-Checks anpassen.':mode==='adapted'?'Gezielt entlasten, ohne den langfristigen Trainingsfokus zu ändern. Tagesform und Erholung haben Vorrang.':'Trainingsaufbau und Entlastung am persönlichen Ziel ausrichten. Aktuelle Coach-Empfehlungen und Erholung beachten.'}</p>{goal.coach_note&&<p>{goal.coach_note}</p>}</div>}
-    {modal&&<EventRacePlanCard plan={eventPlan} section={modal}/>}
+    {modal&&<EventRacePlanCard plan={eventPlan} section={modal} routeStatus={routeEvidence.status}/>}
     {openedStrategy&&<RaceStrategyCard active={active} forecast={raceForecast} onCoach={()=>onGo('home')} selectedGoal={goal} eventPlan={eventPlan} section={modal==='fuel'?'fuel':'strategy'}/>}
    </div>
   </dialog>

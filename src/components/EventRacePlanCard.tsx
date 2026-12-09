@@ -1,6 +1,8 @@
 import type {EventRacePlan} from '../lib/raceEventPlan.mjs'
+import {raceRouteNotice} from '../lib/raceRouteEvidence.mjs'
+import type {RouteStatus} from '../lib/raceRouteEvidence.mjs'
 const fmt=(n:number)=>n.toLocaleString('de-DE',{maximumFractionDigits:1})
-export function EventRacePlanCard({plan,section}:{plan:EventRacePlan;section:'fuel'|'strategy'}){
+export function EventRacePlanCard({plan,section,routeStatus='missing'}:{plan:EventRacePlan;section:'fuel'|'strategy';routeStatus?:RouteStatus}){
  return <section className="race-event-plan" aria-label="Automatische Empfehlung aus deinen Zieldaten">
   <small>RACE INTELLIGENCE · AUS DEINEN ZIELDATEN</small><h3>{section==='fuel'?'Deine Versorgung':'Dein Rennplan'}</h3>
   <div className="race-plan-facts">
@@ -19,7 +21,7 @@ export function EventRacePlanCard({plan,section}:{plan:EventRacePlan;section:'fu
    <small>Keine automatische Produktbuchung oder Übertragung. Gel Buddy nutzt deine bestätigten Produkte; Koffein und Verträglichkeit bleiben individuelle Entscheidungen.</small>
   </>:<>
    {plan.lapMinutes!==null&&<p>Gleichmäßiger Richtwert: {fmt(plan.lapMinutes)} min je voller Runde einschließlich möglicher Stopps; keine vorgeschriebene Zwischenzeit.</p>}
-   {plan.routeKm===null?<p>Keine auswertbaren GPS-Stützpunkte vorhanden. Karte allein reicht für Windrichtung und lokale Steigung nicht. GPX unter Goals ergänzen.</p>:<>
+   {plan.routeKm===null?<p role="status">{raceRouteNotice(routeStatus)}</p>:<>
     <p>{fmt(plan.routeKm)} km analysiert ({plan.routeScope}). {plan.scope==='lap'?'Abschnitte gelten geometrisch je Runde; Wind späterer Runden kann abweichen.':plan.scope==='track'?'GPX-Distanz weicht von persönlicher bzw. offizieller Rundenlänge ab; keine Hochrechnung.':''}</p>
     {!plan.elevationKnown&&<p>GPX ohne vollständige Höhenangaben: keine Steigung erfunden.</p>}
     {!plan.windKnown&&<p>Keine Windrichtungsprognose zur Startzeit vorhanden: kein Gegen- oder Rückenwind behauptet.</p>}
