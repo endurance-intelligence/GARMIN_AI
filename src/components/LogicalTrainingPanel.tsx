@@ -4,7 +4,7 @@ import {garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {archiveDeadline} from '../lib/archiveSaveLifecycle.mjs'
 type Candidate={id:string;name:string;date:string;sport:string;distanceM:number|null;durationS:number|null;fitVerified:boolean}
 type Membership={id:string;memberIds:string[]}
-type Aggregate={groupId:string;memberIds:string[];distanceM:number;timerS:number;elapsedS:number;unrecordedS:number;weightedAvgHr:number|null}
+type Aggregate={groupId:string;memberIds:string[];distanceM:number;timerS:number;elapsedS:number;unrecordedS:number;weightedAvgHr:number|null;fitSections?:{status:'ready'|'unavailable';reason:string;sections:{activityId:string;lap:number;elapsedS:number;timerS:number;distanceM:number;intensity:string;avgHr:number|null}[]}}
 type DayEvidence={day:string;activities:Candidate[];confirmed:Membership[];groups:Aggregate[];conflicts:{id:string;reason:string}[];suggestions:{memberIds:string[];reason:string}[]}
 const time=(v:number)=>{const s=Math.round(v);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' min'}
 const km=(m:number|null)=>m===null?'–':(m/1000).toLocaleString('de-DE',{maximumFractionDigits:2})+' km'
@@ -56,7 +56,13 @@ export function LogicalTrainingPanel({session,activityId,onChanged}:{session:Ses
    {aggregate&&<div className="lsa-run-summary">
     <strong>Verbundenes Training · {aggregate.memberIds.length} Aufzeichnungen</strong>
     <div className="p113-run-glance"><div><span>Distanz</span><strong>{km(aggregate.distanceM)}</strong></div><div><span>Timerzeit</span><strong>{time(aggregate.timerS)}</strong></div><div><span>Gesamtzeit</span><strong>{time(aggregate.elapsedS)}</strong></div><div><span>Nicht aufgezeichnet</span><strong>{time(aggregate.unrecordedS)}</strong></div></div>
-    <small>Abstand zwischen Dateien ist keine gemessene Trinkpause. Einzelanalyse unten bleibt unverändert, bis die gemeinsame FIT-Analyse vollständig integriert ist.</small>
+    <small>Abstand zwischen Dateien ist keine gemessene Trinkpause. Einzelanalyse unten zeigt weiterhin das gewählte Original.</small>
+    {aggregate.weightedAvgHr!==null&&<small>Ø HF {aggregate.weightedAvgHr} bpm · timergewichtete Originalwerte</small>}
+    {aggregate.fitSections?.status==='ready'?<details className="lsa-logical-sections"><summary>Original-FIT-Abschnitte · {aggregate.fitSections.sections.length} Runden</summary>
+     <p className="lsa-note">Geräte-Intensität, keine automatische Soll-Zuordnung. Nicht aufgezeichnete Zwischenzeit zählt nicht als Runde.</p>
+     {aggregate.memberIds.map((id,i)=><div key={id}><strong>Teil {i+1} · {evidence?.activities.find(a=>a.id===id)?.name||'Garmin-Aufzeichnung'}</strong>
+      {aggregate.fitSections?.sections.filter(s=>s.activityId===id).map(s=><div className="lsa-target-row" key={s.lap}><div><strong>Runde {s.lap}</strong><small>{({warmup:'Einlaufen',cooldown:'Auslaufen',active:'Aktiv',interval:'Intervall',recovery:'Erholung',rest:'Pause',other:'Sonstige',unknown:'Unbekannt'} as Record<string,string>)[s.intensity]||'Unbekannt'}</small></div><div><small>Timer / verstrichen</small><strong>{time(s.timerS)} / {time(s.elapsedS)}</strong></div><div><strong>{Math.round(s.distanceM)} m</strong><small>{s.avgHr===null?'HF –':Math.round(s.avgHr)+' bpm'}</small></div></div>)}
+     </div>)}</details>:<small>{aggregate.fitSections?.reason||'Gemeinsame FIT-Runden derzeit nicht verfügbar.'}</small>}
    </div>}
    {conflict&&<p className="lsa-error" role="alert">{conflict.reason} Die Originale bleiben einzeln erhalten.</p>}
    {candidate&&!membership&&<button type="button" className="secondary" style={{minHeight:44}} disabled={saving} onClick={()=>setChosen(candidate.memberIds)}>Vorgeschlagene Teile auswählen</button>}

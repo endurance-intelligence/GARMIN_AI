@@ -358,7 +358,7 @@ export function LiveSessionAnalyst({ active, focus }: { active: boolean;
         </select>
       </label>
       {error && <div className="lsa-error" role="alert">{error}</div>}
-      {selectedActivity&&<LogicalTrainingPanel key={session.user.id+':'+selectedActivity.id} session={session} activityId={selectedActivity.id} onChanged={()=>{window.dispatchEvent(new Event('garmin-ai-coach-changed'))}}/>}
+      {selectedActivity&&<LogicalTrainingPanel key={session.user.id+':'+selectedActivity.id} session={session} activityId={selectedActivity.id} onChanged={()=>{window.dispatchEvent(new Event('garmin-ai-coach-changed'));window.dispatchEvent(new Event('garmin-ai-training-history-changed'))}}/>}
       {metricActivity&&<div className="lsa-run-summary" aria-label="Garmin-Kerndaten des ausgewählten Laufs">
        <div className="lsa-run-heading"><strong>{metricActivity.name}</strong><small>{metricActivity.date?.slice(0,10).split('-').reverse().join('.')} · Garmin</small></div>
        <div className="p113-run-glance">{metrics.filter(metric=>!details||['distance','duration'].includes(metric.key)).map(metric=><div key={metric.key}><span>{metric.label}</span><strong>{metric.value} {metric.unit&&<small>{metric.unit}</small>}</strong></div>)}</div>

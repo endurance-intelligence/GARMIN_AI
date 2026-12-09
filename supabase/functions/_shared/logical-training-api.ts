@@ -1,4 +1,4 @@
-import {logicalRecordingFromFit,logicalTraining,resolveLogicalTrainings,suggestLogicalTrainings} from '../../../src/lib/logicalTraining.mjs'
+import {logicalRecordingFromFit,logicalTraining,resolveLogicalTrainings,suggestLogicalTrainings,logicalFitSections} from '../../../src/lib/logicalTraining.mjs'
 const running=['running','track_running','trail_running','treadmill_running','ultra_run']
 const validId=(x:unknown)=>typeof x==='string'&&/^\d{5,20}$/.test(x)
 const uuid=(x:unknown)=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x)
@@ -18,7 +18,7 @@ export async function logicalTrainingApi(req:Request,db:any,userId:string,id:str
  // Text timestamps may use a space rather than T; filter exact local date defensively.
  const activities=rows.filter((a:any)=>String(a.start_time_local).slice(0,10)===date)
  if(!activities.some((a:any)=>String(a.activity_id)===id))return reply(409,{error:'Aktivitätsliste nicht vollständig.'},headers)
- const details=checked(await db.from('garmin_activity_details').select('activity_id,fit_status,fit_quality,fit_sessions').in('activity_id',activities.map((a:any)=>a.activity_id)))
+ const details=checked(await db.from('garmin_activity_details').select('activity_id,fit_status,fit_quality,fit_sessions,fit_laps').in('activity_id',activities.map((a:any)=>a.activity_id)))
  const byId=new Map(details.map((d:any)=>[String(d.activity_id),d]))
  const recordings=activities.flatMap((a:any)=>{const r=logicalRecordingFromFit(a,byId.get(String(a.activity_id)));return r?[r]:[]})
  const memberships=checked(await db.from('garmin_logical_training_members').select('group_id,activity_id').eq('user_id',userId).eq('training_date',date).order('activity_id').limit(81),81)
@@ -28,7 +28,7 @@ export async function logicalTrainingApi(req:Request,db:any,userId:string,id:str
  const resolve=()=>resolveLogicalTrainings(recordings,confirmed)
  if(req.method==='GET'){
   const resolved=resolve()
-  return reply(200,{day:date,activities:activities.map((a:any)=>({id:String(a.activity_id),name:a.activity_name,date:a.start_time_local,sport:a.sport_type,distanceM:a.distance_m,durationS:a.duration_s,fitVerified:recordings.some((r:any)=>r.id===String(a.activity_id))})),confirmed,groups:resolved.groups,conflicts:resolved.conflicts,suggestions:suggestLogicalTrainings(recordings,memberships.map((m:any)=>m.activity_id)),readOnly:true},headers)
+  return reply(200,{day:date,activities:activities.map((a:any)=>({id:String(a.activity_id),name:a.activity_name,date:a.start_time_local,sport:a.sport_type,distanceM:a.distance_m,durationS:a.duration_s,fitVerified:recordings.some((r:any)=>r.id===String(a.activity_id))})),confirmed,groups:resolved.groups.map((g:any)=>({...g,fitSections:logicalFitSections(g,details)})),conflicts:resolved.conflicts,suggestions:suggestLogicalTrainings(recordings,memberships.map((m:any)=>m.activity_id)),readOnly:true},headers)
  }
  const raw=await req.text()
  if(raw.length>4096)return reply(413,{error:'Auswahl zu groß.'},headers)

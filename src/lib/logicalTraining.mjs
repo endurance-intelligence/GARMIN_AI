@@ -128,3 +128,31 @@ export function projectLogicalActivityRows(rows,groups){
  }
  return [...rows.filter(r=>!claimed.has(String(r?.activity_id??''))),...output].sort((a,b)=>String(a.start_time_local).localeCompare(String(b.start_time_local)))
 }
+
+/** Chronological section evidence across original recordings, without joining
+ * FIT files or turning inter-file gaps into laps. Every original must cover
+ * its recorded session within explicit rounding tolerance. Missing lap
+ * evidence leaves the aggregate available but never invents repetitions. */
+export function logicalFitSections(aggregate,details){
+ const none=reason=>({status:'unavailable',reason,sections:[]})
+ if(aggregate?.status!=='ready'||!Array.isArray(aggregate.parts)||!Array.isArray(details))return none('Original-FIT-Nachweise fehlen.')
+ const sections=[]
+ for(const part of aggregate.parts){
+  const matches=details.filter(d=>String(d?.activity_id??'')===part.id)
+  if(matches.length!==1)return none('FIT-Runden eines Teils nicht eindeutig.')
+  const detail=matches[0],laps=detail.fit_laps
+  if(detail.fit_status!=='complete'||detail.fit_quality?.source!=='original-fit'||!Array.isArray(laps)||!laps.length||laps.length>100)return none('Vollständige FIT-Runden fehlen für mindestens einen Teil.')
+  const rows=laps.map((l,i)=>{
+   const start=instant(l?.startTime),end=instant(l?.timestamp)
+   if(l?.index!==i+1||start===null||end===null||end<=start||!num(l.distanceM,0,500000)||!num(l.elapsedS,1,MAX_TOTAL)||!num(l.movingS,0,MAX_TOTAL)||l.movingS>l.elapsedS+2||Math.abs((end-start)/1000-l.elapsedS)>5)return null
+   const intensity=typeof l.intensity==='string'?l.intensity.toLowerCase().replace(/[\s-]/g,'_'):''
+   return {activityId:part.id,lap:i+1,start,end,elapsedS:l.elapsedS,timerS:l.movingS,distanceM:l.distanceM,intensity:['warmup','cooldown','active','interval','recovery','rest','other'].includes(intensity)?intensity:'unknown',avgHr:num(l.avgHr,35,220)?l.avgHr:null}
+  })
+  if(rows.some(x=>!x)||rows.some((x,i)=>i>0&&(x.start<rows[i-1].end-2000||x.start>rows[i-1].end+5000)))return none('FIT-Rundenfolge nicht eindeutig.')
+  if(Math.abs(rows[0].start-part.start)>5000||Math.abs(rows.at(-1).end-part.end)>5000||
+     Math.abs(rows.reduce((n,x)=>n+x.distanceM,0)-part.distanceM)>Math.max(15,part.distanceM*.01)||
+     Math.abs(rows.reduce((n,x)=>n+x.timerS,0)-part.timerS)>Math.max(5,part.timerS*.01))return none('FIT-Runden decken Originaldistanz oder Timerzeit nicht vollständig ab.')
+  sections.push(...rows)
+ }
+ return {status:'ready',sections,reason:'Original-FIT-Runden chronologisch, Dateigrenzen bleiben getrennt.'}
+}

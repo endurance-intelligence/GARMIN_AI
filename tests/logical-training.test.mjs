@@ -46,3 +46,20 @@ test('use original FIT session elapsed, not timer duration; reject contradictory
  assert.equal(logicalRecordingFromFit(activity,{...fit,fit_sessions:[...fit.fit_sessions,...fit.fit_sessions]}),null)
  assert.equal(logicalRecordingFromFit(activity,{...fit,fit_quality:{source:'summary'}}),null)
 })
+
+import {logicalFitSections} from '../src/lib/logicalTraining.mjs'
+test('combined FIT sections preserve source boundaries and never synthesize gap laps',()=>{
+ const group=logicalTraining([a,b],[a.id,b.id])
+ const detail=(p)=>({activity_id:p.id,fit_status:'complete',fit_quality:{source:'original-fit'},fit_laps:[{index:1,startTime:new Date(p.start).toISOString(),timestamp:new Date(p.end).toISOString(),elapsedS:p.elapsedS,movingS:p.timerS,distanceM:p.distanceM,intensity:'active',avgHr:p.avgHr}]})
+ const details=group.parts.map(detail)
+ const result=logicalFitSections(group,details)
+ assert.equal(result.status,'ready')
+ assert.deepEqual(result.sections.map(s=>s.activityId),[a.id,b.id])
+ assert.equal(result.sections.reduce((n,s)=>n+s.timerS,0),group.timerS)
+ assert.equal(result.sections.reduce((n,s)=>n+s.elapsedS,0),group.recordedElapsedS)
+ assert.equal(group.unrecordedS,120)
+ assert.equal(logicalFitSections(group,details.slice(1)).status,'unavailable')
+ assert.equal(logicalFitSections(group,[...details,details[0]]).status,'unavailable')
+ const broken=structuredClone(details);broken[0].fit_laps[0].distanceM=0
+ assert.equal(logicalFitSections(group,broken).status,'unavailable')
+})
