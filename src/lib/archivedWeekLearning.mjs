@@ -2,6 +2,7 @@
  * Aggregate comparison, not a claim of matching a workout to a session.
  * Partial archives, unknown distances and missing ratings cannot trigger changes.
  */
+import {projectLogicalActivityRows,logicalEvidenceCount} from './logicalTraining.mjs'
 import {collectActual,summarizeEntries} from './trainingHistory.mjs'
 import {normalizeGarminRpe,normalizeGarminFeeling} from './garminPerception.mjs'
 const valid=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(d+'T12:00:00Z').toISOString().slice(0,10)===d
@@ -25,19 +26,20 @@ export function analyzeArchivedWeeks({today,boards=[],revisions=[]}={}){
   const normal=[initial.phase,latest.phase].every(p=>normalPhase(String(p||'').toLowerCase()))
   const planned=summarizeEntries(latest.entries,start,end).runKm
   const original=summarizeEntries(initial.entries,start,end).runKm
-  const actual=summarizeEntries(collectActual(board.activities,board.manual,today),start,end).runKm
+  const actual=summarizeEntries(collectActual(board.activities,board.manual,today,board.logicalGroups),start,end).runKm
   const runs=[...new Map(board.activities.filter(a=>a.activity_id!=null&&/run|jog|trail/i.test(a.sport_type||'')&&String(a.start_time_local||'').slice(0,10)>=start&&String(a.start_time_local||'').slice(0,10)<=end).map(a=>[String(a.activity_id),a])).values()]
-  const rated=runs.filter(a=>normalizeGarminRpe(a.rpe_raw)!==null||normalizeGarminFeeling(a.feeling_raw)!==null)
-  const strained=rated.filter(a=>normalizeGarminRpe(a.rpe_raw)>=8||(normalizeGarminFeeling(a.feeling_raw)!==null&&normalizeGarminFeeling(a.feeling_raw)<=25))
-  const comparable=num(planned)&&planned>=10&&num(original)&&num(actual)&&runs.length>=2
+  const runCount=projectLogicalActivityRows(runs,board.logicalGroups).length
+  const rated=logicalEvidenceCount(runs,board.logicalGroups,a=>normalizeGarminRpe(a.rpe_raw)!==null||normalizeGarminFeeling(a.feeling_raw)!==null)
+  const strained=logicalEvidenceCount(runs,board.logicalGroups,a=>normalizeGarminRpe(a.rpe_raw)>=8||(normalizeGarminFeeling(a.feeling_raw)!==null&&normalizeGarminFeeling(a.feeling_raw)<=25))
+  const comparable=num(planned)&&planned>=10&&num(original)&&num(actual)&&runCount>=2
   const delta=comparable?round(actual-planned):null
   // Unknown distances (e.g. selected ORC group) are never replaced with estimates.
   // A stored upper weekly target is a distinct reference, not the planned total.
   const targetHigh=num(latest.target?.low)&&num(latest.target?.high)&&latest.target.low<=latest.target.high&&latest.target.high>=10?latest.target.high:null
-  const targetOnly=!comparable&&normal&&targetHigh!==null&&num(actual)&&runs.length>=2
+  const targetOnly=!comparable&&normal&&targetHigh!==null&&num(actual)&&runCount>=2
   const targetDelta=targetOnly?round(actual-targetHigh):null
-  const overload=normal&&rated.length>=2&&strained.length>=1&&(comparable&&delta>=Math.max(5,planned*.2)||targetOnly&&targetDelta>=Math.max(5,targetHigh*.2))
-  return {...basic,status:comparable?'comparable':targetOnly?'target-only':'incomplete',originalKm:original,plannedKm:planned,actualKm:actual,deltaKm:delta,targetHigh,targetDeltaKm:targetDelta,rated:rated.length,strained:strained.length,overload}
+  const overload=normal&&rated>=2&&strained>=1&&(comparable&&delta>=Math.max(5,planned*.2)||targetOnly&&targetDelta>=Math.max(5,targetHigh*.2))
+  return {...basic,status:comparable?'comparable':targetOnly?'target-only':'incomplete',originalKm:original,plannedKm:planned,actualKm:actual,deltaKm:delta,targetHigh,targetDeltaKm:targetDelta,rated,strained,overload}
  })
  const complete=weeks.filter(w=>w.status==='comparable'),targetWeeks=weeks.filter(w=>w.status==='target-only'),overload=weeks.filter(w=>w.overload)
  const caution=overload.length>=2&&weeks.slice(0,2).some(w=>w.overload)
