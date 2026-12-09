@@ -396,3 +396,41 @@ begin
 end $$;
 SQL
 echo "Isolated dated measurement gap settlement passed."
+
+# FW3: no live data, use the same isolated database and roles.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+-- Synthetic database only; called from the isolated PostgreSQL harness.
+create schema if not exists auth;
+create table if not exists auth.users(id uuid primary key);
+insert into auth.users(id) values ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002') on conflict do nothing;
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/fw3_activity_title_pilot.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$ begin
+ if has_table_privilege('anon','public.garmin_activity_title_pilot','select,insert,update,delete')
+ or has_table_privilege('authenticated','public.garmin_activity_title_pilot','select,insert,update,delete')
+ or has_column_privilege('service_role','public.garmin_activity_title_pilot','requested_at','update')
+ or has_column_privilege('service_role','public.garmin_activity_title_pilot','intervals_id','update')
+ or has_table_privilege('service_role','public.garmin_activity_title_pilot','insert,delete')
+ or not has_column_privilege('service_role','public.garmin_activity_title_pilot','outcome','update')
+ or not (select relrowsecurity from pg_class where oid='public.garmin_activity_title_pilot'::regclass)
+ or has_function_privilege('anon','public.garmin_activity_title_pilot_claim(uuid,text,timestamptz)','execute')
+ or has_function_privilege('authenticated','public.garmin_activity_title_pilot_claim(uuid,text,timestamptz)','execute')
+ or not has_function_privilege('service_role','public.garmin_activity_title_pilot_claim(uuid,text,timestamptz)','execute')
+ then raise exception 'title pilot ACL'; end if;
+end $$;
+insert into public.garmin_activity_title_pilot(user_id,intervals_id,activation_day,requested_at)
+ values ('00000000-0000-4000-8000-000000000001','i701','2025-03-01','2025-03-01T10:00:00Z');
+set role service_role;
+do $$
+declare u uuid:='00000000-0000-4000-8000-000000000001'; v uuid:='00000000-0000-4000-8000-000000000002'; t timestamptz:='2025-03-01T10:00:00Z';
+begin
+ if public.garmin_activity_title_pilot_claim(v,'i701',t) or public.garmin_activity_title_pilot_claim(u,'i702',t) or public.garmin_activity_title_pilot_claim(u,'i701',t+interval '1 second') then raise exception 'wrong owner/id/request'; end if;
+ if not public.garmin_activity_title_pilot_claim(u,'i701',t) then raise exception 'first claim'; end if;
+ if public.garmin_activity_title_pilot_claim(u,'i701',t) then raise exception 'duplicate claim'; end if;
+ update public.garmin_activity_title_pilot set outcome='unknown' where user_id=u and attempted_request_at=t;
+ if public.garmin_activity_title_pilot_claim(u,'i701',t) then raise exception 'uncertain replay'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated title pilot owner scope, reservation, ACL and uncertain replay passed."
