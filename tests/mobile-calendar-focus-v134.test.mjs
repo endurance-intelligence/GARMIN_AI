@@ -18,7 +18,7 @@ test('four completed weeks and race portfolio as in Coach, refresh updates board
  assert.match(s,/racePortfolio:coachSnapshot.racePortfolio/)
  assert.match(s,/refreshKey=\{refresh\}/)
  const b=read('src/components/CalendarWeekBoard.tsx')
- assert.match(b,/\[active,start,refreshKey\]/)
+ assert.match(b,/\[active,start,refreshKey,today\]/)
  assert.match(b,/data\?\.start===start\?data:null/)
  assert.match(b,/setData\(null\);setOptions\(\[\]\);setChoices\(\[\]\)/)
 })

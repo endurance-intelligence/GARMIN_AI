@@ -5,8 +5,7 @@
  */
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { createGarminPersonalClient, GarminPersonalDeferred } from '../_shared/garmin-personal-client.mjs'
-
-import { inspectProspectiveTitles } from '../_shared/activity-title-audit.mjs'
+import { inspectProspectiveTitles, readIntervalsTitleSnapshot } from '../_shared/activity-title-audit.mjs'
 
 type RecordLike = Record<string, unknown>
 const GARMIN = 'https://personal.connectapi.garmin.com'
@@ -127,17 +126,7 @@ async function auditRecentActivityTitles(
         throw Error('Title audit owner not verified')
       const {data:secret,error:secretError}=await admin.rpc('garmin_intervals_key_get',{p_user_id:ownerId})
       if(secretError||typeof secret!=='string'||!secret)throw Error('Title audit connection unavailable')
-      const query=new URLSearchParams({oldest,newest,fields:'id,name,source,external_id,strava_id'})
-      const response=await fetch('https://intervals.icu/api/v1/athlete/0/activities?'+query.toString(),{
-        method:'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000),
-        headers:{Authorization:'Basic '+btoa('API_KEY:'+secret),Accept:'application/json'}
-      })
-      if(!response.ok)throw Error('Title audit read failed')
-      const activities=await response.json()
-      const complete=Array.isArray(activities)&&activities.length<1000&&activities.every(
-        (row:unknown)=>typeof asObject(row).id==='string'&&typeof asObject(row).source==='string'
-      )
-      return {complete,activities}
+      return readIntervalsTitleSnapshot({apiKey:secret,oldest,newest})
     }
   })
 }

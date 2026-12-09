@@ -127,3 +127,11 @@
 
 .rer-field select{box-sizing:border-box;width:100%;min-width:0;border:1px solid rgba(160,176,218,.26);border-radius:11px;padding:11px;background:#14213a;color:#f3f5ff;font:inherit;font-size:12px;min-height:44px}
 .rer-field select:focus{outline:2px solid #9e9cef;outline-offset:2px}
+
+/* Search options belong to the editor layout, avoiding clipping in a scrollable dialog. */
+.rer-autocomplete .rer-suggest-list{position:relative;inset:auto;z-index:auto;margin-top:5px;max-height:300px;overflow:auto;box-shadow:none}
+.rer-suggest-list [role=option]{min-height:44px;width:100%;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.rer-suggest-list [role=option][aria-selected=true]{outline:2px solid var(--ds-focus);outline-offset:-2px;background:#31436a}
+.rer-suggest-list .rer-suggest-credit{display:block;padding:7px 10px;color:var(--ds-muted);font-size:10px}
+.rer-suggest-list .rer-suggest-status button{margin-top:7px;min-height:44px}
+.rer-entry .rer-fresh{min-height:44px;margin-bottom:12px;padding:9px 13px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-button);background:var(--ds-raised);color:var(--ds-ink);font:inherit;cursor:pointer}

@@ -1,12 +1,14 @@
+import {calendarRaceGoals} from './goalPortfolio.mjs'
 import {calendarPlanCompletion} from './calendarPlanCompletion.mjs'
 import {monthBounds,collectActual,sportGroup} from './trainingHistory.mjs'
 const shift=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
-export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],coachDays=[],options=[],choices=[],actualAvailable=false,planHistoryFrom=null,trackLinks=[],completionSnapshot}={}){
+export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],coachDays=[],options=[],choices=[],actualAvailable=false,planHistoryFrom=null,trackLinks=[],completionSnapshot,raceGoals=[]}={}){
  const b=monthBounds(month)
  if(!b)return []
  const actual=actualAvailable?collectActual(activities,manual,today):[]
  return Array.from({length:Math.round((Date.parse(b.rangeEnd)-Date.parse(b.rangeStart))/86400000)+1},(_,i)=>{
   const date=shift(b.rangeStart,i)
+  const races=calendarRaceGoals(raceGoals,date)
   const allSaved=plans.filter(p=>p.training_date===date&&p.state!=='cancelled')
   const completion=actualAvailable?calendarPlanCompletion({date,today,plans,activities,snapshot:completionSnapshot,trackLinks}):null
   const saved=allSaved.filter(p=>!completion?.byPlan.has(p.id))
@@ -15,8 +17,8 @@ export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],
   // Confirmed or completed dates suppress unaccepted Coach proposals.
   const coach=coachDays.find(d=>d.date===date&&(d.kind==='race'||d.selectedGroup||d.approvable&&!d.decision))
   const groups=choices.filter(c=>c.training_date===date&&c.choice==='selected'&&c.option_code!==linked?.code).flatMap(c=>{const option=options.find(o=>o.code===c.option_code&&o.enabled);return option?[{code:option.code,title:option.title}]:[]})
-  const suggestion=coach&&date>=today&&(coach.kind==='race'||coach.selectedGroup&&coach.selectedGroup.code!==linked?.code||(!saved.length&&!done.length))?coach:null
-  return {date,groups,matchedTitle:completion?.byActivity.values().next().value?.title??null,rest:!groups.length&&isRecordedRestDay(date,today,actualAvailable,planHistoryFrom,done.length,saved.length),inMonth:date>=b.start&&date<=b.end,actual:actualAvailable?done:null,saved:saved.map(p=>({id:p.id,title:p.title,kind:sportGroup(p.sport,p.title),state:p.state})),suggestion}
+  const suggestion=coach&&!races.length&&date>=today&&(coach.kind==='race'||coach.selectedGroup&&coach.selectedGroup.code!==linked?.code||(!saved.length&&!done.length))?coach:null
+  return {date,groups,races,matchedTitle:completion?.byActivity.values().next().value?.title??null,rest:!races.length&&!groups.length&&isRecordedRestDay(date,today,actualAvailable,planHistoryFrom,done.length,saved.length),inMonth:date>=b.start&&date<=b.end,actual:actualAvailable?done:null,saved:saved.map(p=>({id:p.id,title:p.title,kind:sportGroup(p.sport,p.title),state:p.state})),suggestion}
  })
 }
 export function shiftCalendarMonth(month,delta){

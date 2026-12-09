@@ -199,6 +199,24 @@ export function assessRaceReturn({today,race,boards,health,life}={}){
   life?.context?.illness_state==='well'){
   return {...result('routine',recentDates.size+' tatsächliche Lauftage in den letzten sieben Tagen, '+stableDays+' beobachtete stabile Folgetagsverläufe und deine anschließende positive Rückmeldung sprechen für die Rückkehr zur normalen Planung. Aktuelle Erholungswerte und Warnsignale haben weiterhin Vorrang; keine automatische Freigabe für harte Einheiten.',recentDates.size),active:false}
  }
+ // A recorded return to training and today's readiness are separate.
+ // Late in the recovery window, actual repeated runs and stable measured
+ // follow-up can establish routine without demanding a new daily race check.
+ const priorPositive=check&&isDate(check.reportedOn)&&check.reportedOn>start&&check.reportedOn<=today&&
+  check.warning===false&&numeric(check.fatigue)&&numeric(check.soreness)&&Math.min(check.fatigue,check.soreness)>=0&&Math.max(check.fatigue,check.soreness)<=2
+ const confirmedEasy=recentRuns.filter(a=>numeric(a.duration_s)&&a.duration_s>=600&&a.duration_s<=5400&&
+  [10,20,30,40,50,60].includes(a.rpe_raw)&&[50,75,100].includes(a.feeling_raw)).length
+ const recentSymptoms=recentFeedback.some(x=>recentIds.has(String(x.activityId))&&
+  (x.symptoms==='clear'||x.symptoms==='light'||['heavy','destroyed'].includes(x.legs)))
+ const credibleRuns=recentRuns.every(a=>['string','number'].includes(typeof a.activity_id)&&String(a.activity_id).trim()&&
+  numeric(a.duration_s)&&a.duration_s>=600&&![0,25].includes(a.feeling_raw)&&
+  running.filter(x=>String(x.activity_id)===String(a.activity_id)).length===1)
+ const lateRoutine=race.daysSince>=15&&fullHistory&&recentDates.size>=3&&recentIds.size===recentRuns.length&&
+  latestDate&&latestDate>=shift(today,-3)&&credibleRuns&&stableDays>=2&&
+  (priorPositive||confirmedEasy>=2)&&!check?.warning&&
+  (!check||priorPositive)&&!recentSymptoms&&onlyHistoricalOrSleep&&isolatedSleep&&
+  life?.context?.illness_state==='well'
+ if(lateRoutine)return {...result('routine',recentDates.size+' tatsächliche Lauftage und '+stableDays+' belegte stabile Folgetagsverläufe zeigen, dass du die Trainingsroutine wieder aufgenommen hast. Die alte Rennbewertung bleibt im Rückblick, löst aber keinen erneuten Wiedereinstieg aus. '+(!currentComplete?'Heutige Messwerte sind teilweise unbekannt (z. B. Uhr geladen oder nicht getragen); fehlend bedeutet nicht schlecht. ':'')+'Aktuelle Beschwerden, Erholungssignale und die Belastung entscheiden weiterhin über die heutige Einheit. Keine automatische Intensitätsfreigabe.',recentDates.size),active:false}
  if(!freshCheck||!currentComplete||!fullHistory||race.healthEvidence!==3||race.recoveryCaution){
   const reasons=[]
   if(freshCheck)reasons.push('Deine aktuelle Rückmeldung ist positiv: Müdigkeit und Muskelbeschwerden liegen bei höchstens 2/10, keine gemeldeten Warnzeichen.')

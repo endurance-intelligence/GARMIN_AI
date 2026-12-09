@@ -15,7 +15,7 @@ test('autocomplete returns a complete selectable address, only required fields',
   address:'Johannisstraße 45, 36041 Fulda',
   subtitle:'Johannisstraße 45 36041 Fulda',
   source:'https://www.openstreetmap.org/way/123',
-  hasFullAddress:true,latitude:50.53,longitude:9.68
+  hasFullAddress:true,latitude:50.53,longitude:9.68,kind:'address'
  })
 })
 test('suggestions do not fabricate a missing house number',()=>{
@@ -70,7 +70,8 @@ test('venue autocomplete is on-demand, owner-authorized and rate-limited',()=>{
  assert.match(api,/user\.email_confirmed_at/)
  assert.match(api,/garmin_race_venue_geocode_cache/)
  assert.match(ui,/setTimeout\(\(\)=>/)
- assert.match(ui,/\},750\)/)
+ assert.match(ui,/\},500\)/)
+ assert.match(ui,/1200-\(Date.now\(\)-lastCompletion\)/)
  assert.match(ui,/onClick=\{\(\)=>select\(item\)\}/)
  assert.match(ui,/Ab 4 Zeichen erscheinen Vorschläge/)
 })
@@ -79,11 +80,13 @@ test('visible archive lets user reuse old route or edit it for new edition',()=>
  const goal=read('src/components/CoachGoalPanel.tsx')
  const race=read('src/pages/RacePage.tsx')
  assert.match(ui,/useArchived\(item\)/)
- assert.match(ui,/eventDate:goal\.raceDate/)
+ assert.match(ui,/eventDate:null,startTime:null,endTime:null/)
  assert.match(ui,/Strecke für diese Austragung ändern/)
- assert.match(ui,/Für aktuelles Ziel übernehmen/)
+ assert.match(ui,/Archivvorlage übernehmen/)
  assert.match(ui,/Diese Angaben und Quellen speichern/)
  assert.match(goal,/logoUrl\?:string\|null/)
  assert.match(goal,/garmin-race-research/)
  assert.doesNotMatch(race,/setEventLogo|onLogoChange/)
 })
+
+test('street-only search results retain actual city and address',()=>{const out=formatVenueSuggestions([venue({name:null,city:null,municipality:'Beispielstadt',street:'Beispielstraße',housenumber:'7',postcode:'33397'})],'Beispielstadt');assert.equal(out[0].address,'Beispielstraße 7, 33397 Beispielstadt');assert.equal(out[0].city,'Beispielstadt')})

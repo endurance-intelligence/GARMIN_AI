@@ -59,11 +59,21 @@ export function venueAddressMatch(venue,city,features){
  return hits[0]||null
 }
 export function photonLookupURL(venue,city){
- if(!venue||!city||String(venue).length>150||String(city).length>100)
+ if(!venue||String(venue).length>150||String(city||'').length>100)
   throw Error('Missing venue or city')
  const url=new URL('https://photon.komoot.io/api/')
- url.searchParams.set('q',String(venue).trim()+', '+String(city).trim())
+ url.searchParams.set('q',[String(venue).trim(),String(city||'').trim()].filter(Boolean).join(', '))
  url.searchParams.set('limit','8')
  url.searchParams.set('lang','de')
  return url.href
+}
+
+/** Free-text Photon search-as-you-type. Explicit city/PLZ in the text takes precedence over a stale city hint. */
+export function photonAutocompleteURL(query,city){
+ const q=String(query||'').trim(),hint=String(city||'').trim();
+ if(q.length<4||q.length>80||hint.length>100)throw Error('Invalid address query');
+ const explicit=q.includes(',')||/\b\d{5}\b/.test(q)||hint&&normalized(q).endsWith(' '+normalized(hint));
+ const url=new URL('https://photon.komoot.io/api/');
+ url.searchParams.set('q',explicit||!hint?q:q+' '+hint);
+ url.searchParams.set('limit','14');url.searchParams.set('lang','de');return url.href;
 }

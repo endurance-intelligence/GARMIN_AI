@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {CoachGoalPanel} from '../components/CoachGoalPanel'
+import {GoalTimeline} from '../components/GoalTimeline'
 import {RaceGoalsPanel} from '../components/RaceGoalsPanel'
 import {CoachLongTermPlan} from '../components/CoachLongTermPlan'
 import {ChallengeSetup} from '../components/ChallengeSetup'
@@ -21,6 +22,12 @@ export function GoalsPage({active,onGo,onOpenRaceWeather}:{active:boolean;onGo:(
  const [error,setError]=useState('')
  const [showEventScout,setShowEventScout]=useState(false)
  const [planRevision,setPlanRevision]=useState(0)
+ const [courseRevision,setCourseRevision]=useState(0)
+ useEffect(()=>{
+  const refreshCourse=()=>setCourseRevision(n=>n+1)
+  window.addEventListener('garmin-ai-course-changed',refreshCourse)
+  return ()=>window.removeEventListener('garmin-ai-course-changed',refreshCourse)
+ },[])
  const portfolioDialog=useRef<HTMLDialogElement>(null)
  const openPortfolio=()=>{const el=portfolioDialog.current;if(el&&!el.open)el.showModal()}
  useEffect(()=>{
@@ -57,10 +64,11 @@ export function GoalsPage({active,onGo,onOpenRaceWeather}:{active:boolean;onGo:(
    </div>
   </header>
   <CoachGoalPanel key={'primary-'+revision} active={active} onSaved={changed} routeSummary={routeSummary} onForecastOpen={onOpenRaceWeather}/>
+  <GoalTimeline active={active} onOpen={()=>onGo('race')} onManage={openPortfolio}/>
   {loading&&<p role="status" className="goals-status">Trainingsfahrplan wird aktualisiert …</p>}
   {error&&<p role="alert" className="goals-status">{error}</p>}
   {snapshot&&!loading&&!error&&<CoachLongTermPlan today={berlinDateToday()} snapshot={snapshot}/>}
-  <ChallengeSetup active={active} revision={revision} onSaved={changed} onRouteSummary={setRouteSummary} summaryOnly/>
+  <ChallengeSetup active={active} revision={revision+courseRevision} onSaved={changed} onRouteSummary={setRouteSummary} summaryOnly/>
   <dialog ref={portfolioDialog} className="goals-portfolio-dialog" aria-labelledby="goals-portfolio-title" onClose={()=>setShowEventScout(false)}>
    <header className="goals-portfolio-header"><h2 id="goals-portfolio-title">Ziele verwalten</h2><button type="button" className="goals-dialog-close" aria-label="Zielverwaltung schließen" onClick={()=>portfolioDialog.current?.close()}><Icon name="x"/></button></header>
    <RaceGoalsPanel key={'portfolio-'+revision} active={active} onPrimaryChange={changed} onPortfolioChange={()=>setPlanRevision(n=>n+1)}/>

@@ -1,0 +1,25 @@
+name: Event Scout · live Photon provider smoke
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'supabase/functions/_shared/race-venue-geocode.mjs'
+      - 'supabase/functions/_shared/race-event-archive.mjs'
+      - 'scripts/check-photon-autocomplete.mjs'
+      - '.github/workflows/event-scout-provider-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  provider:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Read-only public street autocomplete probe
+        run: node scripts/check-photon-autocomplete.mjs

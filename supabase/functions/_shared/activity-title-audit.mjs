@@ -39,3 +39,25 @@ export async function inspectProspectiveTitles({
       deferred:plan.deferred,ambiguous:plan.ambiguous,unmatched:plan.unmatched};
   }catch{return {state:'unavailable'};}
 }
+
+
+/** Fixed-origin, GET-only Intervals audit adapter. Kept outside Garmin's
+ * ingestion transport so the shared Garmin client remains the only Garmin
+ * request path. The caller must verify the owner and opt-in first.
+ * No external writes, redirect following, logging or automatic retries.
+ */
+export async function readIntervalsTitleSnapshot({apiKey,oldest,newest,fetcher=globalThis.fetch}={}) {
+  if(typeof apiKey!=='string'||!apiKey||!day(oldest)||!day(newest)||oldest>newest||
+    Date.parse(newest+'T00:00:00Z')-Date.parse(oldest+'T00:00:00Z')>29*86400000||typeof fetcher!=='function')
+    throw Error('Title audit read unavailable');
+  const query=new URLSearchParams({oldest,newest,fields:'id,name,source,external_id,strava_id'});
+  const response=await fetcher('https://intervals.icu/api/v1/athlete/0/activities?'+query.toString(),{
+    method:'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000),
+    headers:{Authorization:'Basic '+btoa('API_KEY:'+apiKey),Accept:'application/json'}
+  });
+  if(!response.ok)throw Error('Title audit read failed');
+  const activities=await response.json();
+  const complete=Array.isArray(activities)&&activities.length<1000&&activities.every(row=>
+    row!==null&&typeof row==='object'&&!Array.isArray(row)&&typeof row.id==='string'&&typeof row.source==='string');
+  return {complete,activities};
+}

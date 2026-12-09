@@ -19,7 +19,7 @@ test('completed race recap is in open Race Prep section BEFORE the collapsed Gel
  const open=ui.indexOf('<div className="rsp-body">')
  const recap=ui.indexOf('{isPastRace&&<RaceAfterActionCard')
  const runner=ui.indexOf('<RaceDayCockpit')
- const hidden=ui.indexOf('<details className="rsp-details">')
+ const hidden=ui.indexOf('<details className="rsp-details"')
  assert.ok(open>=0&&recap>open&&recap<runner&&runner<hidden,
   'Race recap must appear before live runner and nested, collapsed settings')
  assert.equal((ui.match(/<RaceAfterActionCard/g)||[]).length,1,

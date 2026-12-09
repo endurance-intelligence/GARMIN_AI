@@ -1,9 +1,10 @@
 import {calendarDayOffset} from './recoveryComparison.ts'
 import {recoveryRisk} from './recoveryRisk.mjs'
+import {healthGapNote} from './healthGap.mjs'
 
 const finite=v=>typeof v==='number'&&Number.isFinite(v)
 const fmt=n=>Math.round(n).toLocaleString('de-DE')
-export function coachRecoveryAdvice({today,history=[],plan=null,context=null,training=null,completed=false}={}){
+export function coachRecoveryAdvice({today,history=[],plan=null,context=null,training=null,completed=false,gapReport=null}={}){
  const risk=recoveryRisk({today,history,training})
  const {latest,sleep,hrv,pulse,comparable,fresh,lowSleep,lowHrv,highPulse,shortSleep,sleepQuality,elevatedStress,lowBattery,persistent,weekHrv,weekPulse,weekSleep,rising,risingMinutes,longTerm,mainCount}=risk
  const currentPlan=plan?.today===today?plan:null
@@ -20,8 +21,10 @@ export function coachRecoveryAdvice({today,history=[],plan=null,context=null,tra
  const returning=context?.illness_state==='returning'||currentPlan?.returning||day?.kind==='return_easy'
  const reasons=(currentPlan?.recoveryEvidence?.date===today?currentPlan.recoveryEvidence.objective:risk.evidence).map(e=>e.text)
  const missing=(currentPlan?.recoveryEvidence?.date===today?currentPlan.recoveryEvidence.missingMorning:risk.missingMorning).map(k=>({hrv_ms:'HRV',sleep_seconds:'Schlaf',resting_heart_rate:'Ruhepuls'})[k]||k)
- const missingText=missing.length?'Für heute fehlen '+missing.join(', ')+'.'+(latest?.metric_date?' Letzter Morgenwert: '+latest.metric_date+'.':''):''
+ const missingText=missing.length?'Für heute fehlen '+missing.join(', ')+'. Fehlende Messungen (etwa durch Laden oder Nichttragen der Uhr) sind kein negatives Erholungssignal.'+(latest?.metric_date?' Letzter Morgenwert: '+latest.metric_date+'.':''):''
  if(missingText)reasons.push(missingText)
+ const reportedGap=healthGapNote(gapReport,today,history)
+ if(reportedGap)reasons.push(reportedGap)
  if(currentPlan?.checkedRecently&&finite(currentPlan.reportedExhaustion)&&currentPlan.reportedExhaustion<4&&!race?.check?.warning)reasons.push('Dein Erholungs-Check ist positiv ('+currentPlan.reportedExhaustion+'/10).')
  if(currentPlan?.raceReturn?.active&&currentPlan.raceReturn.reason)reasons.push(currentPlan.raceReturn.reason)
  if(longTerm.summary)reasons.push(longTerm.summary)
@@ -91,5 +94,5 @@ export function recoveryAdviceForSnapshot(snapshot,plan,today){
  if(!snapshot||!plan||plan.today!==today)return null
  const history=Array.isArray(snapshot.health?.longRecoveryMetrics)?snapshot.health.longRecoveryMetrics:snapshot.health?.metrics||[]
  const day=plan.days?.find(d=>d.date===today)
- return coachRecoveryAdvice({today,history,plan,context:snapshot.life?.context,training:snapshot.health?.training,completed:day?.kind==='completed'})
+ return coachRecoveryAdvice({today,history,plan,context:snapshot.life?.context,training:snapshot.health?.training,gapReport:snapshot.health?.gapReport,completed:day?.kind==='completed'})
 }

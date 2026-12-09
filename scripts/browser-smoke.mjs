@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {releaseDisplayVersion} from '../src/lib/releaseVersion.mjs'
 import {createRequire} from 'node:module'
 import {createHash} from 'node:crypto'
 import {validateTrainerWorkout} from '../supabase/functions/_shared/workout-archive-schema.mjs'
@@ -14,7 +15,8 @@ import {assessPlanActual} from '../src/lib/planActual.mjs'
 import {relativeActivityRoute,geographicActivityRoute} from '../supabase/functions/garmin-intervals-insights/intervalsInsights.mjs'
 const require=createRequire(join(process.env.SMOKE_TOOLS_DIR,'package.json'))
 const {chromium}=require('playwright')
-const expectedVersion=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version
+const canonicalVersion=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8')).version
+const expectedVersion=releaseDisplayVersion(canonicalVersion)
 const expectedBuild=/^[0-9a-f]{40}$/.test(process.env.GITHUB_SHA||'')?process.env.GITHUB_SHA:'lokal'
 const origin='http://127.0.0.1:'+(process.env.SMOKE_PORT||'4173')
 const secondary=process.env.VITE_GARMIN_INSTANCE==='secondary'
@@ -83,6 +85,11 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
  await ctx.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url())
   if(u.origin===origin)return route.continue()
+  if(u.origin==='https://www.komoot.com'&&u.pathname==='/tour/123456789/embed'&&flow?.primaryRouteFixture){
+   assert.equal(req.method(),'GET')
+   assert.equal(u.searchParams.get('profile'),'1')
+   return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html lang="de"><title>Komoot-Testfixture</title><body>Isolierte Komoot-Einbettung (Testfixture, keine GPS-Daten)</body></html>'})
+  }
   if(u.origin==='https://tile.openstreetmap.org'&&flow?.sessionFixture){
    assert.equal(flow.geographicRequested,true,'external map tiles require an explicit geographic request')
    flow.mapTiles=(flow.mapTiles||0)+1
@@ -134,12 +141,77 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     }else throw Error('unexpected cycle action')
     return send(200,{...flow.cycle,saved:true})
    }
+   if(flow.designFixture&&name==='garmin-race-goals'&&req.method()==='POST'){
+    assert.equal(body.confirm,true);assert.equal(body.id,flow.sideGoal?.id)
+    if(body.action==='update'){flow.sideGoal={...flow.sideGoal,race_name:body.raceName,race_date:body.raceDate,distance_km:body.distanceKm,preparation_mode:body.preparationMode,race_start_time:body.raceStartTime,race_location:body.raceLocation,coach_note:body.coachNote};return send(200,{saved:true,goal:flow.sideGoal,primaryUnchanged:true})}
+    if(body.action==='remove'){flow.sideGoal=null;return send(200,{removed:true,primaryUnchanged:true})}
+    throw Error('unexpected goal mutation')
+   }
+   if(flow.designFixture&&name==='garmin-race-research'&&req.method()==='POST'){
+    if(body.action==='scan'){
+     assert.equal(body.independent,true)
+     assert.equal(body.raceDate,'')
+     const details={eventName:'Synthetic side event',eventDate:coachAddDays(flow.snapshot.today,2),startTime:'10:00',endTime:null,venue:'Fixture park',venueAddress:null,city:'Fixture City',courseType:'loop',finishVenue:null,finishCity:null,finishAddress:null,officialLoopKm:null,maximumDistanceKm:50,routeNotes:null,routeUrl:null,gpxUrl:null,logoUrl:null}
+     return send(200,{sourceUrl:'https://example.com/synthetic-race',details,sources:[],missing:[],discoveredPages:['https://example.com/synthetic-race'],warnings:[],needsReview:true,saved:false,routeMetadataStatus:'not_found',addressResolution:'not_found'})
+    }
+    if(body.action==='suggest_venues'){
+     if(body.query==='Fixture avenue')return send(200,{suggestions:[{name:'Fixture avenue',city:'Fixture City',address:'Fixture avenue, 12345 Fixture City',subtitle:'12345 Fixture City',source:'https://www.openstreetmap.org/way/2',hasFullAddress:false,kind:'street'}]})
+     assert.equal(body.query,'Fixture street')
+     return send(200,{suggestions:[{name:'Fixture street',city:'Fixture City',address:'Fixture street 1, Fixture City',subtitle:'Fixture City',source:'https://www.openstreetmap.org/way/1',hasFullAddress:true,kind:'address'}]})
+    }
+    if(body.action==='save_course'){
+     assert.equal(body.confirm,true);assert.equal(body.targetGoalId,flow.sideGoal.id);assert.equal(body.recordId,flow.sideRecord.id);assert.equal(body.reviewedAt,flow.sideRecord.reviewed_at)
+     assert.equal(body.details.officialLoopKm,2.5)
+     flow.sideRecord={...flow.sideRecord,details:{...flow.sideRecord.details,officialLoopKm:body.details.officialLoopKm,routeUrl:body.details.routeUrl,ascentM:body.details.ascentM},reviewed_at:flow.snapshot.today+'T12:00:00Z'}
+     return send(200,{saved:true,record:flow.sideRecord})
+    }
+    if(body.action==='save_new_goal'){
+     assert.equal(body.confirm,true);assert.equal(body.distanceKm,10);assert.equal(body.preparationMode,'participation')
+     assert.equal(body.raceDate,'');assert.equal(body.details.eventDate,coachAddDays(flow.snapshot.today,2))
+     assert.equal(body.details.venueAddress,'Fixture street 1, Fixture City');assert.equal(body.details.maximumDistanceKm,50)
+     flow.syntheticEventSaved=true
+     flow.sideGoal={id:'00000000-0000-4000-8000-000000000230',race_name:body.details.eventName,race_date:body.details.eventDate,distance_km:10,race_location:body.details.city,race_start_time:body.details.startTime,target_hours:null,preparation_mode:'participation',coach_note:'',updated_at:flow.snapshot.today+'T11:00:00Z'}
+     flow.sideRecord={id:'synthetic-event',race_date:body.details.eventDate,event_url:body.sourceUrl,event_title:body.details.eventName,details:{...body.details,goalName:body.details.eventName},evidence:body.sources,reviewed_at:flow.snapshot.today+'T11:00:00Z'}
+     return send(200,{saved:true,goalCreated:true,archiveSaved:true,record:flow.sideRecord})
+    }
+   }
+   if(flow.designFixture&&name==='garmin-race-route'&&req.method()==='POST'){
+    assert.equal(body.action,'save');assert.equal(body.confirm,true);assert.equal(u.searchParams.get('targetGoalId'),flow.sideGoal.id);assert.equal(body.raceName,flow.sideGoal.race_name);assert.equal(body.raceDate,flow.sideGoal.race_date);assert.equal(body.routeUrl,'https://endurance-intelligence.github.io/GARMIN_AI/track/synthetic-event')
+    assert.ok(body.coordinates.length>=3)
+    flow.sideTrack={race_date:body.raceDate,route_url:body.routeUrl,coordinates:body.coordinates,distance_m:2500,ascent_m:50,descent_m:50,saved_at:flow.snapshot.today+'T12:05:00Z'}
+    return send(200,{saved:true,route:flow.sideTrack})
+   }
    if(flow.designFixture&&req.method()==='GET'){
     const goal={...flow.snapshot.goal.goal,target_hours:8,race_location:'Fixture City',race_start_time:'09:00',coach_note:'Synthetische Designprüfung',updated_at:flow.snapshot.today+'T10:00:00Z'}
     if(name==='garmin-coach-goal')return send(200,{goal})
-    if(name==='garmin-race-goals')return send(200,{others:[]})
-    if(name==='garmin-race-research')return send(200,{goal:{raceName:goal.race_name,raceDate:goal.race_date,raceLocation:goal.race_location,raceStartTime:goal.race_start_time},saved:[]})
+    if(name==='garmin-race-goals')return send(200,{primary:goal,others:flow.sideGoal?[flow.sideGoal]:[]})
+    if(name==='garmin-race-research'){
+     if(flow.scoutWithoutMain&&u.searchParams.get('portfolio')==='1')return send(200,{goal:{raceName:'',raceDate:'',raceLocation:'',raceStartTime:null},saved:[],archive:[{id:'old-fixture',canonical_url:'https://example.com/old-fixture',event_name:'Synthetic archived event',last_race_date:'2025-01-01',template_details:{eventName:'Synthetic archived event',eventDate:'2025-01-01',startTime:'08:00',endTime:'09:00',venue:'Old venue',city:'Old city',venueAddress:'Old road 1',courseType:'loop',officialLoopKm:2,maximumDistanceKm:10,routeNotes:null,routeUrl:null,gpxUrl:null,logoUrl:null,finishVenue:null,finishCity:null,finishAddress:null},evidence:[]}],targets:[]})
+     const id=u.searchParams.get('targetGoalId'),selected=id&&id!=='primary'?flow.sideGoal:goal
+     if(!selected||id&&id!=='primary'&&selected.id!==id)return send(409,{error:'Goal missing'})
+     return send(200,{goal:{raceName:selected.race_name,raceDate:selected.race_date,raceLocation:selected.race_location,raceStartTime:selected.race_start_time},saved:id&&id!=='primary'&&flow.sideRecord?.race_date===selected.race_date?[flow.sideRecord]:[]})
+    }
+    if(name==='garmin-race-route'){
+     const id=u.searchParams.get('targetGoalId'),selected=id&&id!=='primary'?flow.sideGoal:goal
+     if(!selected||id&&id!=='primary'&&selected.id!==id)return send(409,{error:'Goal missing'})
+     const hasRecord=id&&id!=='primary'&&flow.sideRecord?.race_date===selected.race_date
+     if(id==='primary'&&flow.primaryRouteError)return send(503,{error:'Synthetischer Streckenfehler'})
+     const primaryLink=id==='primary'&&flow.primaryRouteFixture?'https://www.komoot.com/tour/123456789':null
+     return send(200,{raceName:selected.race_name,raceDate:selected.race_date,raceStartTime:selected.race_start_time,route:hasRecord?flow.sideTrack??null:null,...(hasRecord?{trackKey:'https://endurance-intelligence.github.io/GARMIN_AI/track/synthetic-event'}:primaryLink?{routeUrl:primaryLink,trackKey:primaryLink}:{reason:'no_saved_route_link'}),reusedFrom:null})
+    }
+    if(name==='garmin_race_strategy'||name==='garmin_gel_plan_settings'){assert.ok(u.searchParams.get('race_name')?.startsWith('eq.Synthetic '));return send(200,[])}
+    if(['garmin_weight_outbox','garmin_gel_catalog','garmin_gel_inventory'].includes(name))return send(200,[])
     if(name==='garmin-connect-snapshot')return send(200,{snapshot:{gear:[{id:'fixture-shoe',name:'Fixture Laufschuh',brand:'Fixture',model:'Road',type:'shoes',status:'active'}],schedule:[],activity_gear:[],activity_gear_scope:'complete',checked_at:goal.updated_at,synced_at:goal.updated_at},usage:[{gearId:'fixture-shoe',linkedActivities:2,missingActivities:0,knownDistanceKm:42}]})
+   }
+   if(flow.syncFixture&&name==='garmin-sync-center'&&req.method()==='GET')return send(200,flow.syncFixture)
+   if(name==='garmin-race-goals'&&req.method()==='GET')return send(200,{primary:flow.snapshot.goal?.goal??null,others:flow.snapshot.racePortfolio?.others??[]})
+   if(name==='garmin-coach-context'&&req.method()==='POST'&&body?.action==='set_health_gap_reason'){
+    assert.equal(body.confirm,true);assert.equal(body.date,flow.snapshot.today)
+    assert.ok([null,'not_worn','sync_pending','other'].includes(body.reason))
+    if(flow.gapSaveFailure){flow.gapSaveFailure=false;return send(503,{error:'Synthetischer Speicherfehler'})}
+    flow.snapshot.health.gapReport=body.reason===null?null:{metric_date:body.date,reason:body.reason,reported_at:body.date+'T10:00:00Z'}
+    flow.writes.push('gap-report')
+    return send(200,{saved:true,gapReport:flow.snapshot.health.gapReport,garminChanged:false,intervalsChanged:false})
    }
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET'&&u.searchParams.get('assignment')==='1')return send(200,{assignments:[],options:flow.plan?[{source:'plan',id:flow.plan.id,title:flow.plan.title,revision:flow.plan.revision,groups:[flow.plan.archive_snapshot.group],warmup:flow.plan.archive_snapshot.warmup,cooldown:flow.plan.archive_snapshot.cooldown}]:[],activity:flow.sessionFixture.activity})
@@ -180,13 +252,20 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     if(body?.action==='save'){
      flow.writes.push('archive-save')
      assert.equal(body.reviewed,true);assert.equal(body.sourceKind,'orc_reference');assert.equal(body.sourceImageSha256,librarySource.sourceImageSha256)
-     assert.equal(body.workout.groups.length,1);assert.equal(body.workout.groups[0].name,'Tiger')
-     assert.match(body.workout.groups[0].steps[0].notes,/^L1: 0:59/)
+     assert.equal(body.workout.groups.length,1)
+     if(flow.expectedOwn){
+      assert.match(body.workout.groups[0].name,/Eigene Pace/)
+      assert.equal(body.workout.groups[0].steps[0].paceSecondsPerKm,330)
+      assert.equal(body.workout.groups[0].steps[1].paceSecondsPerKm,360)
+     }else{
+      assert.equal(body.workout.groups[0].name,'Tiger')
+      assert.match(body.workout.groups[0].steps[0].notes,/^L1: 0:59/)
+     }
      flow.savedArchive={id:fixtureArchiveId,title:body.workout.title,workout:body.workout,coach_name:'Fixture',source_label:'Fixture',source_kind:'orc_reference',source_image_sha256:body.sourceImageSha256,created_at:'2026-11-17T11:00:00Z'}
      return send(201,{saved:true,id:fixtureArchiveId})
     }
     if(body?.action==='plan'){
-     flow.writes.push('archive-plan');assert.equal(body.templateId,fixtureArchiveId);assert.equal(body.group,'Tiger');assert.equal(body.date,flow.snapshot.today);assert.deepEqual(body.appointment,{mode:'custom',startTime:'17:35',location:'Synthetic track'})
+     flow.writes.push('archive-plan');assert.equal(body.templateId,fixtureArchiveId);assert.equal(body.group,flow.expectedOwn?flow.savedArchive.workout.groups[0].name:'Tiger');assert.equal(body.date,flow.snapshot.today);assert.deepEqual(body.appointment,{mode:'custom',startTime:'17:35',location:'Synthetic track'})
      flow.plan={id:'00000000-0000-4000-8000-000000000033',training_date:body.date,title:flow.savedArchive.title+' · '+body.group,state:'draft',session_type:'event',sport:'running',revision:1,archive_snapshot:{schemaVersion:1,group:flow.savedArchive.workout.groups.find(g=>g.name===body.group),trainingAppointment:body.appointment},garmin_workout_id:null,notes:'Fixture',intervals_event_id:null,intervals_published_revision:null,intervals_sync_status:'not_published',intervals_export_version:null}
      return send(200,{saved:true,created:true,id:flow.plan.id})
     }
@@ -267,7 +346,10 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
   if(u.pathname==='/functions/v1/garmin-training-plan'&&req.method()==='GET')return send(200,{entries:[]})
   return send(503,{error:'Fixture intentionally unavailable'})
  })
- await ctx.addInitScript(({storageKey,session,prefix,primaryStorageKey,secondary,mode})=>{
+ await ctx.addInitScript(({storageKey,session,prefix,primaryStorageKey,secondary,mode,origin})=>{
+  // Playwright init scripts also execute in child frames. Never seed even
+  // synthetic credentials into external documents or opaque error origins.
+  if(window.top!==window||location.origin!==origin)return
   if(secondary){
    // A valid primary session must never authorize the other project.
    localStorage.setItem(primaryStorageKey,JSON.stringify(session))
@@ -278,7 +360,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    localStorage.setItem(storageKey,JSON.stringify(session))
    sessionStorage.setItem(prefix+'garmin-ai:last-page:v1','training')
   }
- },{storageKey,session,prefix,primaryStorageKey,secondary,mode})
+ },{storageKey,session,prefix,primaryStorageKey,secondary,mode,origin})
  const page=await ctx.newPage()
  const errors=[]
  page.on('pageerror',err=>errors.push(err.message))
@@ -573,7 +655,56 @@ try{
  const snapshot={today,health:{metrics:Array.from({length:18},(_,i)=>({metric_date:coachAddDays(today,i-17),hrv_ms:51,resting_heart_rate:43,sleep_seconds:8*3600})),training:{runKm7:42,previousRunKm7:39,truncated:false,historyStatus:'complete'}},boards:[{start,activities:[],manual:[]}],options:{options:[],choices:[]},plans:{entries:[]},goal:{goal:{race_date:coachAddDays(today,4),race_name:'Synthetic race',distance_km:50}},life:{context:{illness_state:'well',return_started_on:null,blocked_periods:[],run_reviews:[]},runs:[],trainingRhythm:rhythm}}
  // Exercise the morning panel with real-shaped but entirely synthetic measured rows.
  snapshot.health.metrics=snapshot.health.metrics.map(r=>({...r,stress_avg:24,body_battery_max:87}))
- snapshot.health.longRecoveryMetrics=snapshot.health.metrics.map(r=>({...r,sleepDetail:{score:81,deepSeconds:3600,lightSeconds:18000,remSeconds:7200,awakeSeconds:600,sleepStress:20}}))
+ snapshot.health.longRecoveryMetrics=snapshot.health.metrics.map(r=>({...r,sleepDetail:{score:81,deepSeconds:3600,lightSeconds:18000,remSeconds:7200,awakeSeconds:600,sleepStress:20},healthSources:{sleep_score:{source:'garmin',measurementDate:r.metric_date,importedAt:r.metric_date+'T06:00:00Z'}}}))
+ // Source-aware fallback: Garmin down, independent Intervals morning values
+ // complete, Garmin-only previous-day indicators unavailable. Pure fixtures.
+ const fallbackSnapshot=structuredClone(snapshot)
+ const prior=coachAddDays(today,-1)
+ const source={source:'intervals',measurementDate:today,importedAt:today+'T07:00:00Z'}
+ fallbackSnapshot.health.metrics=fallbackSnapshot.health.metrics.map(row=>row.metric_date===today?{...row,stress_avg:null,body_battery_max:null,synced_at:source.importedAt,healthSources:{hrv_ms:source,resting_heart_rate:source,sleep_seconds:source,sleep_score:source},sleepDetail:{score:82}}:row.metric_date===prior?{...row,stress_avg:null,body_battery_max:null}:row)
+ fallbackSnapshot.health.longRecoveryMetrics=fallbackSnapshot.health.longRecoveryMetrics.map(row=>row.metric_date===today?{...fallbackSnapshot.health.metrics.at(-1),sleepDetail:{score:82}}:row.metric_date===prior?{...row,stress_avg:null,body_battery_max:null}:row)
+ const stale={state:'failed',lastSuccessAt:prior+'T06:00:00Z'}
+ const fallbackFlow={snapshot:fallbackSnapshot,plan:null,writes:[],syncFixture:{sources:{activities:stale,health:{...stale,latestDate:today},intervalsHealth:{state:'ok',lastSuccessAt:source.importedAt,latestDate:today},equipment:{state:'manual'},calendar:{state:'manual'},fit:{state:'idle',pending:0,counts:{}}},weightEntries:[],weightTransferAvailable:false}}
+ const fallbackView=await context('owner',390,844,fallbackFlow)
+ const fallbackPage=fallbackView.page
+ const fallbackNav=fallbackPage.locator('.footmobile')
+ async function sourceVisual(name){
+  const dir=visualDir?join(visualDir,secondary?'secondary':'primary'):null
+  if(dir)mkdirSync(dir,{recursive:true})
+  for(const size of [{width:320,height:740},{width:390,height:844},{width:820,height:1000},{width:1440,height:1000}]){
+   await fallbackPage.setViewportSize(size)
+   await fallbackPage.evaluate(async()=>{await document.fonts.ready})
+   assert.ok(await fallbackPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'source fallback overflow '+name+' '+size.width)
+   if(dir)await fallbackPage.screenshot({path:join(dir,'p0-'+name+'-'+size.width+'.png'),fullPage:true,animations:'disabled'})
+  }
+  await fallbackPage.setViewportSize({width:390,height:844})
+ }
+ await fallbackNav.getByRole('button',{name:'Coach',exact:true}).click()
+ const fallbackPanel=fallbackPage.getByRole('region',{name:'Garmin Erholung mit grafischen Trends'})
+ await fallbackPanel.locator('.co-sleep-score').getByText(/Intervals\.icu/).waitFor()
+ assert.equal(await fallbackPanel.locator('.co-sleep-bar').count(),0,'no fabricated sleep stages')
+ await sourceVisual('coach-intervals')
+ await fallbackNav.getByRole('button',{name:'Health',exact:true}).click()
+ const fallbackHealth=fallbackPage.locator('.page.active.health-dashboard')
+ await fallbackHealth.locator('.co-sleep-score').getByText(/Intervals\.icu/).waitFor()
+ assert.equal(await fallbackHealth.locator('.co-sleep-bar').count(),0,'same source and no fabricated phases in Health')
+ const fallbackFresh=fallbackHealth.locator('.health-freshness')
+ await fallbackFresh.getByText('3/5 erwartete Messwerte vorhanden · Datenlücken',{exact:false}).waitFor()
+ await fallbackFresh.locator('summary').click()
+ assert.equal(await fallbackFresh.locator('li').filter({hasText:'Intervals.icu'}).count(),3)
+ assert.equal(await fallbackFresh.locator('li').filter({hasText:'Fehlt am erwarteten Tag'}).count(),2)
+ await sourceVisual('health-intervals')
+ await fallbackNav.getByRole('button',{name:'Mehr',exact:true}).click()
+ await fallbackPage.getByRole('button',{name:/Einstellungen/}).click()
+ const fallbackSync=fallbackPage.getByRole('region',{name:'Synchronisierungsstatus'})
+ const intervalsRow=fallbackSync.locator('.sync-source').filter({hasText:'Health · Intervals.icu'})
+ await intervalsRow.getByText('Aktuell',{exact:true}).waitFor()
+ await fallbackSync.locator('.sync-source').filter({hasText:'Health · Garmin Personal API'}).getByText('Fehlgeschlagen',{exact:true}).waitFor()
+ await fallbackSync.scrollIntoViewIfNeeded()
+ await sourceVisual('sync-intervals')
+ assert.deepEqual(fallbackFlow.writes,[],'fallback visual checks do not modify training or providers')
+ assert.deepEqual(fallbackView.errors,[])
+ await fallbackView.ctx.close()
  const morningFlow={snapshot,plan:null,writes:[]}
  const morning=await context('owner',390,844,morningFlow)
  await morning.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
@@ -813,6 +944,95 @@ try{
  assert.deepEqual(returnFlow.writes,[],'postrace view never creates or publishes a workout')
  assert.deepEqual(returnCoach.errors,[])
  await returnCoach.ctx.close()
+
+ // FW2: resumed routine must not look like a fresh race return when
+ // today's watch observations are missing. Synthetic owner fixture only.
+ {
+  const d='2026-10-27',m='2026-10-26',race='2026-10-10'
+  const late=structuredClone(postRaceSnapshot)
+  late.today=d
+  late.goal={goal:{race_date:'2026-11-16',race_name:'Next synthetic event',distance_km:50}}
+  late.racePortfolio={others:[{race_date:race,race_name:'Synthetic previous event',distance_km:50}]}
+  late.health.metrics=Array.from({length:30},(_,i)=>({metric_date:coachAddDays(d,i-29),hrv_ms:50,resting_heart_rate:43,sleep_seconds:27000}))
+  Object.assign(late.health.metrics.at(-1),{hrv_ms:null,sleep_seconds:null})
+  late.health.longRecoveryMetrics=late.health.metrics
+  late.health.training={runKm7:20,previousRunKm7:30,truncated:false,historyStatus:'complete'}
+  late.boards=Array.from({length:5},(_,i)=>({start:coachAddDays(m,-7*i),activities:[],manual:[]}))
+  function addLate(date,id,fields){
+   const board=late.boards.find(b=>b.start<=date&&coachAddDays(b.start,6)>=date)
+   assert.ok(board,'synthetic activity must be in a supplied week')
+   board.activities.push({activity_id:id,start_time_local:date+'T10:00:00',sport_type:'running',...fields})
+  }
+  addLate(race,'fixture-late-race',{duration_s:21600,distance_m:50000,rpe_raw:90,feeling_raw:25})
+  for(const [date,id] of [['2026-10-21','fixture-late-a'],['2026-10-23','fixture-late-b'],['2026-10-25','fixture-late-c']])
+   addLate(date,id,{duration_s:2700,distance_m:3000,rpe_raw:30,feeling_raw:75})
+  late.life.context.race_recovery_checks=[{raceDate:race,raceName:'Synthetic previous event',reportedOn:'2026-10-21',fatigue:0,soreness:0,warning:false}]
+  const latePlan=buildSevenDayCoach(late)
+  assert.equal(latePlan.raceReturn.status,'routine')
+  assert.ok(latePlan.recoveryEvidence.limited)
+  assert.ok(!latePlan.days.some(day=>day.kind==='intervals'||/Wettkampf-Wiedereinstieg/.test(day.title)))
+  const lateFlow={snapshot:late,plan:null,writes:[]}
+  const lateBrowser=await context('owner',390,844,lateFlow)
+  const p=lateBrowser.page
+  const nav=p.locator('.footmobile')
+  async function fw2Visual(name){
+   const dir=visualDir?join(visualDir,secondary?'secondary':'primary'):null
+   if(dir)mkdirSync(dir,{recursive:true})
+   for(const width of [320,390,820,1440]){
+    await p.setViewportSize({width,height:900})
+    await p.evaluate(async()=>{await document.fonts.ready})
+    assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'FW2 overflow '+name+' '+width)
+    if(dir)await p.screenshot({path:join(dir,'fw2-'+name+'-'+width+'.png'),fullPage:true,animations:'disabled'})
+   }
+   await p.setViewportSize({width:390,height:844})
+  }
+  await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  const brief=p.getByRole('region',{name:'Dein Coach heute: Empfehlung, Begründung und nächster Schritt'})
+  await brief.getByText('Datenbasis & Rennrückblick',{exact:true}).click()
+  await brief.getByText(/Trainingsroutine wieder aufgenommen – heutige Erholung separat prüfen/).waitFor()
+  await brief.getByText(/kein negatives Erholungssignal/).waitFor()
+  assert.doesNotMatch(await brief.innerText(),/Wettkampf-Wiedereinstieg/)
+  await fw2Visual('coach-missing-morning')
+  await nav.getByRole('button',{name:'Goals',exact:true}).click()
+  const roadmap=p.getByRole('region',{name:'Dein langfristiger Trainingsfahrplan'})
+  await roadmap.waitFor()
+  const transition=roadmap.getByRole('button',{name:/Übergang zum Tapering/})
+  await transition.click()
+  await roadmap.locator('.cltp-focus-copy').getByText(/ab 06\.11\./).waitFor()
+  assert.match(await roadmap.locator('.cltp-focus').innerText(),/Keine zusätzliche harte Einheit/)
+  await fw2Visual('taper-transition')
+  await p.reload()
+  await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  await brief.getByText('Datenbasis & Rennrückblick',{exact:true}).waitFor()
+  assert.deepEqual(lateFlow.writes,[],'FW2 navigation and reload never create or publish a workout')
+  const gap=p.getByRole('region',{name:'Messlücke im Morgencheck'})
+  await gap.getByLabel('Grund für heute').selectOption('not_worn')
+  lateFlow.gapSaveFailure=true
+  await gap.getByRole('button',{name:'Angabe speichern'}).click()
+  await gap.getByText('Synthetischer Speicherfehler',{exact:true}).waitFor()
+  assert.equal(lateFlow.snapshot.health.gapReport,undefined)
+  assert.deepEqual(lateFlow.writes,[])
+  await gap.getByRole('button',{name:'Angabe speichern'}).click()
+  await gap.getByText(/Deine Angabe: Uhr geladen \/ nicht getragen/).waitFor()
+  await fw2Visual('gap-saved-coach')
+  await nav.getByRole('button',{name:'Health',exact:true}).click()
+  await p.locator('.health-dashboard').getByText(/Deine Angabe: Uhr geladen \/ nicht getragen/).waitFor()
+  await fw2Visual('gap-saved-health')
+  await p.reload()
+  await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  await gap.getByText(/Deine Angabe: Uhr geladen \/ nicht getragen/).waitFor()
+  await gap.getByLabel('Grund für heute').selectOption('sync_pending')
+  await gap.getByRole('button',{name:'Angabe speichern'}).click()
+  await gap.getByText(/Deine Angabe: Synchronisierung steht noch aus/).waitFor()
+  await gap.getByRole('button',{name:'Angabe entfernen'}).click()
+  await gap.getByRole('button',{name:'Angabe entfernen'}).waitFor({state:'hidden'})
+  await gap.getByLabel('Grund für heute').waitFor()
+  assert.equal(lateFlow.snapshot.health.gapReport,null)
+  assert.deepEqual(lateFlow.writes,['gap-report','gap-report','gap-report'],'only explicit reason writes')
+  assert.deepEqual(lateBrowser.errors,[])
+  await lateBrowser.ctx.close()
+ }
+
  const recommendation=buildSevenDayCoach(snapshot)
  const candidate=recommendation.days.find(d=>d.date<=coachAddDays(start,6)&&d.sport==='running'&&quickCoachAction(recommendation,d.date,today)==='draft')
  assert.ok(candidate,'fixture must offer a real draftable running recommendation')
@@ -968,9 +1188,204 @@ try{
  await designNav.getByRole('button',{name:'Goals',exact:true}).click()
  await design.page.locator('.goals-page .cg-root').getByText('Synthetic race',{exact:false}).first().waitFor()
  await designSurface('.goals-page .cg-root','design-goals')
- await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
- await design.page.locator('.red-header h2').filter({hasText:'Synthetic race'}).waitFor()
- await designSurface('.race-prep-page .red-root','design-race-prep')
+ {
+  // Capture the changed controls rather than only the closed Goals overview.
+  async function goalVisual(locator,name){
+   const previous=design.page.viewportSize()
+   try{
+    for(const width of [320,390,820,1440]){
+     await design.page.setViewportSize({width,height:844})
+     await locator.scrollIntoViewIfNeeded()
+     assert.ok(await locator.isVisible(),name+' visible '+width)
+     assert.ok(await design.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),name+' fits '+width)
+     if(visualDir)await design.page.screenshot({path:join(visualDir,secondary?'secondary':'primary',name+'-'+width+'.png'),animations:'disabled'})
+    }
+   }finally{if(previous)await design.page.setViewportSize(previous)}
+  }
+  await design.page.getByRole('button',{name:'Weitere Ziele',exact:true}).click()
+  const portfolio=design.page.locator('dialog.goals-portfolio-dialog')
+  await portfolio.getByRole('button',{name:'+ Weiteres Ziel',exact:true}).click()
+  const sideMode=portfolio.locator('.rgp-form select')
+  await sideMode.selectOption('adapted')
+  await goalVisual(sideMode,'goal-secondary-preparation')
+  await portfolio.getByRole('button',{name:'Abbrechen',exact:true}).click()
+  designFlow.scoutWithoutMain=true
+  await portfolio.locator('.goals-event-scout > summary').click()
+  const scout=portfolio.locator('.rer-root')
+  await scout.getByText('Du kannst eine Veranstaltung auch ohne Hauptziel recherchieren und als weiteres Ziel speichern.').waitFor()
+  assert.equal(await scout.locator('#rer-url').inputValue(),'','new event starts without old URL')
+  assert.equal(await scout.locator('.rer-result').count(),0)
+  await scout.locator('#rer-url').fill('https://example.com/unsaved-fixture')
+  await design.page.waitForFunction(()=>Object.keys(sessionStorage).some(k=>k.includes('race-scout:explicit-draft:v2:')&&JSON.parse(sessionStorage.getItem(k)).url==='https://example.com/unsaved-fixture'))
+  await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
+  await scout.waitFor({state:'detached'})
+  await design.page.getByRole('button',{name:'Weitere Ziele',exact:true}).click()
+  await portfolio.locator('.goals-event-scout > summary').click()
+  await scout.getByRole('button',{name:'Ungespeicherten Entwurf fortsetzen'}).waitFor()
+  assert.equal(await scout.locator('#rer-url').inputValue(),'','reopening never prepopulates the saved draft')
+  await scout.getByRole('button',{name:'Ungespeicherten Entwurf fortsetzen'}).click()
+  assert.equal(await scout.locator('#rer-url').inputValue(),'https://example.com/unsaved-fixture')
+  await scout.getByRole('button',{name:'Neue Veranstaltung',exact:true}).click()
+  assert.equal(await scout.locator('#rer-url').inputValue(),'')
+  await scout.getByRole('button',{name:'Archivvorlage übernehmen'}).click()
+  assert.equal(await scout.locator('input[type=date]').inputValue(),'','archive must not carry old or primary date')
+  for(const field of await scout.locator('input[type=time]').all())assert.equal(await field.inputValue(),'')
+  await scout.getByRole('button',{name:'Neue Veranstaltung',exact:true}).click()
+  assert.equal(await scout.locator('#rer-url').inputValue(),'')
+  assert.equal(await scout.locator('.rer-result').count(),0)
+  await scout.locator('#rer-url').fill('https://example.com/synthetic-race')
+  await scout.getByRole('button',{name:'Website analysieren'}).click()
+  await scout.getByText('Gefunden und zur Prüfung vorbereitet').waitFor()
+  const address=scout.getByRole('combobox',{name:'Adresse suchen oder eingeben'})
+  await address.fill('Fixture avenue')
+  await scout.getByRole('option',{name:/Fixture avenue/}).waitFor()
+  await address.press('ArrowDown')
+  await address.press('Enter')
+  assert.equal(await address.inputValue(),'Fixture avenue, 12345 Fixture City','street without house number selectable with keyboard')
+  await address.fill('Fixture street')
+  const suggestion=scout.getByRole('option',{name:/Fixture street/})
+  await suggestion.waitFor()
+  await goalVisual(suggestion,'goal-event-address')
+  await suggestion.click()
+  const eventTarget=scout.locator('.rer-field').filter({hasText:'Veranstaltung speichern für'}).locator('select')
+  await eventTarget.selectOption('new')
+  await scout.getByPlaceholder('z. B. 10').fill('10')
+  const mode=scout.locator('.rer-field').filter({hasText:'Vorbereitung'}).locator('select')
+  await mode.selectOption('participation')
+  await goalVisual(mode,'goal-event-save')
+  await scout.getByRole('button',{name:'Diese Angaben und Quellen speichern'}).click()
+  await scout.getByText('Weiteres Ziel und Veranstaltung gespeichert. Dein Hauptziel bleibt unverändert.').waitFor()
+  assert.equal(designFlow.syntheticEventSaved,true)
+  assert.equal(await scout.locator('#rer-url').inputValue(),'','successful save clears input')
+  assert.equal(await scout.locator('.rer-result').count(),0,'no saved draft stays in editor')
+  designFlow.scoutWithoutMain=false
+  await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
+  const timeline=design.page.locator('.goal-timeline')
+  await timeline.getByRole('button',{name:/Synthetic side event/}).waitFor()
+  assert.match(await timeline.locator('.goal-timeline-row').first().innerText(),/Synthetic side event/)
+  await goalVisual(timeline,'b1-goal-timeline')
+  await design.page.getByRole('button',{name:'Weitere Ziele',exact:true}).click()
+  const courseItem=portfolio.locator('.rgp-item').filter({hasText:'Synthetic side event'})
+  await courseItem.getByRole('button',{name:'Bearbeiten'}).click()
+  const courseEditor=portfolio.getByLabel('Strecke des ausgewählten Ziels bearbeiten')
+  const loopInput=courseEditor.getByLabel('Offizielle Rundenlänge (km, optional)')
+  await loopInput.fill('2.5')
+  await courseEditor.getByRole('button',{name:'Streckendaten speichern'}).click()
+  await courseEditor.getByText('Streckendaten gespeichert. Race Prep übernimmt deine Streckendaten.').waitFor()
+  await goalVisual(loopInput,'b1-course-edit')
+  const gpx=Buffer.from('<gpx><trk><trkseg><trkpt lat="51" lon="8"><ele>100</ele></trkpt><trkpt lat="51.01" lon="8"><ele>150</ele></trkpt><trkpt lat="51" lon="8"><ele>100</ele></trkpt></trkseg></trk></gpx>')
+  await courseEditor.locator('.rrv-file input').setInputFiles({name:'synthetic.gpx',mimeType:'application/gpx+xml',buffer:gpx})
+  await courseEditor.getByRole('button',{name:'Diese Strecke speichern'}).click()
+  await courseEditor.getByText('Strecke für diese Austragung gespeichert. Ältere Ausgaben bleiben erhalten.').waitFor()
+  await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
+  await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
+  const workspace=design.page.locator('.race-b1')
+  await workspace.getByRole('heading',{name:'Synthetic side event'}).waitFor()
+  const selector=workspace.getByLabel('Veranstaltung auswählen')
+  assert.equal(await selector.inputValue(),designFlow.sideGoal.id)
+  await goalVisual(workspace,'b1-race-prep')
+  const inlineWeather=workspace.locator('.rfc-root')
+  const inlineRoute=workspace.locator('.rrv-root')
+  await inlineWeather.waitFor();await inlineRoute.getByRole('img',{name:'Geometrischer Streckenverlauf mit ausgewähltem Punkt'}).waitFor()
+  assert.equal(await workspace.getByRole('button',{name:'Rennwetter',exact:true}).count(),0)
+  assert.equal(await workspace.getByRole('button',{name:'Strecke & Höhenprofil',exact:true}).count(),0)
+  const trackLine=inlineRoute.locator('.rrv-map polyline')
+  // A true north-south GPX polyline has zero geometric width; the SVG stroke still paints it.
+  assert.ok(await inlineRoute.locator('.rrv-map svg').isVisible(),'GPX map is directly visible')
+  const trackPaint=await trackLine.evaluate(el=>({stroke:getComputedStyle(el).stroke,length:el.getTotalLength(),width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height}))
+  assert.equal(trackPaint.stroke,'rgb(154, 230, 203)','standalone stroke also works with a hidden Goals route editor')
+  assert.ok(trackPaint.length>100&&Math.max(trackPaint.width,trackPaint.height)>30,'GPX geometry spans visible map')
+  await goalVisual(inlineWeather,'b1-inline-weather');await goalVisual(inlineRoute,'b1-inline-route')
+  for(const [label,slug] of [['Verpflegung','fuel'],['Wettkampfstrategie','strategy']]){
+   const button=workspace.getByRole('button',{name:label,exact:true})
+   await button.click()
+   const modal=design.page.getByRole('dialog',{name:label,exact:true})
+   await modal.waitFor()
+   assert.match(await modal.locator('header').first().innerText(),/Synthetic side event/)
+   await modal.getByLabel('Automatische Empfehlung aus deinen Zieldaten').getByText(/4 × 2,5 km/).waitFor()
+   if(slug==='strategy'){
+    await modal.getByText(/km analysiert/).waitFor()
+    assert.equal(await modal.getByText(/keine GPS-Stützpunkte/i).count(),0,'saved geometry must also reach strategy')
+   }
+   await goalVisual(modal,'b1-modal-'+slug)
+   await modal.getByRole('button',{name:'Detailansicht schließen'}).click()
+   await modal.waitFor({state:'hidden'})
+   assert.ok(await button.evaluate(el=>document.activeElement===el),'modal returns focus')
+  }
+  designFlow.primaryRouteFixture=true
+  await selector.selectOption('primary')
+  await workspace.getByRole('heading',{name:'Synthetic race',exact:true}).waitFor()
+  const komootFrame=workspace.locator('iframe[title^="Komoot-Karte"]')
+  await komootFrame.waitFor()
+  await komootFrame.scrollIntoViewIfNeeded()
+  const embedUrl=new URL(await komootFrame.getAttribute('src'))
+  assert.equal(embedUrl.origin,'https://www.komoot.com')
+  assert.equal(embedUrl.pathname,'/tour/123456789/embed')
+  await komootFrame.contentFrame().getByText('Isolierte Komoot-Einbettung (Testfixture, keine GPS-Daten)',{exact:true}).waitFor()
+  assert.equal(await komootFrame.contentFrame().locator('body').evaluate((_,keys)=>{try{return keys.every(key=>localStorage.getItem(key)===null)}catch(error){if(error.name==='SecurityError')return true;throw error}},[storageKey,primaryStorageKey]),true,'external frame never receives fixture sessions')
+  await workspace.getByText(/Komoot-Karte und Höhenprofil sind eingebunden/).waitFor()
+  await workspace.getByRole('button',{name:'Wettkampfstrategie',exact:true}).click()
+  const linkModal=design.page.getByRole('dialog',{name:'Wettkampfstrategie',exact:true})
+  await linkModal.getByText(/Komoot-Karte und Höhenprofil sind eingebunden/).waitFor()
+  assert.equal(await linkModal.getByText(/km analysiert/).count(),0,'linked map cannot inherit side goal track')
+  await goalVisual(linkModal,'b1-komoot-only-strategy')
+  await linkModal.getByRole('button',{name:'Detailansicht schließen'}).click()
+  await linkModal.waitFor({state:'hidden'})
+  await goalVisual(workspace.locator('.rrv-root'),'b1-komoot-only-route')
+  await selector.selectOption(designFlow.sideGoal.id)
+  await workspace.getByRole('heading',{name:'Synthetic side event',exact:true}).waitFor()
+  await workspace.getByRole('img',{name:'Geometrischer Streckenverlauf mit ausgewähltem Punkt'}).waitFor()
+  designFlow.primaryRouteError=true
+  await selector.selectOption('primary')
+  await workspace.getByRole('heading',{name:'Synthetic race',exact:true}).waitFor()
+  await workspace.getByText(/konnte nicht geladen werden/).waitFor()
+  await workspace.getByRole('button',{name:'Wettkampfstrategie',exact:true}).click()
+  await linkModal.getByText(/Noch keine Aussage zur Verfügbarkeit/).waitFor()
+  await goalVisual(linkModal,'b1-route-error-strategy')
+  await linkModal.getByRole('button',{name:'Detailansicht schließen'}).click()
+  await linkModal.waitFor({state:'hidden'})
+  designFlow.primaryRouteError=false
+  designFlow.primaryRouteFixture=false
+  await selector.selectOption(designFlow.sideGoal.id)
+  await workspace.getByRole('heading',{name:'Synthetic side event',exact:true}).waitFor()
+  await workspace.getByRole('img',{name:'Geometrischer Streckenverlauf mit ausgewähltem Punkt'}).waitFor()
+  await designNav.getByRole('button',{name:'Kalender',exact:true}).click()
+  const weekRace=design.page.locator('.hwb-card.is-race').filter({hasText:'Synthetic side event'})
+  await weekRace.waitFor()
+  await weekRace.click()
+  await design.page.getByLabel('Gespeicherte Wettkampfziele').getByText('Synthetic side event',{exact:true}).waitFor()
+  await goalVisual(weekRace,'b1-calendar-week')
+  await design.page.getByRole('button',{name:'Monat',exact:true}).click()
+  const monthRace=design.page.locator('.cmb-event-list').getByRole('button',{name:/Synthetic side event/})
+  await monthRace.waitFor()
+  await monthRace.click()
+  await goalVisual(monthRace,'b1-calendar-month')
+  await designNav.getByRole('button',{name:'Goals',exact:true}).click()
+  await timeline.getByRole('button',{name:/Synthetic side event/}).waitFor()
+  await design.page.getByRole('button',{name:'Weitere Ziele',exact:true}).click()
+  const item=portfolio.locator('.rgp-item').filter({hasText:'Synthetic side event'})
+  await item.getByRole('button',{name:'Bearbeiten'}).click()
+  await portfolio.getByLabel('Datum',{exact:true}).fill(coachAddDays(today,3))
+  await portfolio.getByRole('button',{name:'Änderungen speichern'}).click()
+  await portfolio.getByText(/Änderungen am Ziel gespeichert/).waitFor()
+  await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
+  await designNav.getByRole('button',{name:'Kalender',exact:true}).click()
+  await design.page.getByRole('button',{name:'Woche',exact:true}).click()
+  await weekRace.waitFor()
+  assert.match(await weekRace.locator('xpath=ancestor::section[contains(@class,"hwb-day")]').innerText(),/20\.11/)
+  await designNav.getByRole('button',{name:'Goals',exact:true}).click()
+  await design.page.getByRole('button',{name:'Weitere Ziele',exact:true}).click()
+  await item.getByRole('button',{name:'Entfernen',exact:true}).click()
+  await item.getByRole('button',{name:'Entfernen bestätigen'}).click()
+  await portfolio.getByText('Zusätzliches Ziel entfernt.').waitFor()
+  await portfolio.getByRole('button',{name:'Zielverwaltung schließen'}).click()
+  await timeline.getByRole('button',{name:/Synthetic side event/}).waitFor({state:'detached'})
+  await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
+  await workspace.getByRole('heading',{name:'Synthetic race',exact:true}).waitFor()
+  await designNav.getByRole('button',{name:'Kalender',exact:true}).click()
+  await weekRace.waitFor({state:'detached'})
+ }
+
  await designNav.getByRole('button',{name:'Mehr',exact:true}).click()
  await design.page.getByRole('button',{name:/Equipment/}).click()
  await design.page.getByText('Fixture Laufschuh',{exact:true}).waitFor()
@@ -1158,8 +1573,12 @@ try{
  }
  assert.deepEqual(photoBrowser.errors,[])
  await photoBrowser.ctx.close()
- const safeFlow={...libraryFlow,plan:null,writes:[],reviewRequired:false,savedArchive:null}
+ const safeFlow={...libraryFlow,plan:null,writes:[],reviewRequired:false,savedArchive:null,expectedOwn:true}
  const safe=await context('owner',390,844,safeFlow)
+ // Secondary build namespaces all app-owned sessionStorage keys at compile time.
+ const importKey=prefix+'garmin-ai:workout-draft:v1:'+supabase.origin+':'+uid
+ const pendingImport={workout:{...structuredClone(librarySource.workout),title:'Synthetic unfinished import'},kind:'trainer_photo',hash:'b'.repeat(64),id:'00000000-0000-4000-8000-000000000098',locked:true,originalConfirmed:true}
+ await safe.page.evaluate(({key,draft})=>sessionStorage.setItem(key,JSON.stringify(draft)),{key:importKey,draft:pendingImport})
  await safe.page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  await safe.page.getByRole('button',{name:'Workout planen',exact:true}).click()
  await safe.page.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m.*Auswählen/}).click()
@@ -1173,7 +1592,44 @@ try{
  await safe.page.locator('.wa-orc-detail ol').getByText(/6:00\/km/).waitFor()
  assert.ok(await own.isEnabled(),'valid own pace can be reviewed')
  assert.deepEqual(safeFlow.writes,[],'pace preview remains read only')
- await safe.page.getByLabel('Tempo auswählen',{exact:true}).selectOption('group')
+ await own.click()
+ const ownReview=safe.page.getByRole('dialog',{name:'Trainertraining prüfen'})
+ await ownReview.waitFor()
+ assert.equal(await ownReview.getByText('Speicherauftrag prüfen',{exact:true}).count(),0,'import lock does not leak into library editor')
+ await safe.page.waitForFunction(key=>!!sessionStorage.getItem(key+':library'),importKey)
+ assert.deepEqual(await safe.page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)),importKey),pendingImport,'original uncertain import stays intact')
+ assert.deepEqual(safeFlow.writes,[],'selection does not retry import or write workouts')
+ if(visualDir)for(const width of [320,390,820,1440]){
+  await safe.page.setViewportSize({width,height:844})
+  await safe.page.evaluate(async()=>{await document.fonts.ready})
+  assert.ok(await safe.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'independent library editor fits '+width)
+  await safe.page.screenshot({path:join(visualDir,secondary?'secondary':'primary','library-independent-import-'+width+'.png'),fullPage:false,animations:'disabled'})
+ }
+ await safe.page.setViewportSize({width:390,height:844})
+ await ownReview.getByRole('checkbox',{name:'Ich habe diese Gruppe anhand des Originals geprüft.'}).check()
+ await ownReview.getByLabel('Trainingszeit',{exact:true}).fill('17:35')
+ await ownReview.getByLabel('Trainingsort',{exact:true}).fill('Synthetic track')
+ await ownReview.getByRole('button',{name:/^Für .* übernehmen$/}).click()
+ const ownConfirmation=safe.page.getByRole('dialog',{name:'Training im Kalender gespeichert'})
+ await ownConfirmation.waitFor()
+ assert.deepEqual(safeFlow.writes,['archive-save','archive-plan'],'only the selected derived workout is saved and planned')
+ assert.deepEqual(await safe.page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)),importKey),pendingImport,'saving the library version preserves the import request')
+ assert.equal(await safe.page.evaluate(key=>sessionStorage.getItem(key+':library'),importKey),null,'only the confirmed library slot is cleared')
+ await ownConfirmation.getByRole('button',{name:'OK',exact:true}).click()
+ await ownConfirmation.waitFor({state:'hidden'})
+ // Existing archived personal version is independently editable too.
+ await safe.page.locator('.footmobile').getByRole('button',{name:'Workouts',exact:true}).click()
+ await safe.page.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
+ await safe.page.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m.*Auswählen/}).click()
+ const versions=safe.page.locator('.wa-orc-detail details').filter({hasText:'Bereits gespeicherte Versionen'})
+ await versions.locator('summary').click()
+ await versions.getByRole('button',{name:/Eigene Pace/}).click()
+ await ownReview.getByRole('button',{name:'Als neue Version bearbeiten'}).click()
+ await ownReview.getByRole('button',{name:'Bearbeiten',exact:true}).waitFor()
+ assert.ok(await ownReview.getByRole('button',{name:'Bearbeiten',exact:true}).isEnabled(),'existing archive copy not frozen by pending import')
+ assert.deepEqual(await safe.page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)),importKey),pendingImport)
+ assert.deepEqual(safeFlow.writes,['archive-save','archive-plan'])
+ await ownReview.getByRole('button',{name:'Trainingsfenster schließen'}).click()
  assert.deepEqual(safe.errors,[])
  await safe.ctx.close()
  const variantSource=structuredClone(librarySource)
