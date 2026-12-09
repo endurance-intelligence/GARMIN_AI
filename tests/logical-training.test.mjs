@@ -63,3 +63,36 @@ test('combined FIT sections preserve source boundaries and never synthesize gap 
  const broken=structuredClone(details);broken[0].fit_laps[0].distanceM=0
  assert.equal(logicalFitSections(group,broken).status,'unavailable')
 })
+import {logicalPlanAlignment,suggestLogicalFromFit,logicalEvidenceCount} from '../src/lib/logicalTraining.mjs'
+test('shared target alignment preserves source gaps and does not invent repetitions',()=>{
+ const group=logicalTraining([a,b],[a.id,b.id])
+ const start=Date.parse(a.fitStart),second=Date.parse(b.fitStart)
+ const fit={status:'ready',sections:[{activityId:a.id,lap:1,start,end:Date.parse(a.fitEnd),distanceM:1000,timerS:900,elapsedS:900,intensity:'warmup',avgHr:130},{activityId:b.id,lap:1,start:second,end:second+1740000,distanceM:4000,timerS:1740,elapsedS:1740,intensity:'active',avgHr:160}]}
+ const target={warmup:{endMode:'distance',distanceMeters:1000},cooldown:{endMode:'time',durationSeconds:300},group:{steps:[{kind:'run',endMode:'distance',distanceMeters:4000}]}}
+ const assignment={activity_id:a.id,training_date:group.day,source_kind:'archive',source_id:'fixture',title:'Fixture',target_snapshot:target}
+ const result=logicalPlanAlignment(group,fit,[assignment])
+ assert.equal(result.status,'partial');assert.equal(result.matched,2);assert.equal(result.rows[1].step,2);assert.equal(result.rows[1].activityId,b.id)
+ assert.equal(logicalPlanAlignment(group,fit,[assignment,{...assignment,activity_id:b.id,source_id:'different'}]).status,'unavailable')
+ assert.equal(logicalPlanAlignment(group,fit,[]).status,'unavailable')
+ const overlap=structuredClone(fit);overlap.sections[1].start=start
+ assert.equal(logicalPlanAlignment(group,overlap,[assignment]).status,'unavailable')
+})
+test('warmup suggestion requires same explicit source and real complementary FIT laps',()=>{
+ const group=logicalTraining([a,b],[a.id,b.id])
+ const lap=(p,index,start,end,timer,distance,intensity)=>({index,startTime:new Date(start).toISOString(),timestamp:new Date(end).toISOString(),elapsedS:(end-start)/1000,movingS:timer,distanceM:distance,intensity})
+ const [x,y]=group.parts
+ const detail=(p,fit_laps)=>({activity_id:p.id,fit_status:'complete',fit_quality:{source:'original-fit'},fit_laps})
+ const details=[detail(x,[lap(x,1,x.start,x.end,x.timerS,x.distanceM,'warmup')]),detail(y,[lap(y,1,y.start,y.start+900000,900,3000,'active'),lap(y,2,y.start+900000,y.end,840,1000,'recovery')])]
+ const assignment={training_date:group.day,source_kind:'archive',source_id:'fixture',target_snapshot:{group:{steps:[{kind:'run',distanceMeters:3000}]}}}
+ const assignments=[{...assignment,activity_id:a.id},{...assignment,activity_id:b.id}]
+ assert.deepEqual(suggestLogicalFromFit([a,b],details,assignments),[{memberIds:[a.id,b.id],reason:'warmup-main'}])
+ assert.deepEqual(suggestLogicalFromFit([a,b],details,assignments.slice(0,1)),[])
+ assert.deepEqual(suggestLogicalFromFit([a,b],details,assignments,[a.id]),[])
+ assert.deepEqual(suggestLogicalFromFit([a,b],details,[assignments[0],{...assignments[1],source_id:'different'}]),[])
+})
+test('group rating count does not invent or multiply individual ratings',()=>{
+ const group={status:'ready',groupId:'fixture',memberIds:['10001','10002'],day:'2025-02-01',distanceM:5000,timerS:2640}
+ const rows=[{activity_id:'10001',activity_name:'A',start_time_local:'2025-02-01 10:00',sport_type:'track_running',distance_m:1000,duration_s:900,rpe_raw:90},{activity_id:'10002',activity_name:'B',start_time_local:'2025-02-01 10:17',sport_type:'track_running',distance_m:4000,duration_s:1740,rpe_raw:80}]
+ assert.equal(logicalEvidenceCount(rows,[group],x=>x.rpe_raw>=80),1)
+ assert.equal(logicalEvidenceCount(rows,[],x=>x.rpe_raw>=80),2)
+})

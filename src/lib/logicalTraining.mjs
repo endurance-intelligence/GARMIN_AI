@@ -3,6 +3,7 @@
  * Only explicit source membership and complete non-overlapping FIT time evidence
  * establish an aggregate. Proposals are read-only and always require confirmation.
  */
+import {partialFitAlignment} from './partialFitAlignment.mjs'
 const RUN=new Set(['running','track_running','trail_running','treadmill_running','ultra_run'])
 const idValid=id=>typeof id==='string'&&/^\d{5,20}$/.test(id)
 const num=(v,min=0,max=Infinity)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max
@@ -155,4 +156,59 @@ export function logicalFitSections(aggregate,details){
   sections.push(...rows)
  }
  return {status:'ready',sections,reason:'Original-FIT-Runden chronologisch, Dateigrenzen bleiben getrennt.'}
+}
+
+/** Explicit owner-read assignment identity plus exact target snapshot. No
+ * automatic title, pace or time-only association. */
+function targetKey(a){
+ if(!a||!['plan','archive','library'].includes(a.source_kind)||typeof a.source_id!=='string'||!a.source_id||!Array.isArray(a.target_snapshot?.group?.steps)||!a.target_snapshot.group.steps.length)return null
+ if(a.source_kind==='plan'&&(!Number.isInteger(a.source_revision)||a.source_revision<1))return null
+ const canonical=v=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v
+ return JSON.stringify([a.source_kind,a.source_id,a.source_revision??null,canonical(a.target_snapshot)])
+}
+export function logicalPlanAlignment(group,fit,assignments){
+ const unavailable=reason=>({status:'unavailable',reason})
+ if(group?.status!=='ready'||fit?.status!=='ready'||!Array.isArray(assignments))return unavailable('Keine vollständige gemeinsame FIT-Rundenevidenz.')
+ const rows=assignments.filter(a=>group.memberIds.includes(a?.activity_id)&&a.training_date===group.day)
+ if(!rows.length)return unavailable('Noch keine bestätigte Sollvorgabe für diese verbundenen Aufzeichnungen.')
+ const keys=rows.map(targetKey)
+ if(keys.some(k=>!k)||new Set(keys).size!==1||new Set(rows.map(a=>a.activity_id)).size!==rows.length)return unavailable('Unterschiedliche oder unvollständige Sollvorgaben. Keine automatische gemeinsame Zuordnung.')
+ const laps=fit.sections.map((s,i)=>({index:i+1,sourceId:s.activityId,start:s.start,end:s.end,distanceM:s.distanceM,elapsedS:s.elapsedS,movingS:s.timerS,intensity:s.intensity,avgHr:s.avgHr}))
+ const comparison=partialFitAlignment(rows[0].target_snapshot,laps,{distanceM:group.distanceM,durationS:group.timerS},{sourceBoundaries:true})
+ if(!comparison)return unavailable('Gemeinsame FIT-Runden passen nicht eindeutig zur bestätigten Sollstruktur oder überschreiten die Vergleichsgrenze.')
+ return {...comparison,title:String(rows[0].title||'Bestätigte Sollvorgabe').slice(0,160),rows:comparison.rows.map((r,i)=>({...r,activityId:fit.sections[i].activityId,originalLap:fit.sections[i].lap}))}
+}
+/** Read-only suggestions require adjacent compatible original recordings,
+ * identical explicit target evidence, and measured complementary lap roles.
+ * Restarts are candidates, never a factual claim or automatic membership. */
+export function suggestLogicalFromFit(recordings,details,assignments,claimedIds=[]){
+ if(!Array.isArray(recordings)||!Array.isArray(details)||!Array.isArray(assignments)||!Array.isArray(claimedIds))return []
+ const claimed=new Set(claimedIds),ordered=recordings.map(r=>({r,e:recordingEvidence(r)})).filter(x=>x.e).sort((a,b)=>a.e.start-b.e.start),candidates=[]
+ for(let i=1;i<ordered.length;i++){
+  const a=ordered[i-1].r,b=ordered[i].r
+  if(claimed.has(a.id)||claimed.has(b.id))continue
+  const group=logicalTraining(recordings,[a.id,b.id])
+  if(group.status!=='ready')continue
+  const aa=assignments.filter(x=>x?.activity_id===a.id&&x.training_date===group.day),bb=assignments.filter(x=>x?.activity_id===b.id&&x.training_date===group.day)
+  if(aa.length!==1||bb.length!==1||!targetKey(aa[0])||targetKey(aa[0])!==targetKey(bb[0]))continue
+  const fit=logicalFitSections(group,details)
+  if(fit.status!=='ready')continue
+  const left=fit.sections.filter(x=>x.activityId===a.id),right=fit.sections.filter(x=>x.activityId===b.id)
+  const hasWork=x=>x.some(l=>['active','interval'].includes(l.intensity)),hasRecovery=x=>x.some(l=>['rest','recovery'].includes(l.intensity))
+  const warmup=left.length&&left.some(l=>l.intensity==='warmup')&&left.every(l=>['warmup','other'].includes(l.intensity))
+  const main=hasWork(right)&&hasRecovery(right)
+  const interrupted=hasWork(left)&&hasRecovery(left)&&!left.some(l=>l.intensity==='cooldown')
+  const restart=main&&right.some(l=>l.intensity==='cooldown')
+  const reason=warmup&&main?'warmup-main':interrupted&&restart?'restart':null
+  if(reason)candidates.push({memberIds:group.memberIds,reason})
+ }
+ const counts=new Map()
+ for(const c of candidates)for(const id of c.memberIds)counts.set(id,(counts.get(id)||0)+1)
+ return candidates.filter(c=>c.memberIds.every(id=>counts.get(id)===1))
+}
+/** Preserve original physiological evidence; use groups only to count sessions
+ * with at least one original satisfying a predicate, never fabricate a rating. */
+export function logicalEvidenceCount(rows,groups,predicate){
+ const originals=new Map(rows.map(a=>[String(a.activity_id),a]))
+ return projectLogicalActivityRows(rows,groups).filter(a=>Array.isArray(a.logical_member_ids)?a.logical_member_ids.some(id=>originals.has(id)&&predicate(originals.get(id))):predicate(a)).length
 }
