@@ -23,3 +23,26 @@ test('unverified, stale, conflicting and missing memberships keep every original
  }
  assert.equal(projectLogicalActivityRows([a,b,c],[group,{...group,groupId:'conflict',memberIds:[b.activity_id,c.activity_id]}]).length,3)
 })
+
+import {calendarLogicalProjection} from '../src/lib/calendarPlanCompletion.mjs'
+import {calendarMonthDays} from '../src/lib/calendarMonth.mjs'
+test('calendar projects one logical session without creating or losing a plan association',()=>{
+ const match={activityId:b.activity_id,planId:'plan-A',title:'Fixture plan',kind:'confirmed'}
+ const original={byActivity:new Map([[b.activity_id,match]]),byPlan:new Map([['plan-A',match]])}
+ const view=calendarLogicalProjection([a,b,c],[group],original)
+ assert.equal(view.activities.length,2)
+ assert.equal(view.activities[0].distance_m,3500)
+ assert.equal(view.completion.byActivity.get(a.activity_id).planId,'plan-A')
+ assert.equal(view.completion.byPlan.get('plan-A').activityId,a.activity_id)
+ assert.equal(original.byActivity.get(b.activity_id),match)
+ const second={...match,activityId:a.activity_id,planId:'plan-B'}
+ const conflict=calendarLogicalProjection([a,b,c],[group],{byActivity:new Map([[a.activity_id,second],[b.activity_id,match]]),byPlan:new Map([['plan-A',match],['plan-B',second]])})
+ assert.equal(conflict.activities.length,3);assert.equal(conflict.completion.byPlan.size,2)
+ assert.equal(calendarLogicalProjection([a,b,c],[group,{...group,groupId:'other',memberIds:[b.activity_id,c.activity_id]}],original).activities.length,3)
+})
+test('month calendar uses confirmed membership and retains original linked manual reconciliation',()=>{
+ const manual=[{id:'m1',session_date:group.day,kind:'running',duration_minutes:15,garmin_activity_id:b.activity_id}]
+ const day=calendarMonthDays('2025-03',{today:'2025-03-02',activities:[a,b,c],manual,logicalGroups:[group],actualAvailable:true}).find(x=>x.date===group.day)
+ assert.equal(day.actual.length,2)
+ assert.equal(day.actual.reduce((n,x)=>n+x.km,0),4)
+})

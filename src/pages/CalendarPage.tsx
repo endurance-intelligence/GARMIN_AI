@@ -3,7 +3,7 @@ import type {ReactNode} from 'react'
 import type {Session} from '@supabase/supabase-js'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {Icon} from '../components/Icon'
-import {calendarPlanCompletion,completionLabel} from '../lib/calendarPlanCompletion.mjs'
+import {calendarPlanCompletion,completionLabel,calendarLogicalProjection} from '../lib/calendarPlanCompletion.mjs'
 import {fixedTrackAppointment,isArchiveTrainingPlan,photoTrackSource,storedTrackAppointment,trackAppointmentRequest,trackLinksForSnapshot} from '../lib/trackPlanLink.mjs'
 import {TrackAppointmentFields} from '../components/TrackAppointmentFields'
 import {FixedTrainingWeather} from '../components/FixedTrainingWeather'
@@ -99,7 +99,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
 }){
  const today=useMemo(todayBerlin,[])
  const [selected,setSelected]=useState(today)
- const [weekActivities,setWeekActivities]=useState<{start:string;activities:CalendarActivity[];manualDates:string[]}|null>(null)
+ const [weekActivities,setWeekActivities]=useState<{start:string;activities:CalendarActivity[];manualDates:string[];logicalGroups?:unknown[]}|null>(null)
  const [week,setWeek]=useState(0)
  const [calendarView,setCalendarView]=useState<'week'|'month'>('week')
  const [visibleMonth,setVisibleMonth]=useState(today.slice(0,7))
@@ -177,9 +177,10 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const moveFixed=movingArchive&&(photoTrackSource(movingSource?.source_kind)||storedTrackAppointment(movingPlan?.archive_snapshot)?.mode==='fixed')?fixedTrackAppointment({date:moveTarget,options:coachSnapshot?.options.options,choices:coachSnapshot?.options.choices,plans,ignorePlanId:movingPlan?.id}):null
  const moveAppointment=trackAppointmentRequest(moveFixed,moveTime,moveLocation)
  const matching=entries.filter(e=>e.date===selected)
- const completedActivities=weekActivities?.start===start?weekActivities.activities.filter(a=>a.start_time_local?.slice(0,10)===selected):[]
+ const originalActivities=weekActivities?.start===start?weekActivities.activities.filter(a=>a.start_time_local?.slice(0,10)===selected):[]
  const completionSnapshot=planHistoryFrom&&!coachLoading&&!coachError?coachSnapshot:null
- const dayCompletion=calendarPlanCompletion({date:selected,today,plans,activities:completedActivities,snapshot:completionSnapshot,trackLinks})
+ const rawDayCompletion=calendarPlanCompletion({date:selected,today,plans,activities:originalActivities,snapshot:completionSnapshot,trackLinks})
+ const {activities:completedActivities,completion:dayCompletion}=calendarLogicalProjection(originalActivities,weekActivities?.start===start?weekActivities.logicalGroups:[],rawDayCompletion)
  const unmatchedActivities=completedActivities.filter(a=>!dayCompletion.byActivity.has(String(a.activity_id)))
  const openPlanCount=matching.filter(e=>!dayCompletion.byPlan.has(e.key.slice(2))).length
  const manualOnSelected=weekActivities?.start===start&&weekActivities.manualDates.includes(selected)
@@ -623,6 +624,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
      return <article className="hc-entry hc-entry-verified" key={String(a.activity_id)}>
       <div className="hc-entry-symbol"><Icon name="activity"/></div><div className="hc-entry-copy">
        <span className="hc-entry-state verified">Absolviert · Garmin</span><strong>{a.activity_name||a.sport_type}</strong>
+       {a.logical_member_ids&&<small>Verbunden · {a.logical_member_ids.length} Originalaufzeichnungen</small>}
        <small>{[a.duration_s!=null?Math.round(a.duration_s/60)+' Min.':null,a.distance_m!=null?(a.distance_m/1000).toLocaleString('de-DE',{maximumFractionDigits:1})+' km':null,a.average_heart_rate!=null?'Ø HF '+Math.round(a.average_heart_rate)+' bpm':null,rpe!==null?'RPE '+rpe+'/10':null].filter(Boolean).join(' · ')}</small>
        {isRun&&<button type="button" className="hc-coach-accept" onClick={()=>onOpenSession(String(a.activity_id))}><Icon name="arrow-up-right"/> Lauf analysieren</button>}
       </div></article>

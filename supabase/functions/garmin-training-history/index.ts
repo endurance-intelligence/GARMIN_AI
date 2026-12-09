@@ -109,7 +109,7 @@ Deno.serve(async req=>{
   const from=isoMonday(start),to=plusDays(isoMonday(plusDays(next,-1)),7)
   const [activities,manual,revisions]=await Promise.all([
    db.from('garmin_activities').select('activity_id,activity_name,start_time_local,sport_type,distance_m,duration_s').gte('start_time_local',from).lt('start_time_local',to).order('start_time_local').limit(1000),
-   db.from('garmin_cross_training_sessions').select('id,session_date,kind,duration_minutes').eq('user_id',user.id).gte('session_date',from).lt('session_date',to).order('session_date').limit(1000),
+   db.from('garmin_cross_training_sessions').select('id,session_date,kind,duration_minutes,garmin_activity_id').eq('user_id',user.id).gte('session_date',from).lt('session_date',to).order('session_date').limit(1000),
    db.from('garmin_weekly_plan_history').select('id,week_start,created_at,snapshot').eq('user_id',user.id).gte('week_start',from).lt('week_start',to).order('created_at').limit(1000)
   ])
   if(activities.error||manual.error||revisions.error)return reply(503,{error:'Training history unavailable'},h)
