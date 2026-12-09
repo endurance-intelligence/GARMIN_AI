@@ -43,3 +43,24 @@ test('PUT only name on fixed Garmin-origin activity path; never follow redirects
  for(const id of ['901','i1/../../events','https://example.com'])assert.equal((await writeIntervalsTitle({apiKey:'fixture',proposal:{...proposal,intervalsId:id},fetcher})).status,400);
  assert.equal(calls,1);
 });
+
+import {readFileSync} from 'node:fs';
+test('pilot is wired only to authenticated scheduled primary import and private one-shot reservation',()=>{
+ const worker=readFileSync(new URL('../supabase/functions/sync-garmin/index.ts',import.meta.url),'utf8');
+ const sql=readFileSync(new URL('../supabase/sql/fw3_activity_title_pilot.sql',import.meta.url),'utf8');
+ assert.match(worker,/!scheduled \|\| url!=='https:\/\/eurgupsebxypjqvyizci\.supabase\.co'/);
+ assert.match(worker,/GARMIN_ACTIVITY_TITLE_PILOT_ENABLED'\)!=='true'/);
+ assert.ok(worker.indexOf("allowed!==true")<worker.indexOf("await pilotRecentActivityTitle(admin,url,scheduled,titleAuditRows)"));
+ assert.match(worker,/getUserById\(uid\)/);assert.match(worker,/current\.data===secret/);
+ assert.match(sql,/enable row level security/);
+ assert.match(sql,/requested_at is distinct from attempted_request_at/);
+ assert.match(sql,/where user_id=p_user_id and intervals_id=p_intervals_id/);
+ assert.match(sql,/security invoker set search_path=''/);
+ assert.match(sql,/revoke all on function[\s\S]*from public,anon,authenticated/);
+ assert.doesNotMatch(sql,/grant (?:insert|delete|update\(requested_at)/i);
+});
+test('failed outcome persistence is explicitly unconfirmed and reservation stays consumed',async()=>{
+ const f=fixture();
+ assert.equal((await runTitlePilot({...f.args,settle:async()=>{throw Error('fixture')}})).state,'reservation-outcome-unconfirmed');
+ assert.equal(f.calls.filter(x=>x==='write').length,1);
+});

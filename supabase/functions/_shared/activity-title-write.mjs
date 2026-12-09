@@ -1,5 +1,5 @@
 import {checkTitleProposal,activityTitleOutcome,reconcileActivityTitles,titleRetryDecision} from './activity-title-reconcile.mjs';
-import {prospectiveTitleWindow,readIntervalsTitleSnapshot} from './activity-title-audit.mjs';
+import {prospectiveTitleWindow} from './activity-title-audit.mjs';
 
 /** Explicit one-title update of a Garmin-origin Intervals activity.
  * https://intervals.icu/api/v1/docs PUT /api/v1/activity/{id}.
@@ -71,5 +71,5 @@ export async function runTitlePilot({enabled=false,scheduled=false,primary=false
   state=decision.state==='authorization-required'?'authorization-required':decision.state==='readback-before-retry'?'unknown':'not-confirmed';
   return {state};
  }catch{state=claimed?'unknown':'unavailable';return {state};}
- finally{if(claimed)await settle(state).catch(()=>{/* reservation stays consumed; no replay */});}
+ finally{if(claimed){try{await settle(state)}catch{return {state:'reservation-outcome-unconfirmed'};}}}
 }

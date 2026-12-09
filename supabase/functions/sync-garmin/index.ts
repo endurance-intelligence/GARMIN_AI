@@ -6,6 +6,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2'
 import { createGarminPersonalClient, GarminPersonalDeferred } from '../_shared/garmin-personal-client.mjs'
 import { inspectProspectiveTitles, readIntervalsTitleSnapshot } from '../_shared/activity-title-audit.mjs'
+import { runTitlePilot, writeIntervalsTitle } from '../_shared/activity-title-write.mjs'
 
 type RecordLike = Record<string, unknown>
 const GARMIN = 'https://personal.connectapi.garmin.com'
@@ -131,6 +132,52 @@ async function auditRecentActivityTitles(
   })
 }
 
+/** Optional one-shot approved pilot; no external write on ordinary/manual sync,
+ * on Secondary, or without an unconsumed private admin request. */
+async function pilotRecentActivityTitle(
+  admin: ReturnType<typeof createClient>, url: string, scheduled: boolean, rows: RecordLike[]
+) {
+  if(!scheduled || url!=='https://eurgupsebxypjqvyizci.supabase.co' ||
+    Deno.env.get('GARMIN_ACTIVITY_TITLE_PILOT_ENABLED')!=='true')return {state:'disabled'}
+  const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
+  if(!owner)return {state:'unavailable'}
+  const {data:connections,error:connectionError}=await admin.from('garmin_intervals_connection').select('user_id').limit(2)
+  if(connectionError||connections?.length!==1)return {state:'unavailable'}
+  const uid=connections[0].user_id
+  const {data:{user},error:userError}=await admin.auth.admin.getUserById(uid)
+  if(userError||!user?.email_confirmed_at||user.email?.trim().toLowerCase()!==owner)return {state:'owner-unverified'}
+  const {data:request,error:requestError}=await admin.from('garmin_activity_title_pilot')
+    .select('intervals_id,requested_at,attempted_request_at,activation_day')
+    .eq('user_id',uid).maybeSingle()
+  if(requestError)return {state:'unavailable'}
+  if(!request?.requested_at||request.requested_at===request.attempted_request_at)return {state:'idle'}
+  const {data:secret,error:secretError}=await admin.rpc('garmin_intervals_key_get',{p_user_id:uid})
+  if(secretError||typeof secret!=='string'||!secret)return {state:'unavailable'}
+  const verifyOwner=async()=>{
+    const {data:connections,error}=await admin.from('garmin_intervals_connection').select('user_id').limit(2)
+    if(error||connections?.length!==1||connections[0].user_id!==uid)return false
+    const {data:{user},error:userError}=await admin.auth.admin.getUserById(uid)
+    if(userError||!user?.email_confirmed_at||user.email?.trim().toLowerCase()!==owner)return false
+    const current=await admin.rpc('garmin_intervals_key_get',{p_user_id:uid})
+    return !current.error&&current.data===secret
+  }
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+  return await runTitlePilot({enabled:true,scheduled,primary:true,activationDay:request.activation_day,today,rows,
+    requestedId:request.intervals_id,verifyOwner,
+    readIntervals:({oldest,newest}:{oldest:string;newest:string})=>readIntervalsTitleSnapshot({apiKey:secret,oldest,newest}),
+    claim:async(proposal:{intervalsId:string})=>{
+      const result=await admin.rpc('garmin_activity_title_pilot_claim',{p_user_id:uid,p_intervals_id:proposal.intervalsId,p_requested_at:request.requested_at})
+      return !result.error&&result.data===true
+    },
+    write:(proposal:RecordLike)=>writeIntervalsTitle({apiKey:secret,proposal}),
+    settle:async(state:string)=>{
+      const result=await admin.from('garmin_activity_title_pilot').update({outcome:state,checked_at:new Date().toISOString()})
+        .eq('user_id',uid).eq('attempted_request_at',request.requested_at).eq('requested_at',request.requested_at)
+        .select('outcome').maybeSingle()
+      if(result.error||result.data?.outcome!==state)throw Error('Title pilot state not confirmed')
+    }
+  })
+}
 function manualCors(origin: string | null): Record<string,string> {
   const allowlist=(Deno.env.get('GARMIN_APP_ORIGINS')||'').split(',').map(x=>x.trim()).filter(Boolean)
   if (!origin || !(origin==='https://endurance-intelligence.github.io' ||
@@ -229,8 +276,13 @@ Deno.serve(async (req: Request) => {
       const result=await auditRecentActivityTitles(admin,url,scheduled,titleAuditRows)
       if(result.state!=='disabled')titleAudit=result
     } catch { titleAudit={state:'unavailable'} }
+    let titlePilot: unknown
+    try {
+      const result=await pilotRecentActivityTitle(admin,url,scheduled,titleAuditRows)
+      if(result.state!=='disabled')titlePilot=result
+    } catch { titlePilot={state:'unavailable'} }
     return reply({ ok: true, source: 'Garmin Personal API', stored: rows.length, retryAt:gate.retryAt,
-      ...(titleAudit ? {titleAudit} : {}) })
+      ...(titleAudit ? {titleAudit} : {}), ...(titlePilot ? {titlePilot} : {}) })
   } catch (error) {
     // Do not disclose keys or raw Garmin data in error messages or logs.
     const message = error instanceof Error ? error.message : 'Unexpected synchronization failure'
