@@ -67,7 +67,7 @@ import {logicalPlanAlignment,suggestLogicalFromFit,logicalEvidenceCount} from '.
 test('shared target alignment preserves source gaps and does not invent repetitions',()=>{
  const group=logicalTraining([a,b],[a.id,b.id])
  const start=Date.parse(a.fitStart),second=Date.parse(b.fitStart)
- const fit={status:'ready',sections:[{activityId:a.id,lap:1,start,end:Date.parse(a.fitEnd),distanceM:1000,timerS:900,elapsedS:900,intensity:'warmup',avgHr:130},{activityId:b.id,lap:1,start:second,end:second+1740000,distanceM:4000,timerS:1740,elapsedS:1740,intensity:'active',avgHr:160}]}
+ const fit={status:'ready',sections:[{activityId:a.id,lap:1,start,end:Date.parse(a.fitEnd),distanceM:1000,timerS:900,elapsedS:900,intensity:'warmup',avgHr:130},{activityId:b.id,lap:1,start:second,end:Date.parse(b.fitEnd),distanceM:4000,timerS:1740,elapsedS:1800,intensity:'active',avgHr:160}]}
  const target={warmup:{endMode:'distance',distanceMeters:1000},cooldown:{endMode:'time',durationSeconds:300},group:{steps:[{kind:'run',endMode:'distance',distanceMeters:4000}]}}
  const assignment={activity_id:a.id,training_date:group.day,source_kind:'archive',source_id:'fixture',title:'Fixture',target_snapshot:target}
  const result=logicalPlanAlignment(group,fit,[assignment])

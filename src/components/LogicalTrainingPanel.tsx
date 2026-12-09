@@ -2,10 +2,11 @@ import {useEffect,useRef,useState} from 'react'
 import type {Session} from '@supabase/supabase-js'
 import {garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {roleLabel} from '../lib/workoutStructure.mjs'
+import type {WorkoutRole} from '../lib/workoutStructure.mjs'
 import {archiveDeadline} from '../lib/archiveSaveLifecycle.mjs'
 type Candidate={id:string;name:string;date:string;sport:string;distanceM:number|null;durationS:number|null;fitVerified:boolean}
 type Membership={id:string;memberIds:string[]}
-type PlanAlignment={status:'partial'|'unavailable';reason:string;title?:string;matched?:number;plannedSteps?:number;rows?:{activityId:string;originalLap:number;step:number|null;plannedRole:string|null;timerStoppedS:number}[]}
+type PlanAlignment={status:'partial'|'unavailable';reason:string;title?:string;matched?:number;plannedSteps?:number;rows?:{activityId:string;originalLap:number;step:number|null;plannedRole:WorkoutRole|null;timerStoppedS:number}[]}
 type Aggregate={groupId:string;memberIds:string[];distanceM:number;timerS:number;elapsedS:number;unrecordedS:number;weightedAvgHr:number|null;planAlignment?:PlanAlignment;fitSections?:{status:'ready'|'unavailable';reason:string;sections:{activityId:string;lap:number;elapsedS:number;timerS:number;distanceM:number;intensity:string;avgHr:number|null}[]}}
 type DayEvidence={day:string;activities:Candidate[];confirmed:Membership[];groups:Aggregate[];conflicts:{id:string;reason:string}[];suggestions:{memberIds:string[];reason:string}[]}
 const time=(v:number)=>{const s=Math.round(v);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' min'}
@@ -62,7 +63,7 @@ export function LogicalTrainingPanel({session,activityId,onChanged}:{session:Ses
     {aggregate.weightedAvgHr!==null&&<small>Ø HF {aggregate.weightedAvgHr} bpm · timergewichtete Originalwerte</small>}
     {aggregate.planAlignment?.status==='partial'?<p className="lsa-note">{aggregate.planAlignment.title} · {aggregate.planAlignment.matched} von {aggregate.planAlignment.plannedSteps} Soll-Schritten eindeutig zuordenbar. {aggregate.planAlignment.reason}</p>:<small>{aggregate.planAlignment?.reason||'Keine gemeinsame Soll-Zuordnung bestätigt.'}</small>}
     {aggregate.fitSections?.status==='ready'?<details className="lsa-logical-sections"><summary>Original-FIT-Abschnitte · {aggregate.fitSections.sections.length} Runden</summary>
-     <p className="lsa-note">Geräte-Intensität, keine automatische Soll-Zuordnung. Nicht aufgezeichnete Zwischenzeit zählt nicht als Runde.</p>
+     <p className="lsa-note">Geräte-Intensität und tentative Soll-Zuordnung getrennt. Nicht aufgezeichnete Zwischenzeit zählt nicht als Runde.</p>
      {aggregate.memberIds.map((id,i)=><div key={id}><strong>Teil {i+1} · {evidence?.activities.find(a=>a.id===id)?.name||'Garmin-Aufzeichnung'}</strong>
       {aggregate.fitSections?.sections.filter(s=>s.activityId===id).map(s=>{const target=aggregate.planAlignment?.rows?.find(r=>r.activityId===id&&r.originalLap===s.lap);return <div className="lsa-target-row" key={s.lap}><div><strong>Runde {s.lap}</strong><small>{({warmup:'Einlaufen',cooldown:'Auslaufen',active:'Aktiv',interval:'Intervall',recovery:'Erholung',rest:'Pause',other:'Sonstige',unknown:'Unbekannt'} as Record<string,string>)[s.intensity]||'Unbekannt'}</small>{target&&<small>{target.step!==null&&target.plannedRole?'Soll '+target.step+' · '+roleLabel(target.plannedRole):'Soll-Zuordnung offen'}</small>}</div><div><small>Timer / verstrichen</small><strong>{time(s.timerS)} / {time(s.elapsedS)}</strong></div><div><strong>{Math.round(s.distanceM)} m</strong><small>{s.avgHr===null?'HF –':Math.round(s.avgHr)+' bpm'}</small></div></div>})}
      </div>)}</details>:<small>{aggregate.fitSections?.reason||'Gemeinsame FIT-Runden derzeit nicht verfügbar.'}</small>}
