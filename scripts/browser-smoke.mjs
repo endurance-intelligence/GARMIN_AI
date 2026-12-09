@@ -198,6 +198,14 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    }
    if(flow.syncFixture&&name==='garmin-sync-center'&&req.method()==='GET')return send(200,flow.syncFixture)
    if(name==='garmin-race-goals'&&req.method()==='GET')return send(200,{primary:flow.snapshot.goal?.goal??null,others:flow.snapshot.racePortfolio?.others??[]})
+   if(name==='garmin-coach-context'&&req.method()==='POST'&&body?.action==='set_health_gap_reason'){
+    assert.equal(body.confirm,true);assert.equal(body.date,flow.snapshot.today)
+    assert.ok([null,'not_worn','sync_pending','other'].includes(body.reason))
+    if(flow.gapSaveFailure){flow.gapSaveFailure=false;return send(503,{error:'Synthetischer Speicherfehler'})}
+    flow.snapshot.health.gapReport=body.reason===null?null:{metric_date:body.date,reason:body.reason,reported_at:body.date+'T10:00:00Z'}
+    flow.writes.push('gap-report')
+    return send(200,{saved:true,gapReport:flow.snapshot.health.gapReport,garminChanged:false,intervalsChanged:false})
+   }
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET'&&u.searchParams.get('assignment')==='1')return send(200,{assignments:[],options:flow.plan?[{source:'plan',id:flow.plan.id,title:flow.plan.title,revision:flow.plan.revision,groups:[flow.plan.archive_snapshot.group],warmup:flow.plan.archive_snapshot.warmup,cooldown:flow.plan.archive_snapshot.cooldown}]:[],activity:flow.sessionFixture.activity})
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
@@ -987,6 +995,30 @@ try{
   await nav.getByRole('button',{name:'Coach',exact:true}).click()
   await brief.getByText('Datenbasis & Rennrückblick',{exact:true}).waitFor()
   assert.deepEqual(lateFlow.writes,[],'FW2 navigation and reload never create or publish a workout')
+  const gap=p.getByRole('region',{name:'Messlücke im Morgencheck'})
+  await gap.getByLabel('Grund für heute').selectOption('not_worn')
+  lateFlow.gapSaveFailure=true
+  await gap.getByRole('button',{name:'Angabe speichern'}).click()
+  await gap.getByText('Synthetischer Speicherfehler',{exact:true}).waitFor()
+  assert.equal(lateFlow.snapshot.health.gapReport,undefined)
+  assert.deepEqual(lateFlow.writes,[])
+  await gap.getByRole('button',{name:'Angabe speichern'}).click()
+  await gap.getByText(/Deine Angabe: Uhr geladen \/ nicht getragen/).waitFor()
+  await fw2Visual('gap-saved-coach')
+  await nav.getByRole('button',{name:'Health',exact:true}).click()
+  await p.locator('.health-dashboard').getByText(/Deine Angabe: Uhr geladen \/ nicht getragen/).waitFor()
+  await fw2Visual('gap-saved-health')
+  await p.reload()
+  await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  await gap.getByText(/Deine Angabe: Uhr geladen \/ nicht getragen/).waitFor()
+  await gap.getByLabel('Grund für heute').selectOption('sync_pending')
+  await gap.getByRole('button',{name:'Angabe speichern'}).click()
+  await gap.getByText(/Deine Angabe: Synchronisierung steht noch aus/).waitFor()
+  await gap.getByRole('button',{name:'Angabe entfernen'}).click()
+  await gap.getByRole('button',{name:'Angabe entfernen'}).waitFor({state:'hidden'})
+  await gap.getByLabel('Grund für heute').waitFor()
+  assert.equal(lateFlow.snapshot.health.gapReport,null)
+  assert.deepEqual(lateFlow.writes,['gap-report','gap-report','gap-report'],'only explicit reason writes')
   assert.deepEqual(lateBrowser.errors,[])
   await lateBrowser.ctx.close()
  }

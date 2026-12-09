@@ -1,7 +1,7 @@
 {
   "name": "garmin-ai",
   "private": true,
-  "version": "2.12.6+hotfix.7",
+  "version": "2.12.6+hotfix.8",
   "type": "module",
   "scripts": {
     "dev": "vite",
