@@ -85,6 +85,11 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
  await ctx.route('**/*',async route=>{
   const req=route.request(),u=new URL(req.url())
   if(u.origin===origin)return route.continue()
+  if(u.origin==='https://www.komoot.com'&&u.pathname==='/tour/123456789/embed'&&flow?.primaryRouteFixture){
+   assert.equal(req.method(),'GET')
+   assert.equal(u.searchParams.get('profile'),'1')
+   return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html lang="de"><title>Komoot-Testfixture</title><body>Isolierte Komoot-Einbettung (Testfixture, keine GPS-Daten)</body></html>'})
+  }
   if(u.origin==='https://tile.openstreetmap.org'&&flow?.sessionFixture){
    assert.equal(flow.geographicRequested,true,'external map tiles require an explicit geographic request')
    flow.mapTiles=(flow.mapTiles||0)+1
@@ -341,7 +346,10 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
   if(u.pathname==='/functions/v1/garmin-training-plan'&&req.method()==='GET')return send(200,{entries:[]})
   return send(503,{error:'Fixture intentionally unavailable'})
  })
- await ctx.addInitScript(({storageKey,session,prefix,primaryStorageKey,secondary,mode})=>{
+ await ctx.addInitScript(({storageKey,session,prefix,primaryStorageKey,secondary,mode,origin})=>{
+  // Playwright init scripts also execute in child frames. Never seed even
+  // synthetic credentials into external documents or opaque error origins.
+  if(window.top!==window||location.origin!==origin)return
   if(secondary){
    // A valid primary session must never authorize the other project.
    localStorage.setItem(primaryStorageKey,JSON.stringify(session))
@@ -352,7 +360,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    localStorage.setItem(storageKey,JSON.stringify(session))
    sessionStorage.setItem(prefix+'garmin-ai:last-page:v1','training')
   }
- },{storageKey,session,prefix,primaryStorageKey,secondary,mode})
+ },{storageKey,session,prefix,primaryStorageKey,secondary,mode,origin})
  const page=await ctx.newPage()
  const errors=[]
  page.on('pageerror',err=>errors.push(err.message))
@@ -1307,7 +1315,14 @@ try{
   designFlow.primaryRouteFixture=true
   await selector.selectOption('primary')
   await workspace.getByRole('heading',{name:'Synthetic race',exact:true}).waitFor()
-  await workspace.locator('iframe[title^="Komoot-Karte"]').waitFor()
+  const komootFrame=workspace.locator('iframe[title^="Komoot-Karte"]')
+  await komootFrame.waitFor()
+  await komootFrame.scrollIntoViewIfNeeded()
+  const embedUrl=new URL(await komootFrame.getAttribute('src'))
+  assert.equal(embedUrl.origin,'https://www.komoot.com')
+  assert.equal(embedUrl.pathname,'/tour/123456789/embed')
+  await komootFrame.contentFrame().getByText('Isolierte Komoot-Einbettung (Testfixture, keine GPS-Daten)',{exact:true}).waitFor()
+  assert.equal(await komootFrame.contentFrame().locator('body').evaluate((_,keys)=>{try{return keys.every(key=>localStorage.getItem(key)===null)}catch(error){if(error.name==='SecurityError')return true;throw error}},[storageKey,primaryStorageKey]),true,'external frame never receives fixture sessions')
   await workspace.getByText(/Komoot-Karte und Höhenprofil sind eingebunden/).waitFor()
   await workspace.getByRole('button',{name:'Wettkampfstrategie',exact:true}).click()
   const linkModal=design.page.getByRole('dialog',{name:'Wettkampfstrategie',exact:true})
