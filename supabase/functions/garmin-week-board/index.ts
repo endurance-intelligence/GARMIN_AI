@@ -2,6 +2,7 @@
  * Never publishes workouts or creates extra Garmin / Intervals requests.
  */
 import {createClient} from 'npm:@supabase/supabase-js@2'
+import {readLogicalTrainingGroups} from '../_shared/logical-training-reader.ts'
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
 function key(kind:'public'|'secret'){
@@ -69,11 +70,13 @@ Deno.serve(async req=>{
   ])
   if(activities.error||health.error||manual.error)
    return reply(503,{error:'Garmin weekly evidence unavailable'},h)
+  if(!Array.isArray(activities.data)||activities.data.length>=250)return reply(503,{error:'Weekly activity evidence incomplete'},h)
+  const logical=await readLogicalTrainingGroups(db,user.id,activities.data,start,end)
   // Limit response to explicitly selected fields; never return raw FIT
   // streams, provider credentials or personal user identifiers.
   return reply(200,{
    timezone:'Europe/Berlin',start,endExclusive:end,
-   activities:activities.data||[],health:health.data||[],
+   activities:activities.data||[],health:health.data||[],logicalGroups:logical.groups,logicalConflicts:logical.conflicts,
    manual:(manual.data||[]).map((x)=>({
     id:x.id,session_date:x.session_date,kind:x.kind,
     duration_minutes:x.duration_minutes,rowing_distance_m:x.rowing_distance_m,rpe:x.rpe,

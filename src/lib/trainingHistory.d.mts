@@ -8,7 +8,7 @@ export const SPORTS:SportGroup[]
 export function sportGroup(s:unknown,title?:unknown):SportGroup
 export function monthBounds(month:string):HistoryMonth['bounds']|null
 export function makePlanSnapshot(input:any):PlanSnapshot|null
-export function collectActual(activities:any[],manual:any[],today:string):HistoryEntry[]
+export function collectActual(activities:any[],manual:any[],today:string,logicalGroups?:unknown[]):HistoryEntry[]
 export function summarizeEntries(entries:HistoryEntry[],start:string,end:string):HistorySummary
 export function historyModel(input:any):HistoryMonth|null
 

@@ -1,4 +1,6 @@
 import {createClient} from 'npm:@supabase/supabase-js@2'
+import {readLogicalTrainingGroups} from './logical-training-reader.ts'
+import {projectLogicalActivityRows} from '../../../src/lib/logicalTraining.mjs'
 export function utcDay(daysAgo: number): string {
   const d = new Date()
   d.setUTCDate(d.getUTCDate() - daysAgo)
@@ -9,6 +11,8 @@ export function utcDay(daysAgo: number): string {
 // Volume metrics are derived from Garmin activity LIST rows, not from workout samples.
 // Never call total minutes or average HR a proprietary Garmin training-load score.
 type ActivityRow = {
+  activity_id:string
+  activity_name:string|null
   start_time_local: string | null
   sport_type: string | null
   distance_m: number | null
@@ -30,16 +34,18 @@ function sportCategory(type: string | null): 'running' | 'cycling' | 'strength' 
 }
 function fixed(value: number, places = 1): number { return Number(value.toFixed(places)) }
 
-export async function readTraining(admin: ReturnType<typeof createClient>) {
+export async function readTraining(admin: ReturnType<typeof createClient>,userId:string) {
   // Date is stored as Garmin local timestamp text (YYYY-MM-DD...). Compare ISO date prefix.
   const dates = Array.from({ length: 28 }, (_, i) => utcDay(27 - i))
   const { data, error } = await admin.from('garmin_activities')
-    .select('start_time_local,sport_type,distance_m,duration_s,average_heart_rate,rpe_raw')
+    .select('activity_id,activity_name,start_time_local,sport_type,distance_m,duration_s,average_heart_rate,rpe_raw')
     .gte('start_time_local', dates[0])
     .order('start_time_local', { ascending: false })
     .limit(1000)
   if (error) throw new Error(`activities ${error.code}`)
   const rows = (data ?? []) as ActivityRow[]
+  const logical=rows.length<1000?await readLogicalTrainingGroups(admin,userId,rows,dates[0],new Date(Date.parse(dates[27]+'T12:00:00Z')+86400000).toISOString().slice(0,10)):{groups:[],conflicts:[]}
+  const sessionRows=projectLogicalActivityRows(rows,logical.groups) as ActivityRow[]
   const count = [0, 0, 0, 0]
   const runKm = [0, 0, 0, 0]
   const minutes = [0, 0, 0, 0]
@@ -52,12 +58,18 @@ export async function readTraining(admin: ReturnType<typeof createClient>) {
     if (offset === -1) continue
     const week = Math.floor(offset / 7) // 0 oldest, 3 newest
     const sport = sportCategory(row.sport_type)
-    count[week]++
-    sportCounts[sport]++
     minutes[week] += finiteNonnegative(row.duration_s) / 60
     if (sport === 'running') runKm[week] += finiteNonnegative(row.distance_m) / 1000
     if (typeof row.average_heart_rate === 'number' && Number.isFinite(row.average_heart_rate)) avgHeartRateAvailable28++
     if (typeof row.rpe_raw === 'number' && Number.isFinite(row.rpe_raw)) rpeAvailable28++
+  }
+  // Count logical sessions once, but compute all load and measurement availability
+  // from unchanged original rows above. No synthetic RPE, race or FIT evidence.
+  for(const row of sessionRows){
+    const offset=dates.indexOf(row.start_time_local?.slice(0,10)??'')
+    if(offset<0)continue
+    count[Math.floor(offset/7)]++
+    sportCounts[sportCategory(row.sport_type)]++
   }
   const { data: progress, error: progressError } = await admin.from('garmin_history_backfill_state')
     .select('status').limit(1).maybeSingle()

@@ -1,4 +1,5 @@
 import {createClient} from 'npm:@supabase/supabase-js@2'
+import {readLogicalTrainingGroups} from './logical-training-reader.ts'
 import {readTraining,utcDay} from './coach-health-read.ts'
 import {publicRecoveryRow} from '../../../src/lib/recoverySleep.mjs'
 import {coachMonday,coachAddDays} from '../../../src/lib/coachSevenDay.mjs'
@@ -32,7 +33,8 @@ async function week(db:DB,userId:string,start:string){
   rows(db.from('garmin_daily_metrics').select(metricFields).gte('metric_date',start).lt('metric_date',end).order('metric_date',{ascending:true}).limit(7),'week health'),
   rows(db.from('garmin_cross_training_sessions').select('id,session_date,kind,duration_minutes,rowing_distance_m,rpe,exercise_ids,exercise_performance,recording_source,garmin_activity_id').eq('user_id',userId).gte('session_date',start).lt('session_date',end).order('session_date',{ascending:true}).limit(80),'manual training',80)
  ])
- return {timezone:'Europe/Berlin',start,endExclusive:end,activities,health,manual,summary:{isDerivedFromActualActivities:true,proprietaryTrainingLoadScore:false},ownerOnly:true}
+ const logical=await readLogicalTrainingGroups(db,userId,activities,start,end)
+ return {timezone:'Europe/Berlin',start,endExclusive:end,activities,health,manual,logicalGroups:logical.groups,logicalConflicts:logical.conflicts,summary:{isDerivedFromActualActivities:true,proprietaryTrainingLoadScore:false},ownerOnly:true}
 }
 /** Private reader. Same read contracts as the existing owner-only API;
  * errors and truncated collections abort archive rather than fabricate goals. */
@@ -45,7 +47,7 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  const archivedWeeks=async()=>{const versions=await Promise.all(historyStarts.flatMap(start=>[true,false].map(ascending=>rows(db.from('garmin_weekly_plan_history').select('id,week_start,created_at,snapshot').eq('user_id',userId).eq('week_start',start).order('created_at',{ascending}).order('id',{ascending}).limit(1),'archived week'))));return [...new Map(versions.flat().map(r=>[r.id,r])).values()]}
  const [metrics,training,options,choices,entries,goal,context,others,equipment,rhythm,workoutArchive,weekRevisions,athleteRow,longRecovery,gapReport,...boards]=await Promise.all([
   rows(db.from('garmin_daily_metrics').select(metricFields+',raw_metrics').gte('metric_date',utcDay(29)).order('metric_date',{ascending:true}).limit(31),'health'),
-  readTraining(db),
+  readTraining(db,userId),
   rows(db.from('garmin_weekly_training_options').select('code,weekday,start_time,timezone,title,sport,location_label,location_lat,location_lon,context_note,enabled,optional').eq('enabled',true).order('weekday').order('start_time').limit(250),'weekly options',250),
   rows(db.from('garmin_weekly_training_choices').select('option_code,training_date,choice,updated_at').gte('training_date',coachAddDays(today,-8)).lte('training_date',coachAddDays(today,60)).order('training_date').limit(1000),'weekly choices',1000),
   rows(db.from('garmin_training_plan').select(planFields).gte('training_date',since).order('training_date',{ascending:true}).limit(180),'training plan',180),

@@ -1,18 +1,21 @@
 import {calendarRaceGoals} from './goalPortfolio.mjs'
-import {calendarPlanCompletion} from './calendarPlanCompletion.mjs'
+import {calendarPlanCompletion,calendarLogicalProjection} from './calendarPlanCompletion.mjs'
 import {monthBounds,collectActual,sportGroup} from './trainingHistory.mjs'
 const shift=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
-export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],coachDays=[],options=[],choices=[],actualAvailable=false,planHistoryFrom=null,trackLinks=[],completionSnapshot,raceGoals=[]}={}){
+export function calendarMonthDays(month,{today,activities=[],manual=[],plans=[],coachDays=[],options=[],choices=[],actualAvailable=false,logicalGroups=[],planHistoryFrom=null,trackLinks=[],completionSnapshot,raceGoals=[]}={}){
  const b=monthBounds(month)
  if(!b)return []
- const actual=actualAvailable?collectActual(activities,manual,today):[]
+ // Reconcile manual logs against original IDs before projecting confirmed groups.
  return Array.from({length:Math.round((Date.parse(b.rangeEnd)-Date.parse(b.rangeStart))/86400000)+1},(_,i)=>{
   const date=shift(b.rangeStart,i)
   const races=calendarRaceGoals(raceGoals,date)
   const allSaved=plans.filter(p=>p.training_date===date&&p.state!=='cancelled')
   const completion=actualAvailable?calendarPlanCompletion({date,today,plans,activities,snapshot:completionSnapshot,trackLinks}):null
   const saved=allSaved.filter(p=>!completion?.byPlan.has(p.id))
-  const done=actual.filter(a=>a.date===date)
+  const dayActivities=activities.filter(a=>String(a?.start_time_local||'').slice(0,10)===date)
+  const dayManual=manual.filter(a=>a?.session_date===date)
+  const projected=calendarLogicalProjection(dayActivities,logicalGroups,completion)
+  const done=actualAvailable?collectActual(dayActivities,dayManual,today,projected.groups):[]
   const linked=trackLinks.find(l=>l.date===date&&allSaved.some(p=>p.id===l.planId))
   // Confirmed or completed dates suppress unaccepted Coach proposals.
   const coach=coachDays.find(d=>d.date===date&&(d.kind==='race'||d.selectedGroup||d.approvable&&!d.decision))

@@ -24,7 +24,7 @@ export function CalendarMonthBoard({active,month,selected,today,plans,planHistor
   return ()=>{live=false;controller.abort()}
  },[active,month,refreshKey,today])
  const visible=data?.month===month?data:null
- const cells=useMemo(()=>calendarMonthDays(month,{today,activities:visible?.activities,manual:visible?.manual,plans,coachDays,options,choices,actualAvailable:!!visible,planHistoryFrom,trackLinks,completionSnapshot,raceGoals}),[month,today,visible,plans,planHistoryFrom,trackLinks,completionSnapshot,coachDays,options,choices,raceGoals])
+ const cells=useMemo(()=>calendarMonthDays(month,{today,activities:visible?.activities,manual:visible?.manual,logicalGroups:visible?.logicalGroups,plans,coachDays,options,choices,actualAvailable:!!visible,planHistoryFrom,trackLinks,completionSnapshot,raceGoals}),[month,today,visible,plans,planHistoryFrom,trackLinks,completionSnapshot,coachDays,options,choices,raceGoals])
  const lower=new Date(Date.parse(today+'T12:00:00Z')-175*86400000).toISOString().slice(0,7)
  const upper=new Date(Date.parse(today+'T12:00:00Z')+Math.max(41,maxWeek*7+6)*86400000).toISOString().slice(0,7)
  const prev=shiftCalendarMonth(month,-1),next=shiftCalendarMonth(month,1)

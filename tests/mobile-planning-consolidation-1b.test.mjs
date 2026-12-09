@@ -55,8 +55,14 @@ test('private worker validates existing cron credential before reading owner dat
  assert.doesNotMatch(edge,/\.upsert\(|\.insert\(|\.update\(|\.delete\(|generateLink|signInWith/)
  assert.doesNotMatch(reader,/\.upsert\(|\.insert\(|\.update\(|\.delete\(/)
  assert.match(reader,/Central training rhythm not initialized/)
- // Until the consolidated read API is adopted, prevent the volume helper from drifting.
+ // The consolidated helper is now the sole source of volume/count logic.
  const health=read('supabase/functions/read-garmin-health/index.ts')
  const helper=read('supabase/functions/_shared/coach-health-read.ts')
- assert.equal(helper.slice(helper.indexOf('export function utcDay(')).replace('export function utcDay(','function utcDay(').replace('export async function readTraining(','async function readTraining('),health.slice(health.indexOf('function utcDay('),health.indexOf('Deno.serve(')))
+ assert.match(health,/import \{readTraining,utcDay\} from '\.\.\/_shared\/coach-health-read\.ts'/)
+ assert.doesNotMatch(health,/async function readTraining\(|function utcDay\(/)
+ assert.ok(health.indexOf('user.email_confirmed_at')<health.indexOf('await readTraining(admin,user.id)'))
+ assert.match(reader,/readTraining\(db,userId\)/)
+ assert.match(helper,/export async function readTraining\(admin: ReturnType<typeof createClient>,userId:string\)/)
+ assert.match(helper,/readLogicalTrainingGroups\(admin,userId,rows,/)
+ assert.doesNotMatch(helper,/\.upsert\(|\.insert\(|\.update\(|\.delete\(/)
 })
