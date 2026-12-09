@@ -136,7 +136,7 @@ export function LiveRecovery({ active, period, onGoSettings }: { active: boolean
       {garminSupabaseReady && !authReady && <div className="ri-notice">Anmeldung wird geprüft ...</div>}
       {garminSupabaseReady && authReady && !session && <div className="ri-gate"><div><strong>Garmin-Verbindung nicht angemeldet</strong><p>Den persönlichen Zugang verwaltest du jetzt unter Einstellungen. Hier erscheinen nach dem Login nur deine Messwerte.</p></div><button className="primary" onClick={onGoSettings} type="button">Zu Einstellungen <Icon name="arrow-up-right"/></button></div>}
       {error && <div className="recovery-live-error" role="alert">{error}</div>}
-      {session && loading && !data && <div className="ri-notice">Deine Garmin-Werte werden geladen ...</div>}
+      {session && loading && !data && <div className="ri-notice">Deine Messwerte werden geladen ...</div>}
       {session && data && <>
         <div className="ri-summary">{days.length} Datensätze im gewählten Zeitraum · Neuester Tag: {days.length ? days[days.length - 1].metric_date : '–'} {loading ? ' · Aktualisierung läuft' : ''}</div>
         <section className="ri-domain ri-sleep" aria-label="Schlafindikatoren">
@@ -147,12 +147,12 @@ export function LiveRecovery({ active, period, onGoSettings }: { active: boolean
           <p className="ri-fineprint">Schlafdauer allein beschreibt nicht die Schlafqualität. Fehlende Werte bleiben fehlend.</p>
         </section>
         <section className="ri-domain ri-recovery" aria-label="Gesundheits- und Regenerationsindikatoren">
-          <GroupTitle index="02" title="Gesundheit & Regeneration" icon="heart-pulse" description="HRV und Ruhepuls im Kontext mit Stress und Body Battery – ohne pauschalen Readiness-Score." aside="Gemessene Garmin-Werte"/>
+          <GroupTitle index="02" title="Gesundheit & Regeneration" icon="heart-pulse" description="HRV und Ruhepuls im Kontext mit Stress und Body Battery – ohne pauschalen Readiness-Score." aside="Gemessene Werte"/>
           <div className="ri-metric-grid">{recovery.map(info => <MetricCard key={info.key} info={info} days={days} period={period}/>)}</div>
           <p className="ri-fineprint">Vergleiche mit dem gewählten Zeitraum; eine belastbare persönliche Baseline folgt mit mehr Historie. Symptome und Befinden gehen vor Wearable-Werten.</p>
         </section>
         <TrainingLoadPanel training={data.training ?? null}/>
-        <div className="recovery-live-note">Datenquelle: Garmin Personal API via Supabase. Die Coach-Empfehlung oberhalb dieser Ansicht ist weiterhin eine gekennzeichnete Demo und nicht aus diesen Messwerten errechnet.</div>
+        <div className="recovery-live-note">Datenquellen: Garmin und Intervals.icu via Supabase; können Messwerte von Garmin-Geräten enthalten. Die Coach-Empfehlung oberhalb dieser Ansicht ist weiterhin eine gekennzeichnete Demo und nicht aus diesen Messwerten errechnet.</div>
       </>}
     </section>
   </>

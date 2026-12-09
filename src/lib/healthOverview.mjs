@@ -35,7 +35,12 @@ export function healthFreshness(rows,today){
   const [lo,hi]=fields[m.key]
   const present=matching.length===1&&numeric(matching[0][m.key],lo,hi)
   const latest=m.points.filter(p=>p.date<expected&&rows.filter(r=>r?.metric_date===p.date).length===1).at(-1)?.date??null
-  return {key:m.key,expected,status:present?'current':matching.length>1?'ambiguous':latest?'older':'missing',latestDate:present?expected:latest}
+  const recordedDate=present?expected:latest
+  const record=recordedDate?rows.find(r=>r?.metric_date===recordedDate):null
+  const meta=record?.healthSources?.[m.key]
+  const source=meta?.measurementDate===recordedDate&&['garmin','intervals'].includes(meta.source)?meta.source:null
+  const importedAt=source&&typeof meta.importedAt==='string'&&Number.isFinite(Date.parse(meta.importedAt))?meta.importedAt:null
+  return {key:m.key,expected,status:present?'current':matching.length>1?'ambiguous':latest?'older':'missing',latestDate:recordedDate,source,importedAt}
  })
  const synced=rows.filter(r=>validDate(r?.metric_date)&&r.metric_date<=today&&typeof r.synced_at==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(r.synced_at)&&Number.isFinite(Date.parse(r.synced_at))).map(r=>r.synced_at).sort((a,b)=>Date.parse(b)-Date.parse(a))[0]??null
  return {lastRowSync:synced,available:details.filter(x=>x.status==='current').length,total:details.length,details}

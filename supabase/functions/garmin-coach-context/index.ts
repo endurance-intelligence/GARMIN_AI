@@ -103,6 +103,21 @@ Deno.serve(async req=>{
   try{input=JSON.parse(raw)}catch{return respond(422,{error:'Ungültiges JSON'},h)}
   if(!input||typeof input!=='object'||Array.isArray(input))
    return respond(422,{error:'Ungültige Anfrage'},h)
+  if(input.action==='set_health_gap_reason'){
+   const date=input.date,reason=input.reason
+   // Only the current Berlin morning, only fixed reason codes, explicit user action.
+   if(!day(date)||date!==today||input.confirm!==true||!(reason===null||reason==='not_worn'||reason==='sync_pending'||reason==='other'))
+    return respond(422,{error:'Ungültige Messlückenangabe oder Datum. Bitte aktualisieren.'},h)
+   const table=db.from('garmin_health_gap_reports')
+   const saved=reason===null?
+    await table.delete().eq('user_id',user.id).eq('metric_date',date):
+    await table.upsert({user_id:user.id,metric_date:date,reason,reported_at:new Date().toISOString()},{onConflict:'user_id,metric_date'})
+   if(saved.error)return respond(503,{error:'Messlückenangabe nicht gespeichert'},h)
+   const readback=await db.from('garmin_health_gap_reports').select('metric_date,reason,reported_at').eq('user_id',user.id).eq('metric_date',date).maybeSingle()
+   if(readback.error||(reason===null?readback.data!==null:readback.data?.reason!==reason))
+    return respond(409,{error:'Angabe nicht eindeutig bestätigt. Bitte aktualisieren.'},h)
+   return respond(200,{saved:true,gapReport:readback.data,garminChanged:false,intervalsChanged:false},h)
+  }
   if(input.action==='set_unit_override'){
    const date=input.date,unitKey=input.unitKey,choice=input.choice,startDate=input.startDate
    if(!day(date)||date<today||date>plusDays(today,13)||!day(startDate)||(startDate!==today&&startDate!==coachMonday(date))||date<startDate||date>plusDays(startDate,6)||typeof unitKey!=='string'||unitKey.length<1||unitKey.length>500||!overrideChoiceValid(choice)||input.confirm!==true)

@@ -1,3 +1,4 @@
+import {normalizedHealthSources} from './intervalsHealth.mjs'
 /** Only documented, individually validated Garmin sleep fields.
  * Never preserve raw responses, infer stages, or turn absent data into zero. */
 const number=(v,min,max)=>typeof v==='number'&&Number.isFinite(v)&&v>=min&&v<=max?v:null
@@ -27,7 +28,8 @@ export function mergeSleepMetrics(raw,update){
 export function publicRecoveryRow(row){
  // Expose only normalized fields from the private JSON, never raw_metrics.
  const {raw_metrics,...rest}=row
- return {...rest,sleepDetail:sanitizeSleep(obj(raw_metrics).recovery_sleep_v1)}
+ const healthSources=normalizedHealthSources(raw_metrics,row.metric_date)
+ return {...rest,sleepDetail:sanitizeSleep(obj(raw_metrics).recovery_sleep_v1),...(Object.keys(healthSources).length?{healthSources}:{})}
 }
 const shift=(day,n)=>new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
 const median=values=>{const a=[...values].sort((a,b)=>a-b);return a.length?a.length%2?a[(a.length-1)/2]:(a[a.length/2-1]+a[a.length/2])/2:null}
@@ -53,7 +55,7 @@ export function sleepDetailEvidence(history,today){
  // Garmin score, awakenings and stage estimates overlap. One corroborating
  // sleep-quality signal at most; no standalone stage threshold.
  const texts=[]
- if(lowScore)texts.push('Garmin-Schlafscore deutlich unter deinem üblichen Wert.')
+ if(lowScore)texts.push('Schlafscore deutlich unter deinem üblichen Wert.')
  if(awake)texts.push('Geschätzte Wachzeit nachts länger als üblich.')
  if(stress)texts.push('Garmin-Schlafstress höher als üblich.')
  return {text:texts.join(' '),disrupted:lowScore||awake||stress}

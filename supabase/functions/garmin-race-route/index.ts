@@ -68,38 +68,51 @@ Deno.serve(async req=>{
   if(!user.email_confirmed_at||user.email?.trim().toLowerCase()!==owner)
    return reply(403,{error:'Nicht autorisiert'},h)
   const db=createClient(project,key('secret'),{auth:{persistSession:false,autoRefreshToken:false}})
-  const {data:goal}=await db.from('garmin_coach_goals').select('race_date,race_start_time')
-   .eq('user_id',user.id).maybeSingle()
-  if(!goal)return reply(409,{error:'Bitte erst ein Hauptziel speichern.'},h)
-  const {data:event,error:eventError}=await db.from('garmin_race_event_research')
-   .select('event_url,details').eq('user_id',user.id).eq('race_date',goal.race_date)
-   .order('reviewed_at',{ascending:false}).limit(1).maybeSingle()
-  if(eventError)return reply(503,{error:'Streckenzuordnung nicht verfügbar'},h)
-  const routeUrl=typeof event?.details?.routeUrl==='string'?event.details.routeUrl:null
-  if(!routeUrl)return reply(200,{route:null,reason:'no_saved_route_link',raceDate:goal.race_date,raceStartTime:goal.race_start_time},h)
+  const targetGoalId=new URL(req.url).searchParams.get('targetGoalId')||'primary'
+  if(targetGoalId!=='primary'&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(targetGoalId))return reply(422,{error:'Ungültige Zielkennung'},h)
+  const goalQuery=db.from(targetGoalId==='primary'?'garmin_coach_goals':'garmin_coach_secondary_goals').select('race_name,race_date,race_start_time').eq('user_id',user.id)
+  const {data:goal,error:goalError}=await (targetGoalId==='primary'?goalQuery:goalQuery.eq('id',targetGoalId)).maybeSingle()
+  if(goalError)return reply(503,{error:'Ziel nicht verfügbar'},h)
+  if(!goal)return reply(409,{error:'Ausgewähltes Ziel nicht mehr vorhanden.'},h)
+  const {data:events,error:eventError}=await db.from('garmin_race_event_research')
+   .select('id,event_url,event_title,race_date,details').eq('user_id',user.id).eq('race_date',goal.race_date)
+   .order('reviewed_at',{ascending:false}).limit(100)
+  const [mainCount,otherCount]=await Promise.all([
+   db.from('garmin_coach_goals').select('race_date',{count:'exact',head:true}).eq('user_id',user.id).eq('race_date',goal.race_date),
+   db.from('garmin_coach_secondary_goals').select('id',{count:'exact',head:true}).eq('user_id',user.id).eq('race_date',goal.race_date)
+  ])
+  if(eventError||mainCount.error||otherCount.error)return reply(503,{error:'Streckenzuordnung nicht verfügbar'},h)
+  const competing=(mainCount.count||0)+(otherCount.count||0)>1
+  const event=(events||[]).find(r=>typeof r.details?.goalName==='string'?r.details.goalName===goal.race_name:(!competing&&!new URL(req.url).searchParams.has('targetGoalId'))||r.event_title===goal.race_name)
+  const rawRoute=event?.details?.routeUrl
+  const legacyGpx=event?.details?.gpxUrl
+  const legacyKomoot=typeof legacyGpx==='string'&&/^https:\/\/(?:www\.)?komoot\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?tour\/[0-9]{5,15}(?:[/?#]|$)/i.test(legacyGpx)?legacyGpx:null
+  const routeUrl=typeof rawRoute==='string'&&rawRoute?rawRoute:legacyKomoot
+  if(!event)return reply(200,{route:null,reason:'no_saved_route_link',raceName:goal.race_name,raceDate:goal.race_date,raceStartTime:goal.race_start_time},h)
+  const trackKey=routeUrl||'https://endurance-intelligence.github.io/GARMIN_AI/track/'+event.id
   if(req.method==='GET'){
    const {data,error}=await db.from('garmin_race_tracks')
     .select('race_date,route_url,coordinates,distance_m,ascent_m,descent_m,saved_at')
-    .eq('user_id',user.id).eq('route_url',routeUrl)
+    .eq('user_id',user.id).eq('route_url',trackKey)
     .order('race_date',{ascending:false}).limit(50)
    if(error)return reply(503,{error:'Streckenpunkte nicht verfügbar'},h)
    const rows=data||[]
    const chosen=rows.find(x=>x.race_date===goal.race_date)||rows[0]||null
    return reply(200,{route:chosen,reusedFrom:chosen&&chosen.race_date!==goal.race_date?chosen.race_date:null,
-    eventUrl:event.event_url,routeUrl,raceDate:goal.race_date,raceStartTime:goal.race_start_time},h)
+    eventUrl:event.event_url,routeUrl,trackKey,raceName:goal.race_name,raceDate:goal.race_date,raceStartTime:goal.race_start_time},h)
   }
   const raw=await req.text()
   if(raw.length>220000)return reply(413,{error:'GPX-Geometrie zu groß'},h)
   let input:Record<string,unknown>
   try{input=JSON.parse(raw)}catch{return reply(422,{error:'Ungültiges Format'},h)}
   if(input.action!=='save'||input.confirm!==true||input.raceDate!==goal.race_date||
-   input.routeUrl!==routeUrl)
+   (new URL(req.url).searchParams.has('targetGoalId')&&input.raceName!==goal.race_name)||input.routeUrl!==trackKey)
    return reply(409,{error:'Wettkampftermin oder Streckenlink geändert – bitte neu laden.'},h)
   let track
   try{track=validate(input.coordinates)}
   catch(e){return reply(422,{error:e instanceof Error?e.message:'Ungültige GPX-Strecke'},h)}
   const {data,error:saveError}=await db.from('garmin_race_tracks').upsert({
-   user_id:user.id,race_date:goal.race_date,route_url:routeUrl,
+   user_id:user.id,race_date:goal.race_date,route_url:trackKey,
    ...track,saved_at:new Date().toISOString()
   },{onConflict:'user_id,race_date,route_url'})
    .select('race_date,route_url,coordinates,distance_m,ascent_m,descent_m,saved_at').single()

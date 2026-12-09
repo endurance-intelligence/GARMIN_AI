@@ -17,7 +17,7 @@
 .rgp-form{margin-top:15px;padding:15px;border-radius:14px;background:#101a31;border:1px solid rgba(151,170,222,.22)}
 .rgp-form>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:15px}
 .rgp-form label{font-size:11px;display:flex;flex-direction:column;gap:7px;color:#afbedb;min-width:0}
-.rgp-form input,.rgp-form textarea{box-sizing:border-box;min-width:0;width:100%;border:1px solid rgba(157,173,213,.33);border-radius:10px;background:#19243f;color:#f6f6ff;padding:10px;min-height:43px;font:inherit}
+.rgp-form input,.rgp-form select,.rgp-form textarea{box-sizing:border-box;min-width:0;width:100%;border:1px solid rgba(157,173,213,.33);border-radius:10px;background:#19243f;color:#f6f6ff;padding:10px;min-height:43px;font:inherit}
 .rgp-form .rgp-note{grid-column:1/-1}
 .rgp-ok{color:#93e3b8;font-size:12px}.rgp-error{color:#ffc0ae;font-size:12px}
 @media(max-width:600px){.rgp-root{padding:14px}.rgp-form>div{grid-template-columns:1fr}.rgp-actions{width:100%}.rgp-actions button{flex:1}}

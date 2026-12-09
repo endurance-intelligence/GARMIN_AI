@@ -11,8 +11,10 @@ import {recoveryMetricMeaning} from '../lib/recoveryMeaning.mjs'
 import {coachRecoveryAdvice,recoveryAdviceForSnapshot} from '../lib/coachRecoveryAdvice.mjs'
 import type {SevenDayPlan} from '../lib/coachSevenDay.mjs'
 import {CoachRecoverySummary} from './CoachRecoverySummary'
+import {SPECIAL_HEALTH_UNAVAILABLE} from '../lib/specialHealthNotice.mjs'
 import {RecoverySleepDetails} from './RecoverySleepDetails'
 import {HealthFreshness} from './HealthFreshness'
+import {MorningGapReport} from './MorningGapReport'
 import {RecoveryStatusMark} from './RecoveryStatusMark'
 import {recoveryStatus,sleepScoreStatus} from '../lib/recoveryStatus.mjs'
 import {analyzeLongTermRecovery} from '../lib/longTermRecovery.mjs'
@@ -29,7 +31,7 @@ type Overview={
   workout:CalendarWorkout|null;option:CalendarWorkout|null;plan:CoachPlan|null;
   blocked:'sick'|'returning'|'vacation'|'unavailable'|null;
   availabilityOk:boolean;health:HealthDay|null;healthHistory:HealthDay[];
-  calendarOk:boolean;healthOk:boolean;skipped:boolean;skippedTitle:string;doneLabel:string;completedCount:number
+  calendarOk:boolean;healthOk:boolean;gapReport:unknown;skipped:boolean;skippedTitle:string;doneLabel:string;completedCount:number
 }
 function today(){
  const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date())
@@ -54,7 +56,8 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
  useEffect(()=>{
   const changed=()=>setRefresh(n=>n+1)
   window.addEventListener('garmin-ai-weekly-choice-changed',changed)
-  return ()=>window.removeEventListener('garmin-ai-weekly-choice-changed',changed)
+  window.addEventListener('garmin-ai-coach-changed',changed)
+  return ()=>{window.removeEventListener('garmin-ai-weekly-choice-changed',changed);window.removeEventListener('garmin-ai-coach-changed',changed)}
  },[])
  useEffect(()=>{
   if(!active||!garminSupabase)return
@@ -97,7 +100,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
      skipped:todayChoice.skipped,skippedTitle:todayChoice.skippedTitle,
      blocked,availabilityOk:!!life,health:latestHealth,
      healthHistory:Array.isArray(healthRows)?healthRows:[],
-     calendarOk:!!week&&!!plans,healthOk:!!health})
+     calendarOk:!!week&&!!plans,healthOk:!!health,gapReport:health?.gapReport})
   }
   if(sharedSnapshot){
    applySources(sharedSnapshot.options,sharedSnapshot.plans,sharedSnapshot.health,
@@ -177,6 +180,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
       <span className="co-data-day">{health?'Stand '+shortDay(health.metric_date):'Noch keine Daten'}</span>
     </div>
     {view?.healthOk&&<HealthFreshness rows={view.healthHistory} today={date}/>}
+    {view?.healthOk&&!loading&&<MorningGapReport today={date} rows={view.healthHistory} report={view.gapReport}/>}
     {!metricsOnly&&<CoachRecoverySummary guidance={guidance} narrative={recoveryNarrative(comparison)}/>}
     <div className="co-trend-grid" role="list" aria-label="Schlaf, HRV und Ruhepuls mit Verlauf der letzten sieben Tage">
       {([
@@ -201,7 +205,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
       </div>)}
     </div>
     <div className="co-recovery-secondary">
-      <RecoverySleepDetails value={recoveryHistory.find(r=>r.metric_date===date)?.sleepDetail} status={sleepScoreStatus(recoveryHistory,date)}/>
+      <RecoverySleepDetails value={recoveryHistory.find(r=>r.metric_date===date)?.sleepDetail} status={sleepScoreStatus(recoveryHistory,date)} scoreSource={recoveryHistory.find(r=>r.metric_date===date)?.healthSources?.sleep_score?.source} stageSource={recoveryHistory.find(r=>r.metric_date===date)?.healthSources?.sleep_stages?.source}/>
       <section className="co-energy-detail" aria-label="Stress und Body Battery am letzten abgeschlossenen Tag">
         <header><span className="co-eyebrow">BELASTUNG AUSSERHALB DES TRAININGS</span><h3>Deine Energiereserven</h3><small>Gestern · abgeschlossener Tag, kein Live-Wert</small></header>
         <div className="co-energy-grid">{energy.map(entry=><div className={'co-trend-tile co-trend-'+entry.tone} key={entry.key}>
@@ -209,7 +213,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
           <strong className="co-trend-value">{valText(entry.signal?.value,'/ 100')}</strong>
           <RecoveryStatusMark status={recoveryStatus(entry.key,entry.signal?.value,entry.signal?.base)}/>
           {entry.signal&&<RecoverySparkline history={recoveryHistory} metric={entry.key} day={entry.signal.date} median={entry.signal.base} label={entry.label}/>}
-          <p className="co-trend-meaning">{entry.signal?.value==null?'Kein Messwert für gestern.':entry.signal.base===null?'Noch kein persönlicher Vergleich.':entry.key==='stress_avg'?(entry.signal.delta!>=10?'Gestern mehr Stress als üblich.':'Gestern keine deutliche Stresszunahme.'):(entry.signal.delta!<=-15?'Gestern geringeres Maximum als üblich.':'Gestern kein deutlich vermindertes Maximum.')}</p>
+          <p className="co-trend-meaning">{entry.signal?.value==null?'Kein aktueller Messwert für gestern. '+SPECIAL_HEALTH_UNAVAILABLE:entry.signal.base===null?'Noch kein persönlicher Vergleich.':entry.key==='stress_avg'?(entry.signal.delta!>=10?'Gestern mehr Stress als üblich.':'Gestern keine deutliche Stresszunahme.'):(entry.signal.delta!<=-15?'Gestern geringeres Maximum als üblich.':'Gestern kein deutlich vermindertes Maximum.')}</p>
         </div>)}</div>
       </section>
     </div>
@@ -219,7 +223,7 @@ export function CoachGlance({active,onCalendar,children,sharedSnapshot,compactTo
       {longRecovery.persistentLow&&<span>HRV zusätzlich: letzte 7 Tage im Vergleich zu früheren eigenen Werten (Tag 14–89).</span>}
       <span>Werte allein sind keine Trainingsfreigabe.</span>
     </div>
-    {(!view?.healthOk||!health)&&<p className="co-data-note">Garmin-Gesundheitsdaten sind momentan nicht verfügbar.</p>}
+    {(!view?.healthOk||!health)&&<p className="co-data-note">Gesundheitsdaten sind momentan nicht verfügbar.</p>}
     {error&&<p className="co-data-note" role="alert">Einige Datenquellen sind gerade nicht erreichbar.</p>}
     <details className="co-recovery-details">
       <summary>Mehr wissen? Die Werte einfach erklärt</summary>

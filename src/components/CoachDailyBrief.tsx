@@ -41,7 +41,7 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
    <summary><Icon name="activity"/> Coach-Einschätzung <Icon name="chevron-down"/></summary>
    <p>{brief.reason}</p><p className="cdb-source">{brief.source}. Keine automatische Planänderung, kein künstlicher Readiness-Score.</p>
   </details>
-  <details className="p10-data-details"><summary>Datenbasis &amp; Erholungsphase</summary>
+  <details className="p10-data-details"><summary>{brief.race?.routine?'Datenbasis & Rennrückblick':'Datenbasis & Erholungsphase'}</summary>
   {brief.race&&<p className="cdb-race">
    <Icon name="flag"/>
    <span>{brief.race.name}: {brief.race.daysSince===0?'Renntag':
@@ -50,7 +50,7 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
      ' '+brief.race.actualKm.toLocaleString('de-DE',{maximumFractionDigits:1})+
      ' km aus Garmin'+(brief.race.linkConfirmed?' von dir zugeordnet.':'.'):
      ' Noch keine eindeutig zugeordnete Garmin-Rennaufzeichnung.'}
-    {' '}Erholungsphase – keine automatische Trainingsfreigabe.
+    {' '}{brief.race.routine?'Trainingsroutine wieder aufgenommen – heutige Erholung separat prüfen.':'Erholungsphase – keine automatische Trainingsfreigabe.'}
    </span>
   </p>}
   {brief.dataNote&&<p className="cdb-data-note"><Icon name="alert-triangle"/>{brief.dataNote}</p>}

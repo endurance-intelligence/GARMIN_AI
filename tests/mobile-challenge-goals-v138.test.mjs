@@ -12,7 +12,7 @@ test('Goals is a configuration workspace, not a duplicate analytics screen',()=>
 })
 test('personal challenge uses existing owner-scoped event record, not a fake official source or archive entry',()=>{
  const s=read('supabase/functions/garmin-race-research/index.ts')
- const branch=s.slice(s.indexOf("if(input.action==='save_challenge')"),s.indexOf("if(input.action==='save')"))
+ const branch=s.slice(s.indexOf("if(input.action==='save_challenge')"),s.indexOf("if(input.action==='save_route')"))
  assert.match(branch,/input\.raceName!==goal.race_name/)
  assert.match(branch,/user_id:user.id/)
  assert.match(branch,/eventKind='challenge'/)
