@@ -24,7 +24,7 @@ test('older trainer sessions stay reachable via owner-only private pagination',(
 test('trainer original is never edited in place; copying makes new reviewed version',()=>{
  const ui=read('src/components/WorkoutArchivePanel.tsx')
  const server=read('supabase/functions/garmin-workout-archive/index.ts')
- assert.match(ui,/begin\(structuredClone\(previewRecord\.workout\),'manual'\)/)
+ assert.match(ui,/begin\(structuredClone\(previewRecord\.workout\),'manual',null,'library'\)/)
  assert.match(read('src/components/WorkoutReviewDialog.tsx'),/Als neue Version bearbeiten/)
  assert.match(ui,/requestId\.current=crypto\.randomUUID\(\)/)
  assert.match(server,/body\.action==='save'/)
