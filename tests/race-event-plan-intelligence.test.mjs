@@ -25,3 +25,20 @@ test('different selected event never inherits prior event forecast',()=>{
  const p=buildEventRacePlan({goal:{...goal,race_date:'2027-02-01'},points:[[51,8],[51.005,8],[51.01,8]],forecast:{hours:[{date:goal.race_date,hour:18,wind:25,windDirection:0,epoch:1e6}]}})
  assert.equal(p.windKnown,false);assert.equal(p.sections.length,0)
 })
+
+import {raceRouteEvidence,raceRouteNotice,validRaceTrack} from '../src/lib/raceRouteEvidence.mjs'
+test('Komoot embed is not GPS; loading, provider failure, missing and invalid are distinct',()=>{
+ const url='https://www.komoot.com/tour/123456789'
+ const points=[[51,8,100],[51.005,8,140],[51.01,8,180]]
+ assert.equal(raceRouteEvidence(null).status,'loading');assert.equal(raceRouteEvidence(null,'failed').status,'error')
+ assert.equal(raceRouteEvidence({route:null,routeUrl:url}).status,'komoot_only')
+ assert.match(raceRouteNotice('komoot_only'),/nur für diese zusätzliche Analyse/)
+ assert.equal(raceRouteEvidence({route:null,routeUrl:'https://example.com/route'}).status,'link_only')
+ assert.equal(raceRouteEvidence({route:null}).status,'missing')
+ assert.equal(raceRouteEvidence({route:{coordinates:[[51,8],[51,8],[51,8]]},routeUrl:url}).status,'invalid')
+ assert.equal(validRaceTrack([[51,8],[51,8],[51.001,8,10000]]),null)
+ assert.equal(validRaceTrack([[51,8],[53,8],[53.001,8]]),null)
+ const e=raceRouteEvidence({route:{coordinates:points},routeUrl:url});assert.equal(e.status,'ready');assert.equal(e.points,points)
+ const p=buildEventRacePlan({goal,points:e.points});assert.ok(p.routeKm>0);assert.equal(p.ascentM,80)
+ const no=buildEventRacePlan({goal,points:[[51,8],[51,8],[51,8]]});assert.equal(no.routeKm,null);assert.equal(no.ascentM,null)
+})
