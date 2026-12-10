@@ -377,7 +377,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    })})
    if(activeDraftKey)try{sessionStorage.removeItem(activeDraftKey);markDraft(false)}catch{/* storage disabled */}
    const selected=editing.groups[editGroup]
-   const record:ArchiveRecord={id:result.id,title:editing.title,coach_name:editing.trainer,source_label:editing.sourceLabel,source_kind:sourceKind,source_image_sha256:imageHash,workout:{...editing,groups:editing.groups.map(g=>({...g,steps:withNumberedSplitNotes(g.steps)}))},created_at:new Date().toISOString()}
+   const record:ArchiveRecord={id:result.id,client_request_id:requestId.current,title:editing.title,coach_name:editing.trainer,source_label:editing.sourceLabel,source_kind:sourceKind,source_image_sha256:imageHash,workout:{...editing,groups:editing.groups.map(g=>({...g,steps:withNumberedSplitNotes(g.steps)}))},created_at:new Date().toISOString()}
    originalPhoto.current=null;originalConfirmed.current=false;setSaveLocked(false)
    setEntries(old=>[record,...old.filter(p=>p.id!==record.id)])
    if(sharedPhoto)setOriginalRevision(n=>n+1)

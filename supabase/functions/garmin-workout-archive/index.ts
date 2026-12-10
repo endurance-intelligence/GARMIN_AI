@@ -208,7 +208,7 @@ Deno.serve(async req=>{
     return respond(422,{error:'Invalid archive page'},h)
    const offset=Number(page)*100
    const {data,error}=await db.from('garmin_workout_archive')
-    .select('id,title,coach_name,source_label,source_kind,source_image_sha256,workout,created_at')
+    .select('id,client_request_id,title,coach_name,source_label,source_kind,source_image_sha256,workout,created_at')
     .order('created_at',{ascending:false}).order('id',{ascending:false})
     .range(offset,offset+100)
    if(error)return respond(503,{error:'Training archive unavailable'},h)
@@ -224,7 +224,7 @@ Deno.serve(async req=>{
   try{body=JSON.parse(text)}catch{return respond(422,{error:'Invalid JSON'},h)}
   if(!plain(body))return respond(422,{error:'Invalid request'},h)
   if(body.action==='orc_sources'){
-   const {data,error}=await db.from('garmin_orc_source').select('id,title,source_number,review_required').order('source_number').order('id').limit(1000)
+   const {data,error}=await db.from('garmin_orc_source').select('id,title,source_number,review_required,source_sha256').order('source_number').order('id').limit(1000)
    if(error)return respond(503,{error:'ORC-Bibliothek nicht verfügbar'},h)
    return respond(200,{sources:data||[]},h)
   }

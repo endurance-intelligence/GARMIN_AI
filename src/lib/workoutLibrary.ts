@@ -16,7 +16,7 @@ export type TrainerWorkout={
  warmup:TrainerSegment;cooldown:TrainerSegment;groups:TrainerGroup[]
 }
 export type ArchiveRecord={
- id:string;title:string;coach_name:string;source_label:string;
+ id:string;client_request_id?:string;title:string;coach_name:string;source_label:string;
  source_kind:'trainer_photo'|'manual'|'orc_reference';
  source_image_sha256:string|null;workout:TrainerWorkout;created_at:string
 }
