@@ -2,12 +2,13 @@ import {buildOrcWorkout,ORC_GROUPS} from './orcTrackWorkout.ts'
 import type {OrcGroup} from './orcTrackWorkout'
 export type WorkoutStepKind='run'|'recovery'|'drill'|'warmup'|'cooldown'
 /** Optional to keep all existing, immutable archived trainer posters valid. */
-export type WorkoutEndMode='lap'|'distance'
-export const endModeFor=(v:{endMode?:WorkoutEndMode}):WorkoutEndMode=>v.endMode==='distance'?'distance':'lap'
+export type WorkoutEndMode='lap'|'distance'|'time'
+export type PauseRole='jog'|'drink'|'standing'|'set-active'|'set-passive'|'set-unknown'|'float'|'recovery-unknown'
+export const endModeFor=(v:{endMode?:WorkoutEndMode}):WorkoutEndMode=>v.endMode==='distance'?'distance':v.endMode==='time'?'time':'lap'
 export type TrainerStep={
  kind:WorkoutStepKind;distanceMeters:number|null;
  durationSeconds:number|null;paceSecondsPerKm:number|null;notes:string;
- endMode?:WorkoutEndMode
+ endMode?:WorkoutEndMode;pauseRole?:PauseRole
 }
 export type TrainerSegment={distanceMeters:number|null;durationSeconds:number|null;notes:string;endMode?:WorkoutEndMode}
 export type TrainerGroup={name:string;notes:string;steps:TrainerStep[]}
@@ -16,7 +17,7 @@ export type TrainerWorkout={
  warmup:TrainerSegment;cooldown:TrainerSegment;groups:TrainerGroup[]
 }
 export type ArchiveRecord={
- id:string;title:string;coach_name:string;source_label:string;
+ id:string;client_request_id?:string;title:string;coach_name:string;source_label:string;
  source_kind:'trainer_photo'|'manual'|'orc_reference';
  source_image_sha256:string|null;workout:TrainerWorkout;created_at:string
 }

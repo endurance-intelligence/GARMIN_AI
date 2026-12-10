@@ -1,5 +1,6 @@
 import {storedTrackAppointment} from '../../../src/lib/trackPlanLink.mjs'
 import {paceBounds} from '../../../src/lib/workoutPaceBounds.mjs'
+import {workoutStepRole,proposedFitIntensity,roleLabel,pauseRoles} from '../../../src/lib/workoutStructure.mjs'
 /**
  * GARMIN_AI -> Intervals.icu safe run-workout serializer.
  * Native Intervals syntax: m means MINUTES, meters MUST be mtr.
@@ -52,9 +53,15 @@ function render(s){
  if(mode==='time'&&!integer(s.durationSeconds,10,10800))
   throw Error('Timed workout must carry an explicit duration')
  if(mode==='distance'&&dist===null)throw Error('Distance control requires a real distance')
- const intensity=s.kind==='run'&&s.intensity==='active'?'active':
+ // Only newly explicit roles change export semantics; old published snapshots retain their byte-identical grammar.
+ const explicit=s.pauseRole!==undefined
+ if(explicit&&(s.kind!=='recovery'||!pauseRoles.includes(s.pauseRole)))throw Error('Invalid pause role')
+ const semantic=explicit?proposedFitIntensity(s):null
+ if(explicit&&s.pauseRole==='float'&&!integer(s.paceSecondsPerKm,120,900))throw Error('Float pause requires pace')
+ if(explicit&&semantic==='rest'&&s.paceSecondsPerKm!=null)throw Error('Passive pause cannot carry a running pace target')
+ const intensity=semantic??(s.kind==='run'&&s.intensity==='active'?'active':
   s.kind==='run'?'interval':s.kind==='recovery'?'recovery':
-  s.kind==='warmup'?'warmup':s.kind==='cooldown'?'cooldown':'other'
+  s.kind==='warmup'?'warmup':s.kind==='cooldown'?'cooldown':'other')
  // Deliberately avoid labels like 1000M or 200M: M is a MINUTE suffix
  // in the Intervals.icu parser and was causing the 207h/1971km bug.
  const title=s.kind==='run'?'LAUF':s.kind==='recovery'?'TRAB':
@@ -63,10 +70,10 @@ function render(s){
  const duration=mode==='distance'?dist+'mtr':timeToken(defaultSeconds(s))
  const bounds=paceBounds(s)
  const target=paceTarget(bounds)
- const prompt=numberedPrompt(s)
+ const prompt=explicit&&semantic==='rest'?roleLabel(workoutStepRole(s))+(s.durationSeconds!=null?': '+paceText(s.durationSeconds):''):numberedPrompt(s)
  const stepLabel=prompt?'('+prompt+')':clean(label)
  const line='- '+(mode==='lap'?'Press lap ':'')+[stepLabel,duration,target,'intensity='+intensity].filter(Boolean).join(' ')
- return {line,mode,dist,prompt,durationSeconds:mode==='time'?s.durationSeconds:null,
+ return {line,mode,dist,prompt,intensity,explicitPauseRole:explicit?s.pauseRole:null,durationSeconds:mode==='time'?s.durationSeconds:null,
   paceSecondsPerKm:s.paceSecondsPerKm??null,paceBounds:bounds}
 }
 export function buildIntervalsWorkout(snapshot,title){
@@ -147,6 +154,9 @@ export function validateStoredIntervalsWorkout(found,snapshot,event){
   if(!step||typeof step!=='object')return {ok:false,reason:'Invalid parsed step'}
   if(spec.prompt&&promptText(step.text)!==spec.prompt)
    return {ok:false,reason:'Step comment missing or changed at step '+(i+1)}
+  // Intervals readback uses the provider intensity string; missing or changed
+  // explicit semantics are not considered confirmed. Legacy records unaffected.
+  if(spec.explicitPauseRole&&String(step.intensity??'').toLowerCase()!==spec.intensity)return {ok:false,reason:'Pause intensity missing or changed at step '+(i+1)}
   const lap=step.until_lap_press===true||step.press_lap===true
   if((spec.mode==='lap')!==lap)return {ok:false,reason:'LAP completion mode lost at step '+(i+1)}
   if(spec.mode==='distance'){

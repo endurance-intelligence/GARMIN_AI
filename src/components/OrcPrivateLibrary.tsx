@@ -15,8 +15,9 @@ import type {CoachSnapshot} from '../lib/coachSnapshot'
 import type {PurposeReview} from '../lib/trainingPurposeAssessment.mjs'
 import {coachMonday,coachAddDays} from '../lib/coachSevenDay.mjs'
 import {numberedStepComments,isDrinkBreak} from '../lib/workoutSplitNotes'
-import {unifiedLibraryItems,libraryItemMatches} from '../lib/unifiedWorkoutLibrary.mjs'
-type Source={id:string;title:string;source_number:number;review_required:boolean}
+import {unifiedLibraryItems,libraryItemMatches,isReviewedPhotoOf} from '../lib/unifiedWorkoutLibrary.mjs'
+import {summarizeWorkoutStructure} from '../lib/workoutStructure.mjs'
+type Source={id:string;title:string;source_number:number;review_required:boolean;source_sha256?:string}
 type Detail={entry:OrcSourceEntry;image_base64:string;image_content_type:string}
 async function request<T>(body:Record<string,unknown>):Promise<T>{
  return archiveDeadline(async signal=>{
@@ -126,6 +127,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  const groupRangeCopy=paceMode==='group'&&floatRange&&detail&&chosen?individualOrcFloatRangeGroup(detail.entry,chosen,targetPace,rangeOffset===''?null:Number(rangeOffset)):null
  const displayed=terrain?terrainCopy?.group:groupRangeCopy?groupRangeCopy.group:paceMode!=='group'?personal?.group:chosen
  const comments=numberedStepComments(displayed?.steps||[])
+ const structure=displayed?summarizeWorkoutStructure(displayed,detail?.entry.workout.title):null
  function reviewSelected(){
   if(!detail||!displayed||disabled||busy||needsVariant)return
   const workout=structuredClone(detail.entry.workout)
@@ -159,7 +161,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
   {!detail&&<label className="wa-search">Bibliothek durchsuchen<input type="search" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Name, Gruppe, Trainer …"/></label>}
   {detailLoading&&<p role="status">Training wird geladen …</p>}
   {!detail&&<div className="wa-orc-list">{items.filter(item=>libraryItemMatches(item,filter)).map(item=>item.source?
-   <button type="button" key={item.key} disabled={busy||disabled||detailLoading} onClick={()=>void select(item.source!.id)}><span className="p10-library-symbol" aria-hidden="true"><Icon name="activity"/></span><span className="p10-library-card-title">{item.source.title}</span><small>{item.source.review_required?'Prüfung offen':'Auswählen'} <Icon name="arrow-up-right"/></small></button>:
+   <button type="button" key={item.key} disabled={busy||disabled||detailLoading} onClick={()=>void select(item.source!.id)}><span className="p10-library-symbol" aria-hidden="true"><Icon name="activity"/></span><span className="p10-library-card-title">{item.source.title}</span><small>{item.versions.some(r=>isReviewedPhotoOf(item.source,r))?'Geprüft · '+item.versions.find(r=>isReviewedPhotoOf(item.source,r))!.workout.groups.length+' Gruppen':item.source.review_required?'Prüfung offen':'Auswählen'} <Icon name="arrow-up-right"/></small></button>:
    <button type="button" key={item.key} disabled={busy||disabled||detailLoading} onClick={()=>onSelectRecord(item.versions[0])}><span className="p10-library-symbol" aria-hidden="true"><Icon name="clipboard-list"/></span><span className="p10-library-card-title">{item.versions[0].title}</span><small>Geprüft · {item.versions[0].workout.groups.length} Gruppen <Icon name="arrow-up-right"/></small></button>
   )}</div>}
   {!detail&&!loading&&sourcesReady&&items.filter(item=>libraryItemMatches(item,filter)).length===0&&<p className="wa-hint">Keine passende Vorlage in der Bibliothek.</p>}
@@ -171,7 +173,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
   {detail&&chosen&&<div className="wa-orc-detail" ref={detailRef}>
    <button type="button" onClick={()=>{detailSeq.current++;setDetail(null)}}>‹ Zurück zur Trainingsauswahl</button>
    <h4>{detail.entry.workout.title}</h4>
-   <p>{detail.entry.reviewRequired?'Prüfung erforderlich – noch nicht für automatische Planung freigegeben.':'Originalvorlage – Gruppe auswählen und für den Kalendertag übernehmen.'}</p>
+   <p>{current?.versions.some(r=>isReviewedPhotoOf(current.source,r))?'Original und geprüfte Vorlage gehören zusammen. Wähle die geprüfte Fassung unten oder prüfe eine individuelle Variante.':detail.entry.reviewRequired?'Prüfung erforderlich – noch nicht für automatische Planung freigegeben.':'Originalvorlage – Gruppe auswählen und für den Kalendertag übernehmen.'}</p>
    <p>{detail.entry.sourceNotes}</p>
    <button type="button" onClick={()=>setShowPhoto(v=>!v)}>{showPhoto?'Originalbild ausblenden':'Originalbild anzeigen'}</button>
    {showPhoto&&<img alt="Originale ORC-Trainingsgrafik" src={'data:'+detail.image_content_type+';base64,'+detail.image_base64}/>}
@@ -211,11 +213,12 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    <button type="button" className="wa-library-select" disabled={disabled||busy||!displayed||needsVariant} onClick={reviewSelected}> {paceMode==='coach'?'Coach-Pace':paceMode==='own'?'Eigene Pace':chosen.name} prüfen &amp; für {date.split('-').reverse().join('.')} übernehmen ›</button>
    <p>Einlaufen: {detail.entry.workout.warmup.distanceMeters??'–'} m · {detail.entry.workout.warmup.notes}</p>
    <p>{chosen.notes}</p>
+   {structure&&<div className="wa-hint"><strong>{structure.structure}</strong><p>{structure.counts.jog??0} Trabpausen · {structure.counts.drink??0} Trinkpausen · {(structure.counts['set-active']??0)+(structure.counts['set-passive']??0)+(structure.counts['set-unknown']??0)} Serienpausen</p>{structure.warning&&<p role="status">{structure.warning}</p>}</div>}
    <ol>{(displayed?.steps||[]).map((s,i)=><li key={i}>{s.kind==='run'?(/^Bergauf/.test(s.notes)?'Bergauf · nach Belastung':'Belastung'):s.kind==='recovery'?(isDrinkBreak(s)?'Trinkpause':isOrcFloatStep(s)?'Float-Pause':/Satzpause/.test(s.notes)?'Satzpause':/bergab/.test(s.notes)?'Bergab · locker':'Trabpause'):s.kind} · {s.distanceMeters===null?'':s.distanceMeters+' m'} {s.durationSeconds===null?'':s.durationSeconds+' s'} {s.paceSecondsPerKm===null?'':formatPace(s.paceSecondsPerKm)+'/km'}<small>{comments[i]}{s.notes?' · '+s.notes:''}</small></li>)}</ol>
    <p>Auslaufen: {detail.entry.workout.cooldown.notes}</p>
    <p>Die Auswahl wird als persönliche Version zur Prüfung übernommen. Alle Gruppen des Originals bleiben unverändert in der Bibliothek.</p>
    {!!current?.versions.length&&<details className="wa-zip-management"><summary>Bereits gespeicherte Versionen ({current.versions.length})</summary>
-    <p className="wa-hint">Vorhandene Versionen mit gleichem Titel bleiben separat nutzbar und werden nicht mit dem Original verschmolzen.</p>
+    <p className="wa-hint">Geprüfte Fassungen und bisherige persönliche Versionen bleiben hier nutzbar. Originalbild und gespeicherte Sollvorgaben bleiben unverändert.</p>
     {current.versions.map(record=><button type="button" key={record.id} disabled={disabled||busy} onClick={()=>onSelectRecord(record)}><span>{record.workout.groups.map(g=>g.name).join(', ')}</span><small>{record.created_at.slice(0,10)} ›</small></button>)}
    </details>}
   </div>}

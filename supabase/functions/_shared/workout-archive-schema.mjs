@@ -12,7 +12,8 @@ const optional=(v,min,max)=>v===null||
  positive(v,min,max)
 const stepKinds=new Set(['run','recovery','drill','warmup','cooldown'])
 // Old archived templates have no endMode. They stay manual-LAP by default.
-const endMode=(v)=>v===undefined?'lap':v==='lap'||v==='distance'?v:null
+const endMode=(v)=>v===undefined?'lap':v==='lap'||v==='distance'||v==='time'?v:null
+const pauseRoles=new Set(['jog','drink','standing','set-active','set-passive','set-unknown','float','recovery-unknown'])
 export function validateTrainerWorkout(value) {
  if(!value||typeof value!=='object'||Array.isArray(value)||
     value.version!==1)return null
@@ -28,7 +29,7 @@ export function validateTrainerWorkout(value) {
   const notes=cleanText(value.notes,250)
   const finish=endMode(value.endMode)
   if(notes===null||!optional(dist,20,50000)||!optional(duration,20,36000)||
-    finish===null||(finish==='distance'&&dist===null))return null
+    finish===null||(finish==='distance'&&dist===null)||(finish==='time'&&(duration===null||duration>10800)))return null
   return {kind,distanceMeters:dist,durationSeconds:duration,notes,endMode:finish}
  }
  const warmup=meta(value.warmup,'warmup')
@@ -55,11 +56,14 @@ export function validateTrainerWorkout(value) {
    const finish=endMode(s.endMode)
    if(!optional(dist,20,50000)||!optional(duration,10,14400)||
       !optional(pace,120,900)||comment===null||finish===null||
-      (finish==='distance'&&dist===null)||
+      (finish==='distance'&&dist===null)||(finish==='time'&&(duration===null||duration>10800))||
+      (s.pauseRole!==undefined&&(s.kind!=='recovery'||!pauseRoles.has(s.pauseRole)))||
+      (s.pauseRole==='float'&&pace===null)||
+      (['drink','standing','set-passive'].includes(s.pauseRole)&&pace!==null)||
       (dist===null&&duration===null&&!['drill','warmup','cooldown','recovery'].includes(s.kind)))return null
    if(s.kind==='run'){workouts++}
    steps.push({kind:s.kind,distanceMeters:dist,durationSeconds:duration,
-    paceSecondsPerKm:pace,notes:comment,endMode:finish})
+    paceSecondsPerKm:pace,notes:comment,endMode:finish,...(s.pauseRole===undefined?{}:{pauseRole:s.pauseRole})})
   }
   if(workouts<1)return null
   totalSteps+=steps.length

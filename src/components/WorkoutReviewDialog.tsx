@@ -1,10 +1,11 @@
 import {useEffect,useRef,useState} from 'react'
 import type {ReactNode} from 'react'
 import {createPortal} from 'react-dom'
-import type {ArchiveRecord,TrainerWorkout,TrainerGroup,TrainerStep,WorkoutStepKind} from '../lib/workoutLibrary'
+import type {ArchiveRecord,TrainerWorkout,TrainerGroup,TrainerStep,WorkoutStepKind,PauseRole} from '../lib/workoutLibrary'
 import {blankStep,formatPace,parsePace,workoutSummary} from '../lib/workoutLibrary'
 import {splitClock} from '../lib/trackLapGuide'
-import {numberedStepComments,isDrinkBreak} from '../lib/workoutSplitNotes'
+import {numberedStepComments} from '../lib/workoutSplitNotes'
+import {summarizeWorkoutStructure,roleLabel,workoutStepRole,pauseRoles} from '../lib/workoutStructure.mjs'
 import {spatialPhotoReviewIssues} from '../lib/spatialTrainerPhoto'
 import {WorkoutFinishSelector} from './WorkoutFinishSelector'
 import '../styles/workout-review-dialog.css'
@@ -24,7 +25,7 @@ type Props={
  ocrRaw:string;ocrWarnings:string[];ocrIdentifiedGroups:number;ocrWasTemplate:boolean
  referenceConfirmed:boolean;onReferenceConfirm:(value:boolean)=>void
  onUseReference:()=>void;onManual:()=>void
- photoUrl:string|null
+ photoUrl:string|null;previewPhotoState?:'idle'|'loading'|'ready'|'missing'|'error';onLoadPreviewPhoto?:()=>void
 }
 const shortDistance=(meters:number|null)=>
  meters===null?'Distanz offen':meters+' m'
@@ -40,6 +41,7 @@ export function WorkoutReviewDialog(props:Props){
  }=props
  const [pane,setPane]=useState<Pane>('overview')
  const [photoShown,setPhotoShown]=useState(false)
+ const [photoZoom,setPhotoZoom]=useState(false)
  const [rawShown,setRawShown]=useState(false)
  const [approved,setApproved]=useState(false)
  const [groupPace,setGroupPace]=useState('')
@@ -78,14 +80,15 @@ export function WorkoutReviewDialog(props:Props){
    focusBefore?.focus()
   }
  },[open])
- useEffect(()=>{if(!open){setPane('overview');setPhotoShown(false);setRawShown(false);setApproved(false)}},[open])
+ useEffect(()=>{if(!open){setPane('overview');setPhotoShown(false);setPhotoZoom(false);setRawShown(false);setApproved(false)}},[open])
  useEffect(()=>{setApproved(false)},[editing])
  if(!open)return null
  const workout=editing??preview?.workout??null
  const group=workout?.groups[groupIndex]??null
  const comments=numberedStepComments(group?.steps||[])
  const summary=group?workoutSummary(group):null
- const recovering=group?.steps.filter(x=>x.kind==='recovery'&&!isDrinkBreak(x)).length??0
+ const structure=group?summarizeWorkoutStructure(group,workout?.title):null
+ const recovering=structure?.counts.jog??0
  const availableGroups=workout?.groups.length??0
  const missingPaces=group?.steps.filter(s=>s.kind==='run'&&s.paceSecondsPerKm===null).length??0
  const headline=libraryPlan?'Bibliothek · Gruppe prüfen':editing?'Training prüfen':preview?'Training aus dem Archiv':'Trainingsfoto auslesen'
@@ -114,13 +117,13 @@ export function WorkoutReviewDialog(props:Props){
     {props.savePhase&&<div className="wr-info" role="status" aria-live="polite"><strong>{props.savePhase}</strong><p>Der gleiche Auftrag wird bestätigt; keine zweite Vorlage wird angelegt.</p></div>}
     {props.saveLocked&&!busy&&<div className="wr-info"><strong>Speicherauftrag prüfen</strong><p>Die Antwort fehlt. Der geprüfte Entwurf bleibt unverändert. Erneut speichern verwendet dieselbe ID.</p></div>}
     {sharedPhotoImport&&!props.originalConfirmed&&!photoUrl&&onAttachOriginal&&<label className="wr-photo-row">Originalfoto erneut anhängen<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||localBusy} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)onAttachOriginal(file)}}/></label>}
+    {preview&&!photoUrl&&<div className="wr-photo-row"><span>{props.previewPhotoState==='missing'||!preview.source_image_sha256?'Kein eindeutig verknüpftes Originalbild':props.previewPhotoState==='error'?'Originalbild derzeit nicht verfügbar':props.previewPhotoState==='loading'?'Originalbild wird geladen …':'Originalbild zur Vorlage'}</span>{preview.source_image_sha256&&props.previewPhotoState!=='missing'&&<button type="button" disabled={props.previewPhotoState==='loading'||busy} onClick={()=>{setPhotoShown(true);props.onLoadPreviewPhoto?.()}}>{props.previewPhotoState==='error'?'Erneut versuchen':'Originalbild anzeigen'}</button>}</div>}
     {photoUrl&&<div className="wr-photo-row">
      <span>Originalfoto zum Vergleichen</span>
      <button type="button" aria-pressed={photoShown}
       onClick={()=>setPhotoShown(v=>!v)}>{photoShown?'Foto ausblenden':'Foto anzeigen'}</button>
     </div>}
-    {photoShown&&photoUrl&&<img className="wr-original" src={photoUrl}
-      alt="Originales Trainerfoto für den Vergleich mit den erkannten Trainingsdaten"/>}
+    {photoShown&&photoUrl&&<div className="wr-original-wrap"><img className="wr-original" src={photoUrl} alt="Originales Trainerfoto für den Vergleich mit den erkannten Trainingsdaten"/><div className="wr-photo-zoom"><button type="button" aria-expanded={photoZoom} onClick={()=>setPhotoZoom(v=>!v)}>{photoZoom?'Originalbild verkleinern':'Originalbild vergrößern'}</button>{photoZoom&&<div role="region" aria-label="Vergrößertes Originalbild, horizontal und vertikal scrollbar"><img src={photoUrl} alt="Vergrößertes originales Trainerfoto"/></div>}</div></div>}
     {libraryPlan&&ocrWarnings.length>0&&<div className="wr-ocr-info"><strong>Hinweise zum Original</strong>{ocrWarnings.map((warning,i)=><p key={i} className="wr-warning">{warning}</p>)}</div>}
     {!!ocrRaw&&<div className="wr-ocr-info">
      <div className="wr-ocr-head">
@@ -178,14 +181,13 @@ export function WorkoutReviewDialog(props:Props){
          (summary.distanceMeters/1000).toLocaleString('de-DE')+' km':'offen'}</strong></div>
         <div><span>Trabpausen</span><strong>{recovering}</strong></div>
        </div>
+       {structure&&<div className="wr-info"><strong>{structure.structure}</strong>{structure.warning&&<p role="status">{structure.warning}</p>}</div>}
        {group.notes&&<p className="wr-group-notes">{group.notes}</p>}
        <div className="wr-intervals">
         {group.steps.map((step,i)=><div key={i}
          className={'wr-interval '+(step.kind==='run'?'wr-interval-run':'')}>
          <span className="wr-interval-index">{String(i+1).padStart(2,'0')}</span>
-         <span className="wr-interval-kind">{step.kind==='run'?'Belastung':
-          step.kind==='recovery'?(isDrinkBreak(step)?'Trinkpause':'Trabpause'):step.kind==='drill'?'Übung':
-          step.kind==='warmup'?'Einlaufen':'Auslaufen'}</span>
+         <span className="wr-interval-kind">{roleLabel(workoutStepRole(step))}</span>
          <strong>{shortDistance(step.distanceMeters)}</strong>
          <span className="wr-interval-pace">{step.kind==='run'?paceText(step):
            step.durationSeconds?splitClock(step.durationSeconds):step.paceSecondsPerKm!==null?paceText(step):'locker'}</span>
@@ -237,13 +239,14 @@ export function WorkoutReviewDialog(props:Props){
          </div>
          <div className="wr-edit-step-fields">
           <label>Art<select value={step.kind}
-           onChange={e=>onChangeStep(i,s=>({...s,kind:e.target.value as WorkoutStepKind}))}>
+           onChange={e=>onChangeStep(i,s=>{const next={...s,kind:e.target.value as WorkoutStepKind};if(next.kind!=='recovery')delete next.pauseRole;return next})}>
            <option value="run">Belastung</option>
-           <option value="recovery">Trabpause</option>
+           <option value="recovery">Pause</option>
            <option value="drill">Übung</option>
            <option value="warmup">Einlaufen</option>
            <option value="cooldown">Auslaufen</option>
           </select></label>
+          {step.kind==='recovery'&&<label>Pausenart<select aria-label={'Pausenart Schritt '+(i+1)} value={step.pauseRole??''} onChange={e=>onChangeStep(i,s=>{const next={...s};if(!e.target.value)delete next.pauseRole;else {next.pauseRole=e.target.value as PauseRole;if(['drink','standing','set-passive'].includes(next.pauseRole))next.paceSecondsPerKm=null}return next})}><option value="">Aus Originalhinweis · {roleLabel(workoutStepRole(step))}</option>{pauseRoles.map(role=><option key={role} value={role}>{roleLabel(role)}</option>)}</select></label>}
           <label>Meter<input type="number" inputMode="numeric" min={20} max={50000}
            value={step.distanceMeters??''}
            onChange={e=>onChangeStep(i,s=>({...s,distanceMeters:integer(e.target.value)}))}/></label>

@@ -1,5 +1,6 @@
 import {paceBounds} from './workoutPaceBounds.mjs'
 import {compareOrderedSteps} from './orderedFitSteps.mjs'
+import {partialFitAlignment} from './partialFitAlignment.mjs'
 import {assignmentForActivity,unclaimedPlans} from './sessionAssignment.mjs'
 /** Conservative read-only comparison with a published workout snapshot.
  * Ordered distance evidence is a plausible correspondence, not a Garmin workout ID.
@@ -53,6 +54,9 @@ export function compareIntervalTargets({activity,activities,plans,review,assignm
   const fade=comparable.length>=3&&first.status==='fast'&&last.status==='slow'&&(last.delta/last.targetPace-first.delta/first.targetPace)>=.06
   return {status:'plausible',reason:assignment?'Manuell bestätigte Sollvorgabe. '+ordered.reason.replace('veröffentlichten ',''):ordered.reason,group:String(snap.group.name||''),planTitle:String(plan.title||''),expected:ordered.workCount,observed:ordered.workCount,rows,near:ordered.near,fast:ordered.fast,slow:ordered.slow,judged:ordered.judged,fade,ordered}
  }
+ const partial=ordered?.status==='unavailable'?partialFitAlignment(snap,review.orderedLaps,activity):null
+ // Diagnostic only: a partial result must not produce a successful grade or feed a recovery warning.
+ if(partial)return {...off(ordered.reason),group:String(snap.group.name||''),planTitle:String(plan.title||''),expected:partial.plannedEfforts,observed:partial.observedEfforts,partial}
  const efforts=steps.filter(s=>s?.kind==='run')
  if(efforts.length<2||efforts.length>=24||efforts.some(s=>!finite(s.distanceMeters)||s.distanceMeters<200||s.distanceMeters>50000))return off('Keine vollständig vergleichbare distanzbasierte Intervallvorgabe.')
  if(review?.activityId!==activity.id||review.type!=='intervals'||review.quality!=='fit-intervals'||!Array.isArray(review.intervals))return off('Eindeutige FIT-Belastungsabschnitte fehlen.')
