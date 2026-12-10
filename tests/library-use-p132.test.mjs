@@ -28,3 +28,27 @@ test('new explicit reviewed selection writes only the calendar plan, preserves o
  assert.match(ui,/if\(libraryPlan\)\{[\s\S]*?await saveLibraryUse\(libraryUse,appointment\);return/)
  assert.match(dialog,/\{!libraryPlan&&<button/)
 })
+
+import {sameTrainerVersion} from '../src/lib/workoutVersion.ts'
+import {previousOrcFlyer} from '../src/lib/workoutLibrary.ts'
+import {withNumberedSplitNotes} from '../src/lib/workoutSplitNotes.ts'
+test('generated split notes, legacy defaults and property order are not a new version',()=>{
+ const original=previousOrcFlyer()
+ const next=structuredClone(original)
+ next.groups=next.groups.map(g=>({...g,steps:withNumberedSplitNotes(g.steps)}))
+ assert.equal(sameTrainerVersion(original,next),true)
+ next.groups[0].steps[0].paceSecondsPerKm+=10
+ assert.equal(sameTrainerVersion(original,next),false)
+ assert.equal(sameTrainerVersion(original,{...original,title:'Changed title'}),false)
+ assert.equal(sameTrainerVersion(original,{...original,groups:[]}),false)
+})
+test('explicit version carries parent identity, rejects no-op and inserts only a private variant',()=>{
+ const ui=read('src/components/WorkoutArchivePanel.tsx'),api=read('supabase/functions/garmin-workout-archive/index.ts'),sql=read('supabase/sql/p13_2_library_use.sql')
+ assert.match(ui,/sameTrainerVersion\(versionBase.workout,workout\)/)
+ assert.match(ui,/versionOf:versionBase.id/)
+ assert.match(api,/sameTrainerVersion\(parent.workout,verified\)/)
+ assert.match(api,/body.sourceKind!=='manual'/)
+ assert.match(api,/garmin_save_library_version/)
+ assert.match(sql,/version_of_archive_id=p_parent_id and source_kind='manual' and workout=p_workout/)
+ assert.doesNotMatch(sql,/UPDATE public.garmin_workout_archive|DELETE FROM public.garmin_workout_archive/i)
+})

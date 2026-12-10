@@ -265,9 +265,13 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     }
    }
    if(flow.library&&name==='garmin-workout-archive'){
-    if(req.method()==='GET')return send(200,{entries:flow.savedArchive?[flow.savedArchive]:[],hasMore:false,nextPage:null,visionConfigured:false})
+    if(req.method()==='GET')return send(200,{entries:[...(flow.savedArchive?[flow.savedArchive]:[]),...(flow.newVersions||[])],hasMore:false,nextPage:null,visionConfigured:false})
     if(body?.action==='orc_sources'){const source=flow.librarySource??librarySource;return send(200,{sources:[{id:source.id,title:source.workout.title,source_number:source.number,source_sha256:source.sourceImageSha256,review_required:flow.reviewRequired!==false}]})}
     if(body?.action==='orc_source_detail'){const source=flow.librarySource??librarySource;assert.equal(body.id,source.id);return send(200,{entry:{...source,reviewRequired:flow.reviewRequired!==false},image_base64:'iVBORw0KGgo=',image_content_type:'image/png'})}
+    if(body?.action==='save'&&flow.newVersions){
+     assert.equal(body.versionOf,flow.savedArchive.id);assert.equal(body.reviewed,true);assert.equal(body.sourceKind,'manual');assert.equal(body.sourceImageSha256,null);assert.equal(body.workout.title,'Fixture bewusst geändert');assert.equal(flow.newVersions.length,0)
+     flow.writes.push('new-version');const row={id:'00000000-0000-4000-8000-000000000088',title:body.workout.title,client_request_id:body.clientRequestId,workout:body.workout,coach_name:body.workout.trainer,source_label:body.workout.sourceLabel,source_kind:'manual',source_image_sha256:null,created_at:'2026-11-18T11:00:00Z'};flow.newVersions.push(row);return send(201,{saved:true,created:true,id:row.id})
+    }
     if(body?.action==='plan_library_use'){
      flow.writes.push('library-use')
      assert.equal(body.reviewed,true);assert.equal(body.kind,'source');assert.equal(body.templateId,librarySource.id);assert.equal(body.sourceHash,librarySource.sourceImageSha256);assert.equal(body.baseGroup,'Tiger')
@@ -1715,6 +1719,38 @@ try{
  await ownReview.getByRole('button',{name:'Trainingsfenster schließen'}).click()
  assert.deepEqual(safe.errors,[])
  await safe.ctx.close()
+ // Deliberate version creation is distinct from ordinary per-date use.
+ {
+  const parent=structuredClone(safeFlow.savedArchive)
+  const versionFlow={...libraryFlow,plan:null,writes:[],savedArchive:parent,newVersions:[],reviewRequired:false}
+  const vb=await context('owner',390,844,versionFlow),vp=vb.page
+  await vp.locator('.footmobile').getByRole('button',{name:'Workouts',exact:true}).click()
+  await vp.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
+  await vp.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m.*Auswählen/}).click()
+  const existing=vp.locator('.wa-orc-detail details').filter({hasText:'Bereits gespeicherte Versionen'})
+  await existing.locator('summary').click()
+  await existing.getByRole('button',{name:/Eigene Pace/}).click()
+  const vr=vp.getByRole('dialog',{name:'Trainertraining prüfen'})
+  await vr.getByRole('button',{name:'Als neue Version bearbeiten'}).click()
+  await vr.getByRole('checkbox',{name:'Ich habe die Trainerangaben und alle Gruppen geprüft.'}).check()
+  await vr.getByRole('button',{name:'Geprüfte Vorlage archivieren'}).click()
+  await vr.getByRole('alert').filter({hasText:'Die Vorlage ist unverändert'}).waitFor()
+  assert.deepEqual(versionFlow.writes,[],'unchanged explicit version creates no copy')
+  const capture=async name=>{for(const width of [320,390,820,1440]){await vp.setViewportSize({width,height:844});assert.ok(await vp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'version editor fits '+width);if(visualDir)await vp.screenshot({path:join(visualDir,secondary?'secondary':'primary','p132-'+name+'-'+width+'.png'),fullPage:false,animations:'disabled'})}await vp.setViewportSize({width:390,height:844})}
+  await capture('unchanged-version')
+  await vr.getByRole('button',{name:'Bearbeiten',exact:true}).click()
+  await vr.getByLabel('Training',{exact:true}).fill('Fixture bewusst geändert')
+  await vr.getByRole('checkbox',{name:'Ich habe die Trainerangaben und alle Gruppen geprüft.'}).check()
+  await capture('changed-version')
+  await vr.getByRole('button',{name:'Geprüfte Vorlage archivieren'}).click()
+  await vr.waitFor({state:'hidden'})
+  assert.deepEqual(versionFlow.writes,['new-version'])
+  assert.deepEqual(versionFlow.savedArchive,parent)
+  assert.equal(versionFlow.newVersions.length,1)
+  await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).waitFor()
+  assert.deepEqual(vb.errors,[])
+  await vb.ctx.close()
+ }
  const variantSource=structuredClone(librarySource)
  variantSource.number=20
  variantSource.individualRule={anchor:'threshold',recoveryOffsetFromWork:[25,25]}
@@ -1832,7 +1868,7 @@ try{
  assert.deepEqual(pauseFlow.writes,[])
  assert.deepEqual(pause.errors,[])
  await pause.ctx.close()
- console.log('Library browser workflow passed: original selection, review, chosen group, save then calendar draft, no remote publish.')
+ console.log('Library browser workflow passed: original selection, direct calendar use without archive copy, private pace, deliberate changed version, no remote publish.')
 
  console.log('Browser smoke passed: anonymous, denied, isolated owner navigation, three viewports, manual session selection.')
 }finally{await browser.close()}

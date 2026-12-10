@@ -511,3 +511,34 @@ end $$;
 reset role;
 SQL
 echo "Isolated P13.2 library usage, immutable originals, independent date snapshots, idempotency and ACL passed."
+
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$ begin
+ if has_function_privilege('anon','public.garmin_save_library_version(uuid,uuid,jsonb)','execute')
+ or has_function_privilege('authenticated','public.garmin_save_library_version(uuid,uuid,jsonb)','execute')
+ or not has_function_privilege('service_role','public.garmin_save_library_version(uuid,uuid,jsonb)','execute')
+ or has_table_privilege('service_role','public.garmin_workout_archive','update,delete') then raise exception 'version ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare a uuid:='00000000-0000-4000-8000-000000000032';
+ r1 uuid:='00000000-0000-4000-8000-000000000041'; r2 uuid:='00000000-0000-4000-8000-000000000042';
+ w jsonb; changed jsonb; other jsonb; p jsonb; version_id uuid;
+begin
+ select workout into w from public.garmin_workout_archive where id=a;
+ changed:=jsonb_set(w,'{groups,0,steps,0,paceSecondsPerKm}','280');
+ other:=jsonb_set(w,'{groups,0,steps,0,paceSecondsPerKm}','290');
+ if public.garmin_save_library_version(a,r1,w)->>'code' is distinct from 'unchanged' then raise exception 'no-op copied'; end if;
+ p:=public.garmin_save_library_version(a,r1,changed);
+ if p->>'saved' is distinct from 'true' or p->>'created' is distinct from 'true' then raise exception 'version create'; end if;
+ version_id:=(p->>'id')::uuid;
+ p:=public.garmin_save_library_version(a,r1,changed);
+ if p->>'created' is distinct from 'false' or p->>'id' is distinct from version_id::text then raise exception 'version retry'; end if;
+ p:=public.garmin_save_library_version(a,r2,changed);
+ if p->>'created' is distinct from 'false' or p->>'id' is distinct from version_id::text then raise exception 'duplicate version'; end if;
+ if public.garmin_save_library_version(a,r1,other)->>'code' is distinct from 'request_id_reused' then raise exception 'changed retry'; end if;
+ if (select count(*) from public.garmin_workout_archive)<>3 or (select workout from public.garmin_workout_archive where id=a) is distinct from w or (select workout from public.garmin_workout_archive where id=version_id) is distinct from changed or (select version_of_archive_id from public.garmin_workout_archive where id=version_id) is distinct from a or (select count(*) from public.garmin_training_plan)<>3 then raise exception 'version changed source/history'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P13.2 deliberate versions, unchanged-copy prevention, idempotency and ACL passed."
