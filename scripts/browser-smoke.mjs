@@ -214,6 +214,25 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     return send(200,{saved:true,gapReport:flow.snapshot.health.gapReport,garminChanged:false,intervalsChanged:false})
    }
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
+   if(flow.logicalFixture&&name==='read-garmin-session'&&u.searchParams.get('logical')==='1'){
+    const f=flow.logicalFixture
+    assert.ok(f.activities.some(a=>a.id===u.searchParams.get('id')))
+    if(req.method()==='GET'){
+     const confirmed=f.members? [f.members]:[]
+     const groups=f.members?[{...f.aggregate,groupId:f.members.id,memberIds:f.members.memberIds}]:[]
+     return send(200,{day:f.day,activities:f.activities,confirmed,groups,conflicts:[],suggestions:f.members?[]:[{memberIds:f.activities.slice(0,2).map(a=>a.id),reason:'warmup-main'}],readOnly:true})
+    }
+    assert.equal(req.method(),'POST');assert.equal(body.action,'replace');assert.equal(body.confirm,true)
+    assert.match(body.groupId,/^[0-9a-f-]{36}$/)
+    if(f.conflict){f.conflict=false;return send(409,{error:'Zuordnung inzwischen geändert. Bitte neu laden.'})}
+    assert.deepEqual([...body.expectedMembers].sort(),[...(f.members?.memberIds||[])].sort())
+    assert.ok(body.memberIds.every(id=>f.activities.some(a=>a.id===id&&a.fitVerified)))
+    assert.ok(body.memberIds.length===0||body.memberIds.length===2)
+    if(f.members)assert.equal(body.groupId,f.members.id)
+    f.members=body.memberIds.length?{id:body.groupId,memberIds:body.memberIds}:null
+    f.writes.push(body.memberIds.length?'link':'undo')
+    return send(200,{saved:true,groupId:body.groupId,memberIds:body.memberIds,garminChanged:false,intervalsChanged:false})
+   }
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET'&&u.searchParams.get('assignment')==='1')return send(200,{assignments:[],options:flow.plan?[{source:'plan',id:flow.plan.id,title:flow.plan.title,revision:flow.plan.revision,groups:[flow.plan.archive_snapshot.group],warmup:flow.plan.archive_snapshot.warmup,cooldown:flow.plan.archive_snapshot.cooldown}]:[],activity:flow.sessionFixture.activity})
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
    if(flow.sessionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'){
@@ -870,6 +889,67 @@ try{
  assert.deepEqual(fitBrowser.errors,[])
  assert.ok(await fitBrowser.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'full FIT detail is usable on mobile')
  await fitBrowser.ctx.close()
+ // P13.1: same actual browser flow in both isolated builds, no provider writes.
+ const splitId='12345678902',missingId='12345678903'
+ const logicalFixture={day:fitDay,writes:[],members:null,conflict:false,activities:[
+  {id:fitActivity.id,name:'Fixture Einlaufen',date:fitDay+' 19:00:00',sport:'running',distanceM:2000,durationS:720,fitVerified:true},
+  {id:splitId,name:'Fixture Hauptteil',date:fitDay+' 19:14:00',sport:'track_running',distanceM:4000,durationS:1200,fitVerified:true},
+  {id:missingId,name:'Fixture ohne FIT',date:fitDay+' 20:00:00',sport:'running',distanceM:500,durationS:180,fitVerified:false}],
+  aggregate:{distanceM:6000,timerS:1920,elapsedS:2040,unrecordedS:120,weightedAvgHr:143,
+   fitSections:{status:'ready',reason:'Fixture',sections:[{activityId:fitActivity.id,lap:1,elapsedS:720,timerS:720,distanceM:2000,intensity:'warmup',avgHr:130},{activityId:splitId,lap:1,elapsedS:1200,timerS:1200,distanceM:4000,intensity:'active',avgHr:150}]},
+   planAlignment:{status:'partial',reason:'Uneindeutige Abschnitte bleiben offen.',title:'Fixture Soll',matched:2,plannedSteps:3,rows:[{activityId:fitActivity.id,originalLap:1,step:1,plannedRole:'warmup',timerStoppedS:0},{activityId:splitId,originalLap:1,step:2,plannedRole:'effort',timerStoppedS:0}]}}}
+ const logicalFlow={snapshot,plan:fitPlan,writes:[],sessionFixture:fitFlow.sessionFixture,logicalFixture}
+ const logicalBrowser=await context('owner',390,844,logicalFlow),lp=logicalBrowser.page
+ const panel=lp.locator('.lsa-logical-training')
+ const openPanel=async()=>{await panel.locator(':scope > summary').waitFor();if(await panel.getAttribute('open')===null)await panel.locator(':scope > summary').click();await panel.getByText('Aufzeichnungen dieses Trainingstags',{exact:true}).waitFor()}
+ const captureLogical=async(name)=>{
+  for(const width of [320,390,820,1440]){
+   await lp.setViewportSize({width,height:844})
+   assert.ok(await lp.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'logical training fits '+width)
+   if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await lp.screenshot({path:join(dir,'p131-'+name+'-'+width+'.png'),fullPage:true,animations:'disabled'})}
+  }
+  await lp.setViewportSize({width:390,height:844})
+ }
+ await openPanel()
+ const missing=panel.getByRole('checkbox',{name:/Fixture ohne FIT/})
+ assert.ok(await missing.isDisabled(),'missing FIT cannot be selected')
+ const connect=panel.getByRole('button',{name:'Als ein Training verbinden'})
+ assert.ok(await connect.isDisabled(),'one activity alone is not a group')
+ await panel.getByRole('button',{name:'Einlaufen und Hauptteil prüfen'}).click()
+ assert.ok(await panel.getByRole('checkbox',{name:/Fixture Hauptteil/}).isChecked())
+ assert.deepEqual(logicalFixture.writes,[],'suggestion alone does not write')
+ await captureLogical('proposal')
+ logicalFixture.conflict=true
+ await connect.click()
+ await panel.getByRole('alert').filter({hasText:'Zuordnung inzwischen geändert'}).waitFor()
+ assert.deepEqual(logicalFixture.writes,[],'conflict does not write')
+ await captureLogical('conflict')
+ await panel.getByRole('button',{name:'Verknüpfungen neu laden'}).click()
+ await panel.getByRole('button',{name:'Einlaufen und Hauptteil prüfen'}).waitFor()
+ await panel.getByRole('button',{name:'Einlaufen und Hauptteil prüfen'}).click()
+ await connect.click()
+ await panel.getByText('Verbundenes Training · 2 Aufzeichnungen',{exact:true}).waitFor()
+ assert.deepEqual(logicalFixture.writes,['link'])
+ assert.match(await panel.innerText(),/6 km/)
+ assert.match(await panel.innerText(),/2:00 min/)
+ await panel.locator('.lsa-logical-sections summary').click()
+ await panel.getByText('Soll 1 · Einlaufen',{exact:true}).waitFor()
+ await panel.getByText('Soll 2 · Belastung',{exact:true}).waitFor()
+ await captureLogical('combined')
+ await lp.reload({waitUntil:'domcontentloaded'})
+ await openPanel()
+ await panel.getByText('Verbundenes Training · 2 Aufzeichnungen',{exact:true}).waitFor()
+ assert.deepEqual(logicalFixture.writes,['link'],'reload must not write')
+ await panel.getByRole('button',{name:'Verknüpfung aufheben'}).click()
+ await panel.getByText('Verknüpfung aufgehoben.',{exact:true}).waitFor()
+ await panel.getByRole('button',{name:'Als ein Training verbinden'}).waitFor()
+ assert.equal(logicalFixture.members,null)
+ assert.deepEqual(logicalFixture.writes,['link','undo'])
+ assert.deepEqual(logicalFlow.writes,[],'no unrelated plan or external writes')
+ assert.deepEqual(logicalBrowser.errors,[])
+ await captureLogical('undo')
+ await logicalBrowser.ctx.close()
+ console.log('P13.1 isolated browser workflow passed: explicit proposal, missing evidence, conflict, link, FIT/plan display, reload and undo.')
  const cycleSnapshot=structuredClone(snapshot)
  cycleSnapshot.health.metrics.at(-1).hrv_ms=null
  cycleSnapshot.health.metrics.at(-1).synced_at=today+'T06:25:00Z'
