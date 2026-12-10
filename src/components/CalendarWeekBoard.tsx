@@ -14,7 +14,7 @@ import {reconcileActualRows} from '../lib/trainingHistory.mjs'
 import {trainingFocusLabel,plannedTrainingFocus} from '../lib/trainingFocusLabel'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
 import {complementarySessionLoad} from '../lib/goalTrainingFocus.mjs'
-import {calendarPlanCompletion,completionLabel} from '../lib/calendarPlanCompletion.mjs'
+import {calendarPlanCompletion,completionLabel,calendarLogicalProjection} from '../lib/calendarPlanCompletion.mjs'
 import {storedTrackAppointment} from '../lib/trackPlanLink.mjs'
 import type {TrackPlanLink} from '../lib/trackPlanLink.mjs'
 import {isRecordedRestDay} from '../lib/calendarMonth.mjs'
@@ -24,16 +24,16 @@ import {completionPerformanceSummary} from '../lib/movementCompletion.mjs'
 
 export type CalendarActivity={activity_id:string;activity_name:string|null;start_time_local:string;
  sport_type:string;distance_m:number|null;duration_s:number|null;
- average_heart_rate:number|null;rpe_raw:number|null}
+ average_heart_rate:number|null;rpe_raw:number|null;logical_group_id?:string;logical_member_ids?:string[]}
 type Daily={metric_date:string;hrv_ms:number|null;resting_heart_rate:number|null;
  sleep_seconds:number|null;stress_avg:number|null;body_battery_max:number|null}
 type Manual={id:string;session_date:string;kind:string;duration_minutes:number;rowing_distance_m:number|null;rpe:number|null;exercise_ids?:string[];exercise_performance?:Array<{exerciseId:string;weightKg:number;reps:number|null;seconds:number|null}>;recording_source?:string;garmin_activity_id?:string|null}
-type WeekResponse={start:string;endExclusive:string;activities:CalendarActivity[];health:Daily[];manual:Manual[]}
+type WeekResponse={start:string;endExclusive:string;activities:CalendarActivity[];health:Daily[];manual:Manual[];logicalGroups?:unknown[];logicalConflicts?:unknown[]}
 type Opportunity={code:string;weekday:number;start_time:string;title:string;location_label:string;location_lat:number;location_lon:number;enabled?:boolean}
 type Choice={option_code:string;training_date:string;choice:string}
 export type BoardPlan={id:string;training_date:string;title:string;state:string;session_type:string;archive_snapshot?:unknown}
 type Props={active:boolean;start:string;selected:string;today:string;
- onSelect:(day:string)=>void;plans:BoardPlan[];planHistoryFrom?:string|null;trackLinks?:TrackPlanLink[];completionSnapshot?:unknown;coachDays?:CoachDay[];raceGoals?:PortfolioGoal[];refreshKey?:number;quickAction?:(date:string)=>QuickCoachAction;quickDecision?:(date:string)=>boolean;onQuickAccept?:(day:CoachDay,choice:QuickDecisionChoice)=>void;quickBusy?:boolean;onActivities?:(value:{start:string;activities:CalendarActivity[];manualDates:string[]}|null)=>void}
+ onSelect:(day:string)=>void;plans:BoardPlan[];planHistoryFrom?:string|null;trackLinks?:TrackPlanLink[];completionSnapshot?:unknown;coachDays?:CoachDay[];raceGoals?:PortfolioGoal[];refreshKey?:number;quickAction?:(date:string)=>QuickCoachAction;quickDecision?:(date:string)=>boolean;onQuickAccept?:(day:CoachDay,choice:QuickDecisionChoice)=>void;quickBusy?:boolean;onActivities?:(value:{start:string;activities:CalendarActivity[];manualDates:string[];logicalGroups?:unknown[]}|null)=>void}
 const plusDay=(date:string,n:number)=>
  new Date(Date.parse(date+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
 function weekNumber(date:string){
@@ -87,16 +87,17 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
  },[active,start,refreshKey,today])
  // Never show another week's activity totals during loading.
  const visibleData=data?.start===start?data:null
- useEffect(()=>{onActivities?.(visibleData?{start:visibleData.start,activities:visibleData.activities,manualDates:(visibleData.manual||[]).map(m=>m.session_date)}:null)},[visibleData,onActivities])
+ useEffect(()=>{onActivities?.(visibleData?{start:visibleData.start,activities:visibleData.activities,logicalGroups:visibleData.logicalGroups,manualDates:(visibleData.manual||[]).map(m=>m.session_date)}:null)},[visibleData,onActivities])
  const days=useMemo(()=>Array.from({length:7},(_,i)=>plusDay(start,i)),[start])
  const actualRows=useMemo(()=>reconcileActualRows(visibleData?.activities||[],visibleData?.manual||[],today),[visibleData,today])
  const shortDay=(day:string)=>new Intl.DateTimeFormat('de-DE',{weekday:'short',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'))
  const dayLabel=(day:string)=>day.slice(8,10)+'.'+day.slice(5,7)+'.'
  const calendarDays=days.map((day,index)=>{
-  const acts=actualRows.activities.filter(x=>x.start_time_local?.slice(0,10)===day)
+  const originalActs=actualRows.activities.filter(x=>x.start_time_local?.slice(0,10)===day)
   const manual=actualRows.manual.filter(x=>x.session_date===day)
   const saved=plans.filter(p=>p.training_date===day&&p.state!=='cancelled')
-  const completion=calendarPlanCompletion({date:day,today,plans,activities:visibleData?.activities,snapshot:completionSnapshot,trackLinks})
+  const rawCompletion=calendarPlanCompletion({date:day,today,plans,activities:visibleData?.activities,snapshot:completionSnapshot,trackLinks})
+  const {activities:acts,completion}=calendarLogicalProjection(originalActs,visibleData?.logicalGroups,rawCompletion)
   const local=saved.filter(p=>!completion.byPlan.has(p.id))
   const candidate=coachDays.find(x=>x.date===day)
   const races=calendarRaceGoals(raceGoals,day)
@@ -141,12 +142,13 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
            onClick={()=>onSelect(day)} key={'a-'+activity.activity_id}>
            <span className="hwb-card-label">● GEMACHT / GARMIN</span>
            <strong>{match?.title||activity.activity_name||activity.sport_type}</strong>
+           {activity.logical_member_ids&&<small>Verbunden · {activity.logical_member_ids.length} Originalaufzeichnungen</small>}
            {match&&<small>{completionLabel(match)} · {activity.activity_name||activity.sport_type}</small>}
            <span>{[time?time+' Min.':'',km].filter(Boolean).join(' · ')}</span>
            {typeof activity.average_heart_rate==='number'&&
             <small>Ø HF {Math.round(activity.average_heart_rate)} bpm</small>}
            {normalizeGarminRpe(activity.rpe_raw)!==null&&<small>RPE {normalizeGarminRpe(activity.rpe_raw)}/10</small>}
-           {matchedPlayer?.recording_source==='movement_player'&&<small>Player-Ist: RPE {matchedPlayer.rpe}/10{completionPerformanceSummary(matchedPlayer.exercise_performance)?' · '+completionPerformanceSummary(matchedPlayer.exercise_performance):''}</small>}
+           {!activity.logical_member_ids&&matchedPlayer?.recording_source==='movement_player'&&<small>Player-Ist: RPE {matchedPlayer.rpe}/10{completionPerformanceSummary(matchedPlayer.exercise_performance)?' · '+completionPerformanceSummary(matchedPlayer.exercise_performance):''}</small>}
           </button>
         })}
         {manual.map(m=>{const load=complementarySessionLoad({kind:m.kind,minutes:m.duration_minutes,rpe:m.rpe,exerciseIds:m.exercise_ids});return <button type="button" className="hwb-card is-manual"
@@ -204,6 +206,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
     </div>
    </div>
   </div>
+  {!!visibleData?.logicalConflicts?.length&&<p className="hwb-error" role="status">Einige Trainingsverknüpfungen sind nicht auswertbar. Originalaufzeichnungen bleiben sichtbar.</p>}
   {error&&<p className="hwb-error" role="alert">{error}</p>}
   <p className="hwb-foot">Garmin = tatsächlich absolviert · GARMIN_AI = gespeicherter Plan ·
    Coach-Vorschlag = noch nicht übernommen · Option = freiwilliger Gruppentermin.

@@ -3,6 +3,7 @@
  * athlete's own Garmin RPE/feeling. No fake compliance/performance percentage.
  * Read-only: a date match alone is NOT proof of execution of a Coach workout.
  */
+import {projectLogicalActivityRows,logicalEvidenceCount} from './logicalTraining.mjs'
 import {assessPlanActual} from './planActual.mjs'
 import {normalizeGarminRpe,normalizeGarminFeeling} from './garminPerception.mjs'
 
@@ -60,14 +61,14 @@ export function analyzeCoachFourWeeks({today,boards,plans,life}={}){
   const measured=runRows.filter(a=>number(a.distance_m)&&a.distance_m>=0)
   const km=measured.length===runRows.length?
    Math.round(measured.reduce((total,a)=>total+a.distance_m,0)/100)/10:null
-  const rated=runRows.filter(a=>normalizeGarminRpe(a.rpe_raw)!==null||
+  const rated=logicalEvidenceCount(runRows,board.logicalGroups,a=>normalizeGarminRpe(a.rpe_raw)!==null||
    normalizeGarminFeeling(a.feeling_raw)!==null)
-  const hard=runRows.filter(a=>{
+  const hard=logicalEvidenceCount(runRows,board.logicalGroups,a=>{
    const rpe=normalizeGarminRpe(a.rpe_raw)
    const feel=normalizeGarminFeeling(a.feeling_raw)
    return (rpe!==null&&rpe>=8)||(feel!==null&&feel<=25)
   })
-  const weak=runRows.filter(a=>{
+  const weak=logicalEvidenceCount(runRows,board.logicalGroups,a=>{
    const feel=normalizeGarminFeeling(a.feeling_raw)
    return feel!==null&&feel<=25
   })
@@ -102,8 +103,8 @@ export function analyzeCoachFourWeeks({today,boards,plans,life}={}){
    m.plan.durationDeltaMinutes!==null&&
    m.plan.durationDeltaMinutes>=Math.max(15,Math.ceil(m.plan.plannedMinutes*.3)))
   const choices=decisionRows.filter(x=>x&&x.date>=start&&x.date<=end)
-  return {start,end,available:true,runs:runs.length,distanceKm:km,rated:rated.length,
-   hard:hard.length,weak:weak.length,longestRunMinutes,approved:approved?.length??null,
+  return {start,end,available:true,runs:projectLogicalActivityRows(runRows,board.logicalGroups).length,distanceKm:km,rated,
+   hard,weak,longestRunMinutes,approved:approved?.length??null,
    matched:covered?unique.length:null,overlong:covered?overlong.length:null,
    accepted:choices.filter(x=>x.choice==='accepted').length,
    declined:choices.filter(x=>x.choice==='declined').length,planCoverage:covered}

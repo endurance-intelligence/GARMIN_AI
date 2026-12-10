@@ -1,4 +1,5 @@
 /** Durable dated plan snapshots; actuals are read from the existing Garmin archive. */
+import {projectLogicalActivityRows} from './logicalTraining.mjs'
 const DAY=86400000
 const valid=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(d+'T12:00:00Z').toISOString().slice(0,10)===d
 const shift=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*DAY).toISOString().slice(0,10)
@@ -88,9 +89,9 @@ export function reconcileActualRows(activities=[],manual=[],today){
  }
  return {activities:actual,manual:logs,matched,matchedManual}
 }
-export function collectActual(activities=[],manual=[],today){
+export function collectActual(activities=[],manual=[],today,logicalGroups=[]){
  const rows=reconcileActualRows(activities,manual,today)
- return [...rows.activities.map(a=>{const kind=sportGroup(a.sport_type);return {date:String(a.start_time_local).slice(0,10),kind,title:String(a.activity_name||kind),minutes:num(a.duration_s)?a.duration_s/60:null,km:kind==='running'&&num(a.distance_m)?a.distance_m/1000:null,source:'Garmin',...(rows.matched.has(String(a.activity_id))?{manualMatched:true}:{})}}),...rows.manual.map(a=>{const kind=sportGroup(a.kind);return {date:a.session_date,kind,title:kind,minutes:num(a.duration_minutes)?a.duration_minutes:null,km:null,source:'manual'}})]
+ return [...projectLogicalActivityRows(rows.activities,logicalGroups).map(a=>{const kind=sportGroup(a.sport_type);return {date:String(a.start_time_local).slice(0,10),kind,title:String(a.activity_name||kind),minutes:num(a.duration_s)?a.duration_s/60:null,km:kind==='running'&&num(a.distance_m)?a.distance_m/1000:null,source:'Garmin',...(rows.matched.has(String(a.activity_id))||a.logical_member_ids?.some(id=>rows.matched.has(id))?{manualMatched:true}:{})}}),...rows.manual.map(a=>{const kind=sportGroup(a.kind);return {date:a.session_date,kind,title:kind,minutes:num(a.duration_minutes)?a.duration_minutes:null,km:null,source:'manual'}})]
 }
 export function summarizeEntries(entries,start,end){
  const subset=entries.filter(e=>e.date>=start&&e.date<=end)
@@ -100,10 +101,10 @@ export function summarizeEntries(entries,start,end){
  })
  return {rows,total:subset.length,minutes:subset.every(x=>num(x.minutes))?Math.round(subset.reduce((n,x)=>n+x.minutes,0)):null,runKm:rows[0].km}
 }
-export function historyModel({month,activities=[],manual=[],revisions=[],today}){
+export function historyModel({month,activities=[],manual=[],revisions=[],today,logicalGroups=[]}){
  const bounds=monthBounds(month)
  if(!bounds)return null
- const actual=collectActual(activities,manual,today)
+ const actual=collectActual(activities,manual,today,logicalGroups)
  const weeks=bounds.weeks.map(start=>{
   const end=shift(start,6)
   const versions=revisions.filter(x=>x.week_start===start).sort((a,b)=>String(a.created_at).localeCompare(String(b.created_at))||String(a.id).localeCompare(String(b.id)))

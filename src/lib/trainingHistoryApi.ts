@@ -2,7 +2,7 @@ import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from './garminSup
 import {DEFAULT_RHYTHM,RHYTHM_KEY,normalizeRhythm} from './trainingRhythm.mjs'
 import type {TrainingRhythm} from './trainingRhythm.mjs'
 import type {HistoryRevision,PlanSnapshot} from './trainingHistory.mjs'
-type MonthData={month:string;today:string;activities:unknown[];manual:unknown[];revisions:HistoryRevision[]}
+type MonthData={month:string;today:string;activities:unknown[];manual:unknown[];revisions:HistoryRevision[];logicalGroups?:unknown[];logicalConflicts?:unknown[]}
 async function request(path:string,init:RequestInit={}){
  if(!garminSupabase)throw Error('Garmin-Anmeldung fehlt.')
  const {data:{session}}=await garminSupabase.auth.getSession()
@@ -14,6 +14,7 @@ async function request(path:string,init:RequestInit={}){
 export async function readTrainingMonth(month:string,signal?:AbortSignal):Promise<MonthData>{
  const d=await request('?month='+encodeURIComponent(month),{signal})
  if(d.month!==month||typeof d.today!=='string'||!Array.isArray(d.activities)||!Array.isArray(d.manual)||!Array.isArray(d.revisions))throw Error('Unvollständige Trainingshistorie.')
+ if(d.logicalGroups!==undefined&&!Array.isArray(d.logicalGroups)||d.logicalConflicts!==undefined&&!Array.isArray(d.logicalConflicts))throw Error('Verknüpfungsnachweise unvollständig.')
  return d
 }
 export async function saveTrainingWeek(snapshot:PlanSnapshot,requestId:string):Promise<HistoryRevision>{

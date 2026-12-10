@@ -2,6 +2,7 @@
  * Never publishes workouts or creates extra Garmin / Intervals requests.
  */
 import {createClient} from 'npm:@supabase/supabase-js@2'
+import {readLogicalTrainingGroups} from '../_shared/logical-training-reader.ts'
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
 function key(kind:'public'|'secret'){
@@ -108,11 +109,12 @@ Deno.serve(async req=>{
   const from=isoMonday(start),to=plusDays(isoMonday(plusDays(next,-1)),7)
   const [activities,manual,revisions]=await Promise.all([
    db.from('garmin_activities').select('activity_id,activity_name,start_time_local,sport_type,distance_m,duration_s').gte('start_time_local',from).lt('start_time_local',to).order('start_time_local').limit(1000),
-   db.from('garmin_cross_training_sessions').select('id,session_date,kind,duration_minutes').eq('user_id',user.id).gte('session_date',from).lt('session_date',to).order('session_date').limit(1000),
+   db.from('garmin_cross_training_sessions').select('id,session_date,kind,duration_minutes,garmin_activity_id').eq('user_id',user.id).gte('session_date',from).lt('session_date',to).order('session_date').limit(1000),
    db.from('garmin_weekly_plan_history').select('id,week_start,created_at,snapshot').eq('user_id',user.id).gte('week_start',from).lt('week_start',to).order('created_at').limit(1000)
   ])
   if(activities.error||manual.error||revisions.error)return reply(503,{error:'Training history unavailable'},h)
   if([activities.data,manual.data,revisions.data].some(a=>!a||a.length>=1000))return reply(503,{error:'History exceeds safe query limit'},h)
-  return reply(200,{month,today,activities:activities.data,manual:manual.data,revisions:revisions.data},h)
+  const logical=await readLogicalTrainingGroups(db,user.id,activities.data,from,to)
+  return reply(200,{month,today,activities:activities.data,manual:manual.data,revisions:revisions.data,logicalGroups:logical.groups,logicalConflicts:logical.conflicts},h)
  }catch{return reply(503,{error:'Private training history unavailable'},h)}
 })

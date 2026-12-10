@@ -4,6 +4,7 @@
  * structured-snapshot matching from the existing Session Intelligence audit.
  * Read-only. No invented "missed" sessions, readiness score or plan writes.
  */
+import {projectLogicalActivityRows} from './logicalTraining.mjs'
 import {assessPlanActual} from './planActual.mjs'
 import {coachMonday,coachAddDays} from './coachSevenDay.mjs'
 
@@ -37,6 +38,7 @@ export function summarizeLastCompletedWeek(input){
   a.start_time_local.slice(0,10)<=end
  ).map(a=>[a.activity_id,a])).values()]
  const runs=actual.filter(a=>runSport(a.sport_type))
+ const logicalRuns=projectLogicalActivityRows(runs,board.logicalGroups)
  const unknownDistances=runs.some(a=>!valid(a.distance_m)||a.distance_m<0)
  const distanceKm=unknownDistances?null:roundedKm(runs.reduce((sum,a)=>sum+a.distance_m,0))
  const allDurationKnown=actual.every(a=>valid(a.duration_s)&&a.duration_s>=0)
@@ -61,7 +63,7 @@ export function summarizeLastCompletedWeek(input){
  const uniqueMatches=[...new Map(matches.map(x=>[x.plan.id,x])).values()]
  const matchedIds=new Set(uniqueMatches.map(m=>m.plan.activityId))
  const unlinkedPlans=Math.max(0,approved.length-uniqueMatches.length)
- const extraRuns=runs.length-matchedIds.size
+ const extraRuns=logicalRuns.filter(r=>!matchedIds.has(r.activity_id)&&!r.logical_member_ids?.some(id=>matchedIds.has(id))).length
  const durationDeltas=uniqueMatches.map(x=>x.plan.durationDeltaMinutes)
  const overlong=uniqueMatches.filter(x=>x.plan.durationDeltaMinutes!==null&&
   x.plan.durationDeltaMinutes>=Math.max(15,Math.round(x.plan.plannedMinutes*.3)))
@@ -71,7 +73,7 @@ export function summarizeLastCompletedWeek(input){
   plannedMinutes:x.plan.plannedMinutes,actualMinutes:x.plan.actualMinutes,
   deltaMinutes:x.plan.durationDeltaMinutes
  }))
- const summary=runs.length+' echte Garmin-'+(runs.length===1?'Laufeinheit':'Laufeinheiten')+
+ const summary=logicalRuns.length+' echte Garmin-'+(logicalRuns.length===1?'Laufeinheit':'Laufeinheiten')+
   (distanceKm===null?' (Distanz unvollständig)':' · '+distanceKm.toLocaleString('de-DE')+' km')+
   '. '+uniqueMatches.length+' von '+approved.length+
   ' freigegebenen Coach-Läufen zeitlich plausibel zugeordnet.'
@@ -81,7 +83,7 @@ export function summarizeLastCompletedWeek(input){
    'Nicht zugeordnete Termine sind nicht automatisch ausgefallen. Erst Kalender und Garmin-Aufzeichnungen prüfen.':
    runs.length===0?'Keine Laufaktivität in Garmin erfasst. Das beweist nicht, dass du nicht trainiert hast.':
    'Kein klares Plan-Ist-Signal für eine Kürzung. Die nächsten Einheiten weiterhin nach Erholung und deinem Feedback planen.'
- return {status:'ready',start,end,runCount:runs.length,distanceKm,trainingMinutes,
+ return {status:'ready',start,end,runCount:logicalRuns.length,distanceKm,trainingMinutes,
   manualCount:manual.length,approvedPlans:approved.length,
   matchedCount:uniqueMatches.length,unlinkedPlans,extraRuns,
   overlongCount:overlong.length,

@@ -1,5 +1,6 @@
 /** Presentation only: one recorded run and its saved prescription, no writes,
  * no FIT success claim, no inferred actual workout or additional load. */
+import {projectLogicalActivityRows} from './logicalTraining.mjs'
 import {assessPlanActual} from './planActual.mjs'
 import {assignmentForActivity} from './sessionAssignment.mjs'
 import {storedTrackAppointment} from './trackPlanLink.mjs'
@@ -53,3 +54,26 @@ export function calendarPlanCompletion({date,today,plans,activities,snapshot,tra
  return result
 }
 export function completionLabel(match){return match?.kind==='confirmed'?'Soll-Ist zugewiesen':'Plausible Soll-Ist-Zuordnung'}
+
+/** Calendar projection only. Match the original recordings first, then carry
+ * at most one existing plan association to the logical card. Distinct confirmed
+ * plan matches must remain separate; never infer a plan from summed FIT metrics.
+ */
+export function calendarLogicalProjection(rows,groups,completion){
+ const matches=completion?.byActivity instanceof Map?completion.byActivity:new Map()
+ const byPlan=new Map(completion?.byPlan instanceof Map?completion.byPlan:[])
+ const byActivity=new Map(matches)
+ const allowed=array(groups).filter(g=>Array.isArray(g?.memberIds)&&new Set(g.memberIds.map(id=>matches.get(id)?.planId).filter(Boolean)).size<=1)
+ // Keep conflicted groups in the resolver with unavailable status so overlapping
+ // membership cannot become valid by filtering away a competing claim.
+ const projected=projectLogicalActivityRows(rows,array(groups).map(g=>allowed.includes(g)?g:{...g,status:'unavailable'}))
+ const used=new Set()
+ for(const a of array(projected)){
+  if(!Array.isArray(a.logical_member_ids))continue
+  used.add(a.logical_group_id)
+  const match=a.logical_member_ids.map(id=>matches.get(id)).find(Boolean)
+  for(const id of a.logical_member_ids)byActivity.delete(id)
+  if(match){const linked={...match,activityId:String(a.activity_id)};byActivity.set(linked.activityId,linked);byPlan.set(linked.planId,linked)}
+ }
+ return {activities:projected,completion:{byActivity,byPlan},groups:allowed.filter(g=>used.has(g.groupId))}
+}

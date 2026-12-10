@@ -396,3 +396,57 @@ begin
 end $$;
 SQL
 echo "Isolated dated measurement gap settlement passed."
+
+# P13.1: same isolated database, no live data. Match actual source column types.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+create schema if not exists auth;
+create table if not exists auth.users(id uuid primary key);
+insert into auth.users(id) values ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002') on conflict do nothing;
+create table public.garmin_activities(activity_id text primary key,start_time_local text,sport_type text);
+insert into public.garmin_activities values
+ ('10001','2025-03-01 10:00:00','running'),('10002','2025-03-01 10:15:00','track_running'),
+ ('10003','2025-03-01 11:00:00','running'),('10004','2025-03-02 10:00:00','running'),
+ ('10005','2025-03-01 10:00:00','cycling');
+alter table public.garmin_activities enable row level security;
+grant select on public.garmin_activities to service_role;
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p13_logical_training.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$ begin
+ if has_table_privilege('anon','public.garmin_logical_training_members','select,insert,update,delete')
+ or has_table_privilege('authenticated','public.garmin_logical_training_members','select,insert,update,delete')
+ or not has_table_privilege('service_role','public.garmin_logical_training_members','select')
+ or not has_table_privilege('service_role','public.garmin_logical_training_members','insert')
+ or not has_table_privilege('service_role','public.garmin_logical_training_members','delete')
+ or has_table_privilege('service_role','public.garmin_logical_training_members','update')
+ or has_function_privilege('anon','public.garmin_replace_logical_training(uuid,uuid,text[],text[],date)','execute')
+ or has_function_privilege('authenticated','public.garmin_replace_logical_training(uuid,uuid,text[],text[],date)','execute')
+ or not has_function_privilege('service_role','public.garmin_replace_logical_training(uuid,uuid,text[],text[],date)','execute')
+ or not (select relrowsecurity from pg_class where oid='public.garmin_logical_training_members'::regclass)
+ then raise exception 'logical membership ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare u uuid:='00000000-0000-4000-8000-000000000001'; v uuid:='00000000-0000-4000-8000-000000000002';
+ g uuid:='10000000-0000-4000-8000-000000000001'; h uuid:='10000000-0000-4000-8000-000000000002';
+ d date:='2025-03-01'; e text[]:='{}'; ab text[]:=array['10001','10002']; bc text[]:=array['10002','10003']; x jsonb;
+begin
+ x:=public.garmin_replace_logical_training(u,g,e,ab,d);
+ if x->>'saved' is distinct from 'true' or x->'memberIds' is distinct from to_jsonb(ab) then raise exception 'create/readback'; end if;
+ x:=public.garmin_replace_logical_training(u,g,e,ab,d);
+ if x->>'saved' is distinct from 'true' or (select count(*) from public.garmin_logical_training_members where user_id=u)<>2 then raise exception 'lost response retry'; end if;
+ if public.garmin_replace_logical_training(u,h,e,bc,d)->>'reason' is distinct from 'claimed' then raise exception 'duplicate source claim'; end if;
+ if public.garmin_replace_logical_training(u,g,e,bc,d)->>'reason' is distinct from 'stale' then raise exception 'stale replacement'; end if;
+ if public.garmin_replace_logical_training(u,g,ab,array['10001','10004'],d)->>'reason' is distinct from 'source' then raise exception 'wrong date accepted'; end if;
+ if public.garmin_replace_logical_training(u,g,ab,array['10001','10005'],d)->>'reason' is distinct from 'source' then raise exception 'incompatible source accepted'; end if;
+ if public.garmin_replace_logical_training(u,g,ab,array['10001','10001'],d)->>'reason' is distinct from 'invalid' then raise exception 'duplicate source accepted'; end if;
+ if public.garmin_replace_logical_training(v,g,e,bc,d)->>'saved' is distinct from 'true' then raise exception 'owner-scoped membership'; end if;
+ if public.garmin_replace_logical_training(u,g,ab,bc,d)->>'saved' is distinct from 'true' then raise exception 'replace'; end if;
+ if public.garmin_replace_logical_training(u,g,ab,e,d)->>'reason' is distinct from 'stale' then raise exception 'stale undo'; end if;
+ if public.garmin_replace_logical_training(u,g,bc,e,d)->>'saved' is distinct from 'true' then raise exception 'undo'; end if;
+ if public.garmin_replace_logical_training(u,g,bc,e,d)->>'saved' is distinct from 'true' then raise exception 'undo retry'; end if;
+ if exists(select 1 from public.garmin_logical_training_members where user_id=u) or (select count(*) from public.garmin_logical_training_members where user_id=v)<>2 or (select count(*) from public.garmin_activities)<>5 then raise exception 'originals/owner isolation'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated logical-training membership, optimistic replacement, idempotent retries and ACL passed."
