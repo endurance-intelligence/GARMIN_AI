@@ -890,6 +890,7 @@ try{
  assert.ok(await fitBrowser.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'full FIT detail is usable on mobile')
  await fitBrowser.ctx.close()
  // P13.1: same actual browser flow in both isolated builds, no provider writes.
+ {
  const splitId='12345678902',missingId='12345678903'
  const logicalFixture={day:fitDay,writes:[],members:null,conflict:false,activities:[
   {id:fitActivity.id,name:'Fixture Einlaufen',date:fitDay+' 19:00:00',sport:'running',distanceM:2000,durationS:720,fitVerified:true},
@@ -950,6 +951,7 @@ try{
  await captureLogical('undo')
  await logicalBrowser.ctx.close()
  console.log('P13.1 isolated browser workflow passed: explicit proposal, missing evidence, conflict, link, FIT/plan display, reload and undo.')
+ }
  const cycleSnapshot=structuredClone(snapshot)
  cycleSnapshot.health.metrics.at(-1).hrv_ms=null
  cycleSnapshot.health.metrics.at(-1).synced_at=today+'T06:25:00Z'
