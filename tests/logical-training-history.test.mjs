@@ -46,3 +46,17 @@ test('month calendar uses confirmed membership and retains original linked manua
  assert.equal(day.actual.length,2)
  assert.equal(day.actual.reduce((n,x)=>n+x.km,0),4)
 })
+
+import {summarizeLastCompletedWeek} from '../src/lib/completedWeekReview.mjs'
+import {analyzeCoachFourWeeks} from '../src/lib/coachFourWeeks.mjs'
+test('Coach week and four-week counts use confirmed logical membership without changing measured kilometres',()=>{
+ const board={start:'2025-02-24',activities:[a,b,c],manual:[],logicalGroups:[group]}
+ const input={today:'2025-03-03',boards:[board],plans:{entries:[],historyFrom:'2025-02-01'}}
+ const week=summarizeLastCompletedWeek(input)
+ assert.equal(week.runCount,2);assert.equal(week.distanceKm,4);assert.equal(week.extraRuns,2)
+ const four=analyzeCoachFourWeeks(input)
+ assert.equal(four.totalRuns,2);assert.equal(four.totalRated,2)
+ assert.equal(four.weeks[0].distanceKm,4)
+ const original=summarizeLastCompletedWeek({...input,boards:[{...board,logicalGroups:[]}]})
+ assert.equal(original.runCount,3);assert.equal(original.distanceKm,week.distanceKm)
+})

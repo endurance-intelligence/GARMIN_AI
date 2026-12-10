@@ -1,4 +1,4 @@
--- P13.1 reviewable additive SQL proposal; apply only after complete package gate.
+-- P13.1 additive SQL; apply to each isolated project only after the release gate.
 -- Links existing original activities. No duplicate activity measurements or history.
 create table public.garmin_logical_training_members (
  user_id uuid not null references auth.users(id) on delete cascade,
@@ -10,7 +10,7 @@ create table public.garmin_logical_training_members (
 create index garmin_logical_training_members_group on public.garmin_logical_training_members(user_id,group_id);
 create index garmin_logical_training_members_date on public.garmin_logical_training_members(user_id,training_date);
 alter table public.garmin_logical_training_members enable row level security;
-revoke all on table public.garmin_logical_training_members from public,anon,authenticated;
+revoke all on table public.garmin_logical_training_members from public,anon,authenticated,service_role;
 grant select,insert,delete on table public.garmin_logical_training_members to service_role;
 -- Owner API validates original FIT bounds before invoking. Atomic compare-and-replace
 -- prevents partial links, concurrent claims and stale undo. No external writes.
@@ -33,7 +33,8 @@ begin
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(p_user::text,0));
  select coalesce(array_agg(activity_id order by activity_id),'{}'::text[]) into current_ids
   from public.garmin_logical_training_members where user_id=p_user and group_id=p_group;
- if current_ids<>expected_ids then return jsonb_build_object('saved',false,'reason','stale'); end if;
+ -- Already-applied retries are successful only if they cannot change membership.
+ if current_ids<>expected_ids and current_ids<>new_ids then return jsonb_build_object('saved',false,'reason','stale'); end if;
  if exists(select 1 from public.garmin_logical_training_members where user_id=p_user and group_id=p_group and training_date<>p_date) then
   return jsonb_build_object('saved',false,'reason','date');
  end if;

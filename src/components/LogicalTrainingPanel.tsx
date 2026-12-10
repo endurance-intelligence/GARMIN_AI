@@ -1,10 +1,13 @@
 import {useEffect,useRef,useState} from 'react'
 import type {Session} from '@supabase/supabase-js'
 import {garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
+import {roleLabel} from '../lib/workoutStructure.mjs'
+import type {WorkoutRole} from '../lib/workoutStructure.mjs'
 import {archiveDeadline} from '../lib/archiveSaveLifecycle.mjs'
 type Candidate={id:string;name:string;date:string;sport:string;distanceM:number|null;durationS:number|null;fitVerified:boolean}
 type Membership={id:string;memberIds:string[]}
-type Aggregate={groupId:string;memberIds:string[];distanceM:number;timerS:number;elapsedS:number;unrecordedS:number;weightedAvgHr:number|null;fitSections?:{status:'ready'|'unavailable';reason:string;sections:{activityId:string;lap:number;elapsedS:number;timerS:number;distanceM:number;intensity:string;avgHr:number|null}[]}}
+type PlanAlignment={status:'partial'|'unavailable';reason:string;title?:string;matched?:number;plannedSteps?:number;rows?:{activityId:string;originalLap:number;step:number|null;plannedRole:WorkoutRole|null;timerStoppedS:number}[]}
+type Aggregate={groupId:string;memberIds:string[];distanceM:number;timerS:number;elapsedS:number;unrecordedS:number;weightedAvgHr:number|null;planAlignment?:PlanAlignment;fitSections?:{status:'ready'|'unavailable';reason:string;sections:{activityId:string;lap:number;elapsedS:number;timerS:number;distanceM:number;intensity:string;avgHr:number|null}[]}}
 type DayEvidence={day:string;activities:Candidate[];confirmed:Membership[];groups:Aggregate[];conflicts:{id:string;reason:string}[];suggestions:{memberIds:string[];reason:string}[]}
 const time=(v:number)=>{const s=Math.round(v);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')+' min'}
 const km=(m:number|null)=>m===null?'–':(m/1000).toLocaleString('de-DE',{maximumFractionDigits:2})+' km'
@@ -55,17 +58,18 @@ export function LogicalTrainingPanel({session,activityId,onChanged}:{session:Ses
    {notice&&<p role="status">{notice}</p>}
    {aggregate&&<div className="lsa-run-summary">
     <strong>Verbundenes Training · {aggregate.memberIds.length} Aufzeichnungen</strong>
-    <div className="p113-run-glance"><div><span>Distanz</span><strong>{km(aggregate.distanceM)}</strong></div><div><span>Timerzeit</span><strong>{time(aggregate.timerS)}</strong></div><div><span>Gesamtzeit</span><strong>{time(aggregate.elapsedS)}</strong></div><div><span>Nicht aufgezeichnet</span><strong>{time(aggregate.unrecordedS)}</strong></div></div>
-    <small>Abstand zwischen Dateien ist keine gemessene Trinkpause. Einzelanalyse unten zeigt weiterhin das gewählte Original.</small>
-    {aggregate.weightedAvgHr!==null&&<small>Ø HF {aggregate.weightedAvgHr} bpm · timergewichtete Originalwerte</small>}
+    <div className="lsa-logical-metrics"><div><span>Distanz</span><strong>{km(aggregate.distanceM)}</strong></div><div><span>Timerzeit</span><strong>{time(aggregate.timerS)}</strong></div><div><span>Gesamtzeit</span><strong>{time(aggregate.elapsedS)}</strong></div><div><span>Nicht aufgezeichnet</span><strong>{time(aggregate.unrecordedS)}</strong></div></div>
+    <p className="lsa-note">Zeit zwischen den Dateien ist nicht aufgezeichnet. Die Einzelanalyse unten zeigt weiterhin das gewählte Original.</p>
+    {aggregate.weightedAvgHr!==null&&<p className="lsa-note">Ø HF {aggregate.weightedAvgHr} bpm · timergewichtete Originalwerte</p>}
+    {aggregate.planAlignment?.status==='partial'?<p className="lsa-note">{aggregate.planAlignment.title} · {aggregate.planAlignment.matched} von {aggregate.planAlignment.plannedSteps} Soll-Schritten eindeutig zuordenbar. {aggregate.planAlignment.reason}</p>:<small>{aggregate.planAlignment?.reason||'Keine gemeinsame Soll-Zuordnung bestätigt.'}</small>}
     {aggregate.fitSections?.status==='ready'?<details className="lsa-logical-sections"><summary>Original-FIT-Abschnitte · {aggregate.fitSections.sections.length} Runden</summary>
-     <p className="lsa-note">Geräte-Intensität, keine automatische Soll-Zuordnung. Nicht aufgezeichnete Zwischenzeit zählt nicht als Runde.</p>
+     <p className="lsa-note">Geräte-Intensität und Soll-Zuordnung werden getrennt angezeigt. Nicht aufgezeichnete Zwischenzeit zählt nicht als Runde.</p>
      {aggregate.memberIds.map((id,i)=><div key={id}><strong>Teil {i+1} · {evidence?.activities.find(a=>a.id===id)?.name||'Garmin-Aufzeichnung'}</strong>
-      {aggregate.fitSections?.sections.filter(s=>s.activityId===id).map(s=><div className="lsa-target-row" key={s.lap}><div><strong>Runde {s.lap}</strong><small>{({warmup:'Einlaufen',cooldown:'Auslaufen',active:'Aktiv',interval:'Intervall',recovery:'Erholung',rest:'Pause',other:'Sonstige',unknown:'Unbekannt'} as Record<string,string>)[s.intensity]||'Unbekannt'}</small></div><div><small>Timer / verstrichen</small><strong>{time(s.timerS)} / {time(s.elapsedS)}</strong></div><div><strong>{Math.round(s.distanceM)} m</strong><small>{s.avgHr===null?'HF –':Math.round(s.avgHr)+' bpm'}</small></div></div>)}
+      {aggregate.fitSections?.sections.filter(s=>s.activityId===id).map(s=>{const target=aggregate.planAlignment?.rows?.find(r=>r.activityId===id&&r.originalLap===s.lap);return <div className="lsa-target-row" key={s.lap}><div><strong>Runde {s.lap}</strong><small>{({warmup:'Einlaufen',cooldown:'Auslaufen',active:'Aktiv',interval:'Intervall',recovery:'Erholung',rest:'Pause',other:'Sonstige',unknown:'Unbekannt'} as Record<string,string>)[s.intensity]||'Unbekannt'}</small>{target&&<small>{target.step!==null&&target.plannedRole?'Soll '+target.step+' · '+roleLabel(target.plannedRole):'Soll-Zuordnung offen'}</small>}</div><div><small>Timer / verstrichen</small><strong>{time(s.timerS)} / {time(s.elapsedS)}</strong></div><div><strong>{Math.round(s.distanceM)} m</strong><small>{s.avgHr===null?'HF –':Math.round(s.avgHr)+' bpm'}</small></div></div>})}
      </div>)}</details>:<small>{aggregate.fitSections?.reason||'Gemeinsame FIT-Runden derzeit nicht verfügbar.'}</small>}
    </div>}
    {conflict&&<p className="lsa-error" role="alert">{conflict.reason} Die Originale bleiben einzeln erhalten.</p>}
-   {candidate&&!membership&&<button type="button" className="secondary" style={{minHeight:44}} disabled={saving} onClick={()=>setChosen(candidate.memberIds)}>Vorgeschlagene Teile auswählen</button>}
+   {candidate&&!membership&&<button type="button" className="secondary" style={{minHeight:44}} disabled={saving} onClick={()=>setChosen(candidate.memberIds)}>{candidate.reason==='restart'?'Möglichen Neustart prüfen':'Einlaufen und Hauptteil prüfen'}</button>}
    {evidence&&<fieldset disabled={saving} style={{border:0,padding:0,margin:0,minWidth:0}}>
     <legend>Aufzeichnungen dieses Trainingstags</legend>
     {evidence.activities.map(a=>{

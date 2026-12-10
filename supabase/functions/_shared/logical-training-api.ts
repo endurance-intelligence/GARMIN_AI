@@ -1,4 +1,4 @@
-import {logicalRecordingFromFit,logicalTraining,resolveLogicalTrainings,suggestLogicalTrainings,logicalFitSections} from '../../../src/lib/logicalTraining.mjs'
+import {logicalRecordingFromFit,logicalTraining,resolveLogicalTrainings,suggestLogicalFromFit,logicalFitSections,logicalPlanAlignment} from '../../../src/lib/logicalTraining.mjs'
 const running=['running','track_running','trail_running','treadmill_running','ultra_run']
 const validId=(x:unknown)=>typeof x==='string'&&/^\d{5,20}$/.test(x)
 const uuid=(x:unknown)=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x)
@@ -28,7 +28,8 @@ export async function logicalTrainingApi(req:Request,db:any,userId:string,id:str
  const resolve=()=>resolveLogicalTrainings(recordings,confirmed)
  if(req.method==='GET'){
   const resolved=resolve()
-  return reply(200,{day:date,activities:activities.map((a:any)=>({id:String(a.activity_id),name:a.activity_name,date:a.start_time_local,sport:a.sport_type,distanceM:a.distance_m,durationS:a.duration_s,fitVerified:recordings.some((r:any)=>r.id===String(a.activity_id))})),confirmed,groups:resolved.groups.map((g:any)=>({...g,fitSections:logicalFitSections(g,details)})),conflicts:resolved.conflicts,suggestions:suggestLogicalTrainings(recordings,memberships.map((m:any)=>m.activity_id)),readOnly:true},headers)
+  const assignments=checked(await db.from('garmin_session_assignments').select('activity_id,training_date,source_kind,source_id,source_revision,title,target_snapshot').eq('user_id',userId).eq('training_date',date).order('activity_id').limit(200),200)
+  return reply(200,{day:date,activities:activities.map((a:any)=>({id:String(a.activity_id),name:a.activity_name,date:a.start_time_local,sport:a.sport_type,distanceM:a.distance_m,durationS:a.duration_s,fitVerified:recordings.some((r:any)=>r.id===String(a.activity_id))})),confirmed,groups:resolved.groups.map((g:any)=>{const fitSections=logicalFitSections(g,details);return {...g,fitSections,planAlignment:logicalPlanAlignment(g,fitSections,assignments)}}),conflicts:resolved.conflicts,suggestions:suggestLogicalFromFit(recordings,details,assignments,memberships.map((m:any)=>String(m.activity_id))),readOnly:true},headers)
  }
  const raw=await req.text()
  if(raw.length>4096)return reply(413,{error:'Auswahl zu groß.'},headers)
@@ -36,7 +37,7 @@ export async function logicalTrainingApi(req:Request,db:any,userId:string,id:str
  if(body?.action!=='replace'||body.confirm!==true||!uuid(body.groupId)||!validMembers(body.expectedMembers)||!validMembers(body.memberIds)||!body.expectedMembers.includes(id)&&!body.memberIds.includes(id))return reply(422,{error:'Aktivitäten ausdrücklich auswählen und bestätigen.'},headers)
  const current=byGroup.get(body.groupId)||[]
  const equal=(a:string[],b:string[])=>JSON.stringify([...a].sort())===JSON.stringify([...b].sort())
- if(!equal(current,body.expectedMembers))return reply(409,{error:'Zuordnung inzwischen geändert. Bitte neu laden.'},headers)
+ if(!equal(current,body.expectedMembers)&&!equal(current,body.memberIds))return reply(409,{error:'Zuordnung inzwischen geändert. Bitte neu laden.'},headers)
  if(body.memberIds.length){
   const aggregate=logicalTraining(recordings,body.memberIds)
   if(aggregate.status!=='ready')return reply(422,{error:aggregate.reason},headers)

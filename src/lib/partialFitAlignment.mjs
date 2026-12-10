@@ -22,14 +22,15 @@ const match=(s,l)=>{
  // phase may serve as context, but an open generic rest is not a drink label.
  return phase(role)
 }
-export function partialFitAlignment(snapshot,laps,activity){
+export function partialFitAlignment(snapshot,laps,activity,{sourceBoundaries=false}={}){
  if(!Array.isArray(snapshot?.group?.steps)||!Array.isArray(laps)||!laps.length||laps.length>50)return null
  const steps=[{kind:'warmup',...snapshot.warmup},...snapshot.group.steps,{kind:'cooldown',...snapshot.cooldown}]
  if(steps.length>50||steps.some(s=>!s||typeof s!=='object'))return null
- if(laps.some((l,i)=>!l||l.index!==i+1||!finite(l.distanceM)||l.distanceM<0||!finite(l.movingS)||l.movingS<0||!finite(l.elapsedS)||l.elapsedS<=0||l.movingS>l.elapsedS+2||!finite(l.start)||!finite(l.end)||l.end<=l.start||Math.abs((l.end-l.start)/1000-l.elapsedS)>5||i>0&&(l.start<laps[i-1].end-2000||l.start>laps[i-1].end+5000)))return null
+ if(laps.some((l,i)=>!l||l.index!==i+1||!finite(l.distanceM)||l.distanceM<0||!finite(l.movingS)||l.movingS<0||!finite(l.elapsedS)||l.elapsedS<=0||l.movingS>l.elapsedS+2||!finite(l.start)||!finite(l.end)||l.end<=l.start||Math.abs((l.end-l.start)/1000-l.elapsedS)>5||i>0&&(sourceBoundaries&&l.sourceId!==laps[i-1].sourceId?(l.start<laps[i-1].end||l.start>laps[i-1].end+1800000):(l.start<laps[i-1].end-2000||l.start>laps[i-1].end+5000))))return null
  if(!finite(activity?.distanceM)||activity.distanceM<=0||!close(laps.reduce((s,l)=>s+l.distanceM,0),activity.distanceM,15,.05))return null
  const timer=laps.reduce((s,l)=>s+l.movingS,0),elapsed=(laps.at(-1).end-laps[0].start)/1000
  if(!finite(activity.durationS)||activity.durationS<=0||!close(timer,activity.durationS,5,.05)&&!close(elapsed,activity.durationS,5,.05))return null
+ if(sourceBoundaries){const seen=new Set();let source=null;for(const l of laps){if(typeof l.sourceId!=='string'||!l.sourceId)return null;if(l.sourceId!==source){if(seen.has(l.sourceId))return null;seen.add(l.sourceId);source=l.sourceId}}}
  const n=steps.length,m=laps.length
  const possible=steps.map(s=>laps.map(l=>match(s,l)))
  function solve(skipI=-1,skipJ=-1){
