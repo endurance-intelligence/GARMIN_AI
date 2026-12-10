@@ -78,6 +78,8 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
  const [open,setOpen]=useState(true)
  const [libraryOpen,setLibraryOpen]=useState(showLibrary)
  const [libraryPlan,setLibraryPlan]=useState(false)
+ type LibraryUse={kind:'source'|'archive';id:string;hash:string|null;baseGroup:string}
+ const [libraryUse,setLibraryUse]=useState<LibraryUse|null>(null)
  const [planNotice,setPlanNotice]=useState<{title:string;group:string;date:string;id:string;created:boolean}|null>(null)
  const planNoticeRef=useRef<HTMLDialogElement>(null)
  useEffect(()=>{const dialog=planNoticeRef.current;if(planNotice&&dialog&&!dialog.open)dialog.showModal()},[planNotice])
@@ -129,8 +131,8 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
  const fixedAppointment=photoTrackSource(previewRecord?.source_kind??sourceKind)?fixedTrackAppointment({date,options:coachSnapshot?.options.options,choices:coachSnapshot?.options.choices,plans:coachSnapshot?.plans.entries}):null
  const appointment=trackAppointmentRequest(fixedAppointment,appointmentTime,appointmentLocation)
  useEffect(()=>{if(!active||!garminSupabase)return;let mounted=true;void garminSupabase.auth.getSession().then(({data:{session}})=>{if(!mounted||!session)return;const key='garmin-ai:workout-draft:v1:'+garminSupabaseUrl+':'+session.user.id;setDraftKey(key);try{setSavedDraft(!!sessionStorage.getItem(key));setSavedLibraryDraft(!!sessionStorage.getItem(key+':library'))}catch{/* storage disabled */}});return()=>{mounted=false}},[active])
- useEffect(()=>{if(!activeDraftKey||!editing)return;try{sessionStorage.setItem(activeDraftKey,JSON.stringify({workout:editing,kind:sourceKind,hash:imageHash,id:requestId.current,libraryPlan,warnings:libraryPlan?ocrWarnings:[],locked:saveLocked,originalConfirmed:originalConfirmed.current}));markDraft(true)}catch{/* storage unavailable; editor remains open */}},[activeDraftKey,editing,sourceKind,imageHash,libraryPlan,ocrWarnings,saveLocked,markDraft])
- function resumeDraft(scope:'import'|'library'='import'){if(!draftKey)return;originalPhoto.current=null;try{const raw=sessionStorage.getItem(scope==='library'?draftKey+':library':draftKey);if(!raw)return;const draft=JSON.parse(raw);if(!draft.workout||!Array.isArray(draft.workout.groups)||!draft.workout.groups.length||!['manual','trainer_photo','orc_reference'].includes(draft.kind))throw Error();begin(draft.workout,draft.kind,draft.hash??null,scope);if(typeof draft.id==='string')requestId.current=draft.id;setSaveLocked(draft.locked===true);originalConfirmed.current=draft.locked===true&&draft.originalConfirmed===true;if(draft.libraryPlan===true&&draft.kind==='orc_reference'&&draft.workout.groups.length===1){setLibraryPlan(true);setOcrWarnings(Array.isArray(draft.warnings)?draft.warnings.filter((x:unknown)=>typeof x==='string'):[])}setSuccess('Entwurf wiederhergestellt. Bitte vor dem Speichern prüfen.')}catch{setError('Entwurf konnte nicht geladen werden.')}}
+ useEffect(()=>{if(!activeDraftKey||!editing)return;try{sessionStorage.setItem(activeDraftKey,JSON.stringify({workout:editing,kind:sourceKind,hash:imageHash,id:requestId.current,libraryPlan,libraryUse,warnings:libraryPlan?ocrWarnings:[],locked:saveLocked,originalConfirmed:originalConfirmed.current}));markDraft(true)}catch{/* storage unavailable; editor remains open */}},[activeDraftKey,editing,sourceKind,imageHash,libraryPlan,libraryUse,ocrWarnings,saveLocked,markDraft])
+ function resumeDraft(scope:'import'|'library'='import'){if(!draftKey)return;originalPhoto.current=null;try{const raw=sessionStorage.getItem(scope==='library'?draftKey+':library':draftKey);if(!raw)return;const draft=JSON.parse(raw);if(!draft.workout||!Array.isArray(draft.workout.groups)||!draft.workout.groups.length||!['manual','trainer_photo','orc_reference'].includes(draft.kind))throw Error();if(draft.libraryPlan===true&&(!draft.libraryUse||!['source','archive'].includes(draft.libraryUse.kind)||typeof draft.libraryUse.id!=='string'||typeof draft.libraryUse.baseGroup!=='string')){setError('Dieser ältere Nutzungsentwurf hat keine eindeutige Vorlagenreferenz. Bitte beiseitelegen und das Original erneut auswählen.');return}begin(draft.workout,draft.kind,draft.hash??null,scope);if(typeof draft.id==='string')requestId.current=draft.id;setSaveLocked(draft.locked===true);originalConfirmed.current=draft.locked===true&&draft.originalConfirmed===true;if(draft.libraryPlan===true&&draft.workout.groups.length===1){setLibraryPlan(true);setLibraryUse(draft.libraryUse);setOcrWarnings(Array.isArray(draft.warnings)?draft.warnings.filter((x:unknown)=>typeof x==='string'):[])}setSuccess('Entwurf wiederhergestellt. Bitte vor dem Speichern prüfen.')}catch{setError('Entwurf konnte nicht geladen werden.')}}
  useEffect(()=>()=>{if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)},[])
 
  async function refresh(){
@@ -254,7 +256,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
  function begin(workout:TrainerWorkout,kind:SourceKind,hash:string|null=null,scope:'import'|'library'='import'){
   setDraftScope(scope)
   if(kind!=='trainer_photo')originalPhoto.current=null
-  setLibraryPlan(false);setPreviewRecord(null);setReviewOpen(true)
+  setLibraryPlan(false);setLibraryUse(null);setPreviewRecord(null);setReviewOpen(true)
   setEditing(workout);setSourceKind(kind);setImageHash(hash)
   setEditGroup(workout.groups.findIndex(g=>g.name==='Wolf')>=0?
    workout.groups.findIndex(g=>g.name==='Wolf'):0)
@@ -262,20 +264,20 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   requestId.current=crypto.randomUUID()
   setSaveLocked(false);originalConfirmed.current=false;setSavePhase('')
  }
- function reviewLibrarySource(workout:TrainerWorkout,hash:string,groupIndex:number,reviewRequired:boolean,sourceNotes:string,photo:string){
+ function reviewLibrarySource(workout:TrainerWorkout,hash:string,groupIndex:number,reviewRequired:boolean,sourceNotes:string,photo:string,sourceId:string,baseGroup:string){
   if(!canStartNew('library'))return
   const selected=workout.groups[groupIndex]
   if(!selected)return
-  // A reviewed selection is a derived copy; the complete multi-group original remains immutable.
+  // A reviewed selection is a private calendar use, not a new archive record.
   begin({...structuredClone(workout),groups:[structuredClone(selected)]},'orc_reference',hash,'library')
-  setLibraryPlan(true);setEditGroup(0);setOcrRaw('');setOcrWasTemplate(false)
+  setLibraryPlan(true);setLibraryUse({kind:'source',id:sourceId,hash,baseGroup});setEditGroup(0);setOcrRaw('');setOcrWasTemplate(false)
   setOcrWarnings([...(reviewRequired?['Prüfung offen: Bitte die Angaben dieser Gruppe mit dem Originalbild vergleichen.']:[]),...(sourceNotes?[sourceNotes]:[])])
   if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)
   localPhotoUrlRef.current=null;setLocalPhotoUrl(photo)
  }
  function viewRecord(record:ArchiveRecord,groupName:string){
   setSaveLocked(false);originalConfirmed.current=false;originalPhoto.current=null
-  setLibraryPlan(false);setEditing(null);setPreviewRecord(record);setReviewOpen(true)
+  setLibraryPlan(false);setLibraryUse(null);setEditing(null);setPreviewRecord(record);setReviewOpen(true)
   setEditGroup(Math.max(0,record.workout.groups.findIndex(g=>g.name===groupName)))
   setOcrRaw('');setOcrWarnings([]);setError('');setSuccess('')
  }
@@ -283,7 +285,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   if(busy||localBusy)return
   setSaveLocked(false);originalConfirmed.current=false
   originalPhoto.current=null
-  setLibraryPlan(false);setReviewOpen(false);setPreviewRecord(null);setEditing(null)
+  setLibraryPlan(false);setLibraryUse(null);setReviewOpen(false);setPreviewRecord(null);setEditing(null)
   setOcrWarnings([]);setOcrRaw('');setOcrIdentifiedGroups(0)
   setOcrWasTemplate(false);setReferenceConfirmed(false)
   if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)
@@ -355,6 +357,10 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
     return
    }
   }
+  if(libraryPlan){
+   if(!planAfter||!libraryUse||!appointment){setError('Bitte eine Vorlage und den Kalendertag bestätigen.');return}
+   await saveLibraryUse(libraryUse,appointment);return
+  }
   const sharedPhoto=sourceKind==='trainer_photo'&&!libraryPlan
   const workout={...editing,groups:editing.groups.map(g=>({...g,steps:withNumberedSplitNotes(g.steps)}))}
   if(!validateTrainerWorkout(workout)){setError('Die Trainingsangaben sind noch unvollständig oder ungültig. Bitte Titel, Gruppen und Schritte prüfen.');return}
@@ -363,7 +369,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    return
   }
   saveInFlight.current=true;setBusy(true);setError('');setSuccess('');setSaveLocked(true)
-  const persistAttempt=()=>{if(activeDraftKey)try{sessionStorage.setItem(activeDraftKey,JSON.stringify({workout:editing,kind:sourceKind,hash:imageHash,id:requestId.current,libraryPlan,warnings:libraryPlan?ocrWarnings:[],locked:true,originalConfirmed:originalConfirmed.current}));markDraft(true)}catch{/* storage unavailable: keep current draft */}}
+  const persistAttempt=()=>{if(activeDraftKey)try{sessionStorage.setItem(activeDraftKey,JSON.stringify({workout:editing,kind:sourceKind,hash:imageHash,id:requestId.current,libraryPlan,libraryUse,warnings:libraryPlan?ocrWarnings:[],locked:true,originalConfirmed:originalConfirmed.current}));markDraft(true)}catch{/* storage unavailable: keep current draft */}}
   persistAttempt()
   try{
    const result=await runReviewedArchiveSave({phase:setSavePhase,original:sharedPhoto&&!originalConfirmed.current?async signal=>{
@@ -396,6 +402,23 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
     await plan(record,selected.name,appointment)
    }
   }catch(e){setError((e instanceof Error?e.message:'Speicherung nicht bestätigt')+' Der Entwurf und seine ID bleiben erhalten. Erneut speichern prüft denselben Auftrag; keine neue Kopie erstellen.')}
+  finally{saveInFlight.current=false;setBusy(false);setSavePhase('')}
+ }
+ async function saveLibraryUse(origin:LibraryUse,selectedAppointment:TrackAppointmentRequest){
+  if(!editing||busy||saveInFlight.current||date<todayBerlin())return
+  const workout={...editing,groups:editing.groups.map(g=>({...g,steps:withNumberedSplitNotes(g.steps)}))}
+  if(workout.groups.length!==1||!validateTrainerWorkout(workout)){setError('Bitte eine vollständige Trainingsgruppe prüfen.');return}
+  saveInFlight.current=true;setBusy(true);setSaveLocked(true);setSavePhase('Kalenderentwurf wird gespeichert …');setError('');setSuccess('')
+  try{
+   const response=await callArchive<{saved:boolean;created:boolean;id:string;archiveChanged?:boolean}>({action:'plan_library_use',kind:origin.kind,templateId:origin.id,sourceHash:origin.hash,baseGroup:origin.baseGroup,date,clientRequestId:requestId.current,appointment:selectedAppointment,reviewed:true,workout})
+   if(response.saved!==true||!response.id||response.archiveChanged!==false)throw Error('Kalenderentwurf nicht bestätigt.')
+   if(activeDraftKey)try{sessionStorage.removeItem(activeDraftKey);markDraft(false)}catch{/* storage unavailable */}
+   setSaveLocked(false);setEditing(null);setLibraryPlan(false);setLibraryUse(null);setReviewOpen(false);setPreviewRecord(null)
+   setOcrWarnings([]);setOcrRaw('');setSuccess('Training im Kalender gespeichert. Die Vorlage bleibt unverändert.')
+   if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)
+   localPhotoUrlRef.current=null;setLocalPhotoUrl(null)
+   setPlanNotice({title:workout.title,group:workout.groups[0].name,date,id:response.id,created:response.created===true});onPlanned()
+  }catch(e){setError((e instanceof Error?e.message:'Planung nicht bestätigt')+' Derselbe Entwurf bleibt erhalten. Erneut übernehmen prüft dieselbe Auftrags-ID.')}
   finally{saveInFlight.current=false;setBusy(false);setSavePhase('')}
  }
  async function plan(template:ArchiveRecord,group:string,selectedAppointment:TrackAppointmentRequest|null=appointment){
@@ -494,6 +517,14 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   sharedPhotoImport={sourceKind==='trainer_photo'&&!libraryPlan} onAttachOriginal={file=>void attachOriginal(file)}
   libraryPlan={libraryPlan} onSaveAndPlan={()=>void save(true)} canPlan={date>=todayBerlin()&&!!appointment}
   appointmentFields={(libraryPlan||previewRecord)?<TrackAppointmentFields fixed={fixedAppointment} time={appointmentTime} location={appointmentLocation} onTime={setAppointmentTime} onLocation={setAppointmentLocation} disabled={busy||localBusy}/>:null}
+  onAdapt={()=>{
+   if(!previewRecord||!canStartNew('library'))return
+   const selected=previewRecord.workout.groups[editGroup];if(!selected)return
+   const record=previewRecord
+   begin({...structuredClone(record.workout),groups:[structuredClone(selected)]},record.source_kind,record.source_image_sha256,'library')
+   setLibraryPlan(true);setLibraryUse({kind:'archive',id:record.id,hash:record.source_image_sha256,baseGroup:selected.name});setEditGroup(0)
+   setOcrWarnings(['Persönliche Anpassung nur für diesen Termin. Die gespeicherte Vorlage bleibt unverändert.'])
+  }}
   onCopy={()=>{
    if(!previewRecord||!canStartNew('library'))return
    begin(structuredClone(previewRecord.workout),'manual',null,'library')

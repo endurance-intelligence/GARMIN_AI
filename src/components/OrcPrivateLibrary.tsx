@@ -30,7 +30,7 @@ async function request<T>(body:Record<string,unknown>):Promise<T>{
  return result
  },25000)
 }
-export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMore,onLoadMore,onSelectRecord,coachSnapshot,coachPaceAllowed,today}:{coachSnapshot?:CoachSnapshot|null;coachPaceAllowed?:boolean;today?:string;onReview:(workout:TrainerWorkout,hash:string,groupIndex:number,reviewRequired:boolean,sourceNotes:string,photo:string)=>void;disabled:boolean;date:string;entries:ArchiveRecord[];loading:boolean;hasMore:boolean;onLoadMore:()=>void;onSelectRecord:(record:ArchiveRecord)=>void}){
+export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMore,onLoadMore,onSelectRecord,coachSnapshot,coachPaceAllowed,today}:{coachSnapshot?:CoachSnapshot|null;coachPaceAllowed?:boolean;today?:string;onReview:(workout:TrainerWorkout,hash:string,groupIndex:number,reviewRequired:boolean,sourceNotes:string,photo:string,sourceId:string,baseGroup:string)=>void;disabled:boolean;date:string;entries:ArchiveRecord[];loading:boolean;hasMore:boolean;onLoadMore:()=>void;onSelectRecord:(record:ArchiveRecord)=>void}){
  const [sources,setSources]=useState<Source[]>([])
  const [sourcesReady,setSourcesReady]=useState(false)
  const [detail,setDetail]=useState<Detail|null>(null)
@@ -149,7 +149,8 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    if(paceMode==='own'&&exactFloat)sourceNotes+='\nFloat-Pace = Belastungs-Pace + '+floatOffset+' s/km. Manuell gegen Original prüfen.'
    sourceNotes+='\n'+label+' auf Basis der Gruppe '+chosen?.name+'. Trainerhinweise und Zeiten vor Freigabe prüfen.'+(paceMode==='coach'?' Vergleichbare FIT-Einheiten: '+(advice?.dates||[]).join(', ')+'.':' Keine automatische Empfehlung.')
   }
-  onReview(workout,detail.entry.sourceImageSha256,group,detail.entry.reviewRequired||!!variant||!!terrain||!!groupRangeCopy||(paceMode==='own'&&manualFloat),sourceNotes,'data:'+detail.image_content_type+';base64,'+detail.image_base64)
+  if(!originalGroup)return
+  onReview(workout,detail.entry.sourceImageSha256,group,detail.entry.reviewRequired||!!variant||!!terrain||!!groupRangeCopy||(paceMode==='own'&&manualFloat),sourceNotes,'data:'+detail.image_content_type+';base64,'+detail.image_base64,detail.entry.id,originalGroup.name)
  }
  return <section className="wa-orc-library" aria-label="Private ORC-Originalbibliothek">
   <div className="wa-list-header"><strong>Alle Trainings</strong><span>{sourcesReady&&!loading?items.length+' Vorlagen':'Lade …'}</span></div>
@@ -213,7 +214,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    <p>{chosen.notes}</p>
    <ol>{(displayed?.steps||[]).map((s,i)=><li key={i}>{s.kind==='run'?(/^Bergauf/.test(s.notes)?'Bergauf · nach Belastung':'Belastung'):s.kind==='recovery'?(isDrinkBreak(s)?'Trinkpause':isOrcFloatStep(s)?'Float-Pause':/Satzpause/.test(s.notes)?'Satzpause':/bergab/.test(s.notes)?'Bergab · locker':'Trabpause'):s.kind} · {s.distanceMeters===null?'':s.distanceMeters+' m'} {s.durationSeconds===null?'':s.durationSeconds+' s'} {s.paceSecondsPerKm===null?'':formatPace(s.paceSecondsPerKm)+'/km'}<small>{comments[i]}{s.notes?' · '+s.notes:''}</small></li>)}</ol>
    <p>Auslaufen: {detail.entry.workout.cooldown.notes}</p>
-   <p>Die Auswahl wird als persönliche Version zur Prüfung übernommen. Alle Gruppen des Originals bleiben unverändert in der Bibliothek.</p>
+   <p>Deine Auswahl gilt nur für den gewählten Kalendertag. Das Original bleibt unverändert; es wird keine weitere Vorlage angelegt.</p>
    {!!current?.versions.length&&<details className="wa-zip-management"><summary>Bereits gespeicherte Versionen ({current.versions.length})</summary>
     <p className="wa-hint">Geprüfte Fassungen und bisherige persönliche Versionen bleiben hier nutzbar. Originalbild und gespeicherte Sollvorgaben bleiben unverändert.</p>
     {current.versions.map(record=><button type="button" key={record.id} disabled={disabled||busy} onClick={()=>onSelectRecord(record)}><span>{record.workout.groups.map(g=>g.name).join(', ')}</span><small>{record.created_at.slice(0,10)} ›</small></button>)}
