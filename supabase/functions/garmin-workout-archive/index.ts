@@ -295,6 +295,37 @@ Deno.serve(async req=>{
    if(saveError)return respond(409,{error:'Could not save workout'},h)
    return respond(201,{saved:true,created:true,id:saved.id,garminUpdated:false},h)
   }
+  if(body.action==='plan_library_use'){
+   if(body.reviewed!==true||!['source','archive'].includes(String(body.kind))||!uuid(body.templateId)||!uuid(body.clientRequestId)||!day(body.date)||
+      typeof body.baseGroup!=='string'||body.baseGroup.length<1||body.baseGroup.length>50||!sha(body.sourceHash)||
+      (body.kind==='source'&&typeof body.sourceHash!=='string'))
+    return respond(422,{error:'Ungültige Vorlagenauswahl.'},h)
+   const workout=validateTrainerWorkout(body.workout)
+   if(!workout||workout.groups.length!==1)return respond(422,{error:'Bitte eine vollständige Trainingsgruppe prüfen.'},h)
+   const isSource=body.kind==='source'
+   const [template,options,choices,plans]=await Promise.all([
+    isSource?db.from('garmin_orc_source').select('source_sha256,source_entry').eq('id',body.templateId).maybeSingle():
+     db.from('garmin_workout_archive').select('source_kind,source_image_sha256,workout').eq('id',body.templateId).maybeSingle(),
+    db.from('garmin_weekly_training_options').select('code,weekday,start_time,title,sport,location_label,location_lat,location_lon,enabled').eq('enabled',true).limit(251),
+    db.from('garmin_weekly_training_choices').select('option_code,training_date,choice').eq('training_date',body.date).limit(251),
+    db.from('garmin_training_plan').select('id,training_date,sport,state,archive_workout_id,library_source_id,archive_group').eq('training_date',body.date).neq('state','cancelled').limit(251)
+   ])
+   if([template,options,choices,plans].some(x=>x.error)||[options,choices,plans].some(x=>(x.data?.length??0)>=251))return respond(503,{error:'Vorlage oder Termin konnte nicht vollständig geprüft werden.'},h)
+   if(!template.data)return respond(404,{error:'Vorlage nicht verfügbar.'},h)
+   const row=template.data as any
+   const base=isSource?row.source_entry?.workout:row.workout
+   if((isSource?row.source_sha256:row.source_image_sha256)!==(body.sourceHash??null)||
+      !base||!Array.isArray(base.groups)||base.groups.filter((g:any)=>g.name===body.baseGroup).length!==1||
+      workout.title!==base.title||workout.trainer!==base.trainer||workout.sourceLabel!==base.sourceLabel)
+    return respond(409,{error:'Vorlagenidentität stimmt nicht mehr. Bitte erneut auswählen.'},h)
+   const matching=plans.data?.find(p=>(isSource?p.library_source_id:p.archive_workout_id)===body.templateId&&p.archive_group===body.baseGroup)
+   const fixed=photoTrackSource(isSource?'orc_reference':row.source_kind)?fixedTrackAppointment({date:body.date,options:options.data,choices:choices.data,plans:plans.data,ignorePlanId:matching?.id}):null
+   const appointment=normalizeTrackAppointment(body.appointment,fixed)
+   if(!appointment)return respond(422,{error:'Bitte Trainingszeit und Ort bestätigen oder den aktuellen Fixtermin neu laden.'},h)
+   const {data,error}=await db.rpc('garmin_plan_library_use',{p_kind:body.kind,p_template_id:body.templateId,p_source_hash:body.sourceHash??null,p_group:body.baseGroup,p_day:body.date,p_request_id:body.clientRequestId,p_appointment:appointment,p_reviewed:workout})
+   if(error)return respond(503,{error:'Vorlagenplanung nicht verfügbar.'},h)
+   return respond(data?.saved?200:409,{...data,...(!data?.saved?{error:'Der Termin oder die Auswahl hat sich geändert. Bitte Kalender prüfen.'}:{}),garminUpdated:false,archiveChanged:false},h)
+  }
   if(body.action==='plan'){
    if(!uuid(body.templateId)||!uuid(body.clientRequestId)||!day(body.date)||
       typeof body.group!=='string'||body.group.length<1||body.group.length>50)
