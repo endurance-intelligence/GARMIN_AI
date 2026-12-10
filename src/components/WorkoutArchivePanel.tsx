@@ -428,10 +428,13 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    const key=template.id+'|'+group+'|'+date+'|'+JSON.stringify(selectedAppointment)
    let id=planIds.current.get(key)
    if(!id){id=crypto.randomUUID();planIds.current.set(key,id)}
-   const response=await callArchive<{saved:boolean;created:boolean;id:string}>({
-    action:'plan',templateId:template.id,group,date,clientRequestId:id,appointment:selectedAppointment
+   const selected=template.workout.groups.find(g=>g.name===group)
+   if(!selected)throw Error('Trainingsgruppe nicht verfügbar.')
+   const workout={...structuredClone(template.workout),groups:[structuredClone(selected)]}
+   const response=await callArchive<{saved:boolean;created:boolean;id:string;archiveChanged?:boolean}>({
+    action:'plan_library_use',kind:'archive',templateId:template.id,sourceHash:template.source_image_sha256,baseGroup:group,date,clientRequestId:id,appointment:selectedAppointment,reviewed:true,workout
    })
-   if(response.saved!==true||!response.id)throw Error('Einplanen nicht bestätigt')
+   if(response.saved!==true||!response.id||response.archiveChanged!==false)throw Error('Einplanen nicht bestätigt')
    setSuccess((response.created?'Als Entwurf eingetragen: ':'Bereits im Kalender: ')+
     template.title+' · '+group+'. Kein Garmin-Schreibzugriff.')
    setReviewOpen(false);setPreviewRecord(null)

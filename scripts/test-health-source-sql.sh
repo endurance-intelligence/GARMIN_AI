@@ -475,7 +475,7 @@ set role service_role;
 do $$
 declare
  s uuid:='00000000-0000-4000-8000-000000000031'; a uuid:='00000000-0000-4000-8000-000000000032';
- r1 uuid:='00000000-0000-4000-8000-000000000033'; r2 uuid:='00000000-0000-4000-8000-000000000034'; r3 uuid:='00000000-0000-4000-8000-000000000035';
+ r1 uuid:='00000000-0000-4000-8000-000000000033'; r2 uuid:='00000000-0000-4000-8000-000000000034'; r3 uuid:='00000000-0000-4000-8000-000000000035'; review_id uuid:='00000000-0000-4000-8000-000000000036'; r4 uuid:='00000000-0000-4000-8000-000000000037';
  d date:=(clock_timestamp() at time zone 'Europe/Berlin')::date+1;
  h text:=encode(sha256(decode('aGVsbG8=','base64')),'hex');
  w jsonb:='{"version":1,"title":"Fixture","trainer":"Trainer","sourceLabel":"Original","warmup":{"distanceMeters":1000,"durationSeconds":null,"notes":"Easy"},"cooldown":{"distanceMeters":1000,"durationSeconds":null,"notes":"Easy"},"groups":[{"name":"Wolf","notes":"","steps":[{"kind":"run","distanceMeters":400,"durationSeconds":null,"paceSecondsPerKm":270,"notes":""}]},{"name":"Tiger","notes":"","steps":[{"kind":"run","distanceMeters":400,"durationSeconds":null,"paceSecondsPerKm":300,"notes":""}]}]}';
@@ -486,6 +486,8 @@ begin
  values(s,'Fixture',1,false,h,jsonb_build_object('id',s,'sourceImageSha256',h,'sourceKind','orc_reference','workout',w,'number',1,'reviewRequired',false),'image/png','aGVsbG8=');
  insert into public.garmin_workout_archive(id,client_request_id,title,coach_name,source_label,source_kind,source_image_sha256,workout)
  values(a,a,'Fixture','Trainer','Original','orc_reference',h,w);
+ insert into public.garmin_workout_archive(id,client_request_id,title,coach_name,source_label,source_kind,source_image_sha256,workout)
+ values(review_id,s,'Fixture','Trainer','Original','trainer_photo',h,w);
  personal:=jsonb_set(jsonb_set(w,'{groups}',jsonb_build_array(w->'groups'->1)),'{groups,0,steps,0,paceSecondsPerKm}','330');
  changed:=jsonb_set(personal,'{groups,0,steps,0,paceSecondsPerKm}','340');
  p:=public.garmin_plan_library_use('source',s,h,'Tiger',d,r1,ap,personal);
@@ -495,13 +497,15 @@ begin
  if old#>>'{group,steps,0,paceSecondsPerKm}' is distinct from '330' or old#>>'{libraryOrigin,id}' is distinct from s::text then raise exception 'private snapshot'; end if;
  p:=public.garmin_plan_library_use('source',s,h,'Tiger',d,r1,ap,personal);
  if p->>'created' is distinct from 'false' or p->>'id' is distinct from first_id::text then raise exception 'lost response retry'; end if;
+ p:=public.garmin_plan_library_use('archive',review_id,h,'Tiger',d,r4,ap,personal);
+ if p->>'created' is distinct from 'false' or p->>'id' is distinct from first_id::text then raise exception 'exact reviewed photo and original must have one canonical plan'; end if;
  if public.garmin_plan_library_use('source',s,h,'Tiger',d,r2,ap,changed)->>'code' is distinct from 'selection_conflict' then raise exception 'same day changed snapshot accepted'; end if;
  if public.garmin_plan_library_use('source',s,h,'Tiger',d+1,r1,ap,personal)->>'code' is distinct from 'request_id_reused' then raise exception 'reused request'; end if;
  if public.garmin_plan_library_use('source',s,repeat('b',64),'Tiger',d+1,r2,ap,personal)->>'code' is distinct from 'template_missing' then raise exception 'wrong hash'; end if;
  if public.garmin_plan_library_use('source',s,h,'Unknown',d+1,r2,ap,personal)->>'code' is distinct from 'group_missing' then raise exception 'wrong group'; end if;
  if public.garmin_plan_library_use('source',s,h,'Tiger',d+1,r2,ap,changed)->>'saved' is distinct from 'true' then raise exception 'second date'; end if;
  if public.garmin_plan_library_use('archive',a,h,'Tiger',d+2,r3,ap,personal)->>'saved' is distinct from 'true' then raise exception 'archive adaptation'; end if;
- if (select count(*) from public.garmin_training_plan)<>3 or (select count(*) from public.garmin_workout_archive)<>1 or (select count(*) from public.garmin_orc_source)<>1 then raise exception 'copy or duplicate'; end if;
+ if (select count(*) from public.garmin_training_plan)<>3 or (select count(*) from public.garmin_workout_archive)<>2 or (select count(*) from public.garmin_orc_source)<>1 then raise exception 'copy or duplicate'; end if;
  if (select archive_snapshot from public.garmin_training_plan where id=first_id) is distinct from old or (select workout from public.garmin_workout_archive where id=a) is distinct from w or (select source_entry->'workout' from public.garmin_orc_source where id=s) is distinct from w then raise exception 'immutable original/history changed'; end if;
 end $$;
 reset role;

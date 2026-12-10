@@ -305,7 +305,7 @@ Deno.serve(async req=>{
    const isSource=body.kind==='source'
    const [template,options,choices,plans]=await Promise.all([
     isSource?db.from('garmin_orc_source').select('source_sha256,source_entry').eq('id',body.templateId).maybeSingle():
-     db.from('garmin_workout_archive').select('source_kind,source_image_sha256,workout').eq('id',body.templateId).maybeSingle(),
+     db.from('garmin_workout_archive').select('client_request_id,source_kind,source_image_sha256,workout').eq('id',body.templateId).maybeSingle(),
     db.from('garmin_weekly_training_options').select('code,weekday,start_time,title,sport,location_label,location_lat,location_lon,enabled').eq('enabled',true).limit(251),
     db.from('garmin_weekly_training_choices').select('option_code,training_date,choice').eq('training_date',body.date).limit(251),
     db.from('garmin_training_plan').select('id,training_date,sport,state,archive_workout_id,library_source_id,archive_group').eq('training_date',body.date).neq('state','cancelled').limit(251)
@@ -318,8 +318,20 @@ Deno.serve(async req=>{
       !base||!Array.isArray(base.groups)||base.groups.filter((g:any)=>g.name===body.baseGroup).length!==1||
       workout.title!==base.title||workout.trainer!==base.trainer||workout.sourceLabel!==base.sourceLabel)
     return respond(409,{error:'Vorlagenidentität stimmt nicht mehr. Bitte erneut auswählen.'},h)
-   const matching=plans.data?.find(p=>(isSource?p.library_source_id:p.archive_workout_id)===body.templateId&&p.archive_group===body.baseGroup)
-   const fixed=photoTrackSource(isSource?'orc_reference':row.source_kind)?fixedTrackAppointment({date:body.date,options:options.data,choices:choices.data,plans:plans.data,ignorePlanId:matching?.id}):null
+   let canonicalSourceId=isSource?body.templateId:null
+   if(!isSource&&row.source_kind==='trainer_photo'&&uuid(row.client_request_id)){
+    const {data:original,error}=await db.from('garmin_orc_source').select('source_sha256,source_entry').eq('id',row.client_request_id).maybeSingle()
+    if(error)return respond(503,{error:'Vorlagenidentität nicht prüfbar.'},h)
+    if(original&&original.source_sha256===row.source_image_sha256&&canonicalJson(original.source_entry?.workout)===canonicalJson(base))canonicalSourceId=row.client_request_id
+   }
+   let legacyArchiveId=null
+   if(canonicalSourceId){
+    const {data:review,error}=await db.from('garmin_workout_archive').select('id,source_image_sha256,workout').eq('client_request_id',canonicalSourceId).eq('source_kind','trainer_photo').maybeSingle()
+    if(error)return respond(503,{error:'Vorlagenreferenz nicht prüfbar.'},h)
+    if(review&&review.source_image_sha256===(body.sourceHash??null)&&canonicalJson(review.workout)===canonicalJson(base))legacyArchiveId=review.id
+   }
+   const matching=plans.data?.find(p=>(canonicalSourceId?p.library_source_id===canonicalSourceId||!!legacyArchiveId&&p.archive_workout_id===legacyArchiveId:p.archive_workout_id===body.templateId)&&p.archive_group===body.baseGroup)
+   const fixed=photoTrackSource(canonicalSourceId?'orc_reference':row.source_kind)?fixedTrackAppointment({date:body.date,options:options.data,choices:choices.data,plans:plans.data,ignorePlanId:matching?.id}):null
    const appointment=normalizeTrackAppointment(body.appointment,fixed)
    if(!appointment)return respond(422,{error:'Bitte Trainingszeit und Ort bestätigen oder den aktuellen Fixtermin neu laden.'},h)
    const {data,error}=await db.rpc('garmin_plan_library_use',{p_kind:body.kind,p_template_id:body.templateId,p_source_hash:body.sourceHash??null,p_group:body.baseGroup,p_day:body.date,p_request_id:body.clientRequestId,p_appointment:appointment,p_reviewed:workout})

@@ -14,6 +14,7 @@ DECLARE
  template_kind text;
  archive_id uuid;
  source_id uuid;
+ legacy_archive_id uuid;
  existing public.garmin_training_plan%ROWTYPE;
  today_de date := (clock_timestamp() AT TIME ZONE 'Europe/Berlin')::date;
  title text;
@@ -38,6 +39,14 @@ BEGIN
    SELECT * INTO v FROM public.garmin_workout_archive WHERE id=p_template_id;
    IF NOT FOUND OR p_source_hash IS DISTINCT FROM v.source_image_sha256 THEN RETURN pg_catalog.jsonb_build_object('saved',false,'code','template_missing'); END IF;
    base_workout:=v.workout; template_kind:=v.source_kind; archive_id:=v.id;
+   -- A reviewed photo and its exact original are one canonical identity, not two templates.
+   IF v.source_kind='trainer_photo' THEN
+     SELECT * INTO original FROM public.garmin_orc_source WHERE id=v.client_request_id AND source_sha256=v.source_image_sha256 AND source_entry->'workout'=v.workout;
+     IF FOUND THEN source_id:=original.id; archive_id:=NULL; template_kind:='orc_reference'; END IF;
+   END IF;
+ END IF;
+ IF source_id IS NOT NULL THEN
+   SELECT id INTO legacy_archive_id FROM public.garmin_workout_archive WHERE client_request_id=source_id AND source_kind='trainer_photo' AND source_image_sha256=p_source_hash AND workout=base_workout;
  END IF;
  IF (SELECT count(*) FROM pg_catalog.jsonb_array_elements(base_workout->'groups') AS x WHERE x->>'name'=p_group)<>1
  THEN RETURN pg_catalog.jsonb_build_object('saved',false,'code','group_missing'); END IF;
@@ -50,7 +59,7 @@ BEGIN
  THEN RETURN pg_catalog.jsonb_build_object('saved',false,'code','invalid_request'); END IF;
  snapshot:=pg_catalog.jsonb_build_object('schemaVersion',1,'title',base_workout->>'title','coachName',base_workout->>'trainer',
   'sourceLabel',base_workout->>'sourceLabel','group',selected,'warmup',p_reviewed->'warmup','cooldown',p_reviewed->'cooldown','trainingAppointment',p_appointment,
-  'libraryOrigin',pg_catalog.jsonb_build_object('kind',p_kind,'id',p_template_id,'hash',p_source_hash,'baseGroup',p_group,'sourceKind',template_kind));
+  'libraryOrigin',pg_catalog.jsonb_build_object('kind',case when source_id is not null then 'source' else 'archive' end,'id',coalesce(source_id,archive_id),'hash',p_source_hash,'baseGroup',p_group,'sourceKind',template_kind));
 
  -- Serialize archive appointment creation per local day.
  PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('archive-appointment:'||p_day::text,0));
@@ -86,11 +95,11 @@ BEGIN
    RETURN pg_catalog.jsonb_build_object('saved',false,'code','request_id_reused');
  END IF;
  SELECT * INTO existing FROM public.garmin_training_plan
- WHERE training_date=p_day AND ((p_kind='archive' AND archive_workout_id=archive_id) OR (p_kind='source' AND library_source_id=source_id))
+ WHERE training_date=p_day AND (archive_workout_id=archive_id OR library_source_id=source_id OR archive_workout_id=legacy_archive_id)
  AND archive_group=p_group AND state<>'cancelled'
  ORDER BY created_at LIMIT 1;
  IF FOUND THEN
-   IF existing.archive_snapshot IS DISTINCT FROM snapshot THEN
+   IF existing.archive_snapshot IS DISTINCT FROM snapshot AND NOT (coalesce(existing.archive_workout_id=legacy_archive_id,false) AND existing.archive_snapshot IS NOT DISTINCT FROM (snapshot-'libraryOrigin')) THEN
      RETURN pg_catalog.jsonb_build_object('saved',false,'code','selection_conflict');
    END IF;
    RETURN pg_catalog.jsonb_build_object('saved',true,'created',false,'id',existing.id,'state',existing.state);
