@@ -1,11 +1,12 @@
-import type {TrainerStep} from './workoutLibrary.ts'
+// Structural input keeps this shared formatter independent of the UI workout library.
+type SplitStep={kind:string;distanceMeters:number|null;durationSeconds:number|null;paceSecondsPerKm:number|null;notes:string}
 const clock=(s:number)=>{const t=Math.round(s);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
 const validPace=(p:number|null)=>p!==null&&Number.isSafeInteger(p)&&p>=120&&p<=900
-export function isDrinkBreak(step:TrainerStep):boolean{
+export function isDrinkBreak(step:SplitStep):boolean{
  return step.kind==='recovery'&&/(?:trinkpause|trink-pause|drink break|wasserpause)/i.test(step.notes)
 }
 /** Cumulative times at 200-m markers, plus the finish if it is not a 200-m multiple. */
-export function split200Text(step:TrainerStep):string{
+export function split200Text(step:SplitStep):string{
  const d=step.distanceMeters,p=step.paceSecondsPerKm
  if(d===null||p===null||!Number.isSafeInteger(d)||d<20||d>50000||!validPace(p)||!['run','recovery'].includes(step.kind))return ''
  if(step.kind==='recovery')return clock(d*p/1000)
@@ -14,11 +15,11 @@ export function split200Text(step:TrainerStep):string{
  if(cap%200)points.push(cap)
  return points.map(m=>clock(m*p/1000)).join(' | ')+(d>cap?' (erste 4000 m)':'')
 }
-function explicitTime(step:TrainerStep):string{
+function explicitTime(step:SplitStep):string{
  return step.durationSeconds!==null&&Number.isSafeInteger(step.durationSeconds)&&step.durationSeconds>0?clock(step.durationSeconds):''
 }
 /** Counters restart for each group; a drink break is not a jog repetition. */
-export function numberedStepComments(steps:TrainerStep[]):string[]{
+export function numberedStepComments(steps:SplitStep[]):string[]{
  let lap=0,jog=0
  return steps.map(step=>{
   if(isDrinkBreak(step))return 'Trinkpause'+(explicitTime(step)?': '+explicitTime(step):'')
@@ -29,7 +30,7 @@ export function numberedStepComments(steps:TrainerStep[]):string[]{
 }
 const chain=String.raw`(?:\d+:\d{2})(?: \| \d+:\d{2})*(?: \(erste 4000 m\))?`
 const numberedPrefix=new RegExp('^(?:[LT]\\d+: (?:'+chain+'|Tempo offen|Zeit offen)|Trinkpause(?:: '+chain+')?)(?: · |$)')
-function originalNote(step:TrainerStep):string{
+function originalNote(step:SplitStep):string{
  let note=step.notes.replace(/(?:\s*\|\s*|^)200-m-Splits: [0-9: –]+(?: \(erste 1000 m\))?$/,'').trim()
  // Remove previously generated numbered prefix, never free-form trainer comments.
  // Keep the plain drink label as the semantic signal for the next recalculation.
@@ -42,7 +43,7 @@ function originalNote(step:TrainerStep):string{
  note=note.replace(/^I\d+(?:\s*·\s*|$)/,'').trim()
  return note
 }
-export function withNumberedSplitNotes(steps:TrainerStep[]):TrainerStep[]{
+export function withNumberedSplitNotes<T extends SplitStep>(steps:T[]):T[]{
  const comments=numberedStepComments(steps)
  return steps.map((step,i)=>{
   if(!comments[i])return step
@@ -53,4 +54,4 @@ export function withNumberedSplitNotes(steps:TrainerStep[]):TrainerStep[]{
  })
 }
 // Compatibility for callers constructing a single step; group save renumbers it.
-export function withSplitNote(step:TrainerStep):TrainerStep{return withNumberedSplitNotes([step])[0]}
+export function withSplitNote<T extends SplitStep>(step:T):T{return withNumberedSplitNotes([step])[0]}
