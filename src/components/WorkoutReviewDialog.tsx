@@ -201,11 +201,11 @@ export function WorkoutReviewDialog(props:Props){
        onChange={onChange} onChangeStep={onChangeStep}/>}
       {pane==='edit'&&editing&&<>
        <div className="wr-edit-meta">
-        <label>Training<input maxLength={120} value={editing.title}
+        <label>Training<input maxLength={120} value={editing.title} readOnly={libraryPlan}
          onChange={e=>onChange(w=>{w.title=e.target.value})}/></label>
-        <label>Trainer / Verein<input maxLength={100} value={editing.trainer}
+        <label>Trainer / Verein<input maxLength={100} value={editing.trainer} readOnly={libraryPlan}
          onChange={e=>onChange(w=>{w.trainer=e.target.value})}/></label>
-        <label>Quelle<input maxLength={120} value={editing.sourceLabel}
+        <label>Quelle<input maxLength={120} value={editing.sourceLabel} readOnly={libraryPlan}
          onChange={e=>onChange(w=>{w.sourceLabel=e.target.value})}/></label>
        </div>
        <div className="wr-edit-meta wr-edit-segments">

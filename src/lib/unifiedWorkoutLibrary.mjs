@@ -25,11 +25,13 @@ export function unifiedLibraryItems(sources,entries){
   if(confirmed.length===1){confirmed[0].versions.push(record);continue}
   const key=workoutTitleKey(record.title)
   const exact=byTitle.get(key)||[]
-  // Legacy reference titles may omit the descriptive suffix of an imported poster.
-  // Only a unique full-title or delimiter-separated prefix match organizes versions.
+  // Old private ORC derivations have no stable source UUID. Organize only
+  // if the stored image fingerprint identifies one source AND the title is
+  // compatible. This is a presentation grouping, not a migrated identity;
+  // every version and its existing reference stays independently selectable.
   const matches=exact.length?exact:key.length>=12?items.filter(item=>item.source&&workoutTitleKey(item.source.title).startsWith(key+'-')):[]
-  // Never hide an unrelated manual workout just because it has the same title.
-  if(matches.length===1&&record.source_kind==='orc_reference')matches[0].versions.push(record)
+  const sameHash=sha(record.source_image_sha256)?items.filter(item=>item.source&&item.source.source_sha256===record.source_image_sha256):[]
+  if(record.source_kind==='orc_reference'&&sameHash.length===1&&matches.includes(sameHash[0]))sameHash[0].versions.push(record)
   else items.push({key:'archive:'+record.id,source:null,versions:[record]})
  }
  return items

@@ -216,7 +216,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    <p>Auslaufen: {detail.entry.workout.cooldown.notes}</p>
    <p>Deine Auswahl gilt nur für den gewählten Kalendertag. Das Original bleibt unverändert; es wird keine weitere Vorlage angelegt.</p>
    {!!current?.versions.length&&<details className="wa-zip-management"><summary>Bereits gespeicherte Versionen ({current.versions.length})</summary>
-    <p className="wa-hint">Geprüfte Fassungen und bisherige persönliche Versionen bleiben hier nutzbar. Originalbild und gespeicherte Sollvorgaben bleiben unverändert.</p>
+    <p className="wa-hint">Geprüfte Fassungen und historische Ableitungen bleiben hier einzeln nutzbar. Eine Zuordnung älterer Ableitungen setzt einen eindeutigen Bild-Hash und passenden Titel voraus. Originalbild, Referenzen und Sollvorgaben bleiben unverändert.</p>
     {current.versions.map(record=><button type="button" key={record.id} disabled={disabled||busy} onClick={()=>onSelectRecord(record)}><span>{record.workout.groups.map(g=>g.name).join(', ')}</span><small>{record.created_at.slice(0,10)} ›</small></button>)}
    </details>}
   </div>}
