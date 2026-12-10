@@ -124,3 +124,33 @@ END;
 $$;
 revoke all on function public.garmin_plan_library_use(text,uuid,text,text,date,uuid,jsonb,jsonb) from public,anon,authenticated;
 grant execute on function public.garmin_plan_library_use(text,uuid,text,text,date,uuid,jsonb,jsonb) to service_role;
+
+-- Deliberate new private version, never a copy merely from scheduling.
+alter table public.garmin_workout_archive add column version_of_archive_id uuid references public.garmin_workout_archive(id) on delete restrict;
+create index garmin_workout_archive_version_parent on public.garmin_workout_archive(version_of_archive_id) where version_of_archive_id is not null;
+create function public.garmin_save_library_version(p_parent_id uuid,p_request_id uuid,p_workout jsonb)
+returns jsonb language plpgsql security invoker set search_path='' as $$
+declare parent public.garmin_workout_archive%rowtype;
+ existing public.garmin_workout_archive%rowtype;
+begin
+ if p_parent_id is null or p_request_id is null or jsonb_typeof(p_workout) is distinct from 'object' or pg_column_size(p_workout)>400000 then
+  return jsonb_build_object('saved',false,'code','invalid_request'); end if;
+ perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('library-version:'||p_parent_id::text,0));
+ select * into parent from public.garmin_workout_archive where id=p_parent_id;
+ if not found then return jsonb_build_object('saved',false,'code','template_missing'); end if;
+ if parent.workout=p_workout then return jsonb_build_object('saved',false,'code','unchanged'); end if;
+ select * into existing from public.garmin_workout_archive where client_request_id=p_request_id;
+ if found then
+  if existing.version_of_archive_id=p_parent_id and existing.workout=p_workout and existing.source_kind='manual' then return jsonb_build_object('saved',true,'created',false,'id',existing.id); end if;
+  return jsonb_build_object('saved',false,'code','request_id_reused');
+ end if;
+ select * into existing from public.garmin_workout_archive where version_of_archive_id=p_parent_id and source_kind='manual' and workout=p_workout order by created_at,id limit 1;
+ if found then return jsonb_build_object('saved',true,'created',false,'id',existing.id); end if;
+ insert into public.garmin_workout_archive(client_request_id,title,coach_name,source_label,source_kind,workout,version_of_archive_id)
+ values(p_request_id,p_workout->>'title',p_workout->>'trainer',p_workout->>'sourceLabel','manual',p_workout,p_parent_id)
+ returning * into existing;
+ return jsonb_build_object('saved',true,'created',true,'id',existing.id);
+exception when unique_violation then return jsonb_build_object('saved',false,'code','concurrent_duplicate');
+end $$;
+revoke all on function public.garmin_save_library_version(uuid,uuid,jsonb) from public,anon,authenticated;
+grant execute on function public.garmin_save_library_version(uuid,uuid,jsonb) to service_role;

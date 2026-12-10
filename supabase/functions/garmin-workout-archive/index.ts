@@ -8,6 +8,7 @@ import {validateTrainerWorkout} from '../_shared/workout-archive-schema.mjs'
 import {validateOrcSource,canonicalJson,validOrcId} from '../../../src/lib/orcSource.mjs'
 import {ORC_SHARE_SCOPE,validateSharedOrc} from '../../../src/lib/orcSharedSync.mjs'
 import {reviewedArchiveMatchesSource} from '../../../src/lib/orcReviewedArchiveSync.mjs'
+import {sameTrainerVersion} from '../../../src/lib/workoutVersion.ts'
 
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -272,6 +273,16 @@ Deno.serve(async req=>{
     coach_name:verified.trainer,source_label:verified.sourceLabel,
     source_kind:body.sourceKind,source_image_sha256:body.sourceImageSha256||null,
     workout:verified
+   }
+   if(body.versionOf!==undefined){
+    if(!uuid(body.versionOf)||body.sourceKind!=='manual'||body.sourceImageSha256!=null)return respond(422,{error:'Ungültige private Versionsreferenz.'},h)
+    const {data:parent,error:parentError}=await db.from('garmin_workout_archive').select('workout').eq('id',body.versionOf).maybeSingle()
+    if(parentError)return respond(503,{error:'Ursprüngliche Vorlage nicht prüfbar.'},h)
+    if(!parent||!validateTrainerWorkout(parent.workout))return respond(409,{error:'Ursprüngliche Vorlage nicht verfügbar.'},h)
+    if(sameTrainerVersion(parent.workout,verified))return respond(422,{error:'Die Vorlage ist unverändert. Es wird keine Kopie angelegt.'},h)
+    const {data,error}=await db.rpc('garmin_save_library_version',{p_parent_id:body.versionOf,p_request_id:body.clientRequestId,p_workout:verified})
+    if(error)return respond(503,{error:'Version nicht bestätigt.'},h)
+    return respond(data?.saved?(data.created?201:200):409,{...data,...(!data?.saved?{error:'Versionsauftrag nicht bestätigt.'}:{}),garminUpdated:false},h)
    }
    if(body.sourceKind==='trainer_photo'){
     const {data:original,error}=await db.from('garmin_orc_source').select('source_entry').eq('id',row.client_request_id).eq('source_entry->>shareScope',ORC_SHARE_SCOPE).maybeSingle()
