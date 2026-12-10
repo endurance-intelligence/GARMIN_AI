@@ -37,7 +37,7 @@ export async function logicalTrainingApi(req:Request,db:any,userId:string,id:str
  if(body?.action!=='replace'||body.confirm!==true||!uuid(body.groupId)||!validMembers(body.expectedMembers)||!validMembers(body.memberIds)||!body.expectedMembers.includes(id)&&!body.memberIds.includes(id))return reply(422,{error:'Aktivitäten ausdrücklich auswählen und bestätigen.'},headers)
  const current=byGroup.get(body.groupId)||[]
  const equal=(a:string[],b:string[])=>JSON.stringify([...a].sort())===JSON.stringify([...b].sort())
- if(!equal(current,body.expectedMembers))return reply(409,{error:'Zuordnung inzwischen geändert. Bitte neu laden.'},headers)
+ if(!equal(current,body.expectedMembers)&&!equal(current,body.memberIds))return reply(409,{error:'Zuordnung inzwischen geändert. Bitte neu laden.'},headers)
  if(body.memberIds.length){
   const aggregate=logicalTraining(recordings,body.memberIds)
   if(aggregate.status!=='ready')return reply(422,{error:aggregate.reason},headers)
