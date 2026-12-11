@@ -4,7 +4,9 @@ import {createPortal} from 'react-dom'
 import type {ArchiveRecord,TrainerWorkout,TrainerGroup,TrainerStep,WorkoutStepKind} from '../lib/workoutLibrary'
 import {blankStep,formatPace,parsePace,workoutSummary} from '../lib/workoutLibrary'
 import {splitClock} from '../lib/trackLapGuide'
-import {numberedStepComments,isDrinkBreak} from '../lib/workoutSplitNotes'
+import {numberedStepComments} from '../lib/workoutSplitNotes'
+import {summarizeWorkoutStructure,roleLabel,workoutStepRole} from '../lib/workoutStructure.mjs'
+import {WorkoutOriginalImage} from './WorkoutOriginalImage'
 import {spatialPhotoReviewIssues} from '../lib/spatialTrainerPhoto'
 import {WorkoutFinishSelector} from './WorkoutFinishSelector'
 import '../styles/workout-review-dialog.css'
@@ -24,7 +26,7 @@ type Props={
  ocrRaw:string;ocrWarnings:string[];ocrIdentifiedGroups:number;ocrWasTemplate:boolean
  referenceConfirmed:boolean;onReferenceConfirm:(value:boolean)=>void
  onUseReference:()=>void;onManual:()=>void
- photoUrl:string|null
+ photoUrl:string|null;previewPhotoState?:'idle'|'loading'|'ready'|'missing'|'error';onLoadPreviewPhoto?:()=>void
 }
 const shortDistance=(meters:number|null)=>
  meters===null?'Distanz offen':meters+' m'
@@ -85,7 +87,8 @@ export function WorkoutReviewDialog(props:Props){
  const group=workout?.groups[groupIndex]??null
  const comments=numberedStepComments(group?.steps||[])
  const summary=group?workoutSummary(group):null
- const recovering=group?.steps.filter(x=>x.kind==='recovery'&&!isDrinkBreak(x)).length??0
+ const structure=group?summarizeWorkoutStructure(group,workout?.title):null
+ const recovering=structure?.counts.jog??0
  const availableGroups=workout?.groups.length??0
  const missingPaces=group?.steps.filter(s=>s.kind==='run'&&s.paceSecondsPerKm===null).length??0
  const headline=libraryPlan?'Bibliothek · Gruppe prüfen':editing?'Training prüfen':preview?'Training aus dem Archiv':'Trainingsfoto auslesen'
@@ -114,13 +117,13 @@ export function WorkoutReviewDialog(props:Props){
     {props.savePhase&&<div className="wr-info" role="status" aria-live="polite"><strong>{props.savePhase}</strong><p>Der gleiche Auftrag wird bestätigt; keine zweite Vorlage wird angelegt.</p></div>}
     {props.saveLocked&&!busy&&<div className="wr-info"><strong>Speicherauftrag prüfen</strong><p>Die Antwort fehlt. Der geprüfte Entwurf bleibt unverändert. Erneut speichern verwendet dieselbe ID.</p></div>}
     {sharedPhotoImport&&!props.originalConfirmed&&!photoUrl&&onAttachOriginal&&<label className="wr-photo-row">Originalfoto erneut anhängen<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||localBusy} onChange={event=>{const file=event.currentTarget.files?.[0];event.currentTarget.value='';if(file)onAttachOriginal(file)}}/></label>}
+    {preview&&!photoUrl&&<div className="wr-photo-row"><span role="status">{props.previewPhotoState==='missing'?'Kein eindeutig verknüpftes Originalbild':props.previewPhotoState==='error'?'Originalbild derzeit nicht verfügbar':props.previewPhotoState==='loading'?'Originalbild wird geladen …':'Originalbild zur Vorlage'}</span>{props.previewPhotoState!=='missing'&&<button type="button" disabled={props.previewPhotoState==='loading'||busy} onClick={()=>{setPhotoShown(true);props.onLoadPreviewPhoto?.()}}>{props.previewPhotoState==='error'?'Erneut versuchen':'Originalbild anzeigen'}</button>}</div>}
     {photoUrl&&<div className="wr-photo-row">
      <span>Originalfoto zum Vergleichen</span>
      <button type="button" aria-pressed={photoShown}
       onClick={()=>setPhotoShown(v=>!v)}>{photoShown?'Foto ausblenden':'Foto anzeigen'}</button>
     </div>}
-    {photoShown&&photoUrl&&<img className="wr-original" src={photoUrl}
-      alt="Originales Trainerfoto für den Vergleich mit den erkannten Trainingsdaten"/>}
+    {photoShown&&photoUrl&&<WorkoutOriginalImage key={photoUrl} src={photoUrl}/>}
     {libraryPlan&&ocrWarnings.length>0&&<div className="wr-ocr-info"><strong>Hinweise zum Original</strong>{ocrWarnings.map((warning,i)=><p key={i} className="wr-warning">{warning}</p>)}</div>}
     {!!ocrRaw&&<div className="wr-ocr-info">
      <div className="wr-ocr-head">
@@ -178,23 +181,21 @@ export function WorkoutReviewDialog(props:Props){
          (summary.distanceMeters/1000).toLocaleString('de-DE')+' km':'offen'}</strong></div>
         <div><span>Trabpausen</span><strong>{recovering}</strong></div>
        </div>
+       {structure&&<div className="wr-info"><strong>{structure.structure}</strong><p>{structure.counts.drink??0} Trinkpausen · {structure.counts.float??0} Float-Pausen · {(structure.counts['set-active']??0)+(structure.counts['set-passive']??0)+(structure.counts['set-unknown']??0)} Serienpausen</p>{structure.warning&&<p role="status">{structure.warning}</p>}</div>}
        {group.notes&&<p className="wr-group-notes">{group.notes}</p>}
-       <div className="wr-intervals">
+       <details className="wr-step-details" open><summary>Alle Soll-Schritte ({group.steps.length})</summary><div className="wr-intervals">
         {group.steps.map((step,i)=><div key={i}
          className={'wr-interval '+(step.kind==='run'?'wr-interval-run':'')}>
          <span className="wr-interval-index">{String(i+1).padStart(2,'0')}</span>
-         <span className="wr-interval-kind">{step.kind==='run'?'Belastung':
-          step.kind==='recovery'?(isDrinkBreak(step)?'Trinkpause':'Trabpause'):step.kind==='drill'?'Übung':
-          step.kind==='warmup'?'Einlaufen':'Auslaufen'}</span>
-         <strong>{shortDistance(step.distanceMeters)}</strong>
-         <span className="wr-interval-pace">{step.kind==='run'?paceText(step):
-           step.durationSeconds?splitClock(step.durationSeconds):step.paceSecondsPerKm!==null?paceText(step):'locker'}</span>
-         {comments[i]&&<small className="wr-auto-split">{comments[i]}</small>}
+         <span className="wr-interval-kind">{roleLabel(workoutStepRole(step))}</span>
+         <strong>{step.distanceMeters!==null?shortDistance(step.distanceMeters):'Distanz offen'}{step.durationSeconds!==null&&<small> · {splitClock(step.durationSeconds)}</small>}</strong>
+         <span className="wr-interval-pace">{step.paceSecondsPerKm!==null?paceText(step):step.kind==='run'?'Tempo offen':'Kein Solltempo'}</span>
+         {(comments[i]||step.notes)&&<small className="wr-auto-split">{comments[i]}{step.notes&&!comments[i]?.includes(step.notes)?' · '+step.notes:''}</small>}
         </div>)}
-       </div>
-       <p className="wr-muted">Einlaufen: {shortDistance(workout.warmup.distanceMeters)}
+       </div></details>
+       <p className="wr-muted">Einlaufen: {shortDistance(workout.warmup.distanceMeters)}{workout.warmup.durationSeconds!==null?' · '+splitClock(workout.warmup.durationSeconds):''}
         {workout.warmup.notes?' · '+workout.warmup.notes:''}
-        {' · '}Auslaufen: {workout.cooldown.notes||'nach Gefühl'}</p>
+        {' · '}Auslaufen: {shortDistance(workout.cooldown.distanceMeters)}{workout.cooldown.durationSeconds!==null?' · '+splitClock(workout.cooldown.durationSeconds):''}{workout.cooldown.notes?' · '+workout.cooldown.notes:''}</p>
       </>}
       {pane==='track'&&workout&&<WorkoutFinishSelector
        workout={workout} groupIndex={groupIndex} editable={!!editing}

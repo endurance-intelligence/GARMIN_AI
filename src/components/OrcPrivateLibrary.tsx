@@ -16,6 +16,8 @@ import type {PurposeReview} from '../lib/trainingPurposeAssessment.mjs'
 import {coachMonday,coachAddDays} from '../lib/coachSevenDay.mjs'
 import {numberedStepComments,isDrinkBreak} from '../lib/workoutSplitNotes'
 import {unifiedLibraryItems,libraryItemMatches,isReviewedPhotoOf} from '../lib/unifiedWorkoutLibrary.mjs'
+import {summarizeWorkoutStructure} from '../lib/workoutStructure.mjs'
+import {WorkoutOriginalImage} from './WorkoutOriginalImage'
 type Source={id:string;title:string;source_number:number;review_required:boolean;source_sha256?:string}
 type Detail={entry:OrcSourceEntry;image_base64:string;image_content_type:string}
 async function request<T>(body:Record<string,unknown>):Promise<T>{
@@ -126,6 +128,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  const groupRangeCopy=paceMode==='group'&&floatRange&&detail&&chosen?individualOrcFloatRangeGroup(detail.entry,chosen,targetPace,rangeOffset===''?null:Number(rangeOffset)):null
  const displayed=terrain?terrainCopy?.group:groupRangeCopy?groupRangeCopy.group:paceMode!=='group'?personal?.group:chosen
  const comments=numberedStepComments(displayed?.steps||[])
+ const structure=displayed?summarizeWorkoutStructure(displayed,detail?.entry.workout.title):null
  function reviewSelected(){
   if(!detail||!displayed||disabled||busy||needsVariant)return
   const workout=structuredClone(detail.entry.workout)
@@ -175,7 +178,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    <p>{current?.versions.some(r=>isReviewedPhotoOf(current.source,r))?'Original und geprüfte Vorlage gehören zusammen. Wähle die geprüfte Fassung unten oder prüfe eine individuelle Variante.':detail.entry.reviewRequired?'Prüfung erforderlich – noch nicht für automatische Planung freigegeben.':'Originalvorlage – Gruppe auswählen und für den Kalendertag übernehmen.'}</p>
    <p>{detail.entry.sourceNotes}</p>
    <button type="button" onClick={()=>setShowPhoto(v=>!v)}>{showPhoto?'Originalbild ausblenden':'Originalbild anzeigen'}</button>
-   {showPhoto&&<img alt="Originale ORC-Trainingsgrafik" src={'data:'+detail.image_content_type+';base64,'+detail.image_base64}/>}
+   {showPhoto&&(detail.image_base64&&['image/jpeg','image/png','image/webp'].includes(detail.image_content_type)?<WorkoutOriginalImage key={detail.entry.id} src={'data:'+detail.image_content_type+';base64,'+detail.image_base64}/>:<p role="status">Kein Originalbild verfügbar.</p>)}
    <label>Gruppe<select aria-label="Trainingsgruppe" value={group} onChange={e=>{setGroup(Number(e.target.value));setVariantId('');resetPace()}}>{detail.entry.workout.groups.map((g,i)=><option key={i} value={i}>{g.name}</option>)}</select></label>
    {!!variants.length&&<label>Trainingsvariante<select aria-label="Trainingsvariante" value={variantId} onChange={e=>{setVariantId(e.target.value);resetPace()}}>
     <option value="">Bitte Trainingsvariante auswählen</option>
@@ -210,10 +213,11 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
     {personal?.error&&(paceMode==='own'||targetPace!==null)&&<p className="wa-hint" role="status">{personal.error}</p>}
    </>}
    <button type="button" className="wa-library-select" disabled={disabled||busy||!displayed||needsVariant} onClick={reviewSelected}> {paceMode==='coach'?'Coach-Pace':paceMode==='own'?'Eigene Pace':chosen.name} prüfen &amp; für {date.split('-').reverse().join('.')} übernehmen ›</button>
-   <p>Einlaufen: {detail.entry.workout.warmup.distanceMeters??'–'} m · {detail.entry.workout.warmup.notes}</p>
+   <p>Einlaufen: {detail.entry.workout.warmup.distanceMeters??'–'} m{detail.entry.workout.warmup.durationSeconds!==null?' · '+detail.entry.workout.warmup.durationSeconds+' s':''} · {detail.entry.workout.warmup.notes}</p>
    <p>{chosen.notes}</p>
-   <ol>{(displayed?.steps||[]).map((s,i)=><li key={i}>{s.kind==='run'?(/^Bergauf/.test(s.notes)?'Bergauf · nach Belastung':'Belastung'):s.kind==='recovery'?(isDrinkBreak(s)?'Trinkpause':isOrcFloatStep(s)?'Float-Pause':/Satzpause/.test(s.notes)?'Satzpause':/bergab/.test(s.notes)?'Bergab · locker':'Trabpause'):s.kind} · {s.distanceMeters===null?'':s.distanceMeters+' m'} {s.durationSeconds===null?'':s.durationSeconds+' s'} {s.paceSecondsPerKm===null?'':formatPace(s.paceSecondsPerKm)+'/km'}<small>{comments[i]}{s.notes?' · '+s.notes:''}</small></li>)}</ol>
-   <p>Auslaufen: {detail.entry.workout.cooldown.notes}</p>
+   {structure&&<div className="wa-hint"><strong>{structure.structure}</strong><p>{structure.counts.jog??0} Trabpausen · {structure.counts.drink??0} Trinkpausen · {structure.counts.float??0} Float-Pausen · {(structure.counts['set-active']??0)+(structure.counts['set-passive']??0)+(structure.counts['set-unknown']??0)} Serienpausen</p>{structure.warning&&<p role="status">{structure.warning}</p>}</div>}
+   <details className="wr-step-details" open><summary>Alle Soll-Schritte ({displayed?.steps.length??0})</summary><ol>{(displayed?.steps||[]).map((s,i)=><li key={i}>{s.kind==='run'?(/^Bergauf/.test(s.notes)?'Bergauf · nach Belastung':'Belastung'):s.kind==='recovery'?(isDrinkBreak(s)?'Trinkpause':isOrcFloatStep(s)?'Float-Pause':/Satzpause/.test(s.notes)?'Satzpause':/bergab/.test(s.notes)?'Bergab · locker':'Trabpause'):s.kind} · {s.distanceMeters===null?'':s.distanceMeters+' m'} {s.durationSeconds===null?'':s.durationSeconds+' s'} {s.paceSecondsPerKm===null?'':formatPace(s.paceSecondsPerKm)+'/km'}<small>{comments[i]}{s.notes?' · '+s.notes:''}</small></li>)}</ol></details>
+   <p>Auslaufen: {detail.entry.workout.cooldown.distanceMeters??'–'} m{detail.entry.workout.cooldown.durationSeconds!==null?' · '+detail.entry.workout.cooldown.durationSeconds+' s':''} · {detail.entry.workout.cooldown.notes}</p>
    <p>Deine Auswahl gilt nur für den gewählten Kalendertag. Das Original bleibt unverändert; es wird keine weitere Vorlage angelegt.</p>
    {!!current?.versions.length&&<details className="wa-zip-management"><summary>Bereits gespeicherte Versionen ({current.versions.length})</summary>
     <p className="wa-hint">Geprüfte Fassungen und historische Ableitungen bleiben hier einzeln nutzbar. Eine Zuordnung älterer Ableitungen setzt einen eindeutigen Bild-Hash und passenden Titel voraus. Originalbild, Referenzen und Sollvorgaben bleiben unverändert.</p>

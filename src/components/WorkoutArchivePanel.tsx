@@ -125,6 +125,8 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
  const [originalRevision,setOriginalRevision]=useState(0)
  const [reviewOpen,setReviewOpen]=useState(false)
  const [previewRecord,setPreviewRecord]=useState<ArchiveRecord|null>(null)
+ const [previewPhotoState,setPreviewPhotoState]=useState<'idle'|'loading'|'ready'|'missing'|'error'>('idle')
+ const photoReadSequence=useRef(0)
  const requestId=useRef<string>(crypto.randomUUID())
  const planIds=useRef<Map<string,string>>(new Map())
  const [appointmentTime,setAppointmentTime]=useState('')
@@ -135,7 +137,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
  useEffect(()=>{if(!active||!garminSupabase)return;let mounted=true;void garminSupabase.auth.getSession().then(({data:{session}})=>{if(!mounted||!session)return;const key='garmin-ai:workout-draft:v1:'+garminSupabaseUrl+':'+session.user.id;setDraftKey(key);try{setSavedDraft(!!sessionStorage.getItem(key));setSavedLibraryDraft(!!sessionStorage.getItem(key+':library'))}catch{/* storage disabled */}});return()=>{mounted=false}},[active])
  useEffect(()=>{if(!activeDraftKey||!editing)return;try{sessionStorage.setItem(activeDraftKey,JSON.stringify({workout:editing,kind:sourceKind,hash:imageHash,id:requestId.current,libraryPlan,libraryUse,versionBase,warnings:libraryPlan?ocrWarnings:[],locked:saveLocked,originalConfirmed:originalConfirmed.current}));markDraft(true)}catch{/* storage unavailable; editor remains open */}},[activeDraftKey,editing,sourceKind,imageHash,libraryPlan,libraryUse,versionBase,ocrWarnings,saveLocked,markDraft])
  function resumeDraft(scope:'import'|'library'='import'){if(!draftKey)return;originalPhoto.current=null;try{const raw=sessionStorage.getItem(scope==='library'?draftKey+':library':draftKey);if(!raw)return;const draft=JSON.parse(raw);if(!draft.workout||!Array.isArray(draft.workout.groups)||!draft.workout.groups.length||!['manual','trainer_photo','orc_reference'].includes(draft.kind))throw Error();if(draft.libraryPlan===true&&(!draft.libraryUse||!['source','archive'].includes(draft.libraryUse.kind)||typeof draft.libraryUse.id!=='string'||typeof draft.libraryUse.baseGroup!=='string')){setError('Dieser ältere Nutzungsentwurf hat keine eindeutige Vorlagenreferenz. Bitte beiseitelegen und das Original erneut auswählen.');return}begin(draft.workout,draft.kind,draft.hash??null,scope);if(typeof draft.id==='string')requestId.current=draft.id;if(draft.versionBase&&typeof draft.versionBase.id==='string'&&validateTrainerWorkout(draft.versionBase.workout))setVersionBase(draft.versionBase);setSaveLocked(draft.locked===true);originalConfirmed.current=draft.locked===true&&draft.originalConfirmed===true;if(draft.libraryPlan===true&&draft.workout.groups.length===1){setLibraryPlan(true);setLibraryUse(draft.libraryUse);setOcrWarnings(Array.isArray(draft.warnings)?draft.warnings.filter((x:unknown)=>typeof x==='string'):[])}setSuccess('Entwurf wiederhergestellt. Bitte vor dem Speichern prüfen.')}catch{setError('Entwurf konnte nicht geladen werden.')}}
- useEffect(()=>()=>{if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)},[])
+ useEffect(()=>()=>{photoReadSequence.current++;if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)},[])
 
  async function refresh(){
   setLoading(true);setError('')
@@ -199,6 +201,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    return
   }
   if(!canStartNew())return
+  clearPreviewPhoto()
   originalPhoto.current=null
   setReviewOpen(true);setPreviewRecord(null)
   setLocalBusy(true);setOcrProgress('Lokale Texterkennung startet …')
@@ -257,7 +260,8 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
  }
  function begin(workout:TrainerWorkout,kind:SourceKind,hash:string|null=null,scope:'import'|'library'='import'){
   setDraftScope(scope)
-  if(kind!=='trainer_photo')originalPhoto.current=null
+  if(kind!=='trainer_photo'||previewRecord){clearPreviewPhoto();originalPhoto.current=null}
+  else{photoReadSequence.current++;setPreviewPhotoState('idle')}
   setLibraryPlan(false);setLibraryUse(null);setVersionBase(null);setPreviewRecord(null);setReviewOpen(true)
   setEditing(workout);setSourceKind(kind);setImageHash(hash)
   setEditGroup(workout.groups.findIndex(g=>g.name==='Wolf')>=0?
@@ -277,7 +281,24 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)
   localPhotoUrlRef.current=null;setLocalPhotoUrl(photo)
  }
+ function clearPreviewPhoto(){
+  photoReadSequence.current++;setPreviewPhotoState('idle')
+  if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)
+  localPhotoUrlRef.current=null;setLocalPhotoUrl(null)
+ }
+ async function loadPreviewPhoto(record:ArchiveRecord){
+  const seq=++photoReadSequence.current
+  setPreviewPhotoState('loading')
+  try{
+   const result=await callArchive<{available:boolean;image_base64?:string;image_content_type?:string}>({action:'archive_original_photo',id:record.id})
+   if(seq!==photoReadSequence.current)return
+   if(result.available===false){setPreviewPhotoState('missing');return}
+   if(result.available!==true||!result.image_base64||!['image/jpeg','image/png','image/webp'].includes(result.image_content_type||'')||! /^[A-Za-z0-9+/]+={0,2}$/.test(result.image_base64))throw Error('Originalbild nicht bestätigt.')
+   setLocalPhotoUrl('data:'+result.image_content_type+';base64,'+result.image_base64);setPreviewPhotoState('ready')
+  }catch{if(seq===photoReadSequence.current)setPreviewPhotoState('error')}
+ }
  function viewRecord(record:ArchiveRecord,groupName:string){
+  clearPreviewPhoto()
   setSaveLocked(false);originalConfirmed.current=false;originalPhoto.current=null
   setLibraryPlan(false);setLibraryUse(null);setVersionBase(null);setEditing(null);setPreviewRecord(record);setReviewOpen(true)
   setEditGroup(Math.max(0,record.workout.groups.findIndex(g=>g.name===groupName)))
@@ -290,8 +311,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   setLibraryPlan(false);setLibraryUse(null);setVersionBase(null);setReviewOpen(false);setPreviewRecord(null);setEditing(null)
   setOcrWarnings([]);setOcrRaw('');setOcrIdentifiedGroups(0)
   setOcrWasTemplate(false);setReferenceConfirmed(false)
-  if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)
-  localPhotoUrlRef.current=null;setLocalPhotoUrl(null)
+  clearPreviewPhoto()
   setError('')
  }
  function change(fn:(w:TrainerWorkout)=>void){
@@ -313,6 +333,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    return
   }
   if(!canStartNew())return
+  clearPreviewPhoto()
   originalPhoto.current=null
   setReviewOpen(true);setPreviewRecord(null)
   setBusy(true);setError('');setSuccess('')
@@ -393,8 +414,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    setEditing(null);setVersionBase(null);setPreviewRecord(planAfter?record:null);setReviewOpen(planAfter);setLibraryPlan(false)
    setOcrWarnings([]);setOcrRaw('');setOcrIdentifiedGroups(0);setOcrWasTemplate(false)
    setReferenceConfirmed(false)
-   if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)
-   localPhotoUrlRef.current=null;setLocalPhotoUrl(null)
+   clearPreviewPhoto()
    const savedMessage=sharedPhoto?'Training und Originalbild gespeichert. Automatische Spiegelung für beide Nutzer vorgemerkt.':'Trainertraining im Archiv gespeichert.'
    setSuccess(savedMessage)
    setSavePhase('Archiv wird aktualisiert …')
@@ -418,8 +438,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    if(activeDraftKey)try{sessionStorage.removeItem(activeDraftKey);markDraft(false)}catch{/* storage unavailable */}
    setSaveLocked(false);setEditing(null);setLibraryPlan(false);setLibraryUse(null);setReviewOpen(false);setPreviewRecord(null)
    setOcrWarnings([]);setOcrRaw('');setSuccess('Training im Kalender gespeichert. Die Vorlage bleibt unverändert.')
-   if(localPhotoUrlRef.current)URL.revokeObjectURL(localPhotoUrlRef.current)
-   localPhotoUrlRef.current=null;setLocalPhotoUrl(null)
+   clearPreviewPhoto()
    setPlanNotice({title:workout.title,group:workout.groups[0].name,date,id:response.id,created:response.created===true});onPlanned()
   }catch(e){setError((e instanceof Error?e.message:'Planung nicht bestätigt')+' Derselbe Entwurf bleibt erhalten. Erneut übernehmen prüft dieselbe Auftrags-ID.')}
   finally{saveInFlight.current=false;setBusy(false);setSavePhase('')}
@@ -440,6 +459,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
    if(response.saved!==true||!response.id||response.archiveChanged!==false)throw Error('Einplanen nicht bestätigt')
    setSuccess((response.created?'Als Entwurf eingetragen: ':'Bereits im Kalender: ')+
     template.title+' · '+group+'. Kein Garmin-Schreibzugriff.')
+   clearPreviewPhoto()
    setReviewOpen(false);setPreviewRecord(null)
    setPlanNotice({title:template.title,group,date,id:response.id,created:response.created===true})
    onPlanned()
@@ -520,7 +540,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   onGroup={setEditGroup} onClose={closeReview}
   onChange={change} onChangeGroup={changeGroup} onChangeStep={changeStep}
   onSave={()=>void save()}
-  sharedPhotoImport={sourceKind==='trainer_photo'&&!libraryPlan} onAttachOriginal={file=>void attachOriginal(file)}
+  sharedPhotoImport={!!editing&&sourceKind==='trainer_photo'&&!libraryPlan} onAttachOriginal={file=>void attachOriginal(file)}
   libraryPlan={libraryPlan} onSaveAndPlan={()=>void save(true)} canPlan={date>=todayBerlin()&&!!appointment}
   appointmentFields={(libraryPlan||previewRecord)?<TrackAppointmentFields fixed={fixedAppointment} time={appointmentTime} location={appointmentLocation} onTime={setAppointmentTime} onLocation={setAppointmentLocation} disabled={busy||localBusy}/>:null}
   onAdapt={()=>{
@@ -547,7 +567,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   ocrIdentifiedGroups={ocrIdentifiedGroups} ocrWasTemplate={ocrWasTemplate}
   referenceConfirmed={referenceConfirmed} onReferenceConfirm={setReferenceConfirmed}
   onUseReference={loadReviewedOrcGroups} onManual={completeOcrManually}
-  photoUrl={localPhotoUrl}/>
+  photoUrl={localPhotoUrl} previewPhotoState={previewPhotoState} onLoadPreviewPhoto={previewRecord?()=>void loadPreviewPhoto(previewRecord):undefined}/>
  <dialog className="wa-plan-notice" ref={planNoticeRef} aria-labelledby="wa-plan-notice-title" aria-describedby="wa-plan-notice-description" onCancel={e=>e.preventDefault()}>
   {planNotice&&<>
    <span className="wa-notice-check" aria-hidden="true">✓</span>

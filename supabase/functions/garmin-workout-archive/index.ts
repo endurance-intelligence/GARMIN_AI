@@ -9,6 +9,7 @@ import {validateOrcSource,canonicalJson,validOrcId} from '../../../src/lib/orcSo
 import {ORC_SHARE_SCOPE,validateSharedOrc} from '../../../src/lib/orcSharedSync.mjs'
 import {reviewedArchiveMatchesSource} from '../../../src/lib/orcReviewedArchiveSync.mjs'
 import {sameTrainerVersion} from '../../../src/lib/workoutVersion.ts'
+import {resolveArchivePhotoSource} from '../../../src/lib/archiveOriginalPhoto.mjs'
 
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -228,6 +229,30 @@ Deno.serve(async req=>{
    const {data,error}=await db.from('garmin_orc_source').select('id,title,source_number,review_required,source_sha256').order('source_number').order('id').limit(1000)
    if(error)return respond(503,{error:'ORC-Bibliothek nicht verfügbar'},h)
    return respond(200,{sources:data||[]},h)
+  }
+  if(body.action==='archive_original_photo'){
+   if(!uuid(body.id))return respond(422,{error:'Ungültige Vorlage'},h)
+   const readRecord=async(id:string)=>{
+    const {data,error}=await db.from('garmin_workout_archive').select('id,client_request_id,title,source_kind,source_image_sha256,version_of_archive_id').eq('id',id).maybeSingle()
+    if(error)throw Error('archive read')
+    return data
+   }
+   const record=await readRecord(body.id)
+   if(!record)return respond(404,{error:'Vorlage nicht gefunden'},h)
+   const original=await resolveArchivePhotoSource(record,readRecord,async(id:string)=>{
+    const {data,error}=await db.from('garmin_orc_source').select('id,title,source_sha256').eq('id',id).maybeSingle()
+    if(error)throw Error('source read')
+    return data
+   },async(hash:string)=>{
+    const {data,error}=await db.from('garmin_orc_source').select('id,title,source_sha256').eq('source_sha256',hash).limit(2)
+    if(error)throw Error('source read')
+    return data||[]
+   })
+   if(!original)return respond(200,{available:false},h)
+   const {data:photo,error:photoError}=await db.from('garmin_orc_source').select('source_sha256,image_base64,image_content_type').eq('id',original.id).eq('source_sha256',original.source_sha256).maybeSingle()
+   if(photoError)return respond(503,{error:'Original nicht verfügbar'},h)
+   if(!photo||!photo.image_base64||!['image/jpeg','image/png','image/webp'].includes(photo.image_content_type)||! /^[A-Za-z0-9+/]+={0,2}$/.test(photo.image_base64))return respond(200,{available:false},h)
+   return respond(200,{available:true,image_base64:photo.image_base64,image_content_type:photo.image_content_type},h)
   }
   if(body.action==='orc_source_detail'){
    if(!validOrcId(body.id))return respond(422,{error:'Ungültige Vorlage'},h)
