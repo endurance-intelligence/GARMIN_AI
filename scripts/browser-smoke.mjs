@@ -267,10 +267,17 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    if(flow.library&&name==='garmin-workout-archive'){
     if(req.method()==='GET')return send(200,{entries:[...(flow.savedArchive?[flow.savedArchive]:[]),...(flow.newVersions||[])],hasMore:false,nextPage:null,visionConfigured:false})
     if(body?.action==='orc_sources'){const source=flow.librarySource??librarySource;return send(200,{sources:[{id:source.id,title:source.workout.title,source_number:source.number,source_sha256:source.sourceImageSha256,review_required:flow.reviewRequired!==false}]})}
-    if(body?.action==='orc_source_detail'){const source=flow.librarySource??librarySource;assert.equal(body.id,source.id);return send(200,{entry:{...source,reviewRequired:flow.reviewRequired!==false},image_base64:'iVBORw0KGgo=',image_content_type:'image/png'})}
+    if(body?.action==='orc_source_detail'){const source=flow.librarySource??librarySource;assert.equal(body.id,source.id);return send(200,{entry:{...source,reviewRequired:flow.reviewRequired!==false},image_base64:flow.originalPhotoFixture||'iVBORw0KGgo=',image_content_type:'image/png'})}
+    if(body?.action==='archive_original_photo'&&flow.originalPhotoFixture){
+     assert.ok([flow.savedArchive?.id,...(flow.newVersions||[]).map(row=>row.id)].includes(body.id),'only the selected fixture archive ID is requested')
+     flow.photoReads=(flow.photoReads||0)+1
+     if(flow.originalPhotoStatus==='error')return send(503,{error:'Synthetic original unavailable'})
+     if(flow.originalPhotoStatus==='missing')return send(200,{available:false})
+     return send(200,{available:true,image_base64:flow.originalPhotoFixture,image_content_type:'image/png'})
+    }
     if(body?.action==='save'&&flow.newVersions){
      assert.equal(body.versionOf,flow.savedArchive.id);assert.equal(body.reviewed,true);assert.equal(body.sourceKind,'manual');assert.equal(body.sourceImageSha256,null);assert.equal(body.workout.title,'Fixture bewusst geändert');assert.equal(flow.newVersions.length,0)
-     flow.writes.push('new-version');const row={id:'00000000-0000-4000-8000-000000000088',title:body.workout.title,client_request_id:body.clientRequestId,workout:body.workout,coach_name:body.workout.trainer,source_label:body.workout.sourceLabel,source_kind:'manual',source_image_sha256:null,created_at:'2026-11-18T11:00:00Z'};flow.newVersions.push(row);return send(201,{saved:true,created:true,id:row.id})
+     flow.writes.push('new-version');const row={id:'00000000-0000-4000-8000-000000000088',title:body.workout.title,client_request_id:body.clientRequestId,workout:body.workout,coach_name:body.workout.trainer,source_label:body.workout.sourceLabel,source_kind:'manual',source_image_sha256:null,version_of_archive_id:body.versionOf,created_at:'2026-11-18T11:00:00Z'};flow.newVersions.push(row);return send(201,{saved:true,created:true,id:row.id})
     }
     if(body?.action==='plan_library_use'){
      flow.writes.push('library-use')
@@ -1724,13 +1731,68 @@ try{
   const parent=structuredClone(safeFlow.savedArchive)
   const versionFlow={...libraryFlow,plan:null,writes:[],savedArchive:parent,newVersions:[],reviewRequired:false}
   const vb=await context('owner',390,844,versionFlow),vp=vb.page
+  // A real rendered synthetic poster, never a private source photo.
+  const poster=await vb.ctx.newPage()
+  await poster.setViewportSize({width:720,height:560})
+  await poster.setContent('<html lang="de"><body style="margin:0;background:#e8eefb;color:#17233e;font-family:Arial;padding:32px"><h1>SYNTHETISCHE TRAININGSVORLAGE</h1><h2>2 × 1000 m</h2><p>Beispiel · keine persönlichen Trainingsdaten</p><hr><h3>Einlaufen: 2 km</h3><p>Gruppe Wolf · 4:35/km</p><p>Gruppe Tiger · 4:55/km</p><h3>200 m Trabpause</h3><p>Auslaufen · locker</p></body></html>')
+  versionFlow.originalPhotoFixture=(await poster.screenshot({type:'png'})).toString('base64')
+  await poster.close()
+  const visibleZoom=async()=>vp.waitForFunction(()=>{
+   const el=document.querySelector('[aria-label="Vergrößertes Originalbild, horizontal und vertikal scrollbar"]')
+   if(!el)return false
+   const box=el.getBoundingClientRect(),scroll=el.closest('.wr-scroll'),clip=scroll?.getBoundingClientRect()
+   return Math.min(innerHeight,clip?.bottom??innerHeight,box.bottom)-Math.max(0,clip?.top??0,box.top)>=Math.min(220,box.height)
+  })
+  const capturePhoto=async name=>{for(const width of [320,390,820,1440]){
+   await vp.setViewportSize({width,height:844})
+   if(name.endsWith('-zoom')){
+    const region=vp.getByRole('region',{name:/Vergrößertes Originalbild/})
+    await region.scrollIntoViewIfNeeded()
+    await visibleZoom()
+    assert.equal(await vp.locator('.wr-original-wrap .wr-original').count(),0,'zoom replaces, not duplicates the fitted image')
+    const pan=await region.evaluate(el=>{el.scrollLeft=150;el.scrollTop=150;const result={x:el.scrollLeft,y:el.scrollTop};el.scrollLeft=0;el.scrollTop=0;return result})
+    assert.ok(pan.x>0&&pan.y>0,'zoom can be panned in both directions at '+width)
+   }
+   assert.ok(await vp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'photo/detail fits '+width)
+   if(visualDir)await vp.screenshot({path:join(visualDir,secondary?'secondary':'primary','p133-'+name+'-'+width+'.png'),fullPage:false,animations:'disabled'})
+  }await vp.setViewportSize({width:390,height:844})}
   await vp.locator('.footmobile').getByRole('button',{name:'Workouts',exact:true}).click()
   await vp.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
   await vp.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m.*Auswählen/}).click()
+  const sourceDetail=vp.locator('.wa-orc-detail')
+  await sourceDetail.getByRole('button',{name:'Originalbild anzeigen',exact:true}).click()
+  await sourceDetail.locator('.wr-original').evaluate(img=>img.decode())
+  await sourceDetail.getByRole('button',{name:'Originalbild vergrößern'}).click()
+  const zoomRegion=sourceDetail.getByRole('region',{name:/Vergrößertes Originalbild/})
+  await zoomRegion.waitFor()
+  await visibleZoom()
+  assert.ok(await zoomRegion.evaluate(el=>el.scrollWidth>el.clientWidth),'zoom stays inside scrollable region')
+  await capturePhoto('source-zoom')
+  await sourceDetail.getByRole('button',{name:'Originalbild verkleinern'}).click()
+  await sourceDetail.getByRole('button',{name:'Originalbild ausblenden'}).click()
   const existing=vp.locator('.wa-orc-detail details').filter({hasText:'Bereits gespeicherte Versionen'})
   await existing.locator('summary').click()
   await existing.getByRole('button',{name:/Eigene Pace/}).click()
   const vr=vp.getByRole('dialog',{name:'Trainertraining prüfen'})
+  versionFlow.originalPhotoStatus='error'
+  await vr.getByRole('button',{name:'Originalbild anzeigen',exact:true}).click()
+  await vr.getByText('Originalbild derzeit nicht verfügbar',{exact:true}).waitFor()
+  await capturePhoto('archive-error')
+  versionFlow.originalPhotoStatus='ready'
+  await vr.getByRole('button',{name:'Erneut versuchen',exact:true}).click()
+  await vr.locator('.wr-original').evaluate(img=>img.decode())
+  await vr.getByRole('button',{name:'Originalbild vergrößern'}).click()
+  await vr.getByRole('region',{name:/Vergrößertes Originalbild/}).waitFor()
+  await visibleZoom()
+  await capturePhoto('archive-zoom')
+  await vr.getByRole('button',{name:'Originalbild verkleinern'}).click()
+  await vr.getByRole('button',{name:'Foto ausblenden',exact:true}).click()
+  await vr.getByRole('button',{name:/Alle Soll-Schritte.*ausblenden/}).click()
+  assert.equal(await vr.locator('.wr-interval').count(),0)
+  await vr.getByRole('button',{name:/Alle Soll-Schritte.*anzeigen/}).click()
+  assert.equal(await vr.locator('.wr-interval').count(),parent.workout.groups[0].steps.length)
+  await capturePhoto('archive-structure')
+  assert.deepEqual(versionFlow.writes,[],'original photo and details are read-only')
   await vr.getByRole('button',{name:'Als neue Version bearbeiten'}).click()
   await vr.getByRole('checkbox',{name:'Ich habe die Trainerangaben und alle Gruppen geprüft.'}).check()
   await vr.getByRole('button',{name:'Geprüfte Vorlage archivieren'}).click()
@@ -1753,7 +1815,17 @@ try{
   await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).waitFor()
   await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).click()
   await vr.getByRole('button',{name:'Für diesen Termin anpassen'}).waitFor()
-  assert.deepEqual(versionFlow.writes,['new-version'],'opening persisted version does not write')
+  await vr.getByRole('button',{name:'Originalbild anzeigen',exact:true}).click()
+  await vr.locator('.wr-original').evaluate(img=>img.decode())
+  await capturePhoto('version-original')
+  await vr.getByRole('button',{name:'Trainingsfenster schließen'}).click()
+  versionFlow.originalPhotoStatus='missing'
+  await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).click()
+  await vr.getByRole('button',{name:'Originalbild anzeigen',exact:true}).click()
+  await vr.getByText('Kein eindeutig verknüpftes Originalbild',{exact:true}).waitFor()
+  assert.equal(await vr.locator('.wr-original').count(),0,'no stale original image is retained')
+  await capturePhoto('version-missing')
+  assert.deepEqual(versionFlow.writes,['new-version'],'opening persisted version and photo does not write')
   assert.deepEqual(vb.errors,[])
   await vb.ctx.close()
  }
