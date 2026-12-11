@@ -1,8 +1,9 @@
-import {useState} from 'react'
+import {useEffect,useState} from 'react'
 import '../styles/workout-review-dialog.css'
 export function WorkoutOriginalImage({src}:{src:string}){
  const [zoom,setZoom]=useState(false)
  const [failed,setFailed]=useState(false)
+ useEffect(()=>{setZoom(false);setFailed(false)},[src])
  if(failed)return <p className="wr-info" role="status">Originalbild konnte nicht dargestellt werden.</p>
  return <div className="wr-original-wrap">
   <img className="wr-original" src={src} alt="Originales Trainerfoto für den Vergleich mit den erkannten Trainingsdaten" onError={()=>setFailed(true)}/>

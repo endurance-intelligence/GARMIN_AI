@@ -42,6 +42,7 @@ export function WorkoutReviewDialog(props:Props){
  }=props
  const [pane,setPane]=useState<Pane>('overview')
  const [photoShown,setPhotoShown]=useState(false)
+ const [stepsShown,setStepsShown]=useState(true)
  const [rawShown,setRawShown]=useState(false)
  const [approved,setApproved]=useState(false)
  const [groupPace,setGroupPace]=useState('')
@@ -62,7 +63,7 @@ export function WorkoutReviewDialog(props:Props){
    if(event.key==='Escape'&&canClose.current){event.preventDefault();closeAction.current()}
    if(event.key!=='Tab'||!dialog.current)return
    const focusable=Array.from(dialog.current.querySelectorAll<HTMLElement>(
-    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]'
+    'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href], [tabindex="0"]'
    )).filter(el=>el.getClientRects().length>0)
    if(focusable.length===0)return
    const first=focusable[0],last=focusable[focusable.length-1]
@@ -80,7 +81,7 @@ export function WorkoutReviewDialog(props:Props){
    focusBefore?.focus()
   }
  },[open])
- useEffect(()=>{if(!open){setPane('overview');setPhotoShown(false);setRawShown(false);setApproved(false)}},[open])
+ useEffect(()=>{if(!open){setPane('overview');setPhotoShown(false);setStepsShown(true);setRawShown(false);setApproved(false)}},[open])
  useEffect(()=>{setApproved(false)},[editing])
  if(!open)return null
  const workout=editing??preview?.workout??null
@@ -123,7 +124,7 @@ export function WorkoutReviewDialog(props:Props){
      <button type="button" aria-pressed={photoShown}
       onClick={()=>setPhotoShown(v=>!v)}>{photoShown?'Foto ausblenden':'Foto anzeigen'}</button>
     </div>}
-    {photoShown&&photoUrl&&<WorkoutOriginalImage key={photoUrl} src={photoUrl}/>}
+    {photoShown&&photoUrl&&<WorkoutOriginalImage src={photoUrl}/>}
     {libraryPlan&&ocrWarnings.length>0&&<div className="wr-ocr-info"><strong>Hinweise zum Original</strong>{ocrWarnings.map((warning,i)=><p key={i} className="wr-warning">{warning}</p>)}</div>}
     {!!ocrRaw&&<div className="wr-ocr-info">
      <div className="wr-ocr-head">
@@ -183,7 +184,7 @@ export function WorkoutReviewDialog(props:Props){
        </div>
        {structure&&<div className="wr-info"><strong>{structure.structure}</strong><p>{structure.counts.drink??0} Trinkpausen · {structure.counts.float??0} Float-Pausen · {(structure.counts['set-active']??0)+(structure.counts['set-passive']??0)+(structure.counts['set-unknown']??0)} Serienpausen</p>{structure.warning&&<p role="status">{structure.warning}</p>}</div>}
        {group.notes&&<p className="wr-group-notes">{group.notes}</p>}
-       <details className="wr-step-details" open><summary>Alle Soll-Schritte ({group.steps.length})</summary><div className="wr-intervals">
+       <div className="wr-step-details"><button type="button" className="wr-step-toggle" aria-expanded={stepsShown} onClick={()=>setStepsShown(v=>!v)}>Alle Soll-Schritte ({group.steps.length}) {stepsShown?'ausblenden':'anzeigen'}</button>{stepsShown&&<div className="wr-intervals">
         {group.steps.map((step,i)=><div key={i}
          className={'wr-interval '+(step.kind==='run'?'wr-interval-run':'')}>
          <span className="wr-interval-index">{String(i+1).padStart(2,'0')}</span>
@@ -192,7 +193,7 @@ export function WorkoutReviewDialog(props:Props){
          <span className="wr-interval-pace">{step.paceSecondsPerKm!==null?paceText(step):step.kind==='run'?'Tempo offen':'Kein Solltempo'}</span>
          {(comments[i]||step.notes)&&<small className="wr-auto-split">{comments[i]}{step.notes&&!comments[i]?.includes(step.notes)?' · '+step.notes:''}</small>}
         </div>)}
-       </div></details>
+       </div>}</div>
        <p className="wr-muted">Einlaufen: {shortDistance(workout.warmup.distanceMeters)}{workout.warmup.durationSeconds!==null?' · '+splitClock(workout.warmup.durationSeconds):''}
         {workout.warmup.notes?' · '+workout.warmup.notes:''}
         {' · '}Auslaufen: {shortDistance(workout.cooldown.distanceMeters)}{workout.cooldown.durationSeconds!==null?' · '+splitClock(workout.cooldown.durationSeconds):''}{workout.cooldown.notes?' · '+workout.cooldown.notes:''}</p>

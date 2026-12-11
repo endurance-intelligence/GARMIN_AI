@@ -22,7 +22,7 @@ export function workoutStepRole(s){
  if(!uncertain&&/\b(?:trink[- ]?pause|drink break|wasserpause)\b/.test(note))return 'drink'
  if(!uncertain&&/\b(?:steh[- ]?pause|passive pause|stehen)\b/.test(note))return 'standing'
  if(/\bfloat\b|zügige pause/.test(note))return 'float'
- if(/trabpause|traben|locker laufen|aktive pause|bergab.*locker/.test(note))return 'jog'
+ if(/trabpause|traben|\btrab\b|locker laufen|aktive pause|bergab.*locker/.test(note))return 'jog'
  return 'recovery-unknown'
 }
 export function proposedFitIntensity(step){
