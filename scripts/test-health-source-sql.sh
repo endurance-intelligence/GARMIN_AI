@@ -450,3 +450,95 @@ end $$;
 reset role;
 SQL
 echo "Isolated logical-training membership, optimistic replacement, idempotent retries and ACL passed."
+
+# P13.2: isolate real original/archive schemas and synthetic calendar rows.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+create table public.garmin_training_plan(id uuid primary key default gen_random_uuid(),client_request_id uuid not null unique,training_date date not null,title text not null,session_type text,sport text,notes text,state text,created_at timestamptz not null default now());
+alter table public.garmin_training_plan enable row level security;
+revoke all on public.garmin_training_plan from public,anon,authenticated;
+grant select,insert,update on public.garmin_training_plan to service_role;
+create table public.garmin_weekly_training_options(code text,weekday integer,start_time time,title text,sport text,location_label text,location_lat numeric,location_lon numeric,enabled boolean);
+create table public.garmin_weekly_training_choices(training_date date,option_code text,choice text);
+grant select on public.garmin_weekly_training_options,public.garmin_weekly_training_choices to service_role;
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/migrations/20261110084000_dynamic_workout_archive_v0913.sql" -f "$ROOT/supabase/migrations/20261128003559_garmin_orc_private_source_library.sql" -f "$ROOT/supabase/sql/p13_2_library_use.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if has_function_privilege('anon','public.garmin_plan_library_use(text,uuid,text,text,date,uuid,jsonb,jsonb)','execute')
+ or has_function_privilege('authenticated','public.garmin_plan_library_use(text,uuid,text,text,date,uuid,jsonb,jsonb)','execute')
+ or not has_function_privilege('service_role','public.garmin_plan_library_use(text,uuid,text,text,date,uuid,jsonb,jsonb)','execute')
+ or has_table_privilege('service_role','public.garmin_orc_source','update,delete')
+ or has_table_privilege('service_role','public.garmin_workout_archive','update,delete') then raise exception 'library privacy ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare
+ s uuid:='00000000-0000-4000-8000-000000000031'; a uuid:='00000000-0000-4000-8000-000000000032';
+ r1 uuid:='00000000-0000-4000-8000-000000000033'; r2 uuid:='00000000-0000-4000-8000-000000000034'; r3 uuid:='00000000-0000-4000-8000-000000000035'; review_id uuid:='00000000-0000-4000-8000-000000000036'; r4 uuid:='00000000-0000-4000-8000-000000000037';
+ d date:=(clock_timestamp() at time zone 'Europe/Berlin')::date+1;
+ h text:=encode(sha256(decode('aGVsbG8=','base64')),'hex');
+ w jsonb:='{"version":1,"title":"Fixture","trainer":"Trainer","sourceLabel":"Original","warmup":{"distanceMeters":1000,"durationSeconds":null,"notes":"Easy"},"cooldown":{"distanceMeters":1000,"durationSeconds":null,"notes":"Easy"},"groups":[{"name":"Wolf","notes":"","steps":[{"kind":"run","distanceMeters":400,"durationSeconds":null,"paceSecondsPerKm":270,"notes":""}]},{"name":"Tiger","notes":"","steps":[{"kind":"run","distanceMeters":400,"durationSeconds":null,"paceSecondsPerKm":300,"notes":""}]}]}';
+ personal jsonb; changed jsonb; old jsonb; p jsonb; first_id uuid;
+ ap jsonb:='{"mode":"custom","startTime":"19:00","location":"Fixture track"}';
+begin
+ insert into public.garmin_orc_source(id,title,source_number,review_required,source_sha256,source_entry,image_content_type,image_base64)
+ values(s,'Fixture',1,false,h,jsonb_build_object('id',s,'sourceImageSha256',h,'sourceKind','orc_reference','workout',w,'number',1,'reviewRequired',false),'image/png','aGVsbG8=');
+ insert into public.garmin_workout_archive(id,client_request_id,title,coach_name,source_label,source_kind,source_image_sha256,workout)
+ values(a,a,'Fixture','Trainer','Original','orc_reference',h,w);
+ insert into public.garmin_workout_archive(id,client_request_id,title,coach_name,source_label,source_kind,source_image_sha256,workout)
+ values(review_id,s,'Fixture','Trainer','Original','trainer_photo',h,w);
+ personal:=jsonb_set(jsonb_set(w,'{groups}',jsonb_build_array(w->'groups'->1)),'{groups,0,steps,0,paceSecondsPerKm}','330');
+ changed:=jsonb_set(personal,'{groups,0,steps,0,paceSecondsPerKm}','340');
+ p:=public.garmin_plan_library_use('source',s,h,'Tiger',d,r1,ap,personal);
+ if p->>'saved' is distinct from 'true' or p->>'created' is distinct from 'true' then raise exception 'direct use: %',p; end if;
+ first_id:=(p->>'id')::uuid;
+ select archive_snapshot into old from public.garmin_training_plan where id=first_id;
+ if old#>>'{group,steps,0,paceSecondsPerKm}' is distinct from '330' or old#>>'{libraryOrigin,id}' is distinct from s::text then raise exception 'private snapshot'; end if;
+ p:=public.garmin_plan_library_use('source',s,h,'Tiger',d,r1,ap,personal);
+ if p->>'created' is distinct from 'false' or p->>'id' is distinct from first_id::text then raise exception 'lost response retry'; end if;
+ p:=public.garmin_plan_library_use('archive',review_id,h,'Tiger',d,r4,ap,personal);
+ if p->>'created' is distinct from 'false' or p->>'id' is distinct from first_id::text then raise exception 'exact reviewed photo and original must have one canonical plan'; end if;
+ if public.garmin_plan_library_use('source',s,h,'Tiger',d,r2,ap,changed)->>'code' is distinct from 'selection_conflict' then raise exception 'same day changed snapshot accepted'; end if;
+ if public.garmin_plan_library_use('source',s,h,'Tiger',d+1,r1,ap,personal)->>'code' is distinct from 'request_id_reused' then raise exception 'reused request'; end if;
+ if public.garmin_plan_library_use('source',s,repeat('b',64),'Tiger',d+1,r2,ap,personal)->>'code' is distinct from 'template_missing' then raise exception 'wrong hash'; end if;
+ if public.garmin_plan_library_use('source',s,h,'Unknown',d+1,r2,ap,personal)->>'code' is distinct from 'group_missing' then raise exception 'wrong group'; end if;
+ if public.garmin_plan_library_use('source',s,h,'Tiger',d+1,r2,ap,changed)->>'saved' is distinct from 'true' then raise exception 'second date'; end if;
+ if public.garmin_plan_library_use('archive',a,h,'Tiger',d+2,r3,ap,personal)->>'saved' is distinct from 'true' then raise exception 'archive adaptation'; end if;
+ if (select count(*) from public.garmin_training_plan)<>3 or (select count(*) from public.garmin_workout_archive)<>2 or (select count(*) from public.garmin_orc_source)<>1 then raise exception 'copy or duplicate'; end if;
+ if (select archive_snapshot from public.garmin_training_plan where id=first_id) is distinct from old or (select workout from public.garmin_workout_archive where id=a) is distinct from w or (select source_entry->'workout' from public.garmin_orc_source where id=s) is distinct from w then raise exception 'immutable original/history changed'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P13.2 library usage, immutable originals, independent date snapshots, idempotency and ACL passed."
+
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$ begin
+ if has_function_privilege('anon','public.garmin_save_library_version(uuid,uuid,jsonb)','execute')
+ or has_function_privilege('authenticated','public.garmin_save_library_version(uuid,uuid,jsonb)','execute')
+ or not has_function_privilege('service_role','public.garmin_save_library_version(uuid,uuid,jsonb)','execute')
+ or has_table_privilege('service_role','public.garmin_workout_archive','update,delete') then raise exception 'version ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare a uuid:='00000000-0000-4000-8000-000000000032';
+ r1 uuid:='00000000-0000-4000-8000-000000000041'; r2 uuid:='00000000-0000-4000-8000-000000000042';
+ w jsonb; changed jsonb; other jsonb; p jsonb; version_id uuid;
+begin
+ select workout into w from public.garmin_workout_archive where id=a;
+ changed:=jsonb_set(w,'{groups,0,steps,0,paceSecondsPerKm}','280');
+ other:=jsonb_set(w,'{groups,0,steps,0,paceSecondsPerKm}','290');
+ if public.garmin_save_library_version(a,r1,w)->>'code' is distinct from 'unchanged' then raise exception 'no-op copied'; end if;
+ p:=public.garmin_save_library_version(a,r1,changed);
+ if p->>'saved' is distinct from 'true' or p->>'created' is distinct from 'true' then raise exception 'version create'; end if;
+ version_id:=(p->>'id')::uuid;
+ p:=public.garmin_save_library_version(a,r1,changed);
+ if p->>'created' is distinct from 'false' or p->>'id' is distinct from version_id::text then raise exception 'version retry'; end if;
+ p:=public.garmin_save_library_version(a,r2,changed);
+ if p->>'created' is distinct from 'false' or p->>'id' is distinct from version_id::text then raise exception 'duplicate version'; end if;
+ if public.garmin_save_library_version(a,r1,other)->>'code' is distinct from 'request_id_reused' then raise exception 'changed retry'; end if;
+ if (select count(*) from public.garmin_workout_archive)<>3 or (select workout from public.garmin_workout_archive where id=a) is distinct from w or (select workout from public.garmin_workout_archive where id=version_id) is distinct from changed or (select version_of_archive_id from public.garmin_workout_archive where id=version_id) is distinct from a or (select count(*) from public.garmin_training_plan)<>3 then raise exception 'version changed source/history'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P13.2 deliberate versions, unchanged-copy prevention, idempotency and ACL passed."

@@ -8,6 +8,7 @@ import {validateTrainerWorkout} from '../_shared/workout-archive-schema.mjs'
 import {validateOrcSource,canonicalJson,validOrcId} from '../../../src/lib/orcSource.mjs'
 import {ORC_SHARE_SCOPE,validateSharedOrc} from '../../../src/lib/orcSharedSync.mjs'
 import {reviewedArchiveMatchesSource} from '../../../src/lib/orcReviewedArchiveSync.mjs'
+import {sameTrainerVersion} from '../../../src/lib/workoutVersion.ts'
 
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -208,7 +209,7 @@ Deno.serve(async req=>{
     return respond(422,{error:'Invalid archive page'},h)
    const offset=Number(page)*100
    const {data,error}=await db.from('garmin_workout_archive')
-    .select('id,title,coach_name,source_label,source_kind,source_image_sha256,workout,created_at')
+    .select('id,client_request_id,title,coach_name,source_label,source_kind,source_image_sha256,workout,created_at')
     .order('created_at',{ascending:false}).order('id',{ascending:false})
     .range(offset,offset+100)
    if(error)return respond(503,{error:'Training archive unavailable'},h)
@@ -224,7 +225,7 @@ Deno.serve(async req=>{
   try{body=JSON.parse(text)}catch{return respond(422,{error:'Invalid JSON'},h)}
   if(!plain(body))return respond(422,{error:'Invalid request'},h)
   if(body.action==='orc_sources'){
-   const {data,error}=await db.from('garmin_orc_source').select('id,title,source_number,review_required').order('source_number').order('id').limit(1000)
+   const {data,error}=await db.from('garmin_orc_source').select('id,title,source_number,review_required,source_sha256').order('source_number').order('id').limit(1000)
    if(error)return respond(503,{error:'ORC-Bibliothek nicht verfügbar'},h)
    return respond(200,{sources:data||[]},h)
   }
@@ -273,6 +274,16 @@ Deno.serve(async req=>{
     source_kind:body.sourceKind,source_image_sha256:body.sourceImageSha256||null,
     workout:verified
    }
+   if(body.versionOf!==undefined){
+    if(!uuid(body.versionOf)||body.sourceKind!=='manual'||body.sourceImageSha256!=null)return respond(422,{error:'Ungültige private Versionsreferenz.'},h)
+    const {data:parent,error:parentError}=await db.from('garmin_workout_archive').select('workout').eq('id',body.versionOf).maybeSingle()
+    if(parentError)return respond(503,{error:'Ursprüngliche Vorlage nicht prüfbar.'},h)
+    if(!parent||!validateTrainerWorkout(parent.workout))return respond(409,{error:'Ursprüngliche Vorlage nicht verfügbar.'},h)
+    if(sameTrainerVersion(parent.workout,verified))return respond(422,{error:'Die Vorlage ist unverändert. Es wird keine Kopie angelegt.'},h)
+    const {data,error}=await db.rpc('garmin_save_library_version',{p_parent_id:body.versionOf,p_request_id:body.clientRequestId,p_workout:verified})
+    if(error)return respond(503,{error:'Version nicht bestätigt.'},h)
+    return respond(data?.saved?(data.created?201:200):409,{...data,...(!data?.saved?{error:'Versionsauftrag nicht bestätigt.'}:{}),garminUpdated:false},h)
+   }
    if(body.sourceKind==='trainer_photo'){
     const {data:original,error}=await db.from('garmin_orc_source').select('source_entry').eq('id',row.client_request_id).eq('source_entry->>shareScope',ORC_SHARE_SCOPE).maybeSingle()
     if(error)return respond(503,{error:'Gemeinsames Original nicht verfügbar'},h)
@@ -294,6 +305,49 @@ Deno.serve(async req=>{
     .insert(row).select('id').single()
    if(saveError)return respond(409,{error:'Could not save workout'},h)
    return respond(201,{saved:true,created:true,id:saved.id,garminUpdated:false},h)
+  }
+  if(body.action==='plan_library_use'){
+   if(body.reviewed!==true||!['source','archive'].includes(String(body.kind))||!uuid(body.templateId)||!uuid(body.clientRequestId)||!day(body.date)||
+      typeof body.baseGroup!=='string'||body.baseGroup.length<1||body.baseGroup.length>50||!sha(body.sourceHash)||
+      (body.kind==='source'&&typeof body.sourceHash!=='string'))
+    return respond(422,{error:'Ungültige Vorlagenauswahl.'},h)
+   const workout=validateTrainerWorkout(body.workout)
+   if(!workout||workout.groups.length!==1)return respond(422,{error:'Bitte eine vollständige Trainingsgruppe prüfen.'},h)
+   const isSource=body.kind==='source'
+   const [template,options,choices,plans]=await Promise.all([
+    isSource?db.from('garmin_orc_source').select('source_sha256,source_entry').eq('id',body.templateId).maybeSingle():
+     db.from('garmin_workout_archive').select('client_request_id,source_kind,source_image_sha256,workout').eq('id',body.templateId).maybeSingle(),
+    db.from('garmin_weekly_training_options').select('code,weekday,start_time,title,sport,location_label,location_lat,location_lon,enabled').eq('enabled',true).limit(251),
+    db.from('garmin_weekly_training_choices').select('option_code,training_date,choice').eq('training_date',body.date).limit(251),
+    db.from('garmin_training_plan').select('id,training_date,sport,state,archive_workout_id,library_source_id,archive_group').eq('training_date',body.date).neq('state','cancelled').limit(251)
+   ])
+   if([template,options,choices,plans].some(x=>x.error)||[options,choices,plans].some(x=>(x.data?.length??0)>=251))return respond(503,{error:'Vorlage oder Termin konnte nicht vollständig geprüft werden.'},h)
+   if(!template.data)return respond(404,{error:'Vorlage nicht verfügbar.'},h)
+   const row=template.data as any
+   const base=isSource?row.source_entry?.workout:row.workout
+   if((isSource?row.source_sha256:row.source_image_sha256)!==(body.sourceHash??null)||
+      !base||!Array.isArray(base.groups)||base.groups.filter((g:any)=>g.name===body.baseGroup).length!==1||
+      workout.title!==base.title||workout.trainer!==base.trainer||workout.sourceLabel!==base.sourceLabel)
+    return respond(409,{error:'Vorlagenidentität stimmt nicht mehr. Bitte erneut auswählen.'},h)
+   let canonicalSourceId=isSource?body.templateId:null
+   if(!isSource&&row.source_kind==='trainer_photo'&&uuid(row.client_request_id)){
+    const {data:original,error}=await db.from('garmin_orc_source').select('source_sha256,source_entry').eq('id',row.client_request_id).maybeSingle()
+    if(error)return respond(503,{error:'Vorlagenidentität nicht prüfbar.'},h)
+    if(original&&original.source_sha256===row.source_image_sha256&&canonicalJson(original.source_entry?.workout)===canonicalJson(base))canonicalSourceId=row.client_request_id
+   }
+   let legacyArchiveId=null
+   if(canonicalSourceId){
+    const {data:review,error}=await db.from('garmin_workout_archive').select('id,source_image_sha256,workout').eq('client_request_id',canonicalSourceId).eq('source_kind','trainer_photo').maybeSingle()
+    if(error)return respond(503,{error:'Vorlagenreferenz nicht prüfbar.'},h)
+    if(review&&review.source_image_sha256===(body.sourceHash??null)&&canonicalJson(review.workout)===canonicalJson(base))legacyArchiveId=review.id
+   }
+   const matching=plans.data?.find(p=>(canonicalSourceId?p.library_source_id===canonicalSourceId||!!legacyArchiveId&&p.archive_workout_id===legacyArchiveId:p.archive_workout_id===body.templateId)&&p.archive_group===body.baseGroup)
+   const fixed=photoTrackSource(canonicalSourceId?'orc_reference':row.source_kind)?fixedTrackAppointment({date:body.date,options:options.data,choices:choices.data,plans:plans.data,ignorePlanId:matching?.id}):null
+   const appointment=normalizeTrackAppointment(body.appointment,fixed)
+   if(!appointment)return respond(422,{error:'Bitte Trainingszeit und Ort bestätigen oder den aktuellen Fixtermin neu laden.'},h)
+   const {data,error}=await db.rpc('garmin_plan_library_use',{p_kind:body.kind,p_template_id:body.templateId,p_source_hash:body.sourceHash??null,p_group:body.baseGroup,p_day:body.date,p_request_id:body.clientRequestId,p_appointment:appointment,p_reviewed:workout})
+   if(error)return respond(503,{error:'Vorlagenplanung nicht verfügbar.'},h)
+   return respond(data?.saved?200:409,{...data,...(!data?.saved?{error:'Der Termin oder die Auswahl hat sich geändert. Bitte Kalender prüfen.'}:{}),garminUpdated:false,archiveChanged:false},h)
   }
   if(body.action==='plan'){
    if(!uuid(body.templateId)||!uuid(body.clientRequestId)||!day(body.date)||

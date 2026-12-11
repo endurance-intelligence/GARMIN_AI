@@ -75,14 +75,14 @@ test('original template is gated by explicit user checkbox before replacing part
 test('owner-controlled private archive and Garmin write restrictions unchanged',()=>{
  const ui=read('src/components/WorkoutArchivePanel.tsx')
  assert.match(ui,/action:'save',clientRequestId:requestId.current,reviewed:true/)
- assert.match(ui,/action:'plan',templateId:template.id,group,date/)
+ assert.match(ui,/action:'plan_library_use',kind:'archive',templateId:template.id,sourceHash:template.source_image_sha256,baseGroup:group,date,clientRequestId:id,appointment:selectedAppointment,reviewed:true,workout/)
  assert.match(read('src/App.tsx'),/<OnlineAccessGate>/)
  assert.doesNotMatch(ui,/addWeighIn\(|scheduleWorkout\(|uploadWorkout\(/)
 })
 
 test('calendar confirmation requires OK and never approves or publishes',()=>{
  const ui=read('src/components/WorkoutArchivePanel.tsx')
- assert.match(ui,/if\(response.saved!==true\|\|!response.id\)throw Error/)
+ assert.match(ui,/if\(response.saved!==true\|\|!response.id\|\|response.archiveChanged!==false\)throw Error/)
  assert.match(ui,/setPlanNotice\(\{title:template.title,group,date,id:response.id/)
  assert.match(ui,/onCancel=\{e=>e.preventDefault\(\)\}/)
  assert.match(ui,/onClick=\{acknowledgePlan\}>OK/)

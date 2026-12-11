@@ -55,7 +55,7 @@ test('review gate and protected owner-only archive save remain unchanged',()=>{
  assert.match(page,/const workout=\{\.\.\.editing,groups:editing\.groups\.map\(g=>\(\{\.\.\.g,steps:withNumberedSplitNotes\(g\.steps\)\}\)\)\}/)
  assert.match(page,/workout,sourceKind,sourceImageSha256:imageHash/)
  assert.match(page,/await saveOrcPhotoSource\(\{id:requestId.current,workout,photo:originalPhoto.current!,expectedHash:imageHash!,shareWithBoth:true\}/)
- assert.match(page,/action:'plan',templateId:template.id,group,date/)
+ assert.match(page,/action:'plan_library_use',kind:'archive',templateId:template.id,sourceHash:template.source_image_sha256,baseGroup:group,date,clientRequestId:id,appointment:selectedAppointment,reviewed:true,workout/)
  assert.doesNotMatch(page,/scheduleWorkout\(|uploadWorkout\(|addWeighIn\(/)
  assert.match(read('src/App.tsx'),/<OnlineAccessGate>/)
 })
@@ -67,12 +67,16 @@ test('archived training preview opens same dialog rather than an inline expanded
  assert.doesNotMatch(page,/className="wa-record-details"|setExpanded\(/)
 })
 
-test('library selection uses a reviewed group and acknowledged archive ID before creating a calendar draft',()=>{
+test('library selection uses a reviewed group and stable original reference without creating an archive copy',()=>{
  assert.match(page,/Workout auswählen/)
  assert.doesNotMatch(page,/Extensiv &amp; zügig · 1000 m/)
  assert.match(page,/groups:\[structuredClone\(selected\)\]/)
- assert.match(page,/await plan\(record,selected.name,appointment\)/)
- assert.match(page,/setPreviewRecord\(planAfter\?record:null\)/)
+ assert.match(page,/setLibraryUse\(\{kind:'source',id:sourceId,hash,baseGroup\}\)/)
+ assert.match(page,/await saveLibraryUse\(libraryUse,appointment\);return/)
+ assert.match(page,/action:'plan_library_use',kind:origin.kind,templateId:origin.id,sourceHash:origin.hash,baseGroup:origin.baseGroup,date,clientRequestId:requestId.current,appointment:selectedAppointment,reviewed:true,workout/)
+ const direct=page.slice(page.indexOf('async function saveLibraryUse('),page.indexOf('async function plan('))
+ assert.doesNotMatch(direct,/action:'save'|saveOrcPhotoSource|setEntries\(/)
+ assert.match(direct,/response.archiveChanged!==false/)
  assert.match(modal,/Ich habe diese Gruppe anhand des Originals geprüft/)
  assert.match(modal,/onClick=\{onSaveAndPlan\}/)
  const library=read('src/components/OrcPrivateLibrary.tsx')

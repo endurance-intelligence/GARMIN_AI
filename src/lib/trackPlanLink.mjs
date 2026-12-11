@@ -33,14 +33,16 @@ export function trackAppointmentRequest(fixed,time,location){
  return fixed?{mode:'fixed',code:fixed.code,startTime:fixed.startTime,location:fixed.location}:normalizeTrackAppointment({mode:'custom',startTime:time,location})
 }
 export function isArchiveTrainingPlan(plan){
- return !!plan?.archive_snapshot&&!!plan.archive_workout_id&&plan.archive_snapshot.sourceKind!=='coach'
+ const origin=plan?.archive_snapshot?.libraryOrigin
+ const source=origin?.kind==='source'&&typeof origin.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(origin.id)&&/^[a-f0-9]{64}$/.test(origin.hash||'')&&origin.sourceKind==='orc_reference'
+ return !!plan?.archive_snapshot&&!!(plan.archive_workout_id||source)&&plan.archive_snapshot.sourceKind!=='coach'
 }
 export function resolveTrackPlanLink({date,plans,options,choices,archive}={}){
  if(!dateOK(date))return null
  const runs=list(plans).filter(p=>live(p)&&p.training_date===date&&p.sport==='running')
  if(runs.length!==1)return null
  const plan=runs[0],s=plan.archive_snapshot
- if(typeof plan.id!=='string'||!Number.isSafeInteger(plan.revision)||plan.revision<1||s?.sourceKind==='coach'||!s?.group?.name||!Array.isArray(s.group.steps)||!s.group.steps.length||!plan.archive_workout_id)return null
+ if(typeof plan.id!=='string'||!Number.isSafeInteger(plan.revision)||plan.revision<1||s?.sourceKind==='coach'||!s?.group?.name||!Array.isArray(s.group.steps)||!s.group.steps.length||!isArchiveTrainingPlan(plan))return null
  const original=list(archive).find(a=>a.id===plan.archive_workout_id)
  const stored=storedTrackAppointment(s)
  if(stored?.mode==='custom'||(!stored&&!photoTrackSource(original?.source_kind)))return null

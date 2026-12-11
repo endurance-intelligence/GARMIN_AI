@@ -265,13 +265,18 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     }
    }
    if(flow.library&&name==='garmin-workout-archive'){
-    if(req.method()==='GET')return send(200,{entries:flow.savedArchive?[flow.savedArchive]:[],hasMore:false,nextPage:null,visionConfigured:false})
-    if(body?.action==='orc_sources'){const source=flow.librarySource??librarySource;return send(200,{sources:[{id:source.id,title:source.workout.title,source_number:source.number,review_required:flow.reviewRequired!==false}]})}
+    if(req.method()==='GET')return send(200,{entries:[...(flow.savedArchive?[flow.savedArchive]:[]),...(flow.newVersions||[])],hasMore:false,nextPage:null,visionConfigured:false})
+    if(body?.action==='orc_sources'){const source=flow.librarySource??librarySource;return send(200,{sources:[{id:source.id,title:source.workout.title,source_number:source.number,source_sha256:source.sourceImageSha256,review_required:flow.reviewRequired!==false}]})}
     if(body?.action==='orc_source_detail'){const source=flow.librarySource??librarySource;assert.equal(body.id,source.id);return send(200,{entry:{...source,reviewRequired:flow.reviewRequired!==false},image_base64:'iVBORw0KGgo=',image_content_type:'image/png'})}
-    if(body?.action==='save'){
-     flow.writes.push('archive-save')
-     assert.equal(body.reviewed,true);assert.equal(body.sourceKind,'orc_reference');assert.equal(body.sourceImageSha256,librarySource.sourceImageSha256)
-     assert.equal(body.workout.groups.length,1)
+    if(body?.action==='save'&&flow.newVersions){
+     assert.equal(body.versionOf,flow.savedArchive.id);assert.equal(body.reviewed,true);assert.equal(body.sourceKind,'manual');assert.equal(body.sourceImageSha256,null);assert.equal(body.workout.title,'Fixture bewusst geändert');assert.equal(flow.newVersions.length,0)
+     flow.writes.push('new-version');const row={id:'00000000-0000-4000-8000-000000000088',title:body.workout.title,client_request_id:body.clientRequestId,workout:body.workout,coach_name:body.workout.trainer,source_label:body.workout.sourceLabel,source_kind:'manual',source_image_sha256:null,created_at:'2026-11-18T11:00:00Z'};flow.newVersions.push(row);return send(201,{saved:true,created:true,id:row.id})
+    }
+    if(body?.action==='plan_library_use'){
+     flow.writes.push('library-use')
+     assert.equal(body.reviewed,true);assert.equal(body.kind,'source');assert.equal(body.templateId,librarySource.id);assert.equal(body.sourceHash,librarySource.sourceImageSha256);assert.equal(body.baseGroup,'Tiger')
+     assert.equal(body.workout.groups.length,1);assert.equal(body.date,flow.snapshot.today)
+     assert.deepEqual(body.appointment,{mode:'custom',startTime:'17:35',location:'Synthetic track'})
      if(flow.expectedOwn){
       assert.match(body.workout.groups[0].name,/Eigene Pace/)
       assert.equal(body.workout.groups[0].steps[0].paceSecondsPerKm,330)
@@ -280,13 +285,9 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
       assert.equal(body.workout.groups[0].name,'Tiger')
       assert.match(body.workout.groups[0].steps[0].notes,/^L1: 0:59/)
      }
-     flow.savedArchive={id:fixtureArchiveId,title:body.workout.title,workout:body.workout,coach_name:'Fixture',source_label:'Fixture',source_kind:'orc_reference',source_image_sha256:body.sourceImageSha256,created_at:'2026-11-17T11:00:00Z'}
-     return send(201,{saved:true,id:fixtureArchiveId})
-    }
-    if(body?.action==='plan'){
-     flow.writes.push('archive-plan');assert.equal(body.templateId,fixtureArchiveId);assert.equal(body.group,flow.expectedOwn?flow.savedArchive.workout.groups[0].name:'Tiger');assert.equal(body.date,flow.snapshot.today);assert.deepEqual(body.appointment,{mode:'custom',startTime:'17:35',location:'Synthetic track'})
-     flow.plan={id:'00000000-0000-4000-8000-000000000033',training_date:body.date,title:flow.savedArchive.title+' · '+body.group,state:'draft',session_type:'event',sport:'running',revision:1,archive_snapshot:{schemaVersion:1,group:flow.savedArchive.workout.groups.find(g=>g.name===body.group),trainingAppointment:body.appointment},garmin_workout_id:null,notes:'Fixture',intervals_event_id:null,intervals_published_revision:null,intervals_sync_status:'not_published',intervals_export_version:null}
-     return send(200,{saved:true,created:true,id:flow.plan.id})
+     assert.ok(!flow.plan,'fixture receives one explicit private plan')
+     flow.plan={id:'00000000-0000-4000-8000-000000000033',training_date:body.date,title:body.workout.title+' · '+body.workout.groups[0].name,state:'draft',session_type:'event',sport:'running',revision:1,archive_workout_id:null,archive_group:body.baseGroup,archive_snapshot:{schemaVersion:1,title:body.workout.title,group:body.workout.groups[0],warmup:body.workout.warmup,cooldown:body.workout.cooldown,trainingAppointment:body.appointment,libraryOrigin:{kind:'source',id:body.templateId,hash:body.sourceHash,baseGroup:body.baseGroup,sourceKind:'orc_reference'}},garmin_workout_id:null,notes:'Fixture',intervals_event_id:null,intervals_published_revision:null,intervals_sync_status:'not_published',intervals_export_version:null}
+     return send(200,{saved:true,created:true,id:flow.plan.id,archiveChanged:false})
     }
    }
    if(name==='garmin-training-history'&&req.method()==='GET'&&u.searchParams.has('month')){const month=u.searchParams.get('month');if(flow.monthUnavailable)return send(503,{error:'Fixture history unavailable'});return send(200,{month,today:flow.snapshot.today,activities:flow.snapshot.boards.flatMap(b=>b.activities||[]),manual:flow.snapshot.boards.flatMap(b=>b.manual||[]),revisions:[]})}
@@ -1590,14 +1591,16 @@ try{
  const confirmation=library.page.getByRole('dialog',{name:'Training im Kalender gespeichert'})
  await confirmation.waitFor()
  await confirmation.getByText('Das Training ist als Entwurf gespeichert und noch nicht an Intervals.icu gesendet.').waitFor()
- assert.deepEqual(libraryFlow.writes,['archive-save','archive-plan'],'popup never publishes')
+ assert.deepEqual(libraryFlow.writes,['library-use'],'popup never publishes or creates archive copies')
+ assert.equal(libraryFlow.savedArchive.id,'00000000-0000-4000-8000-000000000099','historical archive ID remains unchanged')
+ assert.equal(await review.getByRole('button',{name:'Geprüfte Vorlage archivieren'}).count(),0)
  await library.page.keyboard.press('Escape')
  assert.ok(await confirmation.isVisible(),'explicit acknowledgement required')
  await confirmation.getByRole('button',{name:'OK',exact:true}).click()
  await confirmation.waitFor({state:'hidden'})
  await library.page.locator('.hc-entry').filter({hasText:'Bibliothek Fixture 1000 m'}).first().waitFor()
  await library.page.locator('.hc-entry').filter({hasText:'Bibliothek Fixture 1000 m'}).getByText('17:35 Uhr · Synthetic track',{exact:true}).waitFor()
- assert.deepEqual(libraryFlow.writes,['archive-save','archive-plan'])
+ assert.deepEqual(libraryFlow.writes,['library-use'])
  assert.equal(librarySource.workout.groups.length,2,'source fixture never changed')
  assert.deepEqual(library.errors,[])
  await library.ctx.close()
@@ -1694,26 +1697,66 @@ try{
  await ownReview.getByRole('button',{name:/^Für .* übernehmen$/}).click()
  const ownConfirmation=safe.page.getByRole('dialog',{name:'Training im Kalender gespeichert'})
  await ownConfirmation.waitFor()
- assert.deepEqual(safeFlow.writes,['archive-save','archive-plan'],'only the selected derived workout is saved and planned')
+ assert.deepEqual(safeFlow.writes,['library-use'],'only the private plan is written, never a new archive copy')
  assert.deepEqual(await safe.page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)),importKey),pendingImport,'saving the library version preserves the import request')
  assert.equal(await safe.page.evaluate(key=>sessionStorage.getItem(key+':library'),importKey),null,'only the confirmed library slot is cleared')
  await ownConfirmation.getByRole('button',{name:'OK',exact:true}).click()
  await ownConfirmation.waitFor({state:'hidden'})
- // Existing archived personal version is independently editable too.
+ assert.equal(safeFlow.savedArchive,null,'personal pace does not create an archive row')
+ // Independently verify adaptation of a pre-existing legacy archive; seed only the mock fixture.
+ safeFlow.savedArchive={id:fixtureArchiveId,title:librarySource.workout.title,workout:{...librarySource.workout,groups:[{...structuredClone(librarySource.workout.groups[1]),name:'Eigene Pace · 5:30'}]},coach_name:'Fixture',source_label:'Fixture',source_kind:'orc_reference',source_image_sha256:librarySource.sourceImageSha256,created_at:'2026-11-16T11:00:00Z'}
  await safe.page.locator('.footmobile').getByRole('button',{name:'Workouts',exact:true}).click()
  await safe.page.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
  await safe.page.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m.*Auswählen/}).click()
  const versions=safe.page.locator('.wa-orc-detail details').filter({hasText:'Bereits gespeicherte Versionen'})
  await versions.locator('summary').click()
  await versions.getByRole('button',{name:/Eigene Pace/}).click()
- await ownReview.getByRole('button',{name:'Als neue Version bearbeiten'}).click()
+ await ownReview.getByRole('button',{name:'Für diesen Termin anpassen'}).click()
  await ownReview.getByRole('button',{name:'Bearbeiten',exact:true}).waitFor()
- assert.ok(await ownReview.getByRole('button',{name:'Bearbeiten',exact:true}).isEnabled(),'existing archive copy not frozen by pending import')
+ assert.ok(await ownReview.getByRole('button',{name:'Bearbeiten',exact:true}).isEnabled(),'existing archive adaptation not frozen by pending import')
  assert.deepEqual(await safe.page.evaluate(key=>JSON.parse(sessionStorage.getItem(key)),importKey),pendingImport)
- assert.deepEqual(safeFlow.writes,['archive-save','archive-plan'])
+ assert.deepEqual(safeFlow.writes,['library-use'])
  await ownReview.getByRole('button',{name:'Trainingsfenster schließen'}).click()
  assert.deepEqual(safe.errors,[])
  await safe.ctx.close()
+ // Deliberate version creation is distinct from ordinary per-date use.
+ {
+  const parent=structuredClone(safeFlow.savedArchive)
+  const versionFlow={...libraryFlow,plan:null,writes:[],savedArchive:parent,newVersions:[],reviewRequired:false}
+  const vb=await context('owner',390,844,versionFlow),vp=vb.page
+  await vp.locator('.footmobile').getByRole('button',{name:'Workouts',exact:true}).click()
+  await vp.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
+  await vp.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m.*Auswählen/}).click()
+  const existing=vp.locator('.wa-orc-detail details').filter({hasText:'Bereits gespeicherte Versionen'})
+  await existing.locator('summary').click()
+  await existing.getByRole('button',{name:/Eigene Pace/}).click()
+  const vr=vp.getByRole('dialog',{name:'Trainertraining prüfen'})
+  await vr.getByRole('button',{name:'Als neue Version bearbeiten'}).click()
+  await vr.getByRole('checkbox',{name:'Ich habe die Trainerangaben und alle Gruppen geprüft.'}).check()
+  await vr.getByRole('button',{name:'Geprüfte Vorlage archivieren'}).click()
+  await vr.getByRole('alert').filter({hasText:'Die Vorlage ist unverändert'}).waitFor()
+  assert.deepEqual(versionFlow.writes,[],'unchanged explicit version creates no copy')
+  const capture=async name=>{for(const width of [320,390,820,1440]){await vp.setViewportSize({width,height:844});assert.ok(await vp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'version editor fits '+width);if(visualDir)await vp.screenshot({path:join(visualDir,secondary?'secondary':'primary','p132-'+name+'-'+width+'.png'),fullPage:false,animations:'disabled'})}await vp.setViewportSize({width:390,height:844})}
+  await capture('unchanged-version')
+  await vr.getByRole('button',{name:'Bearbeiten',exact:true}).click()
+  await vr.getByLabel('Training',{exact:true}).fill('Fixture bewusst geändert')
+  await vr.getByRole('checkbox',{name:'Ich habe die Trainerangaben und alle Gruppen geprüft.'}).check()
+  await capture('changed-version')
+  await vr.getByRole('button',{name:'Geprüfte Vorlage archivieren'}).click()
+  await vr.waitFor({state:'hidden'})
+  assert.deepEqual(versionFlow.writes,['new-version'])
+  assert.deepEqual(versionFlow.savedArchive,parent)
+  assert.equal(versionFlow.newVersions.length,1)
+  // The original detail intentionally remains open after saving a private version.
+  // Return to the library overview before asserting the newly saved card.
+  await vp.getByRole('button',{name:/Zurück zur Trainingsauswahl/}).click()
+  await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).waitFor()
+  await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).click()
+  await vr.getByRole('button',{name:'Für diesen Termin anpassen'}).waitFor()
+  assert.deepEqual(versionFlow.writes,['new-version'],'opening persisted version does not write')
+  assert.deepEqual(vb.errors,[])
+  await vb.ctx.close()
+ }
  const variantSource=structuredClone(librarySource)
  variantSource.number=20
  variantSource.individualRule={anchor:'threshold',recoveryOffsetFromWork:[25,25]}
@@ -1831,7 +1874,7 @@ try{
  assert.deepEqual(pauseFlow.writes,[])
  assert.deepEqual(pause.errors,[])
  await pause.ctx.close()
- console.log('Library browser workflow passed: original selection, review, chosen group, save then calendar draft, no remote publish.')
+ console.log('Library browser workflow passed: original selection, direct calendar use without archive copy, private pace, deliberate changed version, no remote publish.')
 
  console.log('Browser smoke passed: anonymous, denied, isolated owner navigation, three viewports, manual session selection.')
 }finally{await browser.close()}

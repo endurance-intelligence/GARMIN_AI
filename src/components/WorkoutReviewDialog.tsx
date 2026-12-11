@@ -18,7 +18,7 @@ type Props={
  onClose:()=>void;onChange:(fn:(w:TrainerWorkout)=>void)=>void
  onChangeGroup:(fn:(g:TrainerGroup)=>void)=>void
  onChangeStep:(index:number,fn:(s:TrainerStep)=>TrainerStep)=>void
- onSave:()=>void;sharedPhotoImport?:boolean;onAttachOriginal?:(file:File)=>void;onCopy:()=>void;onPlan:()=>void
+ onSave:()=>void;sharedPhotoImport?:boolean;onAttachOriginal?:(file:File)=>void;onCopy:()=>void;onAdapt?:()=>void;onPlan:()=>void
  libraryPlan?:boolean;onSaveAndPlan?:()=>void;canPlan?:boolean;appointmentFields?:ReactNode
  date:string;error:string;success:string
  ocrRaw:string;ocrWarnings:string[];ocrIdentifiedGroups:number;ocrWasTemplate:boolean
@@ -100,7 +100,7 @@ export function WorkoutReviewDialog(props:Props){
     <div className="wr-header-title">
      <span className="wr-eyebrow">GARMIN_AI · TRAININGSBIBLIOTHEK</span>
      <h2>{headline}</h2>
-     <p>{libraryPlan?'Diese Gruppe prüfen und für den gewählten Tag übernehmen.':'Ein Fenster. Alle Gruppen. Erst prüfen, dann speichern.'}</p>
+     <p>{libraryPlan?'Diese Gruppe nur für den gewählten Tag prüfen und übernehmen. Keine neue Bibliotheksvorlage.':'Ein Fenster. Alle Gruppen. Erst prüfen, dann speichern.'}</p>
     </div>
     <button type="button" className="wr-close" ref={closeButton}
      disabled={busy||localBusy} aria-label="Trainingsfenster schließen" onClick={onClose}>×</button>
@@ -201,11 +201,11 @@ export function WorkoutReviewDialog(props:Props){
        onChange={onChange} onChangeStep={onChangeStep}/>}
       {pane==='edit'&&editing&&<>
        <div className="wr-edit-meta">
-        <label>Training<input maxLength={120} value={editing.title}
+        <label>Training<input maxLength={120} value={editing.title} readOnly={libraryPlan}
          onChange={e=>onChange(w=>{w.title=e.target.value})}/></label>
-        <label>Trainer / Verein<input maxLength={100} value={editing.trainer}
+        <label>Trainer / Verein<input maxLength={100} value={editing.trainer} readOnly={libraryPlan}
          onChange={e=>onChange(w=>{w.trainer=e.target.value})}/></label>
-        <label>Quelle<input maxLength={120} value={editing.sourceLabel}
+        <label>Quelle<input maxLength={120} value={editing.sourceLabel} readOnly={libraryPlan}
          onChange={e=>onChange(w=>{w.sourceLabel=e.target.value})}/></label>
        </div>
        <div className="wr-edit-meta wr-edit-segments">
@@ -293,11 +293,12 @@ export function WorkoutReviewDialog(props:Props){
      <label className="wr-confirm"><input type="checkbox" checked={approved} disabled={busy||localBusy}
       onChange={event=>setApproved(event.target.checked)}/>
       {libraryPlan?'Ich habe diese Gruppe anhand des Originals geprüft.':sharedPhotoImport?'Ich habe alle Gruppen geprüft. Das allgemeine Trainingsfoto und die Vorgaben enthalten keine persönlichen Daten und werden in beiden Bibliotheken gespeichert.':'Ich habe die Trainerangaben und alle Gruppen geprüft.'}</label>
-     <button type="button" className="wr-save" disabled={busy||localBusy||!approved}
-      onClick={onSave}>{busy?'Speichern …':props.saveLocked?'Speicherung erneut prüfen':sharedPhotoImport?'In beide Bibliotheken speichern':'Geprüfte Vorlage archivieren'}</button>
+     {!libraryPlan&&<button type="button" className="wr-save" disabled={busy||localBusy||!approved}
+      onClick={onSave}>{busy?'Speichern …':props.saveLocked?'Speicherung erneut prüfen':sharedPhotoImport?'In beide Bibliotheken speichern':'Geprüfte Vorlage archivieren'}</button>}
      {libraryPlan&&<button type="button" className="wr-save" disabled={busy||localBusy||!approved||!canPlan} onClick={onSaveAndPlan}>{busy?'Speichern …':'Für '+date.split('-').reverse().join('.')+' übernehmen'}</button>}
     </>}
     {preview&&<>
+     {props.onAdapt&&<button type="button" disabled={busy||localBusy} onClick={props.onAdapt}>Für diesen Termin anpassen</button>}
      <button type="button" onClick={onCopy}>Als neue Version bearbeiten</button>
      <button type="button" className="wr-save" disabled={busy||canPlan===false} onClick={onPlan}>
       Für {date.split('-').reverse().join('.')} vormerken</button>

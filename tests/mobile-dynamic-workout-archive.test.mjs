@@ -114,7 +114,7 @@ test('mobile calendar no longer binds ORC to two fixed weekdays',()=>{
  assert.match(panel,/Workout auswählen/)
  assert.doesNotMatch(panel,/Schwelle im Wechsel · alle 5 Gruppen/)
  assert.match(read('src/components/WorkoutReviewDialog.tsx'),/Geprüfte Vorlage archivieren/)
- assert.match(panel,/action:'plan'/)
+ assert.match(panel,/action:'plan_library_use'/)
  assert.match(panel,/action:'parse_photo'/)
  assert.match(panel,/p\.notes|record\.workout\.groups/)
  assert.doesNotMatch(panel,/scheduleWorkout\(|uploadWorkout\(|GARMIN_API_KEY|service_role/)

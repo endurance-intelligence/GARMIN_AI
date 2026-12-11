@@ -215,11 +215,14 @@ Deno.serve(async req=>{
     let appointment=null
     if(isArchiveTrainingPlan(current)){
       const [template,options]=await Promise.all([
-        db.from('garmin_workout_archive').select('source_kind').eq('id',current.archive_workout_id).maybeSingle(),
+        current.archive_workout_id?db.from('garmin_workout_archive').select('source_kind').eq('id',current.archive_workout_id).maybeSingle():
+          db.from('garmin_orc_source').select('id,source_sha256').eq('id',source?.libraryOrigin?.id).maybeSingle(),
         db.from('garmin_weekly_training_options').select('code,weekday,start_time,title,sport,location_label,location_lat,location_lon,enabled').eq('enabled',true).limit(251)
       ])
       if(template.error||!template.data||options.error||(options.data?.length??0)>=251)return response(503,{error:'Trainingsort konnte nicht geprüft werden.'},h)
-      const fixed=photoTrackSource(template.data.source_kind)?fixedTrackAppointment({date:target,options:options.data,choices:choices.data}):null
+      const templateRow=template.data as any
+      if(!current.archive_workout_id&&templateRow.source_sha256!==source?.libraryOrigin?.hash)return response(409,{error:'Originalvorlage stimmt nicht mehr überein.'},h)
+      const fixed=photoTrackSource(current.archive_workout_id?templateRow.source_kind:'orc_reference')?fixedTrackAppointment({date:target,options:options.data,choices:choices.data}):null
       appointment=normalizeTrackAppointment(input.appointment,fixed)
       if(!appointment)return response(422,{error:'Bitte neuen Trainingsort und Uhrzeit bestätigen.'},h)
     }

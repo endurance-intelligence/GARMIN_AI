@@ -15,8 +15,8 @@ import type {CoachSnapshot} from '../lib/coachSnapshot'
 import type {PurposeReview} from '../lib/trainingPurposeAssessment.mjs'
 import {coachMonday,coachAddDays} from '../lib/coachSevenDay.mjs'
 import {numberedStepComments,isDrinkBreak} from '../lib/workoutSplitNotes'
-import {unifiedLibraryItems,libraryItemMatches} from '../lib/unifiedWorkoutLibrary.mjs'
-type Source={id:string;title:string;source_number:number;review_required:boolean}
+import {unifiedLibraryItems,libraryItemMatches,isReviewedPhotoOf} from '../lib/unifiedWorkoutLibrary.mjs'
+type Source={id:string;title:string;source_number:number;review_required:boolean;source_sha256?:string}
 type Detail={entry:OrcSourceEntry;image_base64:string;image_content_type:string}
 async function request<T>(body:Record<string,unknown>):Promise<T>{
  return archiveDeadline(async signal=>{
@@ -30,7 +30,7 @@ async function request<T>(body:Record<string,unknown>):Promise<T>{
  return result
  },25000)
 }
-export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMore,onLoadMore,onSelectRecord,coachSnapshot,coachPaceAllowed,today}:{coachSnapshot?:CoachSnapshot|null;coachPaceAllowed?:boolean;today?:string;onReview:(workout:TrainerWorkout,hash:string,groupIndex:number,reviewRequired:boolean,sourceNotes:string,photo:string)=>void;disabled:boolean;date:string;entries:ArchiveRecord[];loading:boolean;hasMore:boolean;onLoadMore:()=>void;onSelectRecord:(record:ArchiveRecord)=>void}){
+export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMore,onLoadMore,onSelectRecord,coachSnapshot,coachPaceAllowed,today}:{coachSnapshot?:CoachSnapshot|null;coachPaceAllowed?:boolean;today?:string;onReview:(workout:TrainerWorkout,hash:string,groupIndex:number,reviewRequired:boolean,sourceNotes:string,photo:string,sourceId:string,baseGroup:string)=>void;disabled:boolean;date:string;entries:ArchiveRecord[];loading:boolean;hasMore:boolean;onLoadMore:()=>void;onSelectRecord:(record:ArchiveRecord)=>void}){
  const [sources,setSources]=useState<Source[]>([])
  const [sourcesReady,setSourcesReady]=useState(false)
  const [detail,setDetail]=useState<Detail|null>(null)
@@ -149,7 +149,8 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    if(paceMode==='own'&&exactFloat)sourceNotes+='\nFloat-Pace = Belastungs-Pace + '+floatOffset+' s/km. Manuell gegen Original prüfen.'
    sourceNotes+='\n'+label+' auf Basis der Gruppe '+chosen?.name+'. Trainerhinweise und Zeiten vor Freigabe prüfen.'+(paceMode==='coach'?' Vergleichbare FIT-Einheiten: '+(advice?.dates||[]).join(', ')+'.':' Keine automatische Empfehlung.')
   }
-  onReview(workout,detail.entry.sourceImageSha256,group,detail.entry.reviewRequired||!!variant||!!terrain||!!groupRangeCopy||(paceMode==='own'&&manualFloat),sourceNotes,'data:'+detail.image_content_type+';base64,'+detail.image_base64)
+  if(!originalGroup)return
+  onReview(workout,detail.entry.sourceImageSha256,group,detail.entry.reviewRequired||!!variant||!!terrain||!!groupRangeCopy||(paceMode==='own'&&manualFloat),sourceNotes,'data:'+detail.image_content_type+';base64,'+detail.image_base64,detail.entry.id,originalGroup.name)
  }
  return <section className="wa-orc-library" aria-label="Private ORC-Originalbibliothek">
   <div className="wa-list-header"><strong>Alle Trainings</strong><span>{sourcesReady&&!loading?items.length+' Vorlagen':'Lade …'}</span></div>
@@ -159,7 +160,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
   {!detail&&<label className="wa-search">Bibliothek durchsuchen<input type="search" value={filter} onChange={e=>setFilter(e.target.value)} placeholder="Name, Gruppe, Trainer …"/></label>}
   {detailLoading&&<p role="status">Training wird geladen …</p>}
   {!detail&&<div className="wa-orc-list">{items.filter(item=>libraryItemMatches(item,filter)).map(item=>item.source?
-   <button type="button" key={item.key} disabled={busy||disabled||detailLoading} onClick={()=>void select(item.source!.id)}><span className="p10-library-symbol" aria-hidden="true"><Icon name="activity"/></span><span className="p10-library-card-title">{item.source.title}</span><small>{item.source.review_required?'Prüfung offen':'Auswählen'} <Icon name="arrow-up-right"/></small></button>:
+   <button type="button" key={item.key} disabled={busy||disabled||detailLoading} onClick={()=>void select(item.source!.id)}><span className="p10-library-symbol" aria-hidden="true"><Icon name="activity"/></span><span className="p10-library-card-title">{item.source.title}</span><small>{item.versions.some(r=>isReviewedPhotoOf(item.source,r))?'Geprüft · '+item.versions.find(r=>isReviewedPhotoOf(item.source,r))!.workout.groups.length+' Gruppen':item.source.review_required?'Prüfung offen':'Auswählen'} <Icon name="arrow-up-right"/></small></button>:
    <button type="button" key={item.key} disabled={busy||disabled||detailLoading} onClick={()=>onSelectRecord(item.versions[0])}><span className="p10-library-symbol" aria-hidden="true"><Icon name="clipboard-list"/></span><span className="p10-library-card-title">{item.versions[0].title}</span><small>Geprüft · {item.versions[0].workout.groups.length} Gruppen <Icon name="arrow-up-right"/></small></button>
   )}</div>}
   {!detail&&!loading&&sourcesReady&&items.filter(item=>libraryItemMatches(item,filter)).length===0&&<p className="wa-hint">Keine passende Vorlage in der Bibliothek.</p>}
@@ -171,7 +172,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
   {detail&&chosen&&<div className="wa-orc-detail" ref={detailRef}>
    <button type="button" onClick={()=>{detailSeq.current++;setDetail(null)}}>‹ Zurück zur Trainingsauswahl</button>
    <h4>{detail.entry.workout.title}</h4>
-   <p>{detail.entry.reviewRequired?'Prüfung erforderlich – noch nicht für automatische Planung freigegeben.':'Originalvorlage – Gruppe auswählen und für den Kalendertag übernehmen.'}</p>
+   <p>{current?.versions.some(r=>isReviewedPhotoOf(current.source,r))?'Original und geprüfte Vorlage gehören zusammen. Wähle die geprüfte Fassung unten oder prüfe eine individuelle Variante.':detail.entry.reviewRequired?'Prüfung erforderlich – noch nicht für automatische Planung freigegeben.':'Originalvorlage – Gruppe auswählen und für den Kalendertag übernehmen.'}</p>
    <p>{detail.entry.sourceNotes}</p>
    <button type="button" onClick={()=>setShowPhoto(v=>!v)}>{showPhoto?'Originalbild ausblenden':'Originalbild anzeigen'}</button>
    {showPhoto&&<img alt="Originale ORC-Trainingsgrafik" src={'data:'+detail.image_content_type+';base64,'+detail.image_base64}/>}
@@ -213,9 +214,9 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    <p>{chosen.notes}</p>
    <ol>{(displayed?.steps||[]).map((s,i)=><li key={i}>{s.kind==='run'?(/^Bergauf/.test(s.notes)?'Bergauf · nach Belastung':'Belastung'):s.kind==='recovery'?(isDrinkBreak(s)?'Trinkpause':isOrcFloatStep(s)?'Float-Pause':/Satzpause/.test(s.notes)?'Satzpause':/bergab/.test(s.notes)?'Bergab · locker':'Trabpause'):s.kind} · {s.distanceMeters===null?'':s.distanceMeters+' m'} {s.durationSeconds===null?'':s.durationSeconds+' s'} {s.paceSecondsPerKm===null?'':formatPace(s.paceSecondsPerKm)+'/km'}<small>{comments[i]}{s.notes?' · '+s.notes:''}</small></li>)}</ol>
    <p>Auslaufen: {detail.entry.workout.cooldown.notes}</p>
-   <p>Die Auswahl wird als persönliche Version zur Prüfung übernommen. Alle Gruppen des Originals bleiben unverändert in der Bibliothek.</p>
+   <p>Deine Auswahl gilt nur für den gewählten Kalendertag. Das Original bleibt unverändert; es wird keine weitere Vorlage angelegt.</p>
    {!!current?.versions.length&&<details className="wa-zip-management"><summary>Bereits gespeicherte Versionen ({current.versions.length})</summary>
-    <p className="wa-hint">Vorhandene Versionen mit gleichem Titel bleiben separat nutzbar und werden nicht mit dem Original verschmolzen.</p>
+    <p className="wa-hint">Geprüfte Fassungen und historische Ableitungen bleiben hier einzeln nutzbar. Eine Zuordnung älterer Ableitungen setzt einen eindeutigen Bild-Hash und passenden Titel voraus. Originalbild, Referenzen und Sollvorgaben bleiben unverändert.</p>
     {current.versions.map(record=><button type="button" key={record.id} disabled={disabled||busy} onClick={()=>onSelectRecord(record)}><span>{record.workout.groups.map(g=>g.name).join(', ')}</span><small>{record.created_at.slice(0,10)} ›</small></button>)}
    </details>}
   </div>}
