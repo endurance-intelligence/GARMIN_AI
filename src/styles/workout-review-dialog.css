@@ -124,7 +124,9 @@
 /* P13.3: use the existing review surface; zoom scrolls locally. */
 .wr-original-wrap{min-width:0;max-width:100%;margin-bottom:12px}
 .wr-photo-zoom button,.wr-step-details summary,.wr-step-toggle{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;overflow-wrap:anywhere}
-.wr-photo-zoom>div{max-width:100%;max-height:65vh;overflow:auto;overscroll-behavior:contain;border-radius:12px}
+.wr-photo-zoom{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-width:0;max-width:100%}
+.wr-photo-zoom>div{width:100%;max-width:100%;max-height:min(42dvh,360px);overflow:auto;overscroll-behavior:contain;border-radius:12px}
+.wr-photo-zoom>.wr-original{margin:0}
 .wr-photo-zoom>div img{display:block;width:1400px!important;max-width:none!important;height:auto}
 .wr-step-details{min-width:0;max-width:100%}
 .wr-photo-row button{min-height:44px;flex-shrink:0;max-width:55%;white-space:normal;overflow-wrap:anywhere}

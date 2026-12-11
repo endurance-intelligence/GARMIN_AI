@@ -1737,7 +1737,25 @@ try{
   await poster.setContent('<html lang="de"><body style="margin:0;background:#e8eefb;color:#17233e;font-family:Arial;padding:32px"><h1>SYNTHETISCHE TRAININGSVORLAGE</h1><h2>2 × 1000 m</h2><p>Beispiel · keine persönlichen Trainingsdaten</p><hr><h3>Einlaufen: 2 km</h3><p>Gruppe Wolf · 4:35/km</p><p>Gruppe Tiger · 4:55/km</p><h3>200 m Trabpause</h3><p>Auslaufen · locker</p></body></html>')
   versionFlow.originalPhotoFixture=(await poster.screenshot({type:'png'})).toString('base64')
   await poster.close()
-  const capturePhoto=async name=>{for(const width of [320,390,820,1440]){await vp.setViewportSize({width,height:844});assert.ok(await vp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'photo/detail fits '+width);if(visualDir)await vp.screenshot({path:join(visualDir,secondary?'secondary':'primary','p133-'+name+'-'+width+'.png'),fullPage:false,animations:'disabled'})}await vp.setViewportSize({width:390,height:844})}
+  const visibleZoom=async()=>vp.waitForFunction(()=>{
+   const el=document.querySelector('[aria-label="Vergrößertes Originalbild, horizontal und vertikal scrollbar"]')
+   if(!el)return false
+   const box=el.getBoundingClientRect(),scroll=el.closest('.wr-scroll'),clip=scroll?.getBoundingClientRect()
+   return Math.min(innerHeight,clip?.bottom??innerHeight,box.bottom)-Math.max(0,clip?.top??0,box.top)>=Math.min(220,box.height)
+  })
+  const capturePhoto=async name=>{for(const width of [320,390,820,1440]){
+   await vp.setViewportSize({width,height:844})
+   if(name.endsWith('-zoom')){
+    const region=vp.getByRole('region',{name:/Vergrößertes Originalbild/})
+    await region.scrollIntoViewIfNeeded()
+    await visibleZoom()
+    assert.equal(await vp.locator('.wr-original-wrap .wr-original').count(),0,'zoom replaces, not duplicates the fitted image')
+    const pan=await region.evaluate(el=>{el.scrollLeft=150;el.scrollTop=150;const result={x:el.scrollLeft,y:el.scrollTop};el.scrollLeft=0;el.scrollTop=0;return result})
+    assert.ok(pan.x>0&&pan.y>0,'zoom can be panned in both directions at '+width)
+   }
+   assert.ok(await vp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'photo/detail fits '+width)
+   if(visualDir)await vp.screenshot({path:join(visualDir,secondary?'secondary':'primary','p133-'+name+'-'+width+'.png'),fullPage:false,animations:'disabled'})
+  }await vp.setViewportSize({width:390,height:844})}
   await vp.locator('.footmobile').getByRole('button',{name:'Workouts',exact:true}).click()
   await vp.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
   await vp.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m.*Auswählen/}).click()
@@ -1747,6 +1765,7 @@ try{
   await sourceDetail.getByRole('button',{name:'Originalbild vergrößern'}).click()
   const zoomRegion=sourceDetail.getByRole('region',{name:/Vergrößertes Originalbild/})
   await zoomRegion.waitFor()
+  await visibleZoom()
   assert.ok(await zoomRegion.evaluate(el=>el.scrollWidth>el.clientWidth),'zoom stays inside scrollable region')
   await capturePhoto('source-zoom')
   await sourceDetail.getByRole('button',{name:'Originalbild verkleinern'}).click()
@@ -1764,6 +1783,7 @@ try{
   await vr.locator('.wr-original').evaluate(img=>img.decode())
   await vr.getByRole('button',{name:'Originalbild vergrößern'}).click()
   await vr.getByRole('region',{name:/Vergrößertes Originalbild/}).waitFor()
+  await visibleZoom()
   await capturePhoto('archive-zoom')
   await vr.getByRole('button',{name:'Originalbild verkleinern'}).click()
   await vr.getByRole('button',{name:'Foto ausblenden',exact:true}).click()

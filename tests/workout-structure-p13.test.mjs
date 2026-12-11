@@ -27,3 +27,9 @@ test('existing reviewed ORC float terminology is preserved in display only',()=>
  assert.equal(summarizeWorkoutDisplayStructure(group,'Fixture',false).counts.jog,1)
  assert.deepEqual(group,before)
 })
+
+test('one effort is singular without implying an unverified series',()=>{
+ const result=summarizeWorkoutStructure({steps:[run]},'Fixture')
+ assert.equal(result.structure,'1 Belastung × 300 m')
+ assert.equal(result.sets,null)
+})

@@ -58,7 +58,7 @@ export function summarizeWorkoutStructure(group,title=''){
  const runs=steps.filter(s=>s.kind==='run'),distances=runs.map(s=>s.distanceMeters),declared=declaredSets(title)
  const meters=distances.length&&distances.every(validMeters)&&distances.every(d=>d===distances[0])?distances[0]:null
  const actualSets=blocks.length>1&&blocks.every(b=>b.length===blocks[0].length)?blocks.length:null
- const structure=actualSets&&meters!==null?actualSets+' × '+blocks[0].length+' × '+meters+' m':runs.length+' Belastungen'+(meters!==null?' × '+meters+' m':'')
+ const structure=actualSets&&meters!==null?actualSets+' × '+blocks[0].length+' × '+meters+' m':runs.length+(runs.length===1?' Belastung':' Belastungen')+(meters!==null?' × '+meters+' m':'')
  const mismatch=declared&&(runs.length!==declared.efforts||meters!==declared.meters)?'Titel nennt '+declared.sets+' × '+declared.repeats+' × '+declared.meters+' m, gespeichert sind '+structure+'. Original und Wiederholungszahl prüfen.':declared&&actualSets!==declared.sets?'Wiederholungszahl passt, Seriengrenzen sind in den gespeicherten Schritten nicht eindeutig bestätigt.':null
  return {structure,counts,efforts:runs.length,sets:actualSets,declared,warning:mismatch,roles}
 }
