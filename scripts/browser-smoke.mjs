@@ -1747,7 +1747,13 @@ try{
   assert.deepEqual(versionFlow.writes,['new-version'])
   assert.deepEqual(versionFlow.savedArchive,parent)
   assert.equal(versionFlow.newVersions.length,1)
+  // The original detail intentionally remains open after saving a private version.
+  // Return to the library overview before asserting the newly saved card.
+  await vp.getByRole('button',{name:/Zurück zur Trainingsauswahl/}).click()
   await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).waitFor()
+  await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).click()
+  await vr.getByRole('button',{name:'Für diesen Termin anpassen'}).waitFor()
+  assert.deepEqual(versionFlow.writes,['new-version'],'opening persisted version does not write')
   assert.deepEqual(vb.errors,[])
   await vb.ctx.close()
  }
