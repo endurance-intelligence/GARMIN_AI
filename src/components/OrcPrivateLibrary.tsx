@@ -16,7 +16,8 @@ import type {PurposeReview} from '../lib/trainingPurposeAssessment.mjs'
 import {coachMonday,coachAddDays} from '../lib/coachSevenDay.mjs'
 import {numberedStepComments,isDrinkBreak} from '../lib/workoutSplitNotes'
 import {unifiedLibraryItems,libraryItemMatches,isReviewedPhotoOf} from '../lib/unifiedWorkoutLibrary.mjs'
-import {summarizeWorkoutStructure,roleLabel,workoutStepRole} from '../lib/workoutStructure.mjs'
+import {roleLabel,workoutStepRole} from '../lib/workoutStructure.mjs'
+import {summarizeWorkoutDisplayStructure} from '../lib/workoutDisplayStructure.mjs'
 import {WorkoutOriginalImage} from './WorkoutOriginalImage'
 type Source={id:string;title:string;source_number:number;review_required:boolean;source_sha256?:string}
 type Detail={entry:OrcSourceEntry;image_base64:string;image_content_type:string}
@@ -128,7 +129,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  const groupRangeCopy=paceMode==='group'&&floatRange&&detail&&chosen?individualOrcFloatRangeGroup(detail.entry,chosen,targetPace,rangeOffset===''?null:Number(rangeOffset)):null
  const displayed=terrain?terrainCopy?.group:groupRangeCopy?groupRangeCopy.group:paceMode!=='group'?personal?.group:chosen
  const comments=numberedStepComments(displayed?.steps||[])
- const structure=displayed?summarizeWorkoutStructure(displayed,detail?.entry.workout.title):null
+ const structure=displayed?summarizeWorkoutDisplayStructure(displayed,detail?.entry.workout.title,true):null
  function reviewSelected(){
   if(!detail||!displayed||disabled||busy||needsVariant)return
   const workout=structuredClone(detail.entry.workout)
@@ -216,7 +217,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    <p>Einlaufen: {detail.entry.workout.warmup.distanceMeters??'–'} m{detail.entry.workout.warmup.durationSeconds!==null?' · '+detail.entry.workout.warmup.durationSeconds+' s':''} · {detail.entry.workout.warmup.notes}</p>
    <p>{chosen.notes}</p>
    {structure&&<div className="wa-hint"><strong>{structure.structure}</strong><p>{structure.counts.jog??0} Trabpausen · {structure.counts.drink??0} Trinkpausen · {structure.counts.float??0} Float-Pausen · {(structure.counts['set-active']??0)+(structure.counts['set-passive']??0)+(structure.counts['set-unknown']??0)} Serienpausen</p>{structure.warning&&<p role="status">{structure.warning}</p>}</div>}
-   <details className="wr-step-details" open><summary>Alle Soll-Schritte ({displayed?.steps.length??0})</summary><ol>{(displayed?.steps||[]).map((s,i)=><li key={i}>{s.kind==='run'&&/^Bergauf/.test(s.notes)?'Bergauf · nach Belastung':roleLabel(workoutStepRole(s))} · {s.distanceMeters===null?'':s.distanceMeters+' m'} {s.durationSeconds===null?'':s.durationSeconds+' s'} {s.paceSecondsPerKm===null?'':formatPace(s.paceSecondsPerKm)+'/km'}<small>{comments[i]}{s.notes?' · '+s.notes:''}</small></li>)}</ol></details>
+   <details className="wr-step-details" open><summary>Alle Soll-Schritte ({displayed?.steps.length??0})</summary><ol>{(displayed?.steps||[]).map((s,i)=><li key={i}>{s.kind==='run'&&/^Bergauf/.test(s.notes)?'Bergauf · nach Belastung':roleLabel(structure?.roles[i]??workoutStepRole(s))} · {s.distanceMeters===null?'':s.distanceMeters+' m'} {s.durationSeconds===null?'':s.durationSeconds+' s'} {s.paceSecondsPerKm===null?'':formatPace(s.paceSecondsPerKm)+'/km'}<small>{comments[i]}{s.notes?' · '+s.notes:''}</small></li>)}</ol></details>
    <p>Auslaufen: {detail.entry.workout.cooldown.distanceMeters??'–'} m{detail.entry.workout.cooldown.durationSeconds!==null?' · '+detail.entry.workout.cooldown.durationSeconds+' s':''} · {detail.entry.workout.cooldown.notes}</p>
    <p>Deine Auswahl gilt nur für den gewählten Kalendertag. Das Original bleibt unverändert; es wird keine weitere Vorlage angelegt.</p>
    {!!current?.versions.length&&<details className="wa-zip-management"><summary>Bereits gespeicherte Versionen ({current.versions.length})</summary>

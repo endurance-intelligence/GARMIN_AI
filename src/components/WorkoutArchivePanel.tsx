@@ -567,7 +567,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
   ocrIdentifiedGroups={ocrIdentifiedGroups} ocrWasTemplate={ocrWasTemplate}
   referenceConfirmed={referenceConfirmed} onReferenceConfirm={setReferenceConfirmed}
   onUseReference={loadReviewedOrcGroups} onManual={completeOcrManually}
-  photoUrl={localPhotoUrl} previewPhotoState={previewPhotoState} onLoadPreviewPhoto={previewRecord?()=>void loadPreviewPhoto(previewRecord):undefined}/>
+  orcSourceContext={(previewRecord?.source_kind??sourceKind)==='orc_reference'} photoUrl={localPhotoUrl} previewPhotoState={previewPhotoState} onLoadPreviewPhoto={previewRecord?()=>void loadPreviewPhoto(previewRecord):undefined}/>
  <dialog className="wa-plan-notice" ref={planNoticeRef} aria-labelledby="wa-plan-notice-title" aria-describedby="wa-plan-notice-description" onCancel={e=>e.preventDefault()}>
   {planNotice&&<>
    <span className="wa-notice-check" aria-hidden="true">✓</span>

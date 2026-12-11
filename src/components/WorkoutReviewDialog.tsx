@@ -5,7 +5,8 @@ import type {ArchiveRecord,TrainerWorkout,TrainerGroup,TrainerStep,WorkoutStepKi
 import {blankStep,formatPace,parsePace,workoutSummary} from '../lib/workoutLibrary'
 import {splitClock} from '../lib/trackLapGuide'
 import {numberedStepComments} from '../lib/workoutSplitNotes'
-import {summarizeWorkoutStructure,roleLabel,workoutStepRole} from '../lib/workoutStructure.mjs'
+import {roleLabel,workoutStepRole} from '../lib/workoutStructure.mjs'
+import {summarizeWorkoutDisplayStructure} from '../lib/workoutDisplayStructure.mjs'
 import {WorkoutOriginalImage} from './WorkoutOriginalImage'
 import {spatialPhotoReviewIssues} from '../lib/spatialTrainerPhoto'
 import {WorkoutFinishSelector} from './WorkoutFinishSelector'
@@ -26,7 +27,7 @@ type Props={
  ocrRaw:string;ocrWarnings:string[];ocrIdentifiedGroups:number;ocrWasTemplate:boolean
  referenceConfirmed:boolean;onReferenceConfirm:(value:boolean)=>void
  onUseReference:()=>void;onManual:()=>void
- photoUrl:string|null;previewPhotoState?:'idle'|'loading'|'ready'|'missing'|'error';onLoadPreviewPhoto?:()=>void
+ orcSourceContext?:boolean;photoUrl:string|null;previewPhotoState?:'idle'|'loading'|'ready'|'missing'|'error';onLoadPreviewPhoto?:()=>void
 }
 const shortDistance=(meters:number|null)=>
  meters===null?'Distanz offen':meters+' m'
@@ -88,7 +89,7 @@ export function WorkoutReviewDialog(props:Props){
  const group=workout?.groups[groupIndex]??null
  const comments=numberedStepComments(group?.steps||[])
  const summary=group?workoutSummary(group):null
- const structure=group?summarizeWorkoutStructure(group,workout?.title):null
+ const structure=group?summarizeWorkoutDisplayStructure(group,workout?.title,props.orcSourceContext===true):null
  const recovering=structure?.counts.jog??0
  const availableGroups=workout?.groups.length??0
  const missingPaces=group?.steps.filter(s=>s.kind==='run'&&s.paceSecondsPerKm===null).length??0
@@ -188,7 +189,7 @@ export function WorkoutReviewDialog(props:Props){
         {group.steps.map((step,i)=><div key={i}
          className={'wr-interval '+(step.kind==='run'?'wr-interval-run':'')}>
          <span className="wr-interval-index">{String(i+1).padStart(2,'0')}</span>
-         <span className="wr-interval-kind">{roleLabel(workoutStepRole(step))}</span>
+         <span className="wr-interval-kind">{roleLabel(structure?.roles[i]??workoutStepRole(step))}</span>
          <strong>{step.distanceMeters!==null?shortDistance(step.distanceMeters):'Distanz offen'}{step.durationSeconds!==null&&<small> · {splitClock(step.durationSeconds)}</small>}</strong>
          <span className="wr-interval-pace">{step.paceSecondsPerKm!==null?paceText(step):step.kind==='run'?'Tempo offen':'Kein Solltempo'}</span>
          {(comments[i]||step.notes)&&<small className="wr-auto-split">{comments[i]}{step.notes&&!comments[i]?.includes(step.notes)?' · '+step.notes:''}</small>}
