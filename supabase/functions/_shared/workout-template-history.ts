@@ -34,7 +34,7 @@ function unique(rows:any[],field:string){
  }
  return [...map.values()]
 }
-export async function readWorkoutTemplateHistory(db:any,userId:string,kind:'source'|'archive',id:string){
+export async function readWorkoutTemplateHistory(db:any,userId:string,kind:'source'|'archive',id:string,now=new Date()){
  if(!uuid(id)||!uuid(userId)||!['source','archive'].includes(kind))throw Error('invalid history identity')
  const t=await (kind==='source'?db.from('garmin_orc_source').select('id,source_sha256'):db.from('garmin_workout_archive').select('id,source_image_sha256')).eq('id',id).maybeSingle()
  if(t.error)throw Error('template read failed')
@@ -58,6 +58,6 @@ export async function readWorkoutTemplateHistory(db:any,userId:string,kind:'sour
   batches(activityIds,batch=>db.from('garmin_activities').select(activityFields).in('activity_id',batch),'activity_id'),
   batches(activityIds,batch=>db.from('garmin_activity_details').select(fitFields).in('activity_id',batch),'activity_id')
  ])
- const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
+ const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(now)
  return templateHistory({template,plans,assignments,activities,details,members,today})
 }

@@ -86,11 +86,11 @@ test('owner-bound paged read, deleted/reassigned history disappears, no writes o
   const q={select(){return q},eq(k,v){filters.push([k,v]);const val=x=>k==='target_snapshot->libraryOrigin->>id'?x.target_snapshot?.libraryOrigin?.id:x[k];rows=rows.filter(x=>val(x)===v);return q},in(k,vs){rows=rows.filter(x=>vs.includes(String(x[k])));return q},order(){return q},range(a,b){calls.push({name,filters});return Promise.resolve({data:rows.slice(a,b+1),error:null})},maybeSingle(){return Promise.resolve({data:rows[0]??null,error:null})}}
   return q
  }}
- const h=await readWorkoutTemplateHistory(db,user,'source',source)
+ const h=await readWorkoutTemplateHistory(db,user,'source',source,new Date('2026-12-01T12:00:00Z'))
  assert.equal(h.completed,1);assert.equal(h.rows[0].id,a.activity.activity_id)
  assert.ok(calls.filter(c=>['garmin_session_assignments','garmin_logical_training_members'].includes(c.name)).every(c=>c.filters.some(([k,v])=>k==='user_id'&&v===user)))
  tables.garmin_session_assignments=tables.garmin_session_assignments.filter(a=>a.user_id!==user)
- assert.equal((await readWorkoutTemplateHistory(db,user,'source',source)).recorded,0)
+ assert.equal((await readWorkoutTemplateHistory(db,user,'source',source,new Date('2026-12-01T12:00:00Z'))).recorded,0)
  assert.equal(await readWorkoutTemplateHistory(db,user,'source',other),null)
  const entry=readFileSync(new URL('../supabase/functions/garmin-workout-archive/index.ts',import.meta.url),'utf8')
  const api=readFileSync(new URL('../supabase/functions/_shared/workout-template-history.ts',import.meta.url),'utf8')
