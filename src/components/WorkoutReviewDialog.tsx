@@ -8,6 +8,8 @@ import {numberedStepComments} from '../lib/workoutSplitNotes'
 import {roleLabel,workoutStepRole} from '../lib/workoutStructure.mjs'
 import {summarizeWorkoutDisplayStructure} from '../lib/workoutDisplayStructure.mjs'
 import {WorkoutOriginalImage} from './WorkoutOriginalImage'
+import {WorkoutTemplateHistory} from './WorkoutTemplateHistory'
+import {useWorkoutTemplateHistory} from '../lib/useWorkoutTemplateHistory'
 import {spatialPhotoReviewIssues} from '../lib/spatialTrainerPhoto'
 import {WorkoutFinishSelector} from './WorkoutFinishSelector'
 import '../styles/workout-review-dialog.css'
@@ -41,6 +43,7 @@ export function WorkoutReviewDialog(props:Props){
   error,success,ocrRaw,ocrWarnings,ocrIdentifiedGroups,ocrWasTemplate,
   referenceConfirmed,onReferenceConfirm,onUseReference,onManual,photoUrl
  }=props
+ const history=useWorkoutTemplateHistory('archive',open&&!editing?preview?.id??null:null)
  const [pane,setPane]=useState<Pane>('overview')
  const [photoShown,setPhotoShown]=useState(false)
  const [stepsShown,setStepsShown]=useState(true)
@@ -184,6 +187,7 @@ export function WorkoutReviewDialog(props:Props){
         <div><span>Trabpausen</span><strong>{recovering}</strong></div>
        </div>
        {structure&&<div className="wr-info"><strong>{structure.structure}</strong><p>{structure.counts.drink??0} Trinkpausen · {structure.counts.float??0} Float-Pausen · {(structure.counts['set-active']??0)+(structure.counts['set-passive']??0)+(structure.counts['set-unknown']??0)} Serienpausen</p>{structure.warning&&<p role="status">{structure.warning}</p>}</div>}
+       {!editing&&preview&&<WorkoutTemplateHistory {...history} identity={preview.id} />}
        {group.notes&&<p className="wr-group-notes">{group.notes}</p>}
        <div className="wr-step-details"><button type="button" className="wr-step-toggle" aria-expanded={stepsShown} onClick={()=>setStepsShown(v=>!v)}>Alle Soll-Schritte ({group.steps.length}) {stepsShown?'ausblenden':'anzeigen'}</button>{stepsShown&&<div className="wr-intervals">
         {group.steps.map((step,i)=><div key={i}

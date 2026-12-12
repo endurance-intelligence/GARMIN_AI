@@ -268,6 +268,24 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     if(req.method()==='GET')return send(200,{entries:[...(flow.savedArchive?[flow.savedArchive]:[]),...(flow.newVersions||[])],hasMore:false,nextPage:null,visionConfigured:false})
     if(body?.action==='orc_sources'){const source=flow.librarySource??librarySource;return send(200,{sources:[{id:source.id,title:source.workout.title,source_number:source.number,source_sha256:source.sourceImageSha256,review_required:flow.reviewRequired!==false}]})}
     if(body?.action==='orc_source_detail'){const source=flow.librarySource??librarySource;assert.equal(body.id,source.id);return send(200,{entry:{...source,reviewRequired:flow.reviewRequired!==false},image_base64:flow.originalPhotoFixture||'iVBORw0KGgo=',image_content_type:'image/png'})}
+    if(body?.action==='template_history'){
+     assert.ok(['source','archive'].includes(body.kind))
+     const source=flow.librarySource??librarySource
+     const selected=body.kind==='source'?source.id:body.id
+     assert.equal(body.id,selected)
+     if(body.kind==='archive')assert.ok([flow.savedArchive?.id,...(flow.newVersions||[]).map(row=>row.id)].includes(body.id),'only the selected archive ID is requested')
+     flow.historyReads=(flow.historyReads||0)+1
+     const empty={templateId:body.id,kind:body.kind,completed:0,recorded:0,lastCompleted:null,rows:[],planned:[],coachEvidence:[]}
+     if(!flow.templateHistoryFixture)return send(200,empty)
+     if(body.kind==='archive'&&flow.historyStatus==='error')return send(503,{error:'Synthetic history unavailable'})
+     if(body.kind==='archive'&&body.id!==flow.savedArchive?.id)return send(200,empty)
+     const base={group:body.kind==='source'?'Wolf':'Eigene Pace · 5:30',baseGroup:'Wolf',expected:2,parts:1,observed:2,status:'completed',pace:300,avgHr:145,rpe:4,previous:null}
+     const rows=[{...base,id:'111111111',date:'2026-11-27',previous:{date:'2026-11-20',pace:305,avgHr:150,rpe:5}},
+      {...base,id:'111111112',date:'2026-11-23',observed:1,status:'deviation',pace:null,avgHr:null,rpe:null},
+      {...base,id:'111111113',date:'2026-11-20',pace:305,avgHr:150,rpe:5},
+      {...base,id:'111111114',date:'2026-11-19',status:'ambiguous',observed:null,pace:null,avgHr:null,rpe:null,parts:2}]
+     return send(200,{...empty,completed:2,recorded:3,lastCompleted:'2026-11-27',rows,planned:[{id:'00000000-0000-4000-8000-000000000091',date:'2026-12-02',group:'Wolf',baseGroup:'Wolf',expected:2,status:'planned'},{id:'00000000-0000-4000-8000-000000000092',date:'2026-11-22',group:'Wolf',baseGroup:'Wolf',expected:2,status:'unassigned'},{id:'00000000-0000-4000-8000-000000000093',date:'2026-11-21',group:'Wolf',baseGroup:'Wolf',expected:2,status:'cancelled'}]})
+    }
     if(body?.action==='archive_original_photo'&&flow.originalPhotoFixture){
      assert.ok([flow.savedArchive?.id,...(flow.newVersions||[]).map(row=>row.id)].includes(body.id),'only the selected fixture archive ID is requested')
      flow.photoReads=(flow.photoReads||0)+1
@@ -1729,7 +1747,7 @@ try{
  // Deliberate version creation is distinct from ordinary per-date use.
  {
   const parent=structuredClone(safeFlow.savedArchive)
-  const versionFlow={...libraryFlow,plan:null,writes:[],savedArchive:parent,newVersions:[],reviewRequired:false}
+  const versionFlow={...libraryFlow,plan:null,writes:[],savedArchive:parent,newVersions:[],reviewRequired:false,templateHistoryFixture:true}
   const vb=await context('owner',390,844,versionFlow),vp=vb.page
   // A real rendered synthetic poster, never a private source photo.
   const poster=await vb.ctx.newPage()
@@ -1760,6 +1778,31 @@ try{
   await vp.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
   await vp.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m.*Auswählen/}).click()
   const sourceDetail=vp.locator('.wa-orc-detail')
+  const captureHistory=async(name,scope,selector)=>{
+   const card=scope.locator('.wth')
+   for(const width of [320,390,820,1440]){
+    await vp.setViewportSize({width,height:844})
+    await card.locator(selector).first().scrollIntoViewIfNeeded()
+    assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'history fits '+width)
+    assert.ok(await vp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'history viewport fits '+width)
+    if(visualDir)await vp.screenshot({path:join(visualDir,secondary?'secondary':'primary','p134-'+name+'-'+width+'.png'),fullPage:false,animations:'disabled'})
+   }
+   await vp.setViewportSize({width:390,height:844})
+  }
+  const sourceHistory=sourceDetail.getByRole('region',{name:'Persönliche Trainingshistorie'})
+  await sourceHistory.getByText('2 vollständig belegt · 3 zugeordnet',{exact:true}).waitFor()
+  await sourceHistory.getByRole('button',{name:/Meine Trainingshistorie/}).click()
+  assert.equal(await sourceHistory.locator('.wth-record').count(),4)
+  await sourceHistory.getByText('Vergleich mit 20.11.2026 · gleiche Variante',{exact:true}).waitFor()
+  await sourceHistory.getByText('-5 s/km · -5 bpm · -1 RPE',{exact:true}).waitFor()
+  await captureHistory('source-summary',sourceDetail,'.wth-summary')
+  await captureHistory('source-comparison',sourceDetail,'.wth-compare')
+  await sourceHistory.getByRole('button',{name:/Kalenderpläne ohne bestätigte Durchführung/}).click()
+  await sourceHistory.getByText('Zuordnung offen',{exact:true}).waitFor()
+  await sourceHistory.getByText('Abgesagt',{exact:true}).waitFor()
+  await captureHistory('source-plans',sourceDetail,'.wth-plans')
+  await sourceHistory.getByRole('button',{name:/Meine Trainingshistorie/}).click()
+  assert.deepEqual(versionFlow.writes,[],'reading source history makes no writes')
   await sourceDetail.getByRole('button',{name:'Originalbild anzeigen',exact:true}).click()
   await sourceDetail.locator('.wr-original').evaluate(img=>img.decode())
   await sourceDetail.getByRole('button',{name:'Originalbild vergrößern'}).click()
@@ -1772,8 +1815,22 @@ try{
   await sourceDetail.getByRole('button',{name:'Originalbild ausblenden'}).click()
   const existing=vp.locator('.wa-orc-detail details').filter({hasText:'Bereits gespeicherte Versionen'})
   await existing.locator('summary').click()
+  versionFlow.historyStatus='error'
   await existing.getByRole('button',{name:/Eigene Pace/}).click()
   const vr=vp.getByRole('dialog',{name:'Trainertraining prüfen'})
+  const archiveHistory=vr.getByRole('region',{name:'Persönliche Trainingshistorie'})
+  await archiveHistory.getByText('Derzeit nicht verfügbar',{exact:true}).waitFor()
+  await archiveHistory.getByRole('button',{name:/Meine Trainingshistorie/}).click()
+  await archiveHistory.getByText(/Historie konnte nicht geladen werden/).waitFor()
+  assert.equal(await archiveHistory.locator('.wth-record').count(),0)
+  await captureHistory('archive-error',vr,'.wth-content')
+  versionFlow.historyStatus='ready'
+  await archiveHistory.getByRole('button',{name:'Historie erneut laden'}).click()
+  await archiveHistory.getByText('2 vollständig belegt · 3 zugeordnet',{exact:true}).waitFor()
+  await archiveHistory.getByText('Eigene Pace · 5:30 · Basis Wolf',{exact:true}).first().waitFor()
+  await captureHistory('archive-summary',vr,'.wth-summary')
+  await captureHistory('archive-comparison',vr,'.wth-compare')
+  await archiveHistory.getByRole('button',{name:/Meine Trainingshistorie/}).click()
   versionFlow.originalPhotoStatus='error'
   await vr.getByRole('button',{name:'Originalbild anzeigen',exact:true}).click()
   await vr.getByText('Originalbild derzeit nicht verfügbar',{exact:true}).waitFor()
@@ -1815,12 +1872,22 @@ try{
   await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).waitFor()
   await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).click()
   await vr.getByRole('button',{name:'Für diesen Termin anpassen'}).waitFor()
+  const newHistory=vr.getByRole('region',{name:'Persönliche Trainingshistorie'})
+  await newHistory.getByText('0 vollständig belegt · 0 zugeordnet',{exact:true}).waitFor()
+  await newHistory.getByRole('button',{name:/Meine Trainingshistorie/}).click()
+  await newHistory.getByText(/Noch keine eindeutig zugeordnete Durchführung gespeichert/).waitFor()
+  assert.equal(await newHistory.locator('.wth-record').count(),0,'new version never inherits earlier session history')
+  await captureHistory('new-version-empty',vr,'.wth-content')
+  await newHistory.getByRole('button',{name:/Meine Trainingshistorie/}).click()
   await vr.getByRole('button',{name:'Originalbild anzeigen',exact:true}).click()
   await vr.locator('.wr-original').evaluate(img=>img.decode())
   await capturePhoto('version-original')
   await vr.getByRole('button',{name:'Trainingsfenster schließen'}).click()
   versionFlow.originalPhotoStatus='missing'
+  const previousHistoryReads=versionFlow.historyReads
   await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).click()
+  await vr.getByText('0 vollständig belegt · 0 zugeordnet',{exact:true}).waitFor()
+  assert.ok(versionFlow.historyReads>previousHistoryReads,'re-entering the same template refreshes history')
   await vr.getByRole('button',{name:'Originalbild anzeigen',exact:true}).click()
   await vr.getByText('Kein eindeutig verknüpftes Originalbild',{exact:true}).waitFor()
   assert.equal(await vr.locator('.wr-original').count(),0,'no stale original image is retained')

@@ -10,6 +10,7 @@ import {ORC_SHARE_SCOPE,validateSharedOrc} from '../../../src/lib/orcSharedSync.
 import {reviewedArchiveMatchesSource} from '../../../src/lib/orcReviewedArchiveSync.mjs'
 import {sameTrainerVersion} from '../../../src/lib/workoutVersion.ts'
 import {resolveArchivePhotoSource} from '../../../src/lib/archiveOriginalPhoto.mjs'
+import {readWorkoutTemplateHistory} from '../_shared/workout-template-history.ts'
 
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -229,6 +230,11 @@ Deno.serve(async req=>{
    const {data,error}=await db.from('garmin_orc_source').select('id,title,source_number,review_required,source_sha256').order('source_number').order('id').limit(1000)
    if(error)return respond(503,{error:'ORC-Bibliothek nicht verfügbar'},h)
    return respond(200,{sources:data||[]},h)
+  }
+  if(body.action==='template_history'){
+   if(!uuid(body.id)||(body.kind!=='source'&&body.kind!=='archive'))return respond(422,{error:'Ungültige Vorlage'},h)
+   const result=await readWorkoutTemplateHistory(db,user.id,body.kind,body.id)
+   return result?respond(200,result,h):respond(404,{error:'Vorlage nicht gefunden'},h)
   }
   if(body.action==='archive_original_photo'){
    if(!uuid(body.id))return respond(422,{error:'Ungültige Vorlage'},h)
