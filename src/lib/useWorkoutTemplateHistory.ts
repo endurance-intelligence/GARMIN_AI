@@ -7,6 +7,8 @@ export function useWorkoutTemplateHistory(kind:'source'|'archive',id:string|null
  const key=id?kind+':'+id:''
  const [attempt,setAttempt]=useState(0)
  const [state,setState]=useState<HistoryState|null>(null)
+ const [lastKey,setLastKey]=useState(key)
+ if(lastKey!==key){setLastKey(key);setState(null)}
  useEffect(()=>{
   if(!id)return
   const controller=new AbortController()

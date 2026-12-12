@@ -75,13 +75,18 @@ export function templateHistory({template:t,plans=[],assignments=[],activities=[
   const actual=byActivity.get(id),groups=claimed.get(id)
   // Never count a group twice, or fall back to counting its individual recordings
   // if its persisted membership or target evidence cannot be verified.
-  const partIds=groups?[...new Set([...groups].flatMap(g=>byGroup.get(g)))]:[id]
+  const partSet=new Set([id]),groupSet=new Set(groups??[])
+  // Walk the complete connected membership component, including corrupt overlaps.
+  for(const g of groupSet)for(const member of byGroup.get(g)??[]){
+   partSet.add(member);for(const other of claimed.get(member)??[])groupSet.add(other)
+  }
+  const partIds=[...partSet]
   partIds.forEach(x=>used.add(x))
   const dayAssignments=assignments.filter(x=>partIds.includes(String(x.activity_id)))
   const matching=dayAssignments.filter(x=>templateAssignmentIdentity(x,t,plans))
   const conflicting=dayAssignments.some(x=>x.training_date!==a.training_date||akey(x)!==akey(a))||new Set(dayAssignments.map(x=>String(x.activity_id))).size!==dayAssignments.length
-  const group=groups?.size===1?logical.groups.find(g=>g.groupId===[...groups][0]):null
-  const base={id:groups?[...groups].sort()[0]:id,date:a.training_date,group:s.group.name,baseGroup:identity.baseGroup,expected:expected(s),observed:null,pace:null,avgHr:null,rpe:null,parts:partIds.length,status:'ambiguous',previous:null}
+  const group=groupSet.size===1?logical.groups.find(g=>g.groupId===[...groupSet][0]):null
+  const base={id:groups?[...groupSet].sort()[0]:id,date:a.training_date,group:s.group.name,baseGroup:identity.baseGroup,expected:expected(s),observed:null,pace:null,avgHr:null,rpe:null,parts:partIds.length,status:'ambiguous',previous:null}
   const bad=!actual||!runs.has(actual.sport_type)||day(actual.start_time_local)!==a.training_date||a.training_date>today||conflicting||!!groups&&!group
   if(bad){rows.push(base);continue}
   for(const x of matching){const p=templateAssignmentIdentity(x,t,plans)?.planId;if(p)usedPlans.add(p)}
