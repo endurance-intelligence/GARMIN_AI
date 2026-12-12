@@ -19,6 +19,8 @@ import {unifiedLibraryItems,libraryItemMatches,isReviewedPhotoOf} from '../lib/u
 import {roleLabel,workoutStepRole} from '../lib/workoutStructure.mjs'
 import {summarizeWorkoutDisplayStructure} from '../lib/workoutDisplayStructure.mjs'
 import {WorkoutOriginalImage} from './WorkoutOriginalImage'
+import {WorkoutTemplateHistory} from './WorkoutTemplateHistory'
+import {useWorkoutTemplateHistory} from '../lib/useWorkoutTemplateHistory'
 type Source={id:string;title:string;source_number:number;review_required:boolean;source_sha256?:string}
 type Detail={entry:OrcSourceEntry;image_base64:string;image_content_type:string}
 async function request<T>(body:Record<string,unknown>):Promise<T>{
@@ -37,6 +39,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  const [sources,setSources]=useState<Source[]>([])
  const [sourcesReady,setSourcesReady]=useState(false)
  const [detail,setDetail]=useState<Detail|null>(null)
+ const history=useWorkoutTemplateHistory('source',detail?.entry.id??null)
  const [group,setGroup]=useState(0)
  const [variantId,setVariantId]=useState('')
  const [terrainOffset,setTerrainOffset]=useState('')
@@ -122,7 +125,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
  const effectiveAnchor=anchors.some(a=>a.index===anchorIndex)?anchorIndex:(anchors[0]?.index??-1)
  const jogAvailable=chosen?.steps.some(s=>s.kind==='recovery'&&!isDrinkBreak(s)&&!isOrcFloatStep(s)&&s.distanceMeters!==null&&s.durationSeconds===null)??false
  const evidence=fitEvidence?.snapshot===coachSnapshot&&fitEvidence?.today===today?fitEvidence:null
- const advice=!adaptationBlock&&paceMode==='coach'&&chosen&&coachSnapshot&&today&&coachPaceAllowed&&evidence&&!evidence.error?recommendOrcPace({group:chosen,anchorIndex:effectiveAnchor,today,qualityAllowed:true,boards:coachSnapshot.boards,plans:coachSnapshot.plans.entries,reviews:evidence.reviews}):null
+ const advice=!adaptationBlock&&paceMode==='coach'&&chosen&&coachSnapshot&&today&&coachPaceAllowed&&evidence&&!evidence.error?recommendOrcPace({group:chosen,anchorIndex:effectiveAnchor,today,qualityAllowed:true,boards:coachSnapshot.boards,plans:coachSnapshot.plans.entries,reviews:evidence.reviews,templateEvidence:history.data?.coachEvidence}):null
  const targetPace=paceMode==='coach'?advice?.pace??null:paceMode==='own'?parsePace(ownPace):terrain?chosen?.steps[terrain.thresholdIndex]?.paceSecondsPerKm??null:floatRange?chosen?.steps[0]?.paceSecondsPerKm??null:null
  const personal=paceMode!=='group'&&chosen?(paceMode==='own'&&floatRange&&detail?individualOrcFloatRangeGroup(detail.entry,chosen,targetPace,rangeOffset?Number(rangeOffset):null):paceMode==='own'&&exactFloat&&detail?individualOrcFloatGroup(detail.entry,chosen,targetPace,!!variant):adaptationBlock?{group:null,error:adaptationBlock}:jogPace.trim()&&parsePace(jogPace)===null?{group:null,error:'Bitte gültiges Trabtempo eingeben.'}:individualOrcGroup(chosen,effectiveAnchor,targetPace,parsePace(jogPace))):null
  const terrainCopy=terrain&&chosen&&detail&&paceMode!=='coach'?individualOrcTerrainGroup(detail.entry,chosen,targetPace,terrain.adjustment===0?0:terrainOffset===''?null:Number(terrainOffset)):null
@@ -178,6 +181,7 @@ export function OrcPrivateLibrary({onReview,disabled,date,entries,loading,hasMor
    <h4>{detail.entry.workout.title}</h4>
    <p>{current?.versions.some(r=>isReviewedPhotoOf(current.source,r))?'Original und geprüfte Vorlage gehören zusammen. Wähle die geprüfte Fassung unten oder prüfe eine individuelle Variante.':detail.entry.reviewRequired?'Prüfung erforderlich – noch nicht für automatische Planung freigegeben.':'Originalvorlage – Gruppe auswählen und für den Kalendertag übernehmen.'}</p>
    <p>{detail.entry.sourceNotes}</p>
+   <WorkoutTemplateHistory {...history} identity={detail.entry.id}/>
    <button type="button" aria-expanded={showPhoto} onClick={()=>setShowPhoto(v=>!v)}>{showPhoto?'Originalbild ausblenden':'Originalbild anzeigen'}</button>
    {showPhoto&&(detail.image_base64&&['image/jpeg','image/png','image/webp'].includes(detail.image_content_type)?<WorkoutOriginalImage key={detail.entry.id} src={'data:'+detail.image_content_type+';base64,'+detail.image_base64}/>:<p role="status">Kein Originalbild verfügbar.</p>)}
    <label>Gruppe<select aria-label="Trainingsgruppe" value={group} onChange={e=>{setGroup(Number(e.target.value));setVariantId('');resetPace()}}>{detail.entry.workout.groups.map((g,i)=><option key={i} value={i}>{g.name}</option>)}</select></label>

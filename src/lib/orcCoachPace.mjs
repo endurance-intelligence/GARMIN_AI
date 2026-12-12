@@ -10,7 +10,7 @@ const uncertain=/\d{1,2}:\d{2}\s*(?:[-–—]|bis|\/)\s*\d{1,2}:\d{2}|individuel
 const off=reason=>({pace:null,dates:[],reason})
 // Same distance/repetition/recovery structure only. Historical published plan plus exact ordered FIT match.
 // Never use average activity pace; never increase speed above the athlete's measured conservative reference.
-export function recommendOrcPace({group,anchorIndex,today,qualityAllowed,boards,plans,reviews}={}){
+export function recommendOrcPace({group,anchorIndex,today,qualityAllowed,boards,plans,reviews,templateEvidence=[]}={}){
  if(qualityAllowed!==true)return off('Coach-Freigabe für Qualitätstraining oder aktuelle Erholung fehlt.')
  if(!validDate(today)||!Array.isArray(boards)||!Array.isArray(plans)||!Array.isArray(reviews)||!group?.steps)return off('Trainingsdaten unvollständig.')
  const blocked=orcAdaptationBlock(group)
@@ -30,7 +30,33 @@ export function recommendOrcPace({group,anchorIndex,today,qualityAllowed,boards,
  const runSports=new Set(['running','track_running','trail_running','treadmill_running','ultra_run'])
  const activities=[...byId.values()].filter(a=>runSports.has(a.sport_type)).map(a=>({id:String(a.activity_id),date:a.start_time_local,sport:a.sport_type}))
  const accepted=[]
- const seen=new Set()
+ const accept=(id,date,comparison,prior)=>{
+  if(comparison?.status!=='plausible'||comparison.judged!==efforts.length||comparison.near!==efforts.length||comparison.fade)return
+  if(!prior?.steps||prior.steps.length!==steps.length)return
+  // Recovery distances/durations/paces must agree; no extrapolation between different workouts.
+  if(prior.steps.some((p,i)=>{
+   const s=steps[i]
+   if(p.kind!==s.kind)return true
+   if(s.kind==='run')return !dist(p.distanceMeters,s.distanceMeters)
+   return p.distanceMeters!==s.distanceMeters||p.durationSeconds!==s.durationSeconds||p.paceSecondsPerKm!==s.paceSecondsPerKm||
+    (s.kind==='recovery'&&String(p.notes||'').toLowerCase().includes('trinkpause')!==String(s.notes||'').toLowerCase().includes('trinkpause'))
+  }))return
+  // Preserve the relative tempo profile; allow only one common offset.
+  if(!Array.isArray(comparison.rows)||comparison.rows.length!==efforts.length||comparison.rows.some(r=>!pace(Math.round(r.actualPace))||!pace(Math.round(r.targetPace))))return
+  const offsets=comparison.rows.map((r,i)=>r.targetPace-efforts[i].paceSecondsPerKm)
+  if(Math.max(...offsets)-Math.min(...offsets)>5)return
+  const row=comparison.rows[anchorNumber]
+  if(!row||!pace(Math.round(row.actualPace)))return
+  accepted.push({id,date,pace:Math.max(row.targetPace,row.actualPace)})
+ }
+ // Owner-confirmed exact template history is preferred to generic published-plan
+ // matching. The same quality, recovery structure, target and RPE gates apply.
+ for(const item of Array.isArray(templateEvidence)?templateEvidence:[]){
+  if(!item||!validDate(item.date)||item.date<lower||item.date>=today||!['running','track_running'].includes(item.sport)||!Number.isFinite(item.rpe)||item.rpe<1||item.rpe>7||![50,75,100].includes(item.feeling)||typeof item.id!=='string')continue
+  if(accepted.some(a=>a.id===item.id))continue
+  accept(item.id,item.date,item.comparison,item.group)
+ }
+ const seen=new Set(accepted.map(a=>a.id))
  for(const review of reviews){
   const id=String(review?.activityId??''),raw=byId.get(id),date=day(raw?.start_time_local)
   if(!raw||seen.has(id)||!validDate(date)||date<lower||date>=today||!['running','track_running'].includes(raw.sport_type))continue
@@ -39,23 +65,8 @@ export function recommendOrcPace({group,anchorIndex,today,qualityAllowed,boards,
   if(rpe===null||rpe>7||feeling===null||feeling<50)continue
   const activity=activities.find(a=>a.id===id)
   const comparison=compareIntervalTargets({activity,activities,plans,review})
-  if(comparison.status!=='plausible'||comparison.judged!==efforts.length||comparison.near!==efforts.length||comparison.fade)continue
   const prior=plans.find(p=>p.training_date===date&&p.sport==='running'&&['pending','confirmed'].includes(p.state))?.archive_snapshot?.group
-  if(!prior?.steps||prior.steps.length!==steps.length)continue
-  // Recovery distances/durations/paces must agree; no extrapolation between different workouts.
-  if(prior.steps.some((p,i)=>{
-   const s=steps[i]
-   if(p.kind!==s.kind)return true
-   if(s.kind==='run')return !dist(p.distanceMeters,s.distanceMeters)
-   return p.distanceMeters!==s.distanceMeters||p.durationSeconds!==s.durationSeconds||p.paceSecondsPerKm!==s.paceSecondsPerKm||
-    (s.kind==='recovery'&&String(p.notes||'').toLowerCase().includes('trinkpause')!==String(s.notes||'').toLowerCase().includes('trinkpause'))
-  }))continue
-  // Preserve the relative tempo profile; allow only one common offset.
-  const offsets=comparison.rows.map((r,i)=>r.targetPace-efforts[i].paceSecondsPerKm)
-  if(Math.max(...offsets)-Math.min(...offsets)>5)continue
-  const row=comparison.rows[anchorNumber]
-  if(!row||!pace(Math.round(row.actualPace)))continue
-  accepted.push({date,pace:Math.max(row.targetPace,row.actualPace)})
+  accept(id,date,comparison,prior)
  }
  const recent=accepted.sort((a,b)=>b.date.localeCompare(a.date)).filter((x,i,a)=>a.findIndex(y=>y.date===x.date)===i).slice(0,4)
  if(recent.length<2)return off('Mindestens zwei passende, gut verträgliche und bestätigte FIT-Intervalleinheiten in den letzten 28 Tagen fehlen.')
