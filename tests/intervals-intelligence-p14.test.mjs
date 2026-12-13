@@ -1,0 +1,35 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {sourceCoverage,sportTrends,plannedProjection,activityCoverage} from '../supabase/functions/garmin-intervals-insights/intelligence.mjs'
+import {activityEvidence} from '../supabase/functions/garmin-intervals-insights/intervalsInsights.mjs'
+const today='2026-11-28',start='2026-10-04'
+const run=(id,date,load,more={})=>({id,source:'GARMIN_CONNECT',type:'Run',start_date_local:date+'T08:00:00',distance:10000,moving_time:3600,icu_training_load:load,...more})
+test('real numeric presence, no Boolean/string or restricted source masquerades as data',()=>{
+ const a=run('i1',today,60),b=run('i2',today,90,{source:'STRAVA'})
+ const c=sourceCoverage({profile:{},wellness:[{id:today,hrv:50,sleepSecs:false,restingHR:'45',sleepScore:0,ctl:45,atl:55}],activities:[a,b],asOf:today,start})
+ assert.equal(c.days,1);assert.equal(c.fields.hrv,1);assert.equal(c.fields.sleepSecs,0);assert.equal(c.fields.restingHR,0);assert.equal(c.fields.sleepScore,1);assert.equal(c.fields.load,1)
+ assert.equal(activityEvidence({icu_intensity:82.5},null).intensity,82.5)
+ assert.equal(activityEvidence({icu_intensity:false},null).intensity,null)
+})
+test('two actual sport windows exclude duplicates, future data and truncated imports',()=>{
+ const a=run('i1','2026-11-25',50,{icu_threshold_pace:3}),b=run('i2','2026-10-20',40,{icu_threshold_pace:2.9}),c=run('i3','2026-11-26',80,{type:'Ride',icu_ftp:210})
+ const rows=sportTrends([a,a,b,c,run('future','2026-12-01',90)],today)
+ const r=rows.find(x=>x.sport==='Run');assert.equal(r.recent.count,1);assert.equal(r.previous.load,40);assert.equal(r.recent.thresholdSpeed,3)
+ assert.equal(rows.find(x=>x.sport==='Ride').previous.load,null)
+ assert.deepEqual(sportTrends(Array(300).fill(a),today),[])
+})
+test('future model reads provider values; local draft and stale revision remain uncovered',()=>{
+ const e={id:1,external_id:'garmin-ai:p1',category:'WORKOUT',start_date_local:'2026-11-29T08:00:00',icu_training_load:65,icu_ctl:43,icu_atl:49}
+ const plan={id:'p1',training_date:'2026-11-29',state:'confirmed',revision:2,intervals_event_id:1,intervals_published_revision:2,intervals_sync_status:'confirmed'}
+ const p=plannedProjection([e,{...e,id:2,start_date_local:'2026-11-28T08:00:00'}],[plan,{...plan,id:'p2',state:'draft',intervals_event_id:null}],today,'2026-12-12')
+ assert.equal(p.uncovered,1);assert.equal(p.points.length,1);assert.equal(p.points[0].form,-6)
+ assert.equal(plannedProjection([e],[{...plan,revision:3}],today,'2026-12-12').conflicting,1)
+ assert.equal(plannedProjection([e,{...e,id:2,icu_ctl:47}],[],today,'2026-12-12').points[0].ctl,null)
+ assert.equal(plannedProjection(null,[],today,'2026-12-12'),null)
+})
+test('activity coverage cannot invent IDs or count duplicated matches, uncertain data stays separate',()=>{
+ const a=run('i1',today,60),g={activity_id:'12345',sport_type:'running',start_time_local:a.start_date_local,distance_m:10000,duration_s:3600}
+ const v=activityCoverage([g],[a,{...a,id:'i2'},{...a,id:'i3',start_date_local:'2026-11-28T10:00:00'},{...a,id:'i4',distance:5000},{...a,id:'i5',source:'STRAVA'}],start,today)
+ assert.equal(v.matched,1);assert.equal(v.duplicates,1);assert.equal(v.unmatched,1);assert.equal(v.ambiguous,1);assert.equal(v.restricted,1);assert.equal(v.garminOnly,0);assert.equal(v.mode,'read-only')
+ assert.equal(activityCoverage(null,[a],start,today),null)
+})

@@ -1,6 +1,7 @@
 /** GARMIN_AI v0.9.64: owner-only, READ-ONLY Intervals.icu training context. */
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {runningSportSettings,wellnessTrend,matchOneGarminActivity,activityEvidence,relativeActivityRoute,geographicActivityRoute} from './intervalsInsights.mjs'
+import {sourceCoverage,sportTrends,plannedProjection,activityCoverage} from './intelligence.mjs'
 import {activityLoadComparison,weekLoadComparison,loadCoachFinding} from './loadComparison.mjs'
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -110,10 +111,28 @@ Deno.serve(async req=>{
    historyAvailable:Array.isArray(remoteActivities),
    historyWindowDays:56
   }
+  // P14: extend the existing weekly read; never load the calendar or activity
+  // coverage for each single-FIT request. Today's wellness and future model
+  // points are separate. No write or token outside this verified owner route.
+  let intelligence=null
+  if(!garmin){
+   const current=asOf===berlinToday()&&start===monday(asOf)
+   const end=dayAdd(asOf,14)
+   const extra=await Promise.allSettled([
+    db.from('garmin_activities').select('activity_id,start_time_local,distance_m,duration_s,sport_type').gte('start_time_local',earliest).lt('start_time_local',dayAdd(asOf,1)).order('start_time_local').limit(500),
+    current?remote('/athlete/0/events?'+new URLSearchParams({oldest:dayAdd(asOf,1),newest:end}),secret):Promise.resolve(null),
+    current?db.from('garmin_training_plan').select('id,training_date,state,revision,intervals_event_id,intervals_published_revision,intervals_sync_status').gt('training_date',asOf).lte('training_date',end).limit(180):Promise.resolve(null)
+   ])
+   const value=(i:number)=>extra[i]?.status==='fulfilled'?extra[i].value:null
+   const local=value(0),plans=value(2)
+   intelligence={coverage:sourceCoverage({profile,wellness,activities:remoteActivities,asOf,start:earliest}),
+    sports:sportTrends(remoteActivities,asOf),reconciliation:local&&!local.error?activityCoverage(local.data,remoteActivities,earliest,asOf):null,
+    projection:current&&plans&&!plans.error?plannedProjection(value(1),plans.data,asOf,end):null,projectionRequested:current}
+  }
   // Geographic points only for an explicitly requested, owner-authorized matched route. No credentials or raw source IDs.
-  return json(200,{connected:true,zones,trend,activity,routePreview,...(url.searchParams.get('route')==='1'&&url.searchParams.get('geographic')==='1'?{geographicRoute}:{}),loadContext,
+  return json(200,{connected:true,zones,trend,activity,routePreview,...(url.searchParams.get('route')==='1'&&url.searchParams.get('geographic')==='1'?{geographicRoute}:{}),loadContext,intelligence,
    availability:{profile:!!profile,wellness:Array.isArray(wellness),activity:Array.isArray(remoteActivities)},
-   source:'Intervals.icu · Zusatzkontext, Garmin bleibt Primärquelle',
+   source:'Intervals.icu · berechnete Belastung und Trends; Garmin · Originalaufzeichnung/FIT',
    warnings:settled.map((x,i)=>x.status==='rejected'?['zones','fitness','activity'][i]+' unavailable':null).filter(Boolean)},h)
  }catch(e){console.error('Owner Intervals context failed:',e instanceof Error?e.message:'unknown')
   return json(502,{error:'Intervals context temporarily unavailable'},h)}

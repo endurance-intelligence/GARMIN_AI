@@ -1,5 +1,5 @@
 /** GARMIN_AI: Intervals.icu is supplemental evidence, never the primary Garmin record. */
-export const scalar=v=>v===null||v===undefined||v===''||!Number.isFinite(Number(v))?null:Number(v)
+export const scalar=v=>typeof v==='number'&&Number.isFinite(v)?v:null
 const isoDay=s=>typeof s==='string'?s.slice(0,10):''
 const inRange=(n,min,max)=>n!==null&&n>=min&&n<=max
 const rounded=n=>Math.round(n*10)/10
@@ -115,7 +115,7 @@ export function activityEvidence(match,detail){
  const decoupling=scalar(raw.decoupling??match.decoupling)
  const timeZones=Array.isArray(raw.icu_hr_zone_times)?raw.icu_hr_zone_times.map(scalar).slice(0,10):[]
  const safeLoad=inRange(load,0,1500)?rounded(load):null
- return {matched:true,load:safeLoad,intensity:inRange(intensity,0,5)?rounded(intensity):null,
+ return {matched:true,load:safeLoad,intensity:inRange(intensity,0,300)?rounded(intensity):null,
   decoupling:inRange(decoupling,-80,80)?rounded(decoupling):null,
   hrZoneSeconds:timeZones.length&&timeZones.every(v=>v!==null&&v>=0)?timeZones:[],
   context:supplementalActivityContext(raw,match),

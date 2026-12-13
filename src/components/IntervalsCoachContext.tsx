@@ -1,6 +1,7 @@
 import {useEffect,useState} from 'react'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import '../styles/intervals-coach.css'
+import {IntervalsIntelligenceDetails,type Intelligence} from './IntervalsIntelligenceDetails'
 
 type Fitness={asOf:string;ctl:number;atl:number;form:number;ctlChange:number;atlChange:number;daysBetween:number}
 type Zones={source:string;hrZones:number[];paceZones:number[];lthr:number|null;maxHr:number|null;
@@ -9,7 +10,7 @@ type ActivityEvidence={load:number|null;intensity:number|null;decoupling:number|
 type WeekLoad={available:boolean;reason?:string;weekStart?:string;isPreviousWeek?:boolean;
  load?:number;baseline?:number;category?:'higher'|'usual'|'lower';previousWeeks?:number;activityCount?:number}
 type LoadFinding={category:'higher'|'usual'|'lower';text:string}
-type Insight={connected:boolean;trend:Fitness|null;zones:Zones|null;activity:ActivityEvidence|null;
+type Insight={intelligence?:Intelligence|null;connected:boolean;trend:Fitness|null;zones:Zones|null;activity:ActivityEvidence|null;
  loadContext?:{week:WeekLoad|null;weekFinding:LoadFinding|null;historyAvailable:boolean};
  availability:{profile:boolean;wellness:boolean;activity:boolean};warnings?:string[]}
 type Props={active:boolean;mode:'week'|'activity';weekStart?:string;activityId?:string;
@@ -70,7 +71,8 @@ export function IntervalsCoachContext({active,mode,weekStart,activityId,averageH
  // Load is shown beside the visual analysis heading, not twice in the verdict.
  const showHrContext=kind==='easy'&&typeof firstHrLimit==='number'&&validKilometerHrs.length>=4
  const showIntensity=matched?.intensity!==null&&matched?.intensity!==undefined
- if(mode==='activity'&&!showHrContext&&!showIntensity)return null
+ const showDecoupling=matched?.decoupling!==null&&matched?.decoupling!==undefined
+ if(mode==='activity'&&!showHrContext&&!showIntensity&&!showDecoupling)return null
  if(!hasInfo)return <details className="ic-context"><summary>Intervals.icu · keine ergänzenden Werte</summary>
    <p>Keine verlässlichen Zusatzdaten für diesen Zeitraum. Die Garmin-Bewertung bleibt gültig.</p></details>
  return <div className="ic-context ic-glance" aria-label="Kurze Intervals.icu-Ergänzung zum Coach-Fazit">
@@ -78,7 +80,8 @@ export function IntervalsCoachContext({active,mode,weekStart,activityId,averageH
    {mode==='activity'&&<small>Details unten als Grafik</small>}</div>
   {mode==='activity'&&<div className="ic-glance-values">
    {matched?.intensity!==null&&matched?.intensity!==undefined&&
-    <div className="ic-glance-stat"><span>INTENSITÄT</span><strong>{number(matched.intensity)}</strong><small>Intervals-Faktor</small></div>}
+    <div className="ic-glance-stat"><span>INTENSITÄT</span><strong>{number(matched.intensity)} %</strong><small>Intervals-Intensität</small></div>}
+   {showDecoupling&&<div className="ic-glance-stat"><span>DECOUPLING</span><strong>{number(matched!.decoupling!)} %</strong><small>Intervals · aerobe Entkopplung, keine Einzelnote</small></div>}
    {showHrContext&&
     <div className="ic-glance-stat"><span>HF-KONTEXT</span>
      <strong>{validKilometerHrs.length-aboveFirst}/{validKilometerHrs.length}</strong>
@@ -120,6 +123,7 @@ export function IntervalsCoachContext({active,mode,weekStart,activityId,averageH
   {mode==='activity'&&<p className="ic-glance-foot">Garmin bewertet den Lauf. Persönliche HF- und Pace-Zonen
    sowie die Wiederholungen findest du weiter unten bei „Trainingszonen & Wiederholungen“.
    Die Intervals-Zonen sind konfigurierte Referenzen, kein LT1-Nachweis.</p>}
+  {mode==='week'&&data.intelligence&&<IntervalsIntelligenceDetails value={data.intelligence}/>}
   {mode==='week'&&<p className="ic-glance-foot">Belastungstrend als Kontext, keine automatische Trainingsfreigabe.</p>}
  </div>
 }
