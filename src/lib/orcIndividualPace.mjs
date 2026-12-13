@@ -12,7 +12,7 @@ export function orcAdaptationBlock(group,reviewRequired=false){
  if(!Array.isArray(group?.steps))return 'Trainingsstruktur fehlt.'
  const notes=[group.notes,...group.steps.map(s=>s.notes)].join(' ')
  if(terrain.test(notes))return 'Bergintervalle nicht als flache Pace umrechnen. Bitte Trainerhinweise manuell prüfen.'
- if(float.test(notes))return 'Float-Pausen haben eigene Tempo-Vorgaben. Bitte diese Vorlage manuell prüfen.'
+ if(group.steps.some(s=>s.pauseRole==='float')||float.test(notes))return 'Float-Pausen haben eigene Tempo-Vorgaben. Bitte diese Vorlage manuell prüfen.'
  if(variable.test(notes))return 'Variable Wiederholungen, Wettkampfvarianten oder Pace-Bereiche benötigen eine eindeutige Auswahl.'
  return null
 }
@@ -35,7 +35,7 @@ export function individualOrcGroup(group,anchorIndex,targetPace,jogPace=null){
    const adjusted=step.paceSecondsPerKm+delta
    if(!validPace(adjusted))return {group:null,error:'Ein angepasstes Tempo liegt außerhalb des gültigen Bereichs.'}
    step.paceSecondsPerKm=adjusted
-  }else if(jogPace!==null&&step.kind==='recovery'&&!drink(step)&&step.distanceMeters!==null&&step.durationSeconds===null){
+  }else if(jogPace!==null&&step.kind==='recovery'&&(step.pauseRole===undefined?!drink(step):['jog','set-active'].includes(step.pauseRole))&&step.distanceMeters!==null&&step.durationSeconds===null){
    step.paceSecondsPerKm=jogPace;jogChanges++
   }
  }

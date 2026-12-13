@@ -915,6 +915,29 @@ try{
  assert.deepEqual(fitBrowser.errors,[])
  assert.ok(await fitBrowser.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'full FIT detail is usable on mobile')
  await fitBrowser.ctx.close()
+ // 13.5: remove a unique recovery lap, preserving measured source totals
+ // and continuous FIT timestamps. Partial evidence must not become a grade.
+ const missingIndex=4,missing=orderedLaps[missingIndex]
+ const partialLaps=orderedLaps.filter((_,i)=>i!==missingIndex).map((l,i)=>({...l,index:i+1,start:l.start-(l.start>=missing.end?missing.elapsedS*1000:0),end:l.end-(l.end>missing.end?missing.elapsedS*1000:0)}))
+ const partialActivity={...fitActivity,distanceM:fitActivity.distanceM-missing.distanceM,durationS:fitActivity.durationS-missing.movingS,laps:partialLaps.length}
+ const partialPlan=structuredClone(fitPlan)
+ partialPlan.archive_snapshot.group.steps[4].pauseRole='drink'
+ const partialFlow={...fitFlow,plan:partialPlan,writes:[],sessionFixture:{activity:partialActivity,detail:{...fitFlow.sessionFixture.detail,activity:partialActivity},review:{...fitFlow.sessionFixture.review,orderedLaps:partialLaps}}}
+ const partialBrowser=await context('owner',390,844,partialFlow),pp135=partialBrowser.page
+ const partialPanel=pp135.locator('.lsa-ordered-steps').filter({hasText:'Teilzuordnung'})
+ await partialPanel.locator('summary').click()
+ assert.equal(await partialPanel.locator('.lsa-target-row').count(),partialLaps.length)
+ await partialPanel.getByText('Timer aus: 0:50 Min.',{exact:true}).waitFor()
+ await partialPanel.getByText(/Keine vollständige Soll-Ist-Benotung/).waitFor()
+ for(const width of [320,390,820,1440]){
+  await pp135.setViewportSize({width,height:844})
+  await partialPanel.locator('summary').scrollIntoViewIfNeeded()
+  assert.ok(await pp135.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'partial FIT fits '+width)
+  if(visualDir)await pp135.screenshot({path:join(visualDir,secondary?'secondary':'primary','p135-partial-fit-'+width+'.png'),fullPage:false,animations:'disabled'})
+ }
+ assert.deepEqual(partialFlow.writes,[])
+ assert.deepEqual(partialBrowser.errors,[])
+ await partialBrowser.ctx.close()
  // P13.1: same actual browser flow in both isolated builds, no provider writes.
  {
  const splitId='12345678902',missingId='12345678903'
@@ -1882,6 +1905,18 @@ try{
   await capture('unchanged-version')
   await vr.getByRole('button',{name:'Bearbeiten',exact:true}).click()
   await vr.getByLabel('Training',{exact:true}).fill('Fixture bewusst geändert')
+  const pauseEditor=vr.locator('.wr-edit-step').nth(1)
+  await pauseEditor.getByLabel('Pausenart Schritt 2',{exact:true}).selectOption('standing')
+  assert.ok(await pauseEditor.getByLabel('Tempo/km').isDisabled(),'passive pauses do not allow running pace')
+  await pauseEditor.getByLabel('Sekunden',{exact:true}).fill('60')
+  await pauseEditor.getByLabel('Meter',{exact:true}).fill('')
+  for(const width of [320,390,820,1440]){
+   await vp.setViewportSize({width,height:844})
+   await pauseEditor.scrollIntoViewIfNeeded()
+   assert.ok(await vp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'pause editor fits '+width)
+   if(visualDir)await vp.screenshot({path:join(visualDir,secondary?'secondary':'primary','p135-pause-editor-'+width+'.png'),fullPage:false,animations:'disabled'})
+  }
+  await vp.setViewportSize({width:390,height:844})
   await vr.getByRole('checkbox',{name:'Ich habe die Trainerangaben und alle Gruppen geprüft.'}).check()
   await capture('changed-version')
   await vr.getByRole('button',{name:'Geprüfte Vorlage archivieren'}).click()
@@ -1889,12 +1924,18 @@ try{
   assert.deepEqual(versionFlow.writes,['new-version'])
   assert.deepEqual(versionFlow.savedArchive,parent)
   assert.equal(versionFlow.newVersions.length,1)
+  const savedPause=versionFlow.newVersions[0].workout.groups[0].steps[1]
+  assert.equal(savedPause.pauseRole,'standing')
+  assert.equal(savedPause.durationSeconds,60)
+  assert.equal(savedPause.paceSecondsPerKm,null)
+  assert.equal(savedPause.distanceMeters,null)
   // The original detail intentionally remains open after saving a private version.
   // Return to the library overview before asserting the newly saved card.
   await vp.getByRole('button',{name:/Zurück zur Trainingsauswahl/}).click()
   await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).waitFor()
   await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).click()
   await vr.getByRole('button',{name:'Für diesen Termin anpassen'}).waitFor()
+  await vr.getByText('Stehpause',{exact:false}).first().waitFor()
   const newHistory=vr.getByRole('region',{name:'Persönliche Trainingshistorie'})
   await newHistory.getByText('0 vollständig belegt · 0 zugeordnet',{exact:true}).waitFor()
   await newHistory.getByRole('button',{name:/Meine Trainingshistorie/}).click()

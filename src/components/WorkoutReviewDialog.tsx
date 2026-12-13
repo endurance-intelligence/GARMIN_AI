@@ -256,9 +256,10 @@ export function WorkoutReviewDialog(props:Props){
            value={step.distanceMeters??''}
            onChange={e=>onChangeStep(i,s=>({...s,distanceMeters:integer(e.target.value)}))}/></label>
           <label>Tempo/km<input type="text" inputMode="text"
-           key={groupIndex+'-'+i+'-'+step.paceSecondsPerKm} placeholder="4:20" maxLength={5}
+           key={groupIndex+'-'+i+'-'+step.paceSecondsPerKm+'-'+step.pauseRole} placeholder="4:20" maxLength={5}
+           disabled={step.kind==='recovery'&&['drink','standing','set-passive'].includes(step.pauseRole??'')}
            defaultValue={formatPace(step.paceSecondsPerKm)}
-           onBlur={e=>onChangeStep(i,s=>({...s,paceSecondsPerKm:parsePace(e.target.value)}))}/></label>
+           onBlur={e=>onChangeStep(i,s=>({...s,paceSecondsPerKm:s.kind==='recovery'&&['drink','standing','set-passive'].includes(s.pauseRole??'')?null:parsePace(e.target.value)}))}/></label>
           <label>Sekunden<input type="number" inputMode="numeric" min={10} max={14400}
            value={step.durationSeconds??''}
            onChange={e=>onChangeStep(i,s=>({...s,durationSeconds:integer(e.target.value)}))}/></label>
