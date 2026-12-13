@@ -9,24 +9,24 @@ const validDay=x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T
 const round=x=>Math.round(x*10)/10
 const median=xs=>{let a=[...xs].sort((a,b)=>a-b);return a.length?round((a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2):null}
 const uniq=(rows,key)=>{const seen=new Map(),bad=new Set();for(const x of rows){const k=key(x);if(!k)continue;if(seen.has(k)&&JSON.stringify(seen.get(k))!==JSON.stringify(x))bad.add(k);seen.set(k,x)}for(const k of bad)seen.delete(k);return [...seen.values()]}
-const sourceOK=x=>typeof x?.source==='string'&&!/^strava$/i.test(x.source)
+const sourceOK=x=>typeof x?.source==='string'&&['GARMIN_CONNECT','UPLOAD','OAUTH_CLIENT','POLAR','SUUNTO','COROS','WAHOO','FITBIT','MANUAL'].includes(x.source.toUpperCase())
 export function sourceCoverage({profile,wellness,activities,asOf,start}){
  const w=Array.isArray(wellness)?wellness.filter(x=>validDay(day(x?.id))&&x.id>=start&&x.id<=asOf):[]
  const a=Array.isArray(activities)?activities.filter(x=>validDay(day(x?.start_date_local))&&day(x.start_date_local)>=start&&day(x.start_date_local)<=asOf&&sourceOK(x)):[]
- const days=uniq(w,x=>x.id)
+ const days=uniq(w,x=>x.id),uniqueActivities=uniq(a,x=>String(x.id||''))
  const count=(rows,field,min,max)=>rows.filter(x=>num(x?.[field],min,max)!==null).length
  return {asOf,start,wellnessAvailable:Array.isArray(wellness),activityAvailable:Array.isArray(activities),profileAvailable:!!profile,
-  capped:Array.isArray(activities)&&activities.length>=300,days:days.length,activities:uniq(a,x=>String(x.id||'')).length,
+  capped:Array.isArray(activities)&&activities.length>=300,days:days.length,activities:uniqueActivities.length,
   fields:{hrv:count(days,'hrv',1,300),restingHR:count(days,'restingHR',25,150),sleepSecs:count(days,'sleepSecs',1,86400),sleepScore:count(days,'sleepScore',0,100),
    ctl:count(days,'ctl',0,1000),atl:count(days,'atl',0,1500),
-   load:count(a,'icu_training_load',0,1500),decoupling:count(a,'decoupling',-80,80)},
+   load:count(uniqueActivities,'icu_training_load',0,1500),decoupling:count(uniqueActivities,'decoupling',-80,80)},
   // Counts describe returned API evidence, never actual device completeness.
   source:'Intervals.icu · gelieferte Felder, nicht vollständige Geräteabdeckung'}
 }
 export function sportTrends(rows,asOf){
  if(!validDay(asOf)||!Array.isArray(rows)||rows.length>=300)return []
  const start=shiftDay(asOf,-55),cut=shiftDay(asOf,-27)
- const all=completedLoadActivities(rows.filter(x=>sourceOK(x)&&x.id&&validDay(day(x.start_date_local))&&day(x.start_date_local)>=start&&day(x.start_date_local)<=asOf))
+ const all=completedLoadActivities(rows.filter(x=>sourceOK(x)&&x.id&&num(x.icu_training_load,0,1500)!==null&&validDay(day(x.start_date_local))&&day(x.start_date_local)>=start&&day(x.start_date_local)<=asOf))
  const groups=new Map()
  for(const a of all){const type=typeof a.type==='string'&&/^[A-Za-z]{2,40}$/.test(a.type)?a.type:null;if(!type)continue;if(!groups.has(type))groups.set(type,[]);groups.get(type).push(a)}
  return [...groups].map(([sport,a])=>{
@@ -75,8 +75,9 @@ export function plannedProjection(events,plans,today,end){
 export function activityCoverage(garmin,remote,start,end){
  if(!Array.isArray(garmin)||!Array.isArray(remote)||garmin.length>=500||remote.length>=300||!validDay(start)||!validDay(end))return null
  const g=garmin.filter(x=>validDay(day(x.start_time_local))&&day(x.start_time_local)>=start&&day(x.start_time_local)<=end)
- const r=remote.filter(x=>sourceOK(x)&&validDay(day(x.start_date_local))&&day(x.start_date_local)>=start&&day(x.start_date_local)<=end)
- const seen=new Set(),matched=new Set();let duplicates=0,unmatched=0,ambiguous=0,restricted=remote.length-r.length
+ const within=remote.filter(x=>validDay(day(x.start_date_local))&&day(x.start_date_local)>=start&&day(x.start_date_local)<=end)
+ const r=within.filter(sourceOK)
+ const seen=new Set(),matched=new Set();let duplicates=0,unmatched=0,ambiguous=0,restricted=within.length-r.length
  const family=x=>({running:'Run',track_running:'Run',trail_running:'TrailRun',treadmill_running:'VirtualRun',cycling:'Ride',road_biking:'Ride',rowing:'Rowing',indoor_rowing:'VirtualRow',soccer:'Soccer',walking:'Walk',hiking:'Hike',strength_training:'WeightTraining'}[x]||null)
  const time=x=>{const s=String(x||'').slice(0,19).replace(' ','T');return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(s)?Date.parse(s+'Z'):NaN}
  for(const a of r){
