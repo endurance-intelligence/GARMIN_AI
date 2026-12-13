@@ -1784,6 +1784,8 @@ try{
     await vp.setViewportSize({width,height:844})
     await card.locator(selector).first().scrollIntoViewIfNeeded()
     assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'history fits '+width)
+    const buttons=await card.locator('.wth-content button:visible').evaluateAll(nodes=>nodes.map(el=>({bg:getComputedStyle(el).backgroundColor,expected:getComputedStyle(el).getPropertyValue('--ds-tile').trim(),height:el.getBoundingClientRect().height,radius:parseFloat(getComputedStyle(el).borderTopLeftRadius)})))
+    for(const button of buttons){assert.equal(button.bg,'rgb(27, 40, 66)','history action uses shared tile instead of native button');assert.ok(button.height>=44&&button.radius>=10,'history action has standard touch target and radius')}
     assert.ok(await vp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'history viewport fits '+width)
     if(visualDir)await vp.screenshot({path:join(visualDir,secondary?'secondary':'primary','p134-'+name+'-'+width+'.png'),fullPage:false,animations:'disabled'})
    }

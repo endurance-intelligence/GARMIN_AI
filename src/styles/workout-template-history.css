@@ -1,6 +1,9 @@
 /* P13.4: shared inset evidence card; no parallel training dashboard. */
 .wth{min-width:0;max-width:100%;margin:12px 0;padding:10px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);background:var(--ds-inset);overflow-wrap:anywhere}
 .wth button{min-height:var(--ds-touch);max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left;color:inherit}
+.wth .wth-content button{appearance:none;min-height:var(--ds-touch);border:1px solid var(--ds-border);border-radius:var(--ds-radius-button);background:var(--ds-tile);color:var(--ds-ink);padding:9px 12px;font:inherit;font-size:12px;font-weight:650;cursor:pointer}
+.wth .wth-content button:hover:not(:disabled){border-color:var(--ds-focus);background:var(--ds-panel)}
+.wth .wth-content button:disabled{opacity:.5;cursor:default}
 .wth .wth-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px;border:0;border-radius:var(--ds-radius-button);background:transparent}
 .wth-toggle>span:first-child,.wth-record-head>div,.wth-metrics>div,.wth-summary>div{display:flex;flex-direction:column;gap:4px;min-width:0}
 .wth-toggle small,.wth small,.wth-hint{color:var(--ds-muted);font-size:12px;line-height:1.45}
