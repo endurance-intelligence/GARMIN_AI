@@ -1,7 +1,6 @@
 // Structural input keeps this shared formatter independent of the UI workout library.
 import {workoutStepRole,roleLabel} from './workoutStructure.mjs'
-import type {PauseRole} from './workoutLibrary.ts'
-type SplitStep={kind:string;pauseRole?:PauseRole;distanceMeters:number|null;durationSeconds:number|null;paceSecondsPerKm:number|null;notes:string}
+type SplitStep={kind:string;pauseRole?:'jog'|'drink'|'standing'|'set-active'|'set-passive'|'set-unknown'|'float'|'recovery-unknown';distanceMeters:number|null;durationSeconds:number|null;paceSecondsPerKm:number|null;notes:string}
 const clock=(s:number)=>{const t=Math.round(s);return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
 const validPace=(p:number|null)=>p!==null&&Number.isSafeInteger(p)&&p>=120&&p<=900
 export function isDrinkBreak(step:SplitStep):boolean{
