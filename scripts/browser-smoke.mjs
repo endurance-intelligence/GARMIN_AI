@@ -247,6 +247,10 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    }
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET'&&u.searchParams.get('assignment')==='1')return send(200,{assignments:[],options:flow.plan?[{source:'plan',id:flow.plan.id,title:flow.plan.title,revision:flow.plan.revision,groups:[flow.plan.archive_snapshot.group],warmup:flow.plan.archive_snapshot.warmup,cooldown:flow.plan.archive_snapshot.cooldown}]:[],activity:flow.sessionFixture.activity})
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
+   if(flow.projectionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'&&u.searchParams.get('projection')==='1'){
+    flow.projectionReads=(flow.projectionReads||0)+1
+    return send(200,flow.projectionFixture)
+   }
    if(flow.sessionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'){
     const streams=[{type:'latlng',data:[10,10.002,10.003,10.001,10],data2:[20,20.002,20.003,20.004,20]}]
     const geographic=u.searchParams.get('geographic')==='1'
@@ -727,6 +731,7 @@ try{
  fallbackSnapshot.health.longRecoveryMetrics=fallbackSnapshot.health.longRecoveryMetrics.map(row=>row.metric_date===today?{...fallbackSnapshot.health.metrics.at(-1),sleepDetail:{score:82}}:row.metric_date===prior?{...row,stress_avg:null,body_battery_max:null}:row)
  const stale={state:'failed',lastSuccessAt:prior+'T06:00:00Z'}
  const fallbackFlow={snapshot:fallbackSnapshot,plan:null,writes:[],syncFixture:{sources:{activities:stale,health:{...stale,latestDate:today},intervalsHealth:{state:'ok',lastSuccessAt:source.importedAt,latestDate:today},equipment:{state:'manual'},calendar:{state:'manual'},fit:{state:'idle',pending:0,counts:{}}},weightEntries:[],weightTransferAvailable:false}}
+ fallbackFlow.projectionFixture={connected:true,asOf:today,projection:{start:coachAddDays(today,1),end:coachAddDays(today,14),localPlans:1,uncovered:1,conflicting:1,orphaned:1,invalidEvents:0,points:[{date:coachAddDays(today,1),workouts:1,load:65,ctl:43,atl:49,form:-6}]}}
  const fallbackView=await context('owner',390,844,fallbackFlow)
  const fallbackPage=fallbackView.page
  const fallbackNav=fallbackPage.locator('.footmobile')
@@ -761,6 +766,16 @@ try{
  assert.equal(await fallbackFresh.locator('li').filter({hasText:'Intervals.icu'}).count(),3)
  assert.equal(await fallbackFresh.locator('li').filter({hasText:'Fehlt am erwarteten Tag'}).count(),2)
  await sourceVisual('health-intervals')
+ await fallbackNav.getByRole('button',{name:'Kalender',exact:true}).click()
+ const calendarForecast=fallbackPage.locator('.page.active').locator('.ii-details').filter({hasText:'Trainingsprognose · Intervals.icu'})
+ await calendarForecast.locator('summary').waitFor()
+ assert.equal(fallbackFlow.projectionReads||0,0,'no automatic forecast GET before opening')
+ await calendarForecast.locator('summary').click()
+ await calendarForecast.getByText('Prognose unvollständig.',{exact:false}).waitFor()
+ assert.equal(await calendarForecast.locator('.ii-tile').filter({hasText:'Form modelliert'}).locator('strong').innerText(),'-6')
+ await sourceVisual('p14-calendar-projection')
+ await calendarForecast.locator('summary').click()
+ await calendarForecast.locator('.ii-forecast').waitFor({state:'detached'})
  await fallbackNav.getByRole('button',{name:'Mehr',exact:true}).click()
  await fallbackPage.getByRole('button',{name:/Einstellungen/}).click()
  const fallbackSync=fallbackPage.getByRole('region',{name:'Synchronisierungsstatus'})

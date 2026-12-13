@@ -35,6 +35,15 @@ async function remote(path:string,secret:string){
   return await res.json()
  }finally{clearTimeout(timeout)}
 }
+async function readProjection(db:ReturnType<typeof createClient>,secret:string,today:string){
+ const end=dayAdd(today,14)
+ const [remoteResult,localResult]=await Promise.allSettled([
+  remote('/athlete/0/events?'+new URLSearchParams({oldest:dayAdd(today,1),newest:end}),secret),
+  db.from('garmin_training_plan').select('id,training_date,state,revision,intervals_event_id,intervals_published_revision,intervals_sync_status').gt('training_date',today).lte('training_date',end).limit(180)
+ ])
+ return remoteResult.status==='fulfilled'&&localResult.status==='fulfilled'&&!localResult.value.error?
+  plannedProjection(remoteResult.value,localResult.value.data,today,end):null
+}
 Deno.serve(async req=>{
  const origin=req.headers.get('origin'),h=originHeaders(origin)
  if(origin&&!allowed(origin))return json(403,{error:'Origin not allowed'},h)
@@ -53,6 +62,8 @@ Deno.serve(async req=>{
   const db=createClient(project,key('secret'),{auth:{persistSession:false,autoRefreshToken:false}})
   const url=new URL(req.url)
   const id=url.searchParams.get('id'),startParam=url.searchParams.get('start')
+  const projectionOnly=url.searchParams.get('projection')==='1'
+  if(projectionOnly&&(id!==null||startParam!==monday(berlinToday())))return json(422,{error:'Current week required for projection'},h)
   if(id!==null&&!/^\d{6,20}$/.test(id))return json(422,{error:'Invalid Garmin activity ID'},h)
   let garmin=null
   if(id!==null){
@@ -71,6 +82,12 @@ Deno.serve(async req=>{
   if(!connection)return json(200,{connected:false,zones:null,trend:null,activity:null,availability:{profile:false,wellness:false,activity:false}},h)
   const {data:secret,error:secretError}=await db.rpc('garmin_intervals_key_get',{p_user_id:user.id})
   if(secretError||typeof secret!=='string'||!secret)return json(503,{error:'Secure Intervals credential unavailable'},h)
+  // Explicit calendar read: no historical wellness, activity or power requests.
+  if(projectionOnly){
+   const today=berlinToday()
+   if(start!==monday(today))return json(422,{error:'Current week required for projection'},h)
+   return json(200,{connected:true,asOf:today,projection:await readProjection(db,secret,today)},h)
+  }
   // Load comparisons use recorded Intervals activities only; missing imports are
   // UNKNOWN, not a zero-load week. Same list supports unique Garmin matching.
   const query=new URLSearchParams({oldest:earliest,newest:latest})
@@ -117,14 +134,12 @@ Deno.serve(async req=>{
   let intelligence=null
   if(!garmin){
    const current=asOf===berlinToday()&&start===monday(asOf)
-   const end=dayAdd(asOf,14)
    const extra=await Promise.allSettled([
     db.from('garmin_activities').select('activity_id,start_time_local,distance_m,duration_s,sport_type').gte('start_time_local',earliest).lt('start_time_local',dayAdd(asOf,1)).order('start_time_local').limit(500),
-    current?remote('/athlete/0/events?'+new URLSearchParams({oldest:dayAdd(asOf,1),newest:end}),secret):Promise.resolve(null),
-    current?db.from('garmin_training_plan').select('id,training_date,state,revision,intervals_event_id,intervals_published_revision,intervals_sync_status').gt('training_date',asOf).lte('training_date',end).limit(180):Promise.resolve(null)
+    current?readProjection(db,secret,asOf):Promise.resolve(null)
    ])
-   const value=(i:number)=>extra[i]?.status==='fulfilled'?extra[i].value:null
-   const local=value(0),plans=value(2)
+   const local=extra[0].status==='fulfilled'?extra[0].value:null
+   const projection=extra[1].status==='fulfilled'?extra[1].value:null
    // At most two optional provider requests; only current week and sports
    // with actual power evidence. Earlier weeks and single FIT reads unchanged.
    const powerSports=current?powerSportTypes(remoteActivities,asOf):[]
@@ -132,7 +147,7 @@ Deno.serve(async req=>{
    const power=powerSports.map((sport,i)=>({sport,comparison:powerResults[i].status==='fulfilled'?powerPeriodComparison(powerResults[i].value,remoteActivities,sport,asOf):null}))
    intelligence={coverage:sourceCoverage({profile,wellness,activities:remoteActivities,asOf,start:earliest}),
     sports:sportTrends(remoteActivities,asOf),reconciliation:local&&!local.error?activityCoverage(local.data,remoteActivities,earliest,asOf):null,
-    projection:current&&plans&&!plans.error?plannedProjection(value(1),plans.data,asOf,end):null,projectionRequested:current,powerRequested:current,power}
+    projection,projectionRequested:current,powerRequested:current,power}
   }
   // Geographic points only for an explicitly requested, owner-authorized matched route. No credentials or raw source IDs.
   return json(200,{connected:true,zones,trend,activity,routePreview,...(url.searchParams.get('route')==='1'&&url.searchParams.get('geographic')==='1'?{geographicRoute}:{}),loadContext,intelligence,

@@ -66,3 +66,11 @@ test('provider power-duration points use only exact axes and allowed matching sp
  assert.equal(conflict.points.find(p=>p.seconds===300).recent,null)
  assert.equal(powerPeriodComparison(payload,Array(300).fill(a),'Run',today),null)
 })
+
+test('orphaned planned events cannot masquerade as fully matched local plans',()=>{
+ const e={id:1,external_id:'garmin-ai:p1',category:'WORKOUT',start_date_local:'2026-11-29T08:00:00',icu_training_load:65,icu_ctl:43,icu_atl:49}
+ const plan={id:'p1',training_date:'2026-11-29',state:'cancelled',revision:2,intervals_event_id:1,intervals_published_revision:1,intervals_sync_status:'confirmed'}
+ const p=plannedProjection([e],[plan],today,'2026-12-12')
+ assert.equal(p.localPlans,0);assert.equal(p.orphaned,1);assert.equal(p.points[0].load,65)
+ assert.equal(plannedProjection([{...e,external_id:'other-app'}],[],today,'2026-12-12').orphaned,0)
+})

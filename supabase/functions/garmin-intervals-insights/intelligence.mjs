@@ -60,6 +60,7 @@ export function plannedProjection(events,plans,today,end){
    uncovered++;if(found.length)conflicting++
   }
  }
+ const orphaned=relevant.filter(e=>typeof e.external_id==='string'&&e.external_id.startsWith('garmin-ai:')&&!local.some(p=>e.external_id==='garmin-ai:'+p.id)).length
  const points=[...byDay].sort((a,b)=>a[0].localeCompare(b[0])).map(([date,rows])=>{
   const loads=rows.map(e=>num(e.icu_training_load,0,1500))
   const model=rows.map(e=>({ctl:num(e.icu_ctl,0,1000),atl:num(e.icu_atl,0,1500)}))
@@ -69,7 +70,7 @@ export function plannedProjection(events,plans,today,end){
   return {date,workouts:rows.length,load:loads.every(x=>x!==null)?round(loads.reduce((n,x)=>n+x,0)):null,
    ctl:same?round(model[0].ctl):null,atl:same?round(model[0].atl):null,form:same?round(model[0].ctl-model[0].atl):null}
  })
- return {start:shiftDay(today,1),end,points,localPlans:local.length,uncovered,conflicting,invalidEvents:eventRows.length-relevant.length,
+ return {start:shiftDay(today,1),end,points,localPlans:local.length,uncovered,conflicting,orphaned,invalidEvents:eventRows.length-relevant.length,
   model:'Intervals.icu · modellierte Zukunft aus dort geplanten Einheiten; keine Messwerte'}
 }
 /** Detect gaps for later reconciliation; never fabricate a Garmin identity.
