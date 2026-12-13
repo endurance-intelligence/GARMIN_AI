@@ -28,7 +28,7 @@ export async function logicalTrainingApi(req:Request,db:any,userId:string,id:str
  const resolve=()=>resolveLogicalTrainings(recordings,confirmed)
  if(req.method==='GET'){
   const resolved=resolve()
-  const assignments=checked(await db.from('garmin_session_assignments').select('activity_id,training_date,source_kind,source_id,source_revision,title,target_snapshot').eq('user_id',userId).eq('training_date',date).order('activity_id').limit(200),200)
+  const assignments=checked(await db.from('garmin_session_assignments').select('activity_id,training_date,source_kind,source_id,source_revision,title,target_snapshot').eq('user_id',userId).in('activity_id',activities.map((a:any)=>a.activity_id)).order('activity_id').limit(200),200)
   return reply(200,{day:date,activities:activities.map((a:any)=>({id:String(a.activity_id),name:a.activity_name,date:a.start_time_local,sport:a.sport_type,distanceM:a.distance_m,durationS:a.duration_s,fitVerified:recordings.some((r:any)=>r.id===String(a.activity_id))})),confirmed,groups:resolved.groups.map((g:any)=>{const fitSections=logicalFitSections(g,details);return {...g,fitSections,planAlignment:logicalPlanAlignment(g,fitSections,assignments)}}),conflicts:resolved.conflicts,suggestions:suggestLogicalFromFit(recordings,details,assignments,memberships.map((m:any)=>String(m.activity_id))),readOnly:true},headers)
  }
  const raw=await req.text()

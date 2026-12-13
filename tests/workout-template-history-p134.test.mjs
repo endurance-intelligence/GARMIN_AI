@@ -98,3 +98,18 @@ test('owner-bound paged read, deleted/reassigned history disappears, no writes o
  assert.match(entry,/readWorkoutTemplateHistory\(db,user.id,body.kind,body.id\)/)
  assert.doesNotMatch(api,/\.(?:insert|upsert|update|delete|rpc)\(|fetch\(/)
 })
+
+ test('P13.6 contiguous complete split counts once, without a fabricated performance grade or baseline',()=>{
+ const prior=fixture('123456780','2026-11-27')
+ const a=fixture('123456789','2026-11-28',[['warmup',1000,360],['active',400,120]],'08:00:00')
+ const b=fixture('123456790','2026-11-28',[['recovery',200,80],['active',400,120],['cooldown',1000,360]],'08:08:00')
+ const later=fixture('123456791','2026-11-30')
+ const members=[a,b].map(f=>({group_id:groupId,activity_id:f.activity.activity_id,training_date:'2026-11-28'}))
+ const h=model([prior,a,b,later],{members})
+ assert.equal(h.recorded,3);assert.equal(h.completed,3);assert.equal(h.rows[1].parts,2);assert.equal(h.rows[1].pace,null);assert.equal(h.rows[1].rpe,null);assert.equal(h.rows[1].previous,null);assert.equal(h.rows[0].previous.date,'2026-11-27');assert.equal(h.coachEvidence.length,2)
+ const duplicate=model([a,b],{members,details:[a.detail,b.detail,b.detail]});assert.equal(duplicate.completed,0)
+ assert.equal(model([prior],{activities:[prior.activity,prior.activity]}).completed,0)
+ assert.equal(model([prior],{details:[prior.detail,prior.detail]}).completed,0)
+ assert.equal(model([a,b],{members,assignments:[a.assignment,{...b.assignment,training_date:'2026-11-29'}]}).recorded,0)
+ const undone=model([a,b],{members:[]});assert.equal(undone.completed,0);assert.equal(undone.recorded,2)
+ })

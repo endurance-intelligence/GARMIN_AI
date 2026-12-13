@@ -25,12 +25,14 @@ export function WorkoutTemplateHistory({data,status,retry,identity}:{data:Templa
      <div><small>Zuletzt vollständig</small><strong>{data.lastCompleted?date(data.lastCompleted):'–'}</strong></div>
     </div>
     <p className="wth-hint">Nur bestätigte Zuordnungen zu dieser Vorlage. FIT-Abschnitte entscheiden über den Soll-Ist-Nachweis. Verbundene Aufzeichnungen zählen einmal. Pace bezieht sich auf die belegten Belastungen, HF auf die gesamte Einheit.</p>
+    <button type="button" onClick={retry}>Historie aktualisieren</button>
     {!data.rows.length&&<p>Noch keine eindeutig zugeordnete Durchführung gespeichert. In Analyse kann ein Lauf einer Sollvorgabe zugeordnet werden.</p>}
     {data.rows.slice(0,limit).map(row=><article className="wth-record" key={row.id}>
      <div className="wth-record-head"><div><strong>{date(row.date)}</strong><small>{row.group}{row.baseGroup!==row.group?' · Basis '+row.baseGroup:''}{row.parts>1?' · '+row.parts+' Aufzeichnungen':''}</small></div><span className={'wth-status wth-'+row.status}>{label[row.status]}</span></div>
      <div className="wth-metrics"><div><small>Soll / Ist</small><strong>{row.expected} / {row.observed??'–'}</strong></div><div><small>Belastungs-Pace</small><strong>{pace(row.pace)}</strong></div><div><small>Ø HF</small><strong>{metric(row.avgHr,'bpm')}</strong></div><div><small>RPE</small><strong>{row.rpe===null?'–':row.rpe+'/10'}</strong></div></div>
      {row.status==='completed'&&row.previous&&<div className="wth-compare"><strong>Vergleich mit {date(row.previous.date)} · gleiche Variante</strong><small>{[change(row.pace,row.previous.pace,'s/km'),change(row.avgHr,row.previous.avgHr,'bpm'),change(row.rpe,row.previous.rpe,'RPE')].filter(Boolean).join(' · ')||'Keine gemeinsam gemessenen Vergleichswerte.'}</small><small>Unterschiede sind keine isolierte Leistungsdiagnose.</small></div>}
      {row.status==='deviation'&&<small>Weniger oder mehr erkannte Belastungsabschnitte; Abbruch oder Rundentastenfehler nicht automatisch ableitbar.</small>}
+     {row.status==='completed'&&row.parts>1&&<small>Die Sollfolge ist über mehrere Originalaufzeichnungen vollständig belegt. Keine gemeinsame Pace- oder Leistungsbewertung.</small>}
      {row.status==='unverified'&&<small>Die Sollfolge ist nicht vollständig nachweisbar. Keine automatische Bewertung.</small>}
     </article>)}
     {data.rows.length>limit&&<button type="button" onClick={()=>setLimit(n=>n+8)}>Weitere Durchführungen anzeigen</button>}
