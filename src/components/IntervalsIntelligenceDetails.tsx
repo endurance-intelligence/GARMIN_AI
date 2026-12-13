@@ -10,11 +10,9 @@ const date=(s:string)=>s.slice(8,10)+'.'+s.slice(5,7)+'.'
 const pace=(v:number|null)=>{if(v===null||!Number.isFinite(v)||v<=0)return '–';const n=Math.round(1000/v);return Math.floor(n/60)+':'+String(n%60).padStart(2,'0')+' /km'}
 const sports:Record<string,string>={Run:'Laufen',TrailRun:'Trail',VirtualRun:'Laufband / virtuell',Ride:'Rad',Rowing:'Rudern',VirtualRow:'Indoor-Rudern',Soccer:'Fußball',WeightTraining:'Kraft',Walk:'Gehen',Hike:'Wandern'}
 const tile=(label:string,value:ReactNode)=><div className="ii-tile"><small>{label}</small><strong>{value}</strong></div>
-export function IntervalsIntelligenceDetails({value}:{value:Intelligence}){
+export function IntervalsIntelligenceDetails({value,inline=false}:{value:Intelligence;inline?:boolean}){
  const c=value.coverage,p=value.projection,r=value.reconciliation
- return <details className="ii-details">
-  <summary>Trainingsentwicklung &amp; Planung</summary>
-  <div className="ii-body">
+ const content=<div className="ii-body">
    <div className="ii-section"><h4>Datengrundlage · {date(c.start)}–{date(c.asOf)}</h4><p>Intervals.icu berechnet Fitness, Belastung, Zonen und Entkopplung. Original-FIT, Timer und Geräteschritte bleiben bei Garmin. Health-Kernwerte folgen der bestehenden Intervals-Quellenregel.</p>
     <div className="ii-grid">{tile('Wellness-Tage',c.wellnessAvailable?c.days:'Nicht verfügbar')}{tile('Aktivitäten',c.activityAvailable?c.activities:'Nicht verfügbar')}{tile('Load vorhanden',c.activityAvailable?c.fields.load:'–')}{tile('Fitness / CTL vorhanden',c.wellnessAvailable?c.fields.ctl+' Tage':'–')}</div>
     {c.capped&&<p role="status">Die Aktivitätsabfrage ist begrenzt; kein vollständiger Vergleich ableitbar.</p>}
@@ -32,7 +30,7 @@ export function IntervalsIntelligenceDetails({value}:{value:Intelligence}){
    {value.projectionRequested&&<IntervalsProjection value={p}/>}
    {r&&<div className="ii-section"><h4>Abgleich der Aktivitätsquellen</h4><div className="ii-grid">{tile('Eindeutig zugeordnet',r.matched)}{tile('Nur in Garmin',r.garminOnly)}{tile('Nur in Intervals',r.unmatched)}{tile('Zuordnung offen',r.ambiguous)}</div><p>Read-only Abgleich. Keine neuen Garmin-Aktivitäten, keine Duplikate und kein Ersatz für Original-FIT. Nicht gelieferte oder eingeschränkte Quellen werden nicht importiert.</p></div>}
   </div>
- </details>
+ return inline?content:<details className="ii-details"><summary>Trainingsentwicklung &amp; Planung</summary>{content}</details>
 }
 
 /** Both surfaces render the same provider model, never a local training decision. */

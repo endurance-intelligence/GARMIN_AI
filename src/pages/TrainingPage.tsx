@@ -45,7 +45,7 @@ export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar}:{a
   <TrainingHistory active={active&&view==='history'} focusToken={historyFocus} onCalendar={onOpenCalendar}/>
   <TrainingDevelopment active={active&&view==='development'} onGoals={()=>onGo('goals')} onRacePrep={()=>onGo('race')} onOpenSession={onOpenSession} onOpenCalendar={onOpenCalendar} onStrength={()=>onGo('strength')}/>
   <LiveSessionAnalyst active={active&&view==='session'} focus={focus}/>
-  <p className="page-disclaimer">Nur echte Garmin-Daten. Keine künstlichen Trainingsnoten,
+  <p className="page-disclaimer">Nur verfügbare Garmin- und Intervals.icu-Daten. Keine künstlichen Trainingsnoten,
    keine vorgetäuschten Analyseergebnisse und keine automatischen Änderungen am Trainingsplan.</p>
  </section>
 }

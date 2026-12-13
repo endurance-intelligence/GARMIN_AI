@@ -10,6 +10,12 @@ const round=x=>Math.round(x*10)/10
 const median=(xs,precision=1)=>{const a=[...xs].sort((a,b)=>a-b),scale=10**precision;return a.length?Math.round((a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2*scale)/scale:null}
 const uniq=(rows,key)=>{const seen=new Map(),bad=new Set();for(const x of rows){const k=key(x);if(!k)continue;if(seen.has(k)&&JSON.stringify(seen.get(k))!==JSON.stringify(x))bad.add(k);seen.set(k,x)}for(const k of bad)seen.delete(k);return [...seen.values()]}
 const sourceOK=x=>typeof x?.source==='string'&&['GARMIN_CONNECT','UPLOAD','OAUTH_CLIENT','POLAR','SUUNTO','COROS','WAHOO','FITBIT','MANUAL'].includes(x.source.toUpperCase())
+/** Reject capped lists, conflicting IDs and unavailable/restricted sources
+ * before legacy load comparisons or activity supplements are allowed. */
+export function permittedActivityRows(rows){
+ if(!Array.isArray(rows)||rows.length>=300)return null
+ return uniq(rows.filter(a=>typeof a?.id==='string'&&a.id),a=>a.id).filter(sourceOK)
+}
 export function sourceCoverage({profile,wellness,activities,asOf,start}){
  const w=Array.isArray(wellness)?wellness.filter(x=>validDay(day(x?.id))&&x.id>=start&&x.id<=asOf):[]
  const a=Array.isArray(activities)?activities.filter(x=>validDay(day(x?.start_date_local))&&day(x.start_date_local)>=start&&day(x.start_date_local)<=asOf&&sourceOK(x)):[]

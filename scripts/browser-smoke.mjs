@@ -247,6 +247,10 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    }
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET'&&u.searchParams.get('assignment')==='1')return send(200,{assignments:[],options:flow.plan?[{source:'plan',id:flow.plan.id,title:flow.plan.title,revision:flow.plan.revision,groups:[flow.plan.archive_snapshot.group],warmup:flow.plan.archive_snapshot.warmup,cooldown:flow.plan.archive_snapshot.cooldown}]:[],activity:flow.sessionFixture.activity})
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
+   if(flow.developmentFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'&&u.searchParams.get('development')==='1'){
+    flow.developmentReads=(flow.developmentReads||0)+1
+    return send(200,flow.developmentFixture)
+   }
    if(flow.projectionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'&&u.searchParams.get('projection')==='1'){
     flow.projectionReads=(flow.projectionReads||0)+1
     return send(200,flow.projectionFixture)
@@ -732,6 +736,7 @@ try{
  const stale={state:'failed',lastSuccessAt:prior+'T06:00:00Z'}
  const fallbackFlow={snapshot:fallbackSnapshot,plan:null,writes:[],syncFixture:{sources:{activities:stale,health:{...stale,latestDate:today},intervalsHealth:{state:'ok',lastSuccessAt:source.importedAt,latestDate:today},equipment:{state:'manual'},calendar:{state:'manual'},fit:{state:'idle',pending:0,counts:{}}},weightEntries:[],weightTransferAvailable:false}}
  fallbackFlow.projectionFixture={connected:true,asOf:today,projection:{start:coachAddDays(today,1),end:coachAddDays(today,14),localPlans:1,uncovered:1,conflicting:1,orphaned:1,invalidEvents:0,points:[{date:coachAddDays(today,1),workouts:1,load:65,ctl:43,atl:49,form:-6}]}}
+ fallbackFlow.developmentFixture={connected:true,intelligence:{coverage:{asOf:today,start:coachAddDays(today,-55),wellnessAvailable:true,activityAvailable:true,profileAvailable:true,capped:false,days:10,activities:2,fields:{hrv:8,restingHR:8,sleepSecs:8,sleepScore:8,ctl:10,atl:10,load:2,decoupling:1,lthr:1,thresholdSpeed:1,ftp:0}},sports:[],reconciliation:null,projection:null,projectionRequested:false,powerRequested:true,power:[{sport:'Run',comparison:{sport:'Run',start:coachAddDays(today,-55),asOf:today,recentCount:1,previousCount:1,points:[{seconds:300,recent:260,previous:240}]}}]}}
  const fallbackView=await context('owner',390,844,fallbackFlow)
  const fallbackPage=fallbackView.page
  const fallbackNav=fallbackPage.locator('.footmobile')
@@ -776,6 +781,17 @@ try{
  await sourceVisual('p14-calendar-projection')
  await calendarForecast.locator('summary').click()
  await calendarForecast.locator('.ii-forecast').waitFor({state:'detached'})
+ await fallbackNav.getByRole('button',{name:'Analyse',exact:true}).click()
+ await fallbackPage.getByRole('button',{name:'Entwicklung Fortschritt & Trends'}).click()
+ const development=fallbackPage.locator('.page.active .ii-details').filter({hasText:'Intervals.icu · Belastungs- & Leistungsentwicklung'})
+ await development.locator('summary').waitFor()
+ assert.equal(fallbackFlow.developmentReads||0,0,'no development GET before opening')
+ await development.locator('summary').click()
+ await development.getByText('260 W / 240 W',{exact:true}).waitFor()
+ assert.equal(await development.getByText('Prognose · nächste 14 Tage',{exact:true}).count(),0,'forecast belongs to plan/coach surfaces')
+ await sourceVisual('p14-analysis-development')
+ await development.locator('summary').click()
+ await development.locator('.ii-body').waitFor({state:'detached'})
  await fallbackNav.getByRole('button',{name:'Mehr',exact:true}).click()
  await fallbackPage.getByRole('button',{name:/Einstellungen/}).click()
  const fallbackSync=fallbackPage.getByRole('region',{name:'Synchronisierungsstatus'})

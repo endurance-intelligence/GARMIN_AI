@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sourceCoverage,sportTrends,plannedProjection,activityCoverage,powerSportTypes,powerPeriodComparison} from '../supabase/functions/garmin-intervals-insights/intelligence.mjs'
+import {sourceCoverage,sportTrends,plannedProjection,activityCoverage,powerSportTypes,powerPeriodComparison,permittedActivityRows} from '../supabase/functions/garmin-intervals-insights/intelligence.mjs'
 import {activityEvidence} from '../supabase/functions/garmin-intervals-insights/intervalsInsights.mjs'
 const today='2026-11-28',start='2026-10-04'
 const run=(id,date,load,more={})=>({id,source:'GARMIN_CONNECT',type:'Run',start_date_local:date+'T08:00:00',distance:10000,moving_time:3600,icu_training_load:load,...more})
@@ -73,4 +73,13 @@ test('orphaned planned events cannot masquerade as fully matched local plans',()
  const p=plannedProjection([e],[plan],today,'2026-12-12')
  assert.equal(p.localPlans,0);assert.equal(p.orphaned,1);assert.equal(p.points[0].load,65)
  assert.equal(plannedProjection([{...e,external_id:'other-app'}],[],today,'2026-12-12').orphaned,0)
+})
+
+test('activity supplement and comparison inputs exclude restricted and conflicting source identities',()=>{
+ const a=run('i1',today,60),b=run('i2',today,70,{source:'STRAVA'})
+ const c=run('i3',today,50),d=run('i4',today,40,{source:undefined})
+ assert.deepEqual(permittedActivityRows([a,a,b,c,{...c,icu_training_load:90},d]),[a])
+ assert.equal(permittedActivityRows(Array(300).fill(a)),null)
+ assert.equal(permittedActivityRows(null),null)
+ assert.deepEqual(permittedActivityRows([b,d]),[])
 })
