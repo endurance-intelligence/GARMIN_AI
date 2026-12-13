@@ -32,3 +32,8 @@ test('pause review endpoint is behind existing authenticated owner guard, no ext
  assert.match(api,/e.fingerprint!==body.fingerprint/)
  assert.doesNotMatch(api,/fetch\(|\.rpc\(/)
 })
+
+test('short original recordings can be annotated without relaxing the ordered comparison gate',async()=>{
+ const raw=original();raw.fit_laps=raw.fit_laps.slice(0,2)
+ assert.deepEqual((await fitPauseEvidence(raw)).map(e=>[e.lap,e.scope]),[[2,'timer-stop']])
+})

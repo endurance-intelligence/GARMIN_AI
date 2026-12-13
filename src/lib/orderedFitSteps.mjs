@@ -12,8 +12,8 @@ const validPace=x=>finite(x)&&x>=120&&x<=1200
 const distanceMatches=(a,b)=>Math.abs(a-b)<=Math.max(15,b*.05)
 const closeTime=(a,b)=>Math.abs(a-b)<=Math.max(5,b*.05)
 const strip=s=>String(s??'').replace(/^(?:[LT][1-9]\d?: [^·]+|Trinkpause: \d{1,3}:[0-5]\d) · /,'')
-export function orderedFitLaps(details){
- if(details?.fit_status!=='complete'||details?.fit_quality?.source!=='original-fit'||!Array.isArray(details.fit_laps)||details.fit_laps.length<3||details.fit_laps.length>50)return null
+export function orderedFitLaps(details,{minLaps=3}={}){
+ if(details?.fit_status!=='complete'||details?.fit_quality?.source!=='original-fit'||!Array.isArray(details.fit_laps)||details.fit_laps.length<minLaps||details.fit_laps.length>50)return null
  const rows=details.fit_laps.map((l,i)=>{
   if(l?.index!==i+1)return null
   const distanceM=val(l.distanceM,0,50000),elapsedS=val(l.elapsedS,1,21600),movingS=val(l.movingS,0,21600)

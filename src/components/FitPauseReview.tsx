@@ -3,7 +3,7 @@ import type {Session} from '@supabase/supabase-js'
 import {garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {archiveDeadline} from '../lib/archiveSaveLifecycle.mjs'
 import {pauseReviewRoles,pauseReviewRoleAllowed,pauseReviewLabel,pauseReviewKey} from '../lib/fitPauseReview.mjs'
-import type {PauseReviewResponse,PauseReviewRow,PauseReviewRole,PauseReviewScope} from '../lib/fitPauseReview.mjs'
+import type {PauseReviewResponse,PauseReviewRow,PauseReviewRole} from '../lib/fitPauseReview.mjs'
 import '../styles/fit-pause-review.css'
 const clock=(s:number)=>Math.floor(Math.round(s)/60)+':'+String(Math.round(s)%60).padStart(2,'0')+' min'
 async function call(session:Session,id:string,body?:Record<string,unknown>):Promise<PauseReviewResponse>{

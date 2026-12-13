@@ -59,7 +59,7 @@ export function LogicalTrainingPanel({session,activityId,onChanged}:{session:Ses
    {aggregate&&<div className="lsa-run-summary">
     <strong>Verbundenes Training · {aggregate.memberIds.length} Aufzeichnungen</strong>
     <div className="lsa-logical-metrics"><div><span>Distanz</span><strong>{km(aggregate.distanceM)}</strong></div><div><span>Timerzeit</span><strong>{time(aggregate.timerS)}</strong></div><div><span>Gesamtzeit</span><strong>{time(aggregate.elapsedS)}</strong></div><div><span>Nicht aufgezeichnet</span><strong>{time(aggregate.unrecordedS)}</strong></div></div>
-    <p className="lsa-note">Zeit zwischen den Dateien ist nicht aufgezeichnet. Die Einzelanalyse unten zeigt weiterhin das gewählte Original.</p>
+    <p className="lsa-note">Zeit zwischen den Dateien ist nicht aufgezeichnet. Die Einzelanalyse unten zeigt weiterhin das gewählte Original. Persönliche Pausenangaben gehören immer zur jeweiligen Originalaufzeichnung.</p>
     {aggregate.weightedAvgHr!==null&&<p className="lsa-note">Ø HF {aggregate.weightedAvgHr} bpm · timergewichtete Originalwerte</p>}
     {aggregate.planAlignment?.status==='partial'?<p className="lsa-note">{aggregate.planAlignment.title} · {aggregate.planAlignment.matched} von {aggregate.planAlignment.plannedSteps} Soll-Schritten eindeutig zuordenbar. {aggregate.planAlignment.reason}</p>:<small>{aggregate.planAlignment?.reason||'Keine gemeinsame Soll-Zuordnung bestätigt.'}</small>}
     {aggregate.planAlignment?.status==='partial'&&<div className="lsa-note">

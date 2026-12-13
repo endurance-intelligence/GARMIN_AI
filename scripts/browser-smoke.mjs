@@ -233,6 +233,18 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     f.writes.push(body.memberIds.length?'link':'undo')
     return send(200,{saved:true,groupId:body.groupId,memberIds:body.memberIds,garminChanged:false,intervalsChanged:false})
    }
+   if(flow.pauseFixture&&name==='read-garmin-session'&&u.searchParams.get('pause_review')==='1'){
+    const f=flow.pauseFixture
+    assert.equal(u.searchParams.get('id'),flow.sessionFixture.activity.id)
+    if(req.method()==='GET')return send(200,{status:'ready',rows:f.rows,orphaned:[]})
+    assert.equal(req.method(),'POST');assert.equal(body.confirm,true)
+    const row=f.rows.find(e=>e.lap===body.lap&&e.scope===body.scope)
+    assert.ok(row);assert.equal(body.expectedRevision,row.note?.revision??null)
+    if(body.action==='save'){assert.equal(body.fingerprint,row.fingerprint);assert.ok(['standing','drink','device-stop'].includes(body.role));row.note={role:body.role,revision:crypto.randomUUID(),stale:false}}
+    else{assert.equal(body.action,'remove');row.note=null}
+    flow.writes.push('pause-'+body.action)
+    return send(200,{status:'ready',rows:f.rows,orphaned:[],saved:true})
+   }
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET'&&u.searchParams.get('assignment')==='1')return send(200,{assignments:[],options:flow.plan?[{source:'plan',id:flow.plan.id,title:flow.plan.title,revision:flow.plan.revision,groups:[flow.plan.archive_snapshot.group],warmup:flow.plan.archive_snapshot.warmup,cooldown:flow.plan.archive_snapshot.cooldown}]:[],activity:flow.sessionFixture.activity})
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
    if(flow.sessionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'){
@@ -927,7 +939,7 @@ try{
  const partialPanel=pp135.locator('.lsa-ordered-steps').filter({hasText:'Teilzuordnung'})
  await partialPanel.locator('summary').click()
  assert.equal(await partialPanel.locator('.lsa-target-row').count(),partialLaps.length)
- await partialPanel.getByText('Timer aus: 0:50 Min.',{exact:true}).waitFor()
+ await partialPanel.getByText(/Timer aus: 0:50 Min./).waitFor()
  await partialPanel.getByText(/Keine vollständige Soll-Ist-Benotung/).waitFor()
  for(const width of [320,390,820,1440]){
   await pp135.setViewportSize({width,height:844})
@@ -936,6 +948,40 @@ try{
   if(visualDir)await pp135.screenshot({path:join(visualDir,secondary?'secondary':'primary','p135-partial-fit-'+width+'.png'),fullPage:false,animations:'disabled'})
  }
  assert.deepEqual(partialFlow.writes,[])
+ // Manual actual annotations, separate from the plan and all original evidence.
+ const pauseLap=partialLaps.find(l=>l.elapsedS-l.movingS>2)
+ partialFlow.pauseFixture={rows:[{lap:pauseLap.index,scope:'timer-stop',fingerprint:'a'.repeat(64),intensity:pauseLap.intensity,distanceM:pauseLap.distanceM,timerS:pauseLap.movingS,elapsedS:pauseLap.elapsedS,timerStoppedS:pauseLap.elapsedS-pauseLap.movingS,note:null}]}
+ const pauseReview=pp135.locator('.fit-pause-review')
+ await pauseReview.locator('summary').click()
+ const noteRow=pauseReview.locator('.fpr-row').first()
+ await noteRow.getByRole('combobox').selectOption('drink')
+ assert.deepEqual(partialFlow.writes,[],'selection alone never writes')
+ await noteRow.getByRole('button',{name:'Angabe bestätigen'}).click()
+ await noteRow.getByText('Von dir bestätigt: Trinkpause',{exact:true}).waitFor()
+ await pauseReview.getByRole('button',{name:'Pausenangaben neu laden'}).click()
+ await noteRow.getByText('Von dir bestätigt: Trinkpause',{exact:true}).waitFor()
+ assert.deepEqual(partialFlow.writes,['pause-save'])
+ for(const width of [320,390,820,1440]){
+  await pp135.setViewportSize({width,height:844});await noteRow.scrollIntoViewIfNeeded()
+  assert.ok(await pp135.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'personal pause review fits '+width)
+  if(visualDir)await pp135.screenshot({path:join(visualDir,secondary?'secondary':'primary','p135-pause-review-'+width+'.png'),fullPage:false,animations:'disabled'})
+ }
+ await pp135.setViewportSize({width:390,height:844})
+ partialFlow.pauseFixture.rows[0].note.stale=true
+ partialFlow.pauseFixture.rows[0].fingerprint='b'.repeat(64)
+ await pauseReview.getByRole('button',{name:'Pausenangaben neu laden'}).click()
+ await noteRow.getByText(/Originaldaten geändert/).waitFor()
+ assert.equal(await noteRow.getByRole('combobox').inputValue(),'')
+ assert.equal(await noteRow.getByText('Von dir bestätigt: Trinkpause',{exact:true}).count(),0)
+ await noteRow.getByRole('combobox').selectOption('standing')
+ await noteRow.getByRole('button',{name:'Angabe bestätigen'}).click()
+ await noteRow.getByText('Von dir bestätigt: Stehpause',{exact:true}).waitFor()
+ await noteRow.getByRole('button',{name:'Angabe entfernen'}).click()
+ await pauseReview.getByText('Persönliche Pausenangabe entfernt.',{exact:true}).waitFor()
+ assert.deepEqual(partialFlow.writes,['pause-save','pause-save','pause-remove'])
+ assert.equal(partialFlow.pauseFixture.rows[0].note,null)
+ assert.deepEqual(partialFlow.plan,partialPlan,'no changes to immutable target')
+ assert.deepEqual(partialFlow.sessionFixture.review.orderedLaps,partialLaps,'no changes to original FIT fixture')
  assert.deepEqual(partialBrowser.errors,[])
  await partialBrowser.ctx.close()
  // P13.1: same actual browser flow in both isolated builds, no provider writes.

@@ -7,7 +7,7 @@ export const pauseReviewRoleAllowed=(scope,role)=>pauseReviewRoles.includes(role
 export const pauseReviewKey=(lap,scope)=>lap+':'+scope
 const hash=async values=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(values)))),b=>b.toString(16).padStart(2,'0')).join('')
 export async function fitPauseEvidence(details){
- const laps=orderedFitLaps(details)
+ const laps=orderedFitLaps(details,{minLaps:1})
  if(!laps)return null
  const rows=[]
  for(const l of laps){

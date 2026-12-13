@@ -1,4 +1,4 @@
-/** GARMIN_AI v0.6.0: read-only private session analyst API.
+/** GARMIN_AI private session analyst API; original FIT reads and explicitly confirmed owner annotations.
  * This endpoint never exposes Garmin tokens, GPS coordinates, or workouts outside the athlete's account.
  * Supabase Auth is verified INSIDE the function; never turn this into an anonymous data API.
  */
