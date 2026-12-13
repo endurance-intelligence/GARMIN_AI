@@ -1,5 +1,6 @@
 import {paceBounds} from './workoutPaceBounds.mjs'
 import {compareOrderedSteps} from './orderedFitSteps.mjs'
+import {partialFitAlignment} from './partialFitAlignment.mjs'
 import {assignmentForActivity,unclaimedPlans} from './sessionAssignment.mjs'
 /** Conservative read-only comparison with a published workout snapshot.
  * Ordered distance evidence is a plausible correspondence, not a Garmin workout ID.
@@ -53,6 +54,9 @@ export function compareIntervalTargets({activity,activities,plans,review,assignm
   const fade=comparable.length>=3&&first.status==='fast'&&last.status==='slow'&&(last.delta/last.targetPace-first.delta/first.targetPace)>=.06
   return {status:'plausible',reason:assignment?'Manuell bestätigte Sollvorgabe. '+ordered.reason.replace('veröffentlichten ',''):ordered.reason,group:String(snap.group.name||''),planTitle:String(plan.title||''),expected:ordered.workCount,observed:ordered.workCount,rows,near:ordered.near,fast:ordered.fast,slow:ordered.slow,judged:ordered.judged,fade,ordered}
  }
+ const partial=ordered?.status==='unavailable'?partialFitAlignment(snap,review.orderedLaps,activity):null
+ // Diagnostic only: a partial result must not produce a successful grade or feed a recovery warning.
+ if(partial)return {...off(ordered.reason),group:String(snap.group.name||''),planTitle:String(plan.title||''),expected:partial.plannedEfforts,observed:partial.observedEfforts,partial}
  const efforts=steps.filter(s=>s?.kind==='run')
  if(efforts.length<2||efforts.length>=24||efforts.some(s=>!finite(s.distanceMeters)||s.distanceMeters<200||s.distanceMeters>50000))return off('Keine vollständig vergleichbare distanzbasierte Intervallvorgabe.')
  if(review?.activityId!==activity.id||review.type!=='intervals'||review.quality!=='fit-intervals'||!Array.isArray(review.intervals))return off('Eindeutige FIT-Belastungsabschnitte fehlen.')
@@ -83,7 +87,7 @@ export function intervalTargetVerdict(comparison){
  const count=rows.length
  const summary=count+' / '+comparison.expected+' Belastungen nach Anzahl und '+(comparison.ordered?.status==='plausible'?'Distanz/Timerzeit':'Distanz')+' passend. '
  const caution=fade||fast+slow>=Math.max(2,Math.ceil(judged*.4))
- const pauses=comparison.ordered?.status==='plausible'?comparison.ordered.rows.filter(x=>['jog','drink','set','float'].includes(x.role)):[]
+ const pauses=comparison.ordered?.status==='plausible'?comparison.ordered.rows.filter(x=>['jog','drink','set','float','standing','unknown-pause'].includes(x.role)):[]
  const pauseDeviation=pauses.some(x=>x.status==='fast'||x.status==='slow'||x.timeStatus==='shorter'||x.timeStatus==='longer')
  const exact=judged===count&&near===count&&!pauseDeviation&&comparison.ordered?.status!=='unavailable'
  const headline=fade?'Zu schnell begonnen, hinten Tempo verloren.':caution?'Zieltempo häufiger verfehlt.':exact?'Belastungsintervalle nah an der Vorgabe.':'Intervalle einzeln an der Vorgabe geprüft.'
@@ -94,6 +98,7 @@ export function intervalTargetVerdict(comparison){
 /** Concrete actionable feedback derived from the same comparison, never a new
  * independent readiness score. No measured target is invented. */
 export function intervalNextAction(c){
+ if(c?.partial)return null
  if(c?.status!=='plausible'){
   if(Number.isInteger(c?.expected)&&Number.isInteger(c?.observed)&&c.expected!==c.observed){
    const extra=c.observed>c.expected
@@ -105,12 +110,12 @@ export function intervalNextAction(c){
  const work=c.rows.filter(r=>r.status!=='reference-only')
  const deviating=work.filter(r=>r.status==='fast'||r.status==='slow')
  const first=deviating[0]
- const pauseRows=c.ordered?.status==='plausible'?c.ordered.rows.filter(r=>['jog','drink','set','float'].includes(r.role)):null
+ const pauseRows=c.ordered?.status==='plausible'?c.ordered.rows.filter(r=>['jog','drink','set','float','standing','unknown-pause'].includes(r.role)):null
  const pauseIssues=pauseRows?.filter(r=>r.status==='fast'||r.status==='slow'||r.timeStatus==='shorter'||r.timeStatus==='longer')??[]
  const pause=pauseIssues[0]
  const good=c.near?c.near+' von '+c.judged+' bewertbaren Belastungen im Zielbereich.':c.judged?'Alle '+c.judged+' bewertbaren Belastungen wurden einzeln verglichen.':'Die Belastungsabschnitte sind zugeordnet; feste Pace-Ziele fehlen.'
  const details=first?'L'+first.repeat+': '+clock(first.actualPace)+' min/km statt '+(paceRange(first)||'gespeichertem Zielbereich')+'. '+c.fast+' schneller, '+c.slow+' langsamer.':''
- const pauseText=pause?'Schritt '+pause.step+': '+({jog:'Trabpause',drink:'Trinkpause',set:'Serienpause',float:'Float-Pause'}[pause.role])+' weicht von der Vorgabe ab.':''
+ const pauseText=pause?'Schritt '+pause.step+': '+({jog:'Trabpause',drink:'Trinkpause',set:'Serienpause',float:'Float-Pause',standing:'Stehpause','unknown-pause':'Pause · Art offen'}[pause.role])+' weicht von der Vorgabe ab.':''
  const deviation=[details,pauseText,pauseRows===null?'Pausen nicht vollständig verifiziert.':''].filter(Boolean).join(' ')||'Keine Abweichung in den eindeutig bewerteten Vorgaben.'
  const next=c.fade?'Beginne die erste Belastung innerhalb ihres Zielbereichs; halte das Tempo bis zur letzten Wiederholung stabil.':first?'Orientiere L'+first.repeat+' beim nächsten vergleichbaren Training '+(paceRange(first)?'an '+paceRange(first):'am gespeicherten Zielbereich')+' und '+(first.status==='fast'?'bremse bewusst.':'triff die Vorgabe nur bei passender Tagesform.') :pause?'Halte bei der nächsten Einheit die geplante Pausenvorgabe ein.':'Behalte die bewerteten Zielbereiche bei; aus fehlenden Messwerten keine Steigerung ableiten.'
  const caution=c.fade||c.fast>=Math.max(2,Math.ceil(c.judged*.4))||pauseIssues.length>=2

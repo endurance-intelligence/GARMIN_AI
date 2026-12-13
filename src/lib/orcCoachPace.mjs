@@ -38,7 +38,7 @@ export function recommendOrcPace({group,anchorIndex,today,qualityAllowed,boards,
    const s=steps[i]
    if(p.kind!==s.kind)return true
    if(s.kind==='run')return !dist(p.distanceMeters,s.distanceMeters)
-   return p.distanceMeters!==s.distanceMeters||p.durationSeconds!==s.durationSeconds||p.paceSecondsPerKm!==s.paceSecondsPerKm||
+   return (p.pauseRole??null)!==(s.pauseRole??null)||(p.endMode??'lap')!==(s.endMode??'lap')||p.distanceMeters!==s.distanceMeters||p.durationSeconds!==s.durationSeconds||p.paceSecondsPerKm!==s.paceSecondsPerKm||
     (s.kind==='recovery'&&String(p.notes||'').toLowerCase().includes('trinkpause')!==String(s.notes||'').toLowerCase().includes('trinkpause'))
   }))return
   // Preserve the relative tempo profile; allow only one common offset.

@@ -1,11 +1,11 @@
 import {useEffect,useRef,useState} from 'react'
 import type {ReactNode} from 'react'
 import {createPortal} from 'react-dom'
-import type {ArchiveRecord,TrainerWorkout,TrainerGroup,TrainerStep,WorkoutStepKind} from '../lib/workoutLibrary'
-import {blankStep,formatPace,parsePace,workoutSummary} from '../lib/workoutLibrary'
+import type {ArchiveRecord,TrainerWorkout,TrainerGroup,TrainerStep,WorkoutStepKind,PauseRole,WorkoutEndMode} from '../lib/workoutLibrary'
+import {blankStep,formatPace,parsePace,workoutSummary,endModeFor} from '../lib/workoutLibrary'
 import {splitClock} from '../lib/trackLapGuide'
 import {numberedStepComments} from '../lib/workoutSplitNotes'
-import {roleLabel,workoutStepRole} from '../lib/workoutStructure.mjs'
+import {roleLabel,workoutStepRole,pauseRoles} from '../lib/workoutStructure.mjs'
 import {summarizeWorkoutDisplayStructure} from '../lib/workoutDisplayStructure.mjs'
 import {WorkoutOriginalImage} from './WorkoutOriginalImage'
 import {WorkoutTemplateHistory} from './WorkoutTemplateHistory'
@@ -221,7 +221,9 @@ export function WorkoutReviewDialog(props:Props){
          <label>Meter<input type="number" inputMode="numeric" min={20} max={50000}
           value={editing[part].distanceMeters??''}
           onChange={e=>onChange(w=>{w[part].distanceMeters=integer(e.target.value)})}/></label>
-         <label>Notizen<input maxLength={250} value={editing[part].notes}
+         <label>Sekunden<input type="number" inputMode="numeric" min={20} max={10800} value={editing[part].durationSeconds??''} onChange={e=>onChange(w=>{w[part].durationSeconds=integer(e.target.value)})}/></label>
+         <label>Ende<select aria-label={(part==='warmup'?'Einlaufen':'Auslaufen')+' beenden mit'} value={endModeFor(editing[part])} onChange={e=>onChange(w=>{w[part].endMode=e.target.value as WorkoutEndMode})}><option value="lap">LAP-Taste</option><option value="distance" disabled={editing[part].distanceMeters===null||editing[part].distanceMeters<20}>Distanz</option><option value="time" disabled={editing[part].durationSeconds===null||editing[part].durationSeconds<20||editing[part].durationSeconds>10800}>Zeit</option></select></label>
+         <label className="wr-segment-notes">Notizen<input maxLength={250} value={editing[part].notes}
           onChange={e=>onChange(w=>{w[part].notes=e.target.value})}/></label>
         </div>)}
        </div>
@@ -244,23 +246,26 @@ export function WorkoutReviewDialog(props:Props){
          </div>
          <div className="wr-edit-step-fields">
           <label>Art<select value={step.kind}
-           onChange={e=>onChangeStep(i,s=>({...s,kind:e.target.value as WorkoutStepKind}))}>
+           onChange={e=>onChangeStep(i,s=>{const next={...s,kind:e.target.value as WorkoutStepKind};if(next.kind!=='recovery')delete next.pauseRole;return next})}>
            <option value="run">Belastung</option>
-           <option value="recovery">Trabpause</option>
+           <option value="recovery">Pause</option>
            <option value="drill">Übung</option>
            <option value="warmup">Einlaufen</option>
            <option value="cooldown">Auslaufen</option>
           </select></label>
+          {step.kind==='recovery'&&<label className="wr-pause-role">Pausenart<select aria-label={'Pausenart Schritt '+(i+1)} value={step.pauseRole??''} onChange={e=>onChangeStep(i,s=>{const next={...s};if(!e.target.value)delete next.pauseRole;else {next.pauseRole=e.target.value as PauseRole;if(['drink','standing','set-passive'].includes(next.pauseRole))next.paceSecondsPerKm=null}return next})}><option value="">Aus Originalhinweis · {roleLabel(workoutStepRole(step))}</option>{pauseRoles.map(role=><option key={role} value={role}>{roleLabel(role)}</option>)}</select></label>}
           <label>Meter<input type="number" inputMode="numeric" min={20} max={50000}
            value={step.distanceMeters??''}
            onChange={e=>onChangeStep(i,s=>({...s,distanceMeters:integer(e.target.value)}))}/></label>
           <label>Tempo/km<input type="text" inputMode="text"
-           key={groupIndex+'-'+i+'-'+step.paceSecondsPerKm} placeholder="4:20" maxLength={5}
+           key={groupIndex+'-'+i+'-'+step.paceSecondsPerKm+'-'+step.pauseRole} placeholder={step.kind==='recovery'&&['drink','standing','set-passive'].includes(step.pauseRole??'')?'Kein Solltempo':'4:20'} maxLength={5}
+           disabled={step.kind==='recovery'&&['drink','standing','set-passive'].includes(step.pauseRole??'')}
            defaultValue={formatPace(step.paceSecondsPerKm)}
-           onBlur={e=>onChangeStep(i,s=>({...s,paceSecondsPerKm:parsePace(e.target.value)}))}/></label>
+           onBlur={e=>onChangeStep(i,s=>({...s,paceSecondsPerKm:s.kind==='recovery'&&['drink','standing','set-passive'].includes(s.pauseRole??'')?null:parsePace(e.target.value)}))}/></label>
           <label>Sekunden<input type="number" inputMode="numeric" min={10} max={14400}
            value={step.durationSeconds??''}
            onChange={e=>onChangeStep(i,s=>({...s,durationSeconds:integer(e.target.value)}))}/></label>
+          {step.kind!=='drill'&&<label className="wr-end-mode">Ende<select aria-label={'Endmodus Schritt '+(i+1)} value={endModeFor(step)} onChange={e=>onChangeStep(i,s=>({...s,endMode:e.target.value as WorkoutEndMode}))}><option value="lap">LAP-Taste</option><option value="distance" disabled={step.distanceMeters===null||step.distanceMeters<20}>Distanz</option><option value="time" disabled={step.durationSeconds===null||step.durationSeconds<10||step.durationSeconds>10800}>Zeit</option></select></label>}
           {comments[i]&&<small className="wr-auto-split">{comments[i]}</small>}
           <label>Kommentar / zusätzliche Notizen<input maxLength={180} value={step.notes}
            onChange={e=>onChangeStep(i,s=>({...s,notes:e.target.value}))}/></label>

@@ -13,6 +13,8 @@ import type {SessionZoneSummary} from './SessionVisualInsights'
 import {completedWeeklyOption} from '../lib/weeklyOptionCompletion'
 import {buildSessionContext} from '../lib/sessionContext.mjs'
 import type {TerrainWindow} from '../lib/sessionContext.mjs'
+import {roleLabel} from '../lib/workoutStructure.mjs'
+import {FitPauseReview} from './FitPauseReview'
 import {compareIntervalTargets,intervalNextAction} from '../lib/intervalTargetComparison.mjs'
 import type {IntervalTargetComparison} from '../lib/intervalTargetComparison.mjs'
 import type {PurposeReview} from '../lib/trainingPurposeAssessment.mjs'
@@ -72,19 +74,19 @@ async function historicalGroupWeather(activity:SessionResponse['activity'],list:
  return {felt:Math.round(felt),temperature:Math.round(temperature),location:o.location_label,hour}
 }
 const intervalPace=(n:number|null)=>n===null?'–':Math.floor(Math.round(n)/60)+':'+String(Math.round(n)%60).padStart(2,'0')
-const stepNames={effort:'Belastung',hill:'Bergauf · nach Belastung',jog:'Trabpause',drink:'Trinkpause',set:'Serienpause',float:'Float-Pause',warmup:'Einlaufen',cooldown:'Auslaufen',drill:'Lauf-ABC'} as const
+const stepNames={effort:'Belastung',hill:'Bergauf · nach Belastung',jog:'Trabpause',drink:'Trinkpause',set:'Serienpause',float:'Float-Pause',warmup:'Einlaufen',cooldown:'Auslaufen',drill:'Lauf-ABC',standing:'Stehpause','unknown-pause':'Pause · Art offen'} as const
 function OrderedStepDetails({comparison:c}:{comparison:NonNullable<Extract<IntervalTargetComparison,{status:'plausible'}>['ordered']>}){
  if(c.status!=='plausible')return <p className="lsa-metric-note">Pausen nicht einzeln zuordenbar: {c.reason}</p>
  return <details className="lsa-ordered-steps"><summary>Alle {c.rows.length} Schritte · {c.pauseCount} Pausen separat</summary>
   <div className="lsa-target-rows">{c.rows.map(row=><div className="lsa-target-row" key={row.step}>
-   <div><strong>{row.step}. {stepNames[row.role]}</strong><small>{row.targetDistance!==null?'Soll '+row.targetDistance+' m · ':''}Ist {Math.round(row.actualDistance)} m{row.targetDuration!==null?' · Soll '+intervalPace(row.targetDuration)+' Min.':''}</small></div>
-   <div><small>Timer / verstrichen</small><strong>{intervalPace(row.movingS)} / {intervalPace(row.elapsedS)} Min.</strong><small>{row.timeStatus==='shorter'?'Kürzer als Zeitvorgabe':row.timeStatus==='longer'?'Länger als Zeitvorgabe':row.timeStatus==='near'?'Zeitvorgabe passend':'Keine bewertete Zeitvorgabe'}</small></div>
+   <div><strong>{row.step}. {row.plannedRole?roleLabel(row.plannedRole):stepNames[row.role]}</strong><small>{row.targetDistance!==null?'Soll '+row.targetDistance+' m · ':''}Ist {Math.round(row.actualDistance)} m{row.targetDuration!==null?' · Soll '+intervalPace(row.targetDuration)+' Min.':''}</small></div>
+   <div><small>Timer / verstrichen</small><strong>{intervalPace(row.movingS)} / {intervalPace(row.elapsedS)} Min.</strong>{row.timerStoppedS>2&&<small>Timer aus: {intervalPace(row.timerStoppedS)} Min.</small>}<small>{row.timeStatus==='shorter'?'Kürzer als Zeitvorgabe':row.timeStatus==='longer'?'Länger als Zeitvorgabe':row.timeStatus==='near'?'Zeitvorgabe passend':'Keine bewertete Zeitvorgabe'}</small></div>
    <div><small>{row.targetLow!==null&&row.targetHigh!==null?intervalPace(row.targetLow)+'–'+intervalPace(row.targetHigh)+' min/km':'Pace ohne feste Bewertung'}</small><strong>{row.actualPace===null?'–':intervalPace(row.actualPace)+' /km'}</strong><small>{row.status==='near'?'Im Zielbereich':row.status==='fast'?'Schneller als Zielbereich':row.status==='slow'?'Langsamer als Zielbereich':'Nur Kontext'} · {row.avgHr===null?'HF –':Math.round(row.avgHr)+' bpm'}</small>{row.hillReferenceS!==null&&<small>Trainer-Richtzeit bergauf: {intervalPace(row.hillReferenceS)} Min. · keine Pace-Note</small>}{row.terrain&&<small>Aufstieg {Math.round(row.terrain.ascentM)} m · Abstieg {Math.round(row.terrain.descentM)} m</small>}</div>
   </div>)}</div><small>Timerzeit ist keine nachgewiesene Bewegungszeit. Die Pausenrolle stammt aus dem Plan, nicht aus beobachtetem Trinkverhalten. Bergauf sind HF und gemessene Höhenmeter Kontext, kein automatisch bestimmter Intensitätsbereich.</small>
  </details>
 }
 function IntervalTargetReview({comparison:c}:{comparison:IntervalTargetComparison}){
- if(c.status!=='plausible')return <div className="lsa-interval-targets"><div className="cr-label">SOLL / IST · INTERVALLE</div><p>{c.reason}</p>{c.expected!==null&&<small>{c.observed} erkannte Belastungen · {c.expected} geplant. Kein Beweis für ausgelassene Wiederholungen.</small>}</div>
+ if(c.status!=='plausible')return <div className="lsa-interval-targets"><div className="cr-label">SOLL / IST · INTERVALLE</div><p>{c.reason}</p>{c.expected!==null&&<small>{c.observed} erkannte Belastungen · {c.expected} geplant. Kein Beweis für ausgelassene Wiederholungen.</small>}{c.partial&&<details className="lsa-ordered-steps"><summary>Teilzuordnung · {c.partial.matched} von {c.partial.observedLaps} FIT-Runden</summary><p>{c.partial.reason}</p><p>{c.partial.unassignedSteps} Soll-Schritte offen · {c.partial.unassignedLaps} FIT-Runden offen. Eine fehlende oder zusätzliche Runde ist nicht automatisch eine ausgelassene Belastung.</p>{c.partial.hints?.map((h,i)=><p key={i} className="lsa-note">{h.kind==='split'?'Möglicherweise geteilte FIT-Runde':'Möglicherweise zusammengefasste FIT-Runden'}: Soll {h.steps.join(' + ')} · FIT {h.laps.join(' + ')}. Nur Hinweis, keine bestätigte Zuordnung.</p>)}<div className="lsa-target-rows">{c.partial.rows.map(row=><div className="lsa-target-row" key={row.lap}><div><strong>FIT-Runde {row.lap}</strong><small>{row.step!==null&&row.plannedRole?'Soll '+row.step+' · '+roleLabel(row.plannedRole):'Soll-Zuordnung offen'}</small><small>Gerät: {row.fitIntensity||'unbekannt'}</small></div><div><small>Timer / verstrichen</small><strong>{intervalPace(row.timerS)} / {intervalPace(row.elapsedS)} Min.</strong>{row.timerStoppedS>2&&<small>Timer aus: {intervalPace(row.timerStoppedS)} Min. · mögliche Pause</small>}</div><div><strong>{Math.round(row.distanceM)} m</strong><small>{row.avgHr===null?'HF –':Math.round(row.avgHr)+' bpm'}</small></div></div>)}</div></details>}</div>
  const labels={near:'Nah am Soll',fast:'Schneller',slow:'Langsamer','reference-only':'Richtwert'} as const
  return <section className="lsa-interval-targets" aria-label="Soll-Ist-Vergleich der Belastungsintervalle">
   <div className="cr-label">SOLL / IST · {c.group}</div><h4>{c.observed} / {c.expected} Belastungen</h4>
@@ -97,7 +99,7 @@ function IntervalTargetReview({comparison:c}:{comparison:IntervalTargetCompariso
   </div>)}</div>
   <small>{c.reason} {c.ordered?.status==='plausible'?'Veröffentlichte Zielbereiche; Bergabschnitte ohne flache Pace-Note.':'Vergleichsband ±3 %, mindestens 3 s/km. Ein-/Auslaufen sowie Trab-/Trinkpausen nicht in der Intervallnote.'}</small>
   </div>
-  {c.ordered?.status==='plausible'&&<p className="p113-pause-glance">{c.ordered.pauseCount} Pausen separat zugeordnet · {c.ordered.rows.filter(r=>['jog','drink','set','float'].includes(r.role)&&(r.status==='fast'||r.status==='slow'||r.timeStatus==='shorter'||r.timeStatus==='longer')).length} mit erkennbarer Abweichung</p>}
+  {c.ordered?.status==='plausible'&&<p className="p113-pause-glance">{c.ordered.pauseCount} Pausen separat zugeordnet · {c.ordered.rows.filter(r=>['jog','drink','set','float','standing','unknown-pause'].includes(r.role)&&(r.status==='fast'||r.status==='slow'||r.timeStatus==='shorter'||r.timeStatus==='longer')).length} mit erkennbarer Abweichung</p>}
   {c.ordered&&<OrderedStepDetails comparison={c.ordered}/>}
  </section>
 }
@@ -168,6 +170,7 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
   {assignmentPanel}
   <PlanActualReview match={planActual} loading={planLoading} error={planError} compact/>
   {(isIntervals||assignmentForActivity(assignments,activity))&&<IntervalTargetReview comparison={intervalComparison}/>}
+  <FitPauseReview key={session.user.id+':'+activity.id} session={session} activityId={activity.id}/>
  </section>
  <SessionHeadlineMetrics activity={activity} comparison={intervalComparison} isIntervals={isIntervals}/>
  <section className="p113-section p113-route" aria-label="Strecke und Bedingungen">

@@ -6,7 +6,7 @@ export function summarizeWorkoutDisplayStructure(group,title='',orcSource=false)
  if(!orcSource)return summarizeWorkoutStructure(group,title)
  const steps=(group?.steps||[]).map(step=>{
   const role=workoutStepRole(step)
-  return ['jog','recovery-unknown'].includes(role)&&isOrcFloatStep(step)?{...step,pauseRole:'float'}:step
+  return step.pauseRole===undefined&&['jog','recovery-unknown'].includes(role)&&isOrcFloatStep(step)?{...step,pauseRole:'float'}:step
  })
  return summarizeWorkoutStructure({...group,steps},title)
 }

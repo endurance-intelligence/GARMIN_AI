@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import type {TrainerWorkout,TrainerStep,WorkoutEndMode} from '../lib/workoutLibrary'
 import {makeTrackLapGuide} from '../lib/trackLapGuide'
-import {numberedStepComments,isDrinkBreak} from '../lib/workoutSplitNotes'
+import {numberedStepComments} from '../lib/workoutSplitNotes'
 import {applyFinishPreset,toWorkoutTransferDraft,workoutTransferInstructions} from '../lib/workoutStepControls'
 import '../styles/workout-finish-selector.css'
 
@@ -32,7 +32,7 @@ export function WorkoutFinishSelector({workout,groupIndex,editable,onChange,onCh
   <div className="wf-head">
    <div>
     <span className="wf-kicker">SCHRITTSTEUERUNG</span>
-    <h4>LAP oder Distanz?</h4>
+    <h4>LAP, Distanz oder Zeit?</h4>
     <p>Du bestimmst pro Abschnitt, wann die Uhr weiterschalten soll.</p>
    </div>
    <span className="wf-count">{cues.length} Schritte</span>
@@ -48,14 +48,14 @@ export function WorkoutFinishSelector({workout,groupIndex,editable,onChange,onCh
   <p className="wf-explainer">
    LAP = erst an der echten Markierung weiter.
    Distanz = automatische Umschaltung nach den eingetragenen Metern.
-   Abschnitte ohne Distanz bleiben bei der Straßen-Voreinstellung auf LAP.
+   Zeit = automatische Umschaltung nach der eingetragenen Dauer. Die Straßen-Voreinstellung erhält bereits zeitgesteuerte Schritte und Abschnitte ohne Distanz.
   </p>
   <div className="wf-steps">
    {cues.map(cue=><div className="wf-step" key={cue.index}>
     <div className="wf-step-index">{String(cue.index).padStart(2,'0')}</div>
     <div className="wf-step-description">
      <strong>{cue.type==='run'?'Intervall '+cue.repeat+'/'+cue.repeats:
-      cue.type==='recovery'?(group.steps[cue.index-2]&&isDrinkBreak(group.steps[cue.index-2])?'Trinkpause':'Trabpause'):
+      cue.type==='recovery'?cue.roleLabel:
       cue.type==='warmup'?'Einlaufen':
       cue.type==='cooldown'?'Auslaufen':'Übung'}</strong>
      <small>{cue.type==='run'?'Satz '+cue.block+'/'+cue.blocks+' · ':''}
@@ -72,9 +72,10 @@ export function WorkoutFinishSelector({workout,groupIndex,editable,onChange,onCh
        onChange={event=>setMode(cue.index,event.target.value as WorkoutEndMode)}>
        <option value="lap">LAP-Taste</option>
        <option value="distance" disabled={cue.distanceMeters===null}>Distanz</option>
+       <option value="time" disabled={cue.durationSeconds===null||cue.durationSeconds<(cue.index===1||cue.index===cues.length?20:10)||cue.durationSeconds>10800}>Zeit</option>
       </select>
      </label>:<span className="wf-mode-readonly">
-      {cue.end==='lap'?'LAP-Taste':cue.distanceMeters+' m automatisch'}
+      {cue.end==='lap'?'LAP-Taste':cue.end==='time'?(cue.durationSeconds??'–')+' s automatisch':cue.distanceMeters+' m automatisch'}
      </span>}
     </div>
    </div>)}
@@ -86,6 +87,7 @@ export function WorkoutFinishSelector({workout,groupIndex,editable,onChange,onCh
   {draft.invalidDistanceSteps.length>0&&<p className="wf-warning" role="status">
    Distanz fehlt bei Schritt {draft.invalidDistanceSteps.join(', ')}.
   </p>}
+  {draft.invalidTimeSteps.length>0&&<p className="wf-warning" role="status">Zeitvorgabe fehlt oder ist ungültig bei Schritt {draft.invalidTimeSteps.join(', ')}.</p>}
   <div className="wf-footer">
    <p>Noch kein Garmin-Upload. Du kannst die genaue Schrittfolge
     zum manuellen Anlegen in Garmin Connect kopieren. Änderungen werden

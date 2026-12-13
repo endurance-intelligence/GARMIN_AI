@@ -107,3 +107,12 @@ test('slow but complete sessions give technique context; overfast gives existing
  assert.equal(kept.days[0].kind,'existing')
  assert.equal(kept.days[0].title,'Bereits freigegeben')
 })
+
+test('explicit planned role survives exact alignment without converting rest to recovery or proving drinking',()=>{
+ const f=fixture(),explicit=structuredClone(snapshot)
+ explicit.group.steps[4].pauseRole='standing';explicit.group.steps[5].pauseRole='set-active'
+ const c=compareOrderedSteps(explicit,f.orderedLaps,f.activity)
+ assert.equal(c.status,'plausible');assert.equal(c.rows[5].plannedRole,'standing');assert.equal(c.rows[5].fitIntensity,'rest');assert.equal(c.rows[5].timerStoppedS,50)
+ assert.equal(c.rows[6].plannedRole,'set-active');assert.equal(c.pauseCount,4)
+ explicit.group.steps[4].pauseRole='jog';assert.equal(compareOrderedSteps(explicit,f.orderedLaps,f.activity).status,'unavailable')
+})

@@ -542,3 +542,27 @@ end $$;
 reset role;
 SQL
 echo "Isolated P13.2 deliberate versions, unchanged-copy prevention, idempotency and ACL passed."
+
+# P13.5: private annotations are independent of every source activity and target snapshot.
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p13_5_fit_pause_review.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$ begin
+ if has_table_privilege('anon','public.garmin_fit_pause_review','select,insert,update,delete') or has_table_privilege('authenticated','public.garmin_fit_pause_review','select,insert,update,delete') or not has_table_privilege('service_role','public.garmin_fit_pause_review','select,insert,update,delete') or not (select relrowsecurity from pg_class where oid='public.garmin_fit_pause_review'::regclass) then raise exception 'pause review ACL'; end if;
+end $$;
+set role service_role;
+do $$ declare
+ u uuid:='00000000-0000-4000-8000-000000000001'; v uuid:='00000000-0000-4000-8000-000000000002'; old_revision uuid; new_revision uuid; n integer;
+begin
+ insert into public.garmin_fit_pause_review(user_id,activity_id,lap_index,scope,fit_fingerprint,role) values(u,'123456789',3,'lap',repeat('a',64),'drink'),(v,'123456789',3,'lap',repeat('b',64),'jog'),(u,'123456789',3,'timer-stop',repeat('c',64),'standing');
+ select revision into old_revision from public.garmin_fit_pause_review where user_id=u and activity_id='123456789' and lap_index=3 and scope='lap';
+ new_revision:=gen_random_uuid();
+ update public.garmin_fit_pause_review set role='standing',revision=new_revision where user_id=u and activity_id='123456789' and lap_index=3 and scope='lap' and revision=old_revision;
+ update public.garmin_fit_pause_review set role='float' where user_id=u and activity_id='123456789' and lap_index=3 and scope='lap' and revision=old_revision;
+ get diagnostics n=row_count;if n<>0 then raise exception 'stale revision write';end if;
+ begin update public.garmin_fit_pause_review set role='jog' where user_id=u and scope='timer-stop';raise exception 'invalid timer role accepted';exception when check_violation then null;end;
+ delete from public.garmin_fit_pause_review where user_id=u and activity_id='123456789' and lap_index=3 and scope='lap' and revision=new_revision;
+ if (select count(*) from public.garmin_fit_pause_review)<>2 or (select role from public.garmin_fit_pause_review where user_id=v) is distinct from 'jog' then raise exception 'pause review owner/scope isolation';end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P13.5 private pause annotation ACL, optimistic revisions and owner/scope isolation passed."

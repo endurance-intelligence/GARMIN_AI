@@ -1,6 +1,6 @@
 // Exact float relationships are intentionally separate from generic jog pace.
 const validPace=p=>Number.isSafeInteger(p)&&p>=120&&p<=900
-export const isOrcFloatStep=s=>s?.kind==='recovery'&&/\b(?:float(?:s|ing)?|aktive\s+(?:pause|erholung)|zügige\s+(?:pause|erholung))\b/i.test(s.notes||'')
+export const isOrcFloatStep=s=>s?.kind==='recovery'&&(s.pauseRole!==undefined?s.pauseRole==='float':/\b(?:float(?:s|ing)?|aktive\s+(?:pause|erholung)|zügige\s+(?:pause|erholung))\b/i.test(s.notes||''))
 const clean=s=>String(s??'').trim().replace(/[–—]/g,'-').replace(/\s+/g,' ')
 // Only source contracts already reviewed against original metadata are supported.
 // Range targets handled separately below; timed recovery, terrain, and ambiguous
