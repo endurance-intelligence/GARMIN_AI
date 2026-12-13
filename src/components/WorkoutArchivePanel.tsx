@@ -316,6 +316,7 @@ export function WorkoutArchivePanel({active,date,onPlanned,onPlanAcknowledged,co
  }
  function change(fn:(w:TrainerWorkout)=>void){
   if(saveInFlight.current||saveLocked)return
+  setError(previous=>previous==='Die Vorlage ist unverändert. Für einen Termin übernehmen oder den Inhalt ändern.'?'':previous)
   setEditing(w=>{if(!w)return w;const next=structuredClone(w);fn(next);return next})
  }
  function changeStep(index:number,fn:(s:TrainerStep)=>TrainerStep){

@@ -66,3 +66,11 @@ test('canonical saved explicit pause roles survive archive and immutable plan as
  plan.target_snapshot.group.steps[3].pauseRole='standing'
  assert.equal(snapshot.group.steps[3].pauseRole,'drink')
 })
+
+import {summarizeWorkoutDisplayStructure} from '../src/lib/workoutDisplayStructure.mjs'
+import {isOrcFloatStep} from '../src/lib/orcFloatPace.mjs'
+test('explicit role takes priority over legacy ORC note',()=>{
+ const s=pause('jog',{notes:'Aktive Pause',paceSecondsPerKm:300})
+ assert.equal(isOrcFloatStep(s),false)
+ assert.equal(summarizeWorkoutDisplayStructure({steps:[effort,s,effort]},'Fixture',true).roles[1],'jog')
+})

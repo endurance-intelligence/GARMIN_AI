@@ -1910,10 +1910,14 @@ try{
   assert.ok(await pauseEditor.getByLabel('Tempo/km').isDisabled(),'passive pauses do not allow running pace')
   await pauseEditor.getByLabel('Sekunden',{exact:true}).fill('60')
   await pauseEditor.getByLabel('Meter',{exact:true}).fill('')
+  await pauseEditor.getByLabel('Endmodus Schritt 2',{exact:true}).selectOption('time')
+  assert.equal(await pauseEditor.getByLabel('Tempo/km').inputValue(),'','no stale pace displayed for rest')
+  assert.equal(await vr.getByRole('alert').filter({hasText:'Die Vorlage ist unverändert'}).count(),0,'stale unchanged error clears after editing')
   for(const width of [320,390,820,1440]){
    await vp.setViewportSize({width,height:844})
    await pauseEditor.scrollIntoViewIfNeeded()
    assert.ok(await vp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'pause editor fits '+width)
+   assert.ok(await pauseEditor.getByLabel('Pausenart Schritt 2',{exact:true}).evaluate(el=>el.getBoundingClientRect().width>=140),'role selection has sufficient width at '+width)
    if(visualDir)await vp.screenshot({path:join(visualDir,secondary?'secondary':'primary','p135-pause-editor-'+width+'.png'),fullPage:false,animations:'disabled'})
   }
   await vp.setViewportSize({width:390,height:844})
@@ -1936,6 +1940,7 @@ try{
   await vp.locator('.wa-orc-list').getByRole('button',{name:/Fixture bewusst geändert/}).click()
   await vr.getByRole('button',{name:'Für diesen Termin anpassen'}).waitFor()
   await vr.getByText('Stehpause',{exact:false}).first().waitFor()
+  assert.equal(versionFlow.newVersions[0].workout.groups[0].steps[1].endMode,'time','timed step survives saved private version')
   const newHistory=vr.getByRole('region',{name:'Persönliche Trainingshistorie'})
   await newHistory.getByText('0 vollständig belegt · 0 zugeordnet',{exact:true}).waitFor()
   await newHistory.getByRole('button',{name:/Meine Trainingshistorie/}).click()

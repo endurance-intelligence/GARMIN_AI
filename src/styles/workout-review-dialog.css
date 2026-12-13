@@ -135,3 +135,12 @@
 
 .wr-step-toggle,.wr-photo-zoom button{background:#242d4b;border:1px solid rgba(172,183,240,.2);border-radius:10px;color:#e4deff;padding:9px 11px;font-size:12px;max-width:100%;text-align:left}
 .wr-step-toggle:focus-visible,.wr-photo-zoom button:focus-visible,.wr-photo-zoom>div:focus-visible{outline:2px solid #bcaafa;outline-offset:2px}
+
+/* P13.5: roles and completion controls must stay legible in the private editor. */
+.wr-edit-step-fields{grid-template-columns:repeat(4,minmax(0,1fr))}
+.wr-edit-step-fields .wr-pause-role,.wr-edit-step-fields .wr-end-mode{grid-column:span 2}
+.wr-edit-step-fields .wr-auto-split,.wr-edit-step-fields label:last-child,.wr-edit-segments .wr-segment-notes{grid-column:1/-1}
+.wr-edit-step-fields select,.wr-edit-segments select{min-height:44px}
+.wr-edit-meta select{width:100%;min-width:0;box-sizing:border-box;padding:8px 10px;border:1px solid rgba(162,181,238,.20);border-radius:10px;background:#212d47;color:#f5f5ff;font:inherit;font-size:14px}
+.wr-edit-step-fields input:disabled{opacity:.7;cursor:default}
+@media(max-width:760px){.wr-edit-step-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.wr-edit-step-fields .wr-pause-role,.wr-edit-step-fields .wr-end-mode{grid-column:1/-1}}

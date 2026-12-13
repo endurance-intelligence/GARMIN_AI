@@ -72,7 +72,7 @@ export function WorkoutFinishSelector({workout,groupIndex,editable,onChange,onCh
        onChange={event=>setMode(cue.index,event.target.value as WorkoutEndMode)}>
        <option value="lap">LAP-Taste</option>
        <option value="distance" disabled={cue.distanceMeters===null}>Distanz</option>
-       <option value="time" disabled={cue.durationSeconds===null||cue.durationSeconds<10||cue.durationSeconds>10800}>Zeit</option>
+       <option value="time" disabled={cue.durationSeconds===null||cue.durationSeconds<(cue.index===1||cue.index===cues.length?20:10)||cue.durationSeconds>10800}>Zeit</option>
       </select>
      </label>:<span className="wf-mode-readonly">
       {cue.end==='lap'?'LAP-Taste':cue.end==='time'?(cue.durationSeconds??'–')+' s automatisch':cue.distanceMeters+' m automatisch'}

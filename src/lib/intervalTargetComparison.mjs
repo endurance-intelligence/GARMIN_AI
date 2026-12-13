@@ -87,7 +87,7 @@ export function intervalTargetVerdict(comparison){
  const count=rows.length
  const summary=count+' / '+comparison.expected+' Belastungen nach Anzahl und '+(comparison.ordered?.status==='plausible'?'Distanz/Timerzeit':'Distanz')+' passend. '
  const caution=fade||fast+slow>=Math.max(2,Math.ceil(judged*.4))
- const pauses=comparison.ordered?.status==='plausible'?comparison.ordered.rows.filter(x=>['jog','drink','set','float'].includes(x.role)):[]
+ const pauses=comparison.ordered?.status==='plausible'?comparison.ordered.rows.filter(x=>['jog','drink','set','float','standing','unknown-pause'].includes(x.role)):[]
  const pauseDeviation=pauses.some(x=>x.status==='fast'||x.status==='slow'||x.timeStatus==='shorter'||x.timeStatus==='longer')
  const exact=judged===count&&near===count&&!pauseDeviation&&comparison.ordered?.status!=='unavailable'
  const headline=fade?'Zu schnell begonnen, hinten Tempo verloren.':caution?'Zieltempo häufiger verfehlt.':exact?'Belastungsintervalle nah an der Vorgabe.':'Intervalle einzeln an der Vorgabe geprüft.'
