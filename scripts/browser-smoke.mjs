@@ -959,10 +959,14 @@ try{
  await noteRow.getByRole('button',{name:'Angabe bestätigen'}).click()
  await noteRow.getByText('Von dir bestätigt: Trinkpause',{exact:true}).waitFor()
  await pauseReview.getByRole('button',{name:'Pausenangaben neu laden'}).click()
+ await pauseReview.getByRole('button',{name:'Pausenangaben neu laden'}).waitFor({state:'visible'})
+ await noteRow.getByRole('combobox').evaluate(el=>new Promise(resolve=>{if(!el.disabled){resolve(true);return}const observer=new MutationObserver(()=>{if(!el.disabled){observer.disconnect();resolve(true)}});observer.observe(el,{attributes:true,attributeFilter:['disabled']})}))
  await noteRow.getByText('Von dir bestätigt: Trinkpause',{exact:true}).waitFor()
  assert.deepEqual(partialFlow.writes,['pause-save'])
  for(const width of [320,390,820,1440]){
-  await pp135.setViewportSize({width,height:844});await noteRow.scrollIntoViewIfNeeded()
+  await pp135.setViewportSize({width,height:844})
+  await noteRow.getByText('Von dir bestätigt: Trinkpause',{exact:true}).waitFor()
+  await noteRow.scrollIntoViewIfNeeded()
   assert.ok(await pp135.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'personal pause review fits '+width)
   if(visualDir)await pp135.screenshot({path:join(visualDir,secondary?'secondary':'primary','p135-pause-review-'+width+'.png'),fullPage:false,animations:'disabled'})
  }
