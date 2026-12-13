@@ -721,6 +721,7 @@ try{
  // complete, Garmin-only previous-day indicators unavailable. Pure fixtures.
  const fallbackSnapshot=structuredClone(snapshot)
  const prior=coachAddDays(today,-1)
+ fallbackSnapshot.health.training.intervalsModel={source:'Intervals.icu',asOf:prior,ctl:40,atl:50,form:-10,fresh:true,baseline:45,sampleCount:10,elevated:false}
  const source={source:'intervals',measurementDate:today,importedAt:today+'T07:00:00Z'}
  fallbackSnapshot.health.metrics=fallbackSnapshot.health.metrics.map(row=>row.metric_date===today?{...row,stress_avg:null,body_battery_max:null,synced_at:source.importedAt,healthSources:{hrv_ms:source,resting_heart_rate:source,sleep_seconds:source,sleep_score:source},sleepDetail:{score:82}}:row.metric_date===prior?{...row,stress_avg:null,body_battery_max:null}:row)
  fallbackSnapshot.health.longRecoveryMetrics=fallbackSnapshot.health.longRecoveryMetrics.map(row=>row.metric_date===today?{...fallbackSnapshot.health.metrics.at(-1),sleepDetail:{score:82}}:row.metric_date===prior?{...row,stress_avg:null,body_battery_max:null}:row)
@@ -749,6 +750,11 @@ try{
  const fallbackHealth=fallbackPage.locator('.page.active.health-dashboard')
  await fallbackHealth.locator('.co-sleep-score').getByText(/Intervals\.icu/).waitFor()
  assert.equal(await fallbackHealth.locator('.co-sleep-bar').count(),0,'same source and no fabricated phases in Health')
+ const modelHealth=fallbackHealth.getByRole('region',{name:'Modellierte Trainingsbelastung'})
+ await modelHealth.getByText('Letzter abgeschlossener Tag',{exact:false}).waitFor()
+ assert.equal(await modelHealth.locator('.ii-tile').count(),3)
+ assert.equal(await modelHealth.locator('.ii-tile').filter({hasText:'Form'}).locator('strong').innerText(),'-10')
+ await modelHealth.getByText('Gleiche Datengrundlage wie im Coach',{exact:false}).waitFor()
  const fallbackFresh=fallbackHealth.locator('.health-freshness')
  await fallbackFresh.getByText('3/5 erwartete Messwerte vorhanden · Datenlücken',{exact:false}).waitFor()
  await fallbackFresh.locator('summary').click()

@@ -24,3 +24,15 @@ export function intervalsLoadContext(rows,today){
  return {source:'Intervals.icu',asOf:latest.metric_date,ctl:latest.ctl,atl:latest.atl,form:latest.ctl-latest.atl,fresh,baseline,sampleCount:before.length,
   elevated:fresh&&baseline!==null&&baseline>0&&latest.atl>=baseline*1.25&&latest.atl-baseline>=5}
 }
+
+// Read the exact owner-bound model supplied by the existing snapshot, without
+// a second load calculation or provider request. Freshness follows Berlin's
+// last completed day, not the browser clock or import time.
+export function intervalsHealthModel(training,today){
+ if(!dayOK(today))return null
+ const m=training?.intervalsModel
+ if(m?.source!=='Intervals.icu'||!dayOK(m.asOf)||m.asOf<shift(today,-28)||m.asOf>=today||
+    !valid(m.ctl,1000)||!valid(m.atl,1500)||typeof m.form!=='number'||!Number.isFinite(m.form)||
+    Math.abs(m.form-(m.ctl-m.atl))>1e-8)return null
+ return {asOf:m.asOf,ctl:m.ctl,atl:m.atl,form:m.form,fresh:m.asOf===shift(today,-1)}
+}
