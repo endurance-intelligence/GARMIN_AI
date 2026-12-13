@@ -74,7 +74,7 @@ export function recoveryRisk({today,history=[],training=null}={}){
  if(longTerm.persistentLow||longTerm.severeLow)evidence.push({key:'long-hrv',date:today,text:longTerm.summary})
  const model=training?.intervalsModel
  // Model corroborates an existing recovery concern, never creates one or grants clearance.
- if(restrict&&model?.source==='Intervals.icu'&&model.asOf===shift(today,-1)&&model.elevated===true&&valid(model.atl,1500)&&valid(model.baseline,1500)&&model.baseline>0&&model.atl>=model.baseline*1.25&&model.atl-model.baseline>=5&&Number.isInteger(model.sampleCount)&&model.sampleCount>=7)
+ if(restrict&&model?.source==='Intervals.icu'&&model.asOf===shift(today,-1)&&model.elevated===true&&valid(model.atl,0,1500)&&valid(model.baseline,0,1500)&&model.baseline>0&&model.atl>=model.baseline*1.25&&model.atl-model.baseline>=5&&Number.isInteger(model.sampleCount)&&model.sampleCount>=7)
   evidence.push({key:'intervals-load',date:model.asOf,text:'Intervals.icu modellierte Ermüdung (ATL) liegt zusätzlich über deinem persönlichen Vergleich. Kein direkter Erholungsmesswert.'})
  return {rows,latest,sleep,hrv,pulse,comparable,fresh,missingMorning,evidence,historicalFlags,lowSleep,lowHrv,highPulse,shortSleep,stress,battery,sleepQuality,elevatedStress,lowBattery,persistent,weekHrv,weekPulse,weekSleep,rising,risingMinutes,longTerm,mainCount,restrict,limited:!fresh||comparable<2||missingMorning.length>0}
 }
