@@ -11,7 +11,9 @@ export function applyFinishPreset(workout:TrainerWorkout,groupIndex:number,mode:
  let updated=0,skipped=0
  for(const step of [workout.warmup,...group.steps,workout.cooldown]){
   if('kind' in step&&step.kind==='drill')continue
-  if(mode==='distance'&&step.distanceMeters===null){skipped++;continue}
+  if(mode==='distance'&&step.distanceMeters===null||mode==='time'&&step.durationSeconds===null){skipped++;continue}
+  // Whole-group distance preset does not silently convert an explicit timed break.
+  if(mode==='distance'&&step.endMode==='time'){skipped++;continue}
   step.endMode=mode
   updated++
  }
@@ -28,7 +30,8 @@ export function toWorkoutTransferDraft(workout:TrainerWorkout,groupName:string){
   description:lapStepSummary(cue),
   duration:cue.end==='distance'
    ?{type:'distance' as const,meters:cue.distanceMeters}
-   :{type:'lapButton' as const},
+   :cue.end==='time'?{type:'time' as const,seconds:cue.durationSeconds}:{type:'lapButton' as const},
+  intensity:cue.intensity,
   targetPaceSecondsPerKm:cue.paceSecondsPerKm,
   expectedSeconds:cue.expectedSeconds
  }))
@@ -39,6 +42,7 @@ export function toWorkoutTransferDraft(workout:TrainerWorkout,groupName:string){
   canFitGarmin:steps.length<=GARMIN_CUSTOM_WORKOUT_MAX_STEPS,
   invalidDistanceSteps:steps.filter(s=>s.duration.type==='distance'&&
    (!s.duration.meters||s.duration.meters<20)).map(s=>s.position),
+  invalidTimeSteps:steps.filter(s=>s.duration.type==='time'&&(!s.duration.seconds||s.duration.seconds<10||s.duration.seconds>10800)).map(s=>s.position),
   steps
  }
 }
