@@ -1784,8 +1784,29 @@ try{
     await vp.setViewportSize({width,height:844})
     await card.locator(selector).first().scrollIntoViewIfNeeded()
     assert.ok(await card.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'history fits '+width)
-    const buttons=await card.locator('.wth-content button:visible').evaluateAll(nodes=>nodes.map(el=>({bg:getComputedStyle(el).backgroundColor,expected:getComputedStyle(el).getPropertyValue('--ds-tile').trim(),height:el.getBoundingClientRect().height,radius:parseFloat(getComputedStyle(el).borderTopLeftRadius)})))
-    for(const button of buttons){assert.equal(button.bg,'rgb(27, 40, 66)','history action uses shared tile instead of native button');assert.ok(button.height>=44&&button.radius>=10,'history action has standard touch target and radius')}
+    // Mouse position survives clicks and viewport changes. Verify the actual
+    // CSS interaction state against its specific token, not just normal color.
+    const buttons=await card.locator('.wth-content button:visible').evaluateAll(async nodes=>{
+     await Promise.all(nodes.flatMap(el=>el.getAnimations().filter(a=>a.effect?.getTiming().iterations!==Infinity).map(a=>a.finished.catch(()=>{}))))
+     return nodes.map(el=>{
+      const style=getComputedStyle(el),hover=el.matches(':hover:not(:disabled)')
+      const probe=document.createElement('span')
+      probe.style.cssText='position:absolute;visibility:hidden;pointer-events:none'
+      probe.style.backgroundColor='var('+(hover?'--ds-panel':'--ds-tile')+')'
+      probe.style.borderColor='var('+(hover?'--ds-focus':'--ds-border')+')'
+      el.appendChild(probe)
+      const token=getComputedStyle(probe)
+      const expected=token.backgroundColor,border=token.borderTopColor
+      probe.remove()
+      return {bg:style.backgroundColor,expected,border:style.borderTopColor,expectedBorder:border,appearance:style.appearance,hover,height:el.getBoundingClientRect().height,radius:parseFloat(style.borderTopLeftRadius)}
+     })
+    })
+    for(const button of buttons){
+     assert.equal(button.bg,button.expected,'history action uses the correct design token for '+(button.hover?'hover':'normal')+' state')
+     assert.equal(button.border,button.expectedBorder,'history action uses the correct border token')
+     assert.equal(button.appearance,'none','history action is not a native button')
+     assert.ok(button.height>=44&&button.radius>=10,'history action has standard touch target and radius')
+    }
     assert.ok(await vp.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'history viewport fits '+width)
     if(visualDir)await vp.screenshot({path:join(visualDir,secondary?'secondary':'primary','p134-'+name+'-'+width+'.png'),fullPage:false,animations:'disabled'})
    }
