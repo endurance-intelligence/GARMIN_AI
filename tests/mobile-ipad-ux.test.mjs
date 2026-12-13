@@ -27,7 +27,8 @@ test('real Garmin recovery appears before REAL Coach decision and no fake protot
 test('training data source disclaimer does not falsely describe real sessions as demo',()=>{
   const training=read('src/pages/TrainingPage.tsx')
   assert.match(training,/SESSION INTELLIGENCE \/ ECHTE GARMIN-DATEN/)
-  assert.match(training,/Nur echte Garmin-Daten\. Keine künstlichen Trainingsnoten/)
+  assert.match(training,/Nur verfügbare Garmin- und Intervals\.icu-Daten\. Keine künstlichen Trainingsnoten,\s*keine vorgetäuschten Analyseergebnisse und keine automatischen Änderungen am Trainingsplan\./)
+  assert.match(read('src/components/TrainingDevelopment.tsx'),/presentation="development"/)
   assert.doesNotMatch(training,/demoSessions|BEISPIELANALYSEN|DIE BEISPIELANALYSEN/)
   assert.match(training,/<LiveSessionAnalyst active=\{active&&view==='session'\} focus=\{focus\}\/>/)
 })
