@@ -94,3 +94,26 @@ export function activityCoverage(garmin,remote,start,end){
  }
  return {start,end,matched:matched.size,garminOnly:g.length-matched.size,unmatched,ambiguous,duplicates,restricted,mode:'read-only'}
 }
+
+// Provider contract: GET activity-power-curves.json returns {secs,curves:[{id,start_date_local,watts}]}.
+// Bind each curve to one permitted activity from the same bounded list. No
+// interpolation, model prediction, personal IDs in response or cross-sport max.
+export const powerDurations=[5,30,60,300,1200,3600]
+export function powerSportTypes(rows,asOf){
+ if(!validDay(asOf)||!Array.isArray(rows)||rows.length>=300)return []
+ const start=shiftDay(asOf,-55)
+ return ['Run','Ride'].filter(type=>rows.some(a=>sourceOK(a)&&a.type===type&&day(a.start_date_local)>=start&&day(a.start_date_local)<=asOf&&num(a.icu_average_watts??a.average_watts,1,3000)!==null))
+}
+export function powerPeriodComparison(payload,activities,sport,asOf){
+ if(!['Run','Ride'].includes(sport)||!validDay(asOf)||!Array.isArray(activities)||activities.length>=300||!payload||!Array.isArray(payload.secs)||!Array.isArray(payload.curves)||payload.curves.length>=300||payload.secs.length>60||payload.after_kj>0)return null
+ const axis=payload.secs
+ if(!axis.length||axis.some(s=>!Number.isSafeInteger(s)||s<=0)||new Set(axis).size!==axis.length)return null
+ const start=shiftDay(asOf,-55),cut=shiftDay(asOf,-27)
+ const eligible=uniq(activities.filter(a=>typeof a?.id==='string'&&a.id),a=>a.id).filter(a=>sourceOK(a)&&a.type===sport&&validDay(day(a.start_date_local))&&day(a.start_date_local)>=start&&day(a.start_date_local)<=asOf)
+ const byId=new Map(eligible.map(a=>[a.id,a]))
+ const curves=uniq(payload.curves.filter(x=>typeof x?.id==='string'&&x.id),x=>x.id).filter(x=>{const a=byId.get(x.id);return !!a&&x.start_date_local===a.start_date_local&&Array.isArray(x.watts)&&x.watts.length===axis.length})
+ const best=(rows,i)=>{const values=rows.map(x=>num(x.watts[i],1,3000)).filter(x=>x!==null);return values.length?Math.max(...values):null}
+ const recent=curves.filter(x=>day(x.start_date_local)>=cut),previous=curves.filter(x=>day(x.start_date_local)<cut)
+ const points=powerDurations.map(seconds=>{const i=axis.indexOf(seconds);return {seconds,recent:i<0?null:best(recent,i),previous:i<0?null:best(previous,i)}})
+ return {sport,start,asOf,recentCount:recent.length,previousCount:previous.length,points}
+}

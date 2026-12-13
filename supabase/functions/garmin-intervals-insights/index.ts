@@ -1,7 +1,7 @@
 /** GARMIN_AI v0.9.64: owner-only, READ-ONLY Intervals.icu training context. */
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {runningSportSettings,wellnessTrend,matchOneGarminActivity,activityEvidence,relativeActivityRoute,geographicActivityRoute} from './intervalsInsights.mjs'
-import {sourceCoverage,sportTrends,plannedProjection,activityCoverage} from './intelligence.mjs'
+import {sourceCoverage,sportTrends,plannedProjection,activityCoverage,powerDurations,powerSportTypes,powerPeriodComparison} from './intelligence.mjs'
 import {activityLoadComparison,weekLoadComparison,loadCoachFinding} from './loadComparison.mjs'
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -125,9 +125,14 @@ Deno.serve(async req=>{
    ])
    const value=(i:number)=>extra[i]?.status==='fulfilled'?extra[i].value:null
    const local=value(0),plans=value(2)
+   // At most two optional provider requests; only current week and sports
+   // with actual power evidence. Earlier weeks and single FIT reads unchanged.
+   const powerSports=current?powerSportTypes(remoteActivities,asOf):[]
+   const powerResults=await Promise.allSettled(powerSports.map(type=>remote('/athlete/0/activity-power-curves.json?'+new URLSearchParams({oldest:dayAdd(asOf,-55),newest:asOf,type,secs:powerDurations.join(',')}),secret)))
+   const power=powerSports.map((sport,i)=>({sport,comparison:powerResults[i].status==='fulfilled'?powerPeriodComparison(powerResults[i].value,remoteActivities,sport,asOf):null}))
    intelligence={coverage:sourceCoverage({profile,wellness,activities:remoteActivities,asOf,start:earliest}),
     sports:sportTrends(remoteActivities,asOf),reconciliation:local&&!local.error?activityCoverage(local.data,remoteActivities,earliest,asOf):null,
-    projection:current&&plans&&!plans.error?plannedProjection(value(1),plans.data,asOf,end):null,projectionRequested:current}
+    projection:current&&plans&&!plans.error?plannedProjection(value(1),plans.data,asOf,end):null,projectionRequested:current,powerRequested:current,power}
   }
   // Geographic points only for an explicitly requested, owner-authorized matched route. No credentials or raw source IDs.
   return json(200,{connected:true,zones,trend,activity,routePreview,...(url.searchParams.get('route')==='1'&&url.searchParams.get('geographic')==='1'?{geographicRoute}:{}),loadContext,intelligence,

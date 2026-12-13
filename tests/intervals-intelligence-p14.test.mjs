@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sourceCoverage,sportTrends,plannedProjection,activityCoverage} from '../supabase/functions/garmin-intervals-insights/intelligence.mjs'
+import {sourceCoverage,sportTrends,plannedProjection,activityCoverage,powerSportTypes,powerPeriodComparison} from '../supabase/functions/garmin-intervals-insights/intelligence.mjs'
 import {activityEvidence} from '../supabase/functions/garmin-intervals-insights/intervalsInsights.mjs'
 const today='2026-11-28',start='2026-10-04'
 const run=(id,date,load,more={})=>({id,source:'GARMIN_CONNECT',type:'Run',start_date_local:date+'T08:00:00',distance:10000,moving_time:3600,icu_training_load:load,...more})
@@ -46,4 +46,23 @@ test('threshold and decoupling coverage remains field-specific and excludes conf
  const trend=sportTrends(rows,today).find(x=>x.sport==='Run')
  assert.equal(trend.recent.count,1);assert.equal(trend.recent.thresholdSpeed,3.027)
  assert.equal(trend.recent.decoupling,4.2)
+})
+
+test('provider power-duration points use only exact axes and allowed matching sport identities',()=>{
+ const a=run('i1','2026-11-25',50,{icu_average_watts:250}),b=run('i2','2026-10-20',40,{icu_average_watts:230})
+ const excluded=run('i3','2026-11-26',80,{source:'STRAVA',icu_average_watts:500})
+ const ride=run('i4','2026-11-26',80,{type:'Ride',icu_average_watts:300})
+ const rows=[a,b,excluded,ride]
+ const curve=(a,watts)=>({id:a.id,start_date_local:a.start_date_local,watts})
+ const payload={secs:[5,300],curves:[curve(a,[400,260]),curve(b,[380,240]),curve(excluded,[999,999]),curve(ride,[900,800]),{id:'unknown',start_date_local:a.start_date_local,watts:[999,999]}]}
+ assert.deepEqual(powerSportTypes(rows,today),['Run','Ride'])
+ const v=powerPeriodComparison(payload,rows,'Run',today)
+ assert.equal(v.recentCount,1);assert.equal(v.previousCount,1)
+ assert.deepEqual(v.points.find(p=>p.seconds===300),{seconds:300,recent:260,previous:240})
+ assert.deepEqual(v.points.find(p=>p.seconds===60),{seconds:60,recent:null,previous:null})
+ assert.equal(powerPeriodComparison({...payload,secs:[5,5]},rows,'Run',today),null)
+ assert.equal(powerPeriodComparison({...payload,after_kj:500},rows,'Run',today),null)
+ const conflict=powerPeriodComparison({...payload,curves:[...payload.curves,curve(a,[900,800])]},rows,'Run',today)
+ assert.equal(conflict.points.find(p=>p.seconds===300).recent,null)
+ assert.equal(powerPeriodComparison(payload,Array(300).fill(a),'Run',today),null)
 })
