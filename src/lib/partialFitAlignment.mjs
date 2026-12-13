@@ -9,12 +9,17 @@ const close=(a,b,tol,rel)=>Math.abs(a-b)<=Math.max(tol,b*rel)
 const phase=r=>['warmup','cooldown','drill'].includes(r)
 const work=l=>['active','interval'].includes(l.intensity)
 const rest=l=>['recovery','rest'].includes(l.intensity)
-const match=(s,l)=>{
+const roleMatches=(s,l)=>{
  const role=workoutStepRole(s)
  if(role==='effort'?!work(l):phase(role)?l.intensity!==(role==='drill'?'other':role):!rest(l))return false
  if(role==='unknown')return false
  const intensity=proposedFitIntensity(s)
  if(s.kind==='recovery'&&s.pauseRole!==undefined&&intensity!==null&&l.intensity!==intensity)return false
+ return true
+}
+const match=(s,l)=>{
+ if(!roleMatches(s,l))return false
+ const role=workoutStepRole(s)
  const mode=s.endMode??'lap',dist=s.distanceMeters,duration=s.durationSeconds
  if(!['lap','distance','time'].includes(mode))return false
  if(mode==='time')return finite(duration)&&duration>=10&&close(l.movingS,duration,5,.05)
@@ -46,5 +51,28 @@ export function partialFitAlignment(snapshot,laps,activity,{sourceBoundaries=fal
   const i=byLap.get(j),s=i===undefined?null:steps[i]
   return {lap:l.index,step:i===undefined?null:i+1,plannedRole:s?workoutStepRole(s):null,fitIntensity:l.intensity,distanceM:l.distanceM,timerS:l.movingS,elapsedS:l.elapsedS,timerStoppedS:Math.max(0,l.elapsedS-l.movingS),avgHr:finite(l.avgHr)&&l.avgHr>=35&&l.avgHr<=220?l.avgHr:null}
  })
- return {status:'partial',plannedSteps:n,observedLaps:m,plannedEfforts:steps.filter(s=>s.kind==='run').length,observedEfforts:laps.filter(work).length,matched:used.size,unassignedLaps:m-used.size,unassignedSteps:n-used.size,rows,reason:'Nur in allen maximalen Reihenfolgen zwingende Zuordnungen werden angezeigt. Andere Abschnitte bleiben offen. Timerunterbrechung belegt weder Stillstand noch Trinken. Keine vollständige Soll-Ist-Benotung.'}
+ // Split/merged laps are hypotheses only. Never reinterpret a measurement,
+ // cross a recording boundary, or turn a hypothesis into a graded row.
+ const hints=[]
+ const ordered=[[-1,-1],...[...byLap].sort((a,b)=>a[0]-b[0]),[m,n]]
+ const anchor=s=>s.endMode==='time'&&finite(s.durationSeconds)&&s.durationSeconds>=10?{key:'movingS',value:s.durationSeconds}:s.endMode!=='time'&&finite(s.distanceMeters)&&s.distanceMeters>=20?{key:'distanceM',value:s.distanceMeters}:null
+ const fits=(key,a,b)=>close(a,b,key==='movingS'?5:15,.05)
+ for(let k=1;k<ordered.length;k++){
+  const [leftLap,leftStep]=ordered[k-1],[rightLap,rightStep]=ordered[k]
+  const found=[]
+  for(let i=leftStep+1;i<rightStep;i++){
+   const a=anchor(steps[i])
+   if(!a)continue
+   for(let j=leftLap+1;j<rightLap;j++){
+    const l=laps[j],next=laps[j+1]
+    if(j+1<rightLap&&(!sourceBoundaries||l.sourceId===next.sourceId)&&roleMatches(steps[i],l)&&roleMatches(steps[i],next)&&!match(steps[i],l)&&!match(steps[i],next)&&fits(a.key,l[a.key]+next[a.key],a.value))found.push({kind:'split',steps:[i+1],laps:[j+1,j+2]})
+    const b=i+1<rightStep?anchor(steps[i+1]):null
+    if(b&&a.key===b.key&&workoutStepRole(steps[i])===workoutStepRole(steps[i+1])&&roleMatches(steps[i],l)&&roleMatches(steps[i+1],l)&&!match(steps[i],l)&&!match(steps[i+1],l)&&fits(a.key,l[a.key],a.value+b.value))found.push({kind:'merged',steps:[i+1,i+2],laps:[j+1]})
+   }
+  }
+  // Ambiguous hypotheses within the same unmatched window stay unlabelled.
+  if(found.length===1)hints.push(found[0])
+ }
+ const boundaries=sourceBoundaries?laps.flatMap((l,j)=>j>0&&l.sourceId!==laps[j-1].sourceId?[{beforeLap:j+1,gapS:(l.start-laps[j-1].end)/1000,restartPossible:['warmup','other'].includes(l.intensity)||work(l)}]:[]):[]
+ return {status:'partial',hints,boundaries,plannedSteps:n,observedLaps:m,plannedEfforts:steps.filter(s=>s.kind==='run').length,observedEfforts:laps.filter(work).length,matched:used.size,unassignedLaps:m-used.size,unassignedSteps:n-used.size,rows,reason:'Nur in allen maximalen Reihenfolgen zwingende Zuordnungen werden angezeigt. Andere Abschnitte bleiben offen. Timerunterbrechung belegt weder Stillstand noch Trinken. Keine vollständige Soll-Ist-Benotung.'}
 }

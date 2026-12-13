@@ -34,3 +34,16 @@ test('explicit rest is not matched to recovery intensity even at the exact plann
  const f=fixture([['warmup',1000,600],['active',300,90],['recovery',0,30,43],['active',500,150],['cooldown',500,300]])
  assert.equal(partialFitAlignment(snapshot,f.laps,f.activity).rows[2].step,null)
 })
+
+test('split and merged lap hints are bounded by mandatory anchors and never graded or assigned',()=>{
+ const target={warmup:{endMode:'time',durationSeconds:600},cooldown:{endMode:'time',durationSeconds:300},group:{steps:[run(300),run(400),run(500),run(700)]}}
+ const f=fixture([['warmup',1000,600],['active',150,40],['active',150,45],['active',400,120],['active',1200,300],['cooldown',500,300]])
+ const r=partialFitAlignment(target,f.laps,f.activity)
+ assert.deepEqual(r.hints,[{kind:'split',steps:[2],laps:[2,3]},{kind:'merged',steps:[4,5],laps:[5]}])
+ assert.equal(r.rows[1].step,null);assert.equal(r.rows[2].step,null);assert.equal(r.rows[4].step,null)
+ assert.equal(r.status,'partial');assert.equal(r.matched,3)
+ const separate=structuredClone(f.laps).map((l,i)=>({...l,sourceId:i<2?'first':'second'}))
+ const b=partialFitAlignment(target,separate,f.activity,{sourceBoundaries:true})
+ assert.deepEqual(b.hints,[{kind:'merged',steps:[4,5],laps:[5]}]);assert.equal(b.boundaries[0].beforeLap,3)
+ assert.equal(b.boundaries[0].restartPossible,true)
+})
