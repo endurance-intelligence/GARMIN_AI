@@ -7,7 +7,7 @@ const num=(x,min,max)=>typeof x==='number'&&Number.isFinite(x)&&x>=min&&x<=max?x
 const day=x=>typeof x==='string'?x.slice(0,10):''
 const validDay=x=>/^\d{4}-\d{2}-\d{2}$/.test(x)&&Number.isFinite(Date.parse(x+'T12:00:00Z'))&&new Date(x+'T12:00:00Z').toISOString().slice(0,10)===x
 const round=x=>Math.round(x*10)/10
-const median=xs=>{let a=[...xs].sort((a,b)=>a-b);return a.length?round((a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2):null}
+const median=(xs,precision=1)=>{const a=[...xs].sort((a,b)=>a-b),scale=10**precision;return a.length?Math.round((a[Math.floor((a.length-1)/2)]+a[Math.floor(a.length/2)])/2*scale)/scale:null}
 const uniq=(rows,key)=>{const seen=new Map(),bad=new Set();for(const x of rows){const k=key(x);if(!k)continue;if(seen.has(k)&&JSON.stringify(seen.get(k))!==JSON.stringify(x))bad.add(k);seen.set(k,x)}for(const k of bad)seen.delete(k);return [...seen.values()]}
 const sourceOK=x=>typeof x?.source==='string'&&['GARMIN_CONNECT','UPLOAD','OAUTH_CLIENT','POLAR','SUUNTO','COROS','WAHOO','FITBIT','MANUAL'].includes(x.source.toUpperCase())
 export function sourceCoverage({profile,wellness,activities,asOf,start}){
@@ -19,21 +19,24 @@ export function sourceCoverage({profile,wellness,activities,asOf,start}){
   capped:Array.isArray(activities)&&activities.length>=300,days:days.length,activities:uniqueActivities.length,
   fields:{hrv:count(days,'hrv',1,300),restingHR:count(days,'restingHR',25,150),sleepSecs:count(days,'sleepSecs',1,86400),sleepScore:count(days,'sleepScore',0,100),
    ctl:count(days,'ctl',0,1000),atl:count(days,'atl',0,1500),
-   load:count(uniqueActivities,'icu_training_load',0,1500),decoupling:count(uniqueActivities,'decoupling',-80,80)},
+   load:count(uniqueActivities,'icu_training_load',0,1500),decoupling:count(uniqueActivities,'decoupling',-80,80),
+   lthr:count(uniqueActivities,'icu_lthr',35,220),thresholdSpeed:count(uniqueActivities,'icu_threshold_pace',1.2,8),ftp:count(uniqueActivities,'icu_ftp',20,800)},
   // Counts describe returned API evidence, never actual device completeness.
   source:'Intervals.icu · gelieferte Felder, nicht vollständige Geräteabdeckung'}
 }
 export function sportTrends(rows,asOf){
  if(!validDay(asOf)||!Array.isArray(rows)||rows.length>=300)return []
  const start=shiftDay(asOf,-55),cut=shiftDay(asOf,-27)
- const all=completedLoadActivities(rows.filter(x=>sourceOK(x)&&x.id&&num(x.icu_training_load,0,1500)!==null&&validDay(day(x.start_date_local))&&day(x.start_date_local)>=start&&day(x.start_date_local)<=asOf))
+ // Conflicting provider revisions for a single ID must not arbitrarily win.
+ const eligible=rows.filter(x=>sourceOK(x)&&typeof x.id==='string'&&x.id&&validDay(day(x.start_date_local))&&day(x.start_date_local)>=start&&day(x.start_date_local)<=asOf)
+ const all=completedLoadActivities(uniq(eligible,x=>x.id).filter(x=>num(x.icu_training_load,0,1500)!==null))
  const groups=new Map()
  for(const a of all){const type=typeof a.type==='string'&&/^[A-Za-z]{2,40}$/.test(a.type)?a.type:null;if(!type)continue;if(!groups.has(type))groups.set(type,[]);groups.get(type).push(a)}
  return [...groups].map(([sport,a])=>{
   const summarize=rows=>({count:rows.length,load:rows.length?round(rows.reduce((n,x)=>n+x.icu_training_load,0)):null,
    minutes:rows.length&&rows.every(x=>num(x.moving_time,1,604800)!==null)?round(rows.reduce((n,x)=>n+x.moving_time,0)/60):null,
    lthr:median(rows.map(x=>num(x.icu_lthr,35,220)).filter(x=>x!==null)),
-   thresholdSpeed:median(rows.map(x=>num(x.icu_threshold_pace,1.2,8)).filter(x=>x!==null)),
+   thresholdSpeed:median(rows.map(x=>num(x.icu_threshold_pace,1.2,8)).filter(x=>x!==null),3),
    ftp:median(rows.map(x=>num(x.icu_ftp,20,800)).filter(x=>x!==null)),
    decoupling:median(rows.map(x=>num(x.decoupling,-80,80)).filter(x=>x!==null))})
   return {sport,recent:summarize(a.filter(x=>day(x.start_date_local)>=cut)),previous:summarize(a.filter(x=>day(x.start_date_local)<cut))}

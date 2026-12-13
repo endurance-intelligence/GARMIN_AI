@@ -67,7 +67,7 @@ export function IntervalsCoachContext({active,mode,weekStart,activityId,averageH
  const firstHrLimit=zones?.hrZones?.[0]
  const validKilometerHrs=(kilometerHrs||[]).filter(validHr)
  const aboveFirst=typeof firstHrLimit==='number'?validKilometerHrs.filter(x=>x>firstHrLimit).length:0
- const hasInfo=!!trend||!!matched||!!zones||!!weeklyLoad
+ const hasInfo=!!trend||!!matched||!!zones||!!weeklyLoad||(mode==='week'&&!!data.intelligence)
  // Load is shown beside the visual analysis heading, not twice in the verdict.
  const showHrContext=kind==='easy'&&typeof firstHrLimit==='number'&&validKilometerHrs.length>=4
  const showIntensity=matched?.intensity!==null&&matched?.intensity!==undefined

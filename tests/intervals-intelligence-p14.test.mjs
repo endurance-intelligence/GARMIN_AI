@@ -33,3 +33,17 @@ test('activity coverage cannot invent IDs or count duplicated matches, uncertain
  assert.equal(v.matched,1);assert.equal(v.duplicates,1);assert.equal(v.unmatched,1);assert.equal(v.ambiguous,1);assert.equal(v.restricted,1);assert.equal(v.garminOnly,0);assert.equal(v.mode,'read-only')
  assert.equal(activityCoverage(null,[a],start,today),null)
 })
+
+test('threshold and decoupling coverage remains field-specific and excludes conflicting revisions',()=>{
+ const a=run('i1','2026-11-25',50,{icu_threshold_pace:3.027,icu_lthr:170,decoupling:4.2})
+ const b=run('i2','2026-11-26',40,{type:'Ride',icu_ftp:210,icu_lthr:false,decoupling:null})
+ const c=run('i3','2026-11-27',80,{icu_threshold_pace:3.5})
+ const rows=[a,a,b,c,{...c,icu_training_load:90}]
+ const coverage=sourceCoverage({profile:{},wellness:[],activities:rows,asOf:today,start})
+ assert.equal(coverage.activities,2);assert.equal(coverage.fields.lthr,1)
+ assert.equal(coverage.fields.thresholdSpeed,1);assert.equal(coverage.fields.ftp,1)
+ assert.equal(coverage.fields.decoupling,1)
+ const trend=sportTrends(rows,today).find(x=>x.sport==='Run')
+ assert.equal(trend.recent.count,1);assert.equal(trend.recent.thresholdSpeed,3.027)
+ assert.equal(trend.recent.decoupling,4.2)
+})
