@@ -296,7 +296,11 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
       {...base,id:'111111112',date:'2026-11-23',observed:1,status:'deviation',pace:null,avgHr:null,rpe:null},
       {...base,id:'111111113',date:'2026-11-20',pace:305,avgHr:150,rpe:5},
       {...base,id:'111111114',date:'2026-11-19',status:'ambiguous',observed:null,pace:null,avgHr:null,rpe:null,parts:2}]
-     return send(200,{...empty,completed:2,recorded:3,lastCompleted:'2026-11-27',rows,planned:[{id:'00000000-0000-4000-8000-000000000091',date:'2026-12-02',group:'Wolf',baseGroup:'Wolf',expected:2,status:'planned'},{id:'00000000-0000-4000-8000-000000000092',date:'2026-11-22',group:'Wolf',baseGroup:'Wolf',expected:2,status:'unassigned'},{id:'00000000-0000-4000-8000-000000000093',date:'2026-11-21',group:'Wolf',baseGroup:'Wolf',expected:2,status:'cancelled'}]})
+     if(flow.historySplitFixture&&body.kind==='source'){
+      const split={...base,id:'111111115',date:'2026-11-28',parts:2,pace:null,rpe:null,previous:null,status:flow.historySplitFixture==='complete'?'completed':'unverified',observed:2}
+      rows.unshift(split)
+     }
+     return send(200,{...empty,completed:2+Number(flow.historySplitFixture==='complete'&&body.kind==='source'),recorded:3+Number(!!flow.historySplitFixture&&body.kind==='source'),lastCompleted:flow.historySplitFixture==='complete'&&body.kind==='source'?'2026-11-28':'2026-11-27',rows,planned:[{id:'00000000-0000-4000-8000-000000000091',date:'2026-12-02',group:'Wolf',baseGroup:'Wolf',expected:2,status:'planned'},{id:'00000000-0000-4000-8000-000000000092',date:'2026-11-22',group:'Wolf',baseGroup:'Wolf',expected:2,status:'unassigned'},{id:'00000000-0000-4000-8000-000000000093',date:'2026-11-21',group:'Wolf',baseGroup:'Wolf',expected:2,status:'cancelled'}]})
     }
     if(body?.action==='archive_original_photo'&&flow.originalPhotoFixture){
      assert.ok([flow.savedArchive?.id,...(flow.newVersions||[]).map(row=>row.id)].includes(body.id),'only the selected fixture archive ID is requested')
@@ -1897,6 +1901,24 @@ try{
   await sourceHistory.getByText('Zuordnung offen',{exact:true}).waitFor()
   await sourceHistory.getByText('Abgesagt',{exact:true}).waitFor()
   await captureHistory('source-plans',sourceDetail,'.wth-plans')
+  // P13.6: a refreshed exact split counts once; changed source evidence must
+  // remove the completed state, not retain the old successful result.
+  versionFlow.historySplitFixture='complete'
+  await sourceHistory.getByRole('button',{name:'Historie aktualisieren',exact:true}).click()
+  await sourceHistory.getByText('3 vollständig belegt · 4 zugeordnet',{exact:true}).waitFor()
+  const splitHistory=sourceHistory.locator('.wth-record').filter({hasText:'28.11.2026'})
+  await splitHistory.getByText('Sollfolge vollständig belegt',{exact:true}).waitFor()
+  await splitHistory.getByText(/Keine gemeinsame Pace- oder Leistungsbewertung/).waitFor()
+  assert.equal(await splitHistory.locator('.wth-compare').count(),0)
+  assert.equal(await splitHistory.locator('.wth-metrics > div').nth(1).locator('strong').innerText(),'–')
+  await captureHistory('split-complete',sourceDetail,'.wth-record:first-of-type')
+  versionFlow.historySplitFixture='changed'
+  await sourceHistory.getByRole('button',{name:'Historie aktualisieren',exact:true}).click()
+  await sourceHistory.getByText('2 vollständig belegt · 4 zugeordnet',{exact:true}).waitFor()
+  await splitHistory.getByText('Durchführung nicht vollständig belegt',{exact:true}).waitFor()
+  assert.equal(await splitHistory.getByText('Sollfolge vollständig belegt',{exact:true}).count(),0)
+  await captureHistory('split-resync',sourceDetail,'.wth-record:first-of-type')
+  versionFlow.historySplitFixture=null
   await sourceHistory.getByRole('button',{name:/Meine Trainingshistorie/}).click()
   assert.deepEqual(versionFlow.writes,[],'reading source history makes no writes')
   await sourceDetail.getByRole('button',{name:'Originalbild anzeigen',exact:true}).click()

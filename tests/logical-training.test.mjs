@@ -99,3 +99,12 @@ test('group rating count does not invent or multiply individual ratings',()=>{
  assert.equal(logicalEvidenceCount(rows,[group],x=>x.rpe_raw>=80),1)
  assert.equal(logicalEvidenceCount(rows,[],x=>x.rpe_raw>=80),2)
 })
+// Regression: the real API must load assignments by owner and activity identity,
+// not by a possibly stale stored date (which would hide the conflict).
+import {readFileSync} from 'node:fs'
+test('logical API includes stale assignment dates in conflict detection',()=>{
+ const api=readFileSync(new URL('../supabase/functions/_shared/logical-training-api.ts',import.meta.url),'utf8')
+ const query=api.split('\n').find(l=>l.includes("db.from('garmin_session_assignments')"))
+ assert.match(query,/\.eq\('user_id',userId\)\.in\('activity_id',/)
+ assert.doesNotMatch(query,/\.eq\('training_date'/)
+})
