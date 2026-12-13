@@ -74,6 +74,8 @@ test('shared target alignment preserves source gaps and does not invent repetiti
  assert.equal(result.status,'partial');assert.equal(result.matched,2);assert.equal(result.rows[1].step,2);assert.equal(result.rows[1].activityId,b.id)
  assert.equal(logicalPlanAlignment(group,fit,[assignment,{...assignment,activity_id:b.id,source_id:'different'}]).status,'unavailable')
  assert.equal(logicalPlanAlignment(group,fit,[]).status,'unavailable')
+ assert.equal(logicalPlanAlignment(group,fit,[assignment,{...assignment,activity_id:b.id,training_date:'2025-02-02'}]).status,'unavailable')
+ assert.equal(logicalPlanAlignment(group,fit,[assignment,{...assignment,training_date:'2025-02-02'}]).status,'unavailable')
  const overlap=structuredClone(fit);overlap.sections[1].start=start
  assert.equal(logicalPlanAlignment(group,overlap,[assignment]).status,'unavailable')
 })
@@ -87,6 +89,7 @@ test('warmup suggestion requires same explicit source and real complementary FIT
  const assignments=[{...assignment,activity_id:a.id},{...assignment,activity_id:b.id}]
  assert.deepEqual(suggestLogicalFromFit([a,b],details,assignments),[{memberIds:[a.id,b.id],reason:'warmup-main'}])
  assert.deepEqual(suggestLogicalFromFit([a,b],details,assignments.slice(0,1)),[])
+ assert.deepEqual(suggestLogicalFromFit([a,b],details,[...assignments,{...assignments[1],training_date:'2025-02-02'}]),[])
  assert.deepEqual(suggestLogicalFromFit([a,b],details,assignments,[a.id]),[])
  assert.deepEqual(suggestLogicalFromFit([a,b],details,[assignments[0],{...assignments[1],source_id:'different'}]),[])
 })

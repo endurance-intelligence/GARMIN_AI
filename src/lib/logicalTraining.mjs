@@ -169,7 +169,8 @@ function targetKey(a){
 export function logicalPlanAlignment(group,fit,assignments){
  const unavailable=reason=>({status:'unavailable',reason})
  if(group?.status!=='ready'||fit?.status!=='ready'||!Array.isArray(assignments))return unavailable('Keine vollständige gemeinsame FIT-Rundenevidenz.')
- const rows=assignments.filter(a=>group.memberIds.includes(a?.activity_id)&&a.training_date===group.day)
+ const rows=assignments.filter(a=>group.memberIds.includes(a?.activity_id))
+ if(rows.some(a=>a.training_date!==group.day))return unavailable('Widersprüchlicher Trainingstag einer bestätigten Sollvorgabe. Keine gemeinsame Zuordnung.')
  if(!rows.length)return unavailable('Noch keine bestätigte Sollvorgabe für diese verbundenen Aufzeichnungen.')
  const keys=rows.map(targetKey)
  if(keys.some(k=>!k)||new Set(keys).size!==1||new Set(rows.map(a=>a.activity_id)).size!==rows.length)return unavailable('Unterschiedliche oder unvollständige Sollvorgaben. Keine automatische gemeinsame Zuordnung.')
@@ -189,8 +190,8 @@ export function suggestLogicalFromFit(recordings,details,assignments,claimedIds=
   if(claimed.has(a.id)||claimed.has(b.id))continue
   const group=logicalTraining(recordings,[a.id,b.id])
   if(group.status!=='ready')continue
-  const aa=assignments.filter(x=>x?.activity_id===a.id&&x.training_date===group.day),bb=assignments.filter(x=>x?.activity_id===b.id&&x.training_date===group.day)
-  if(aa.length!==1||bb.length!==1||!targetKey(aa[0])||targetKey(aa[0])!==targetKey(bb[0]))continue
+  const aa=assignments.filter(x=>x?.activity_id===a.id),bb=assignments.filter(x=>x?.activity_id===b.id)
+  if(aa.length!==1||bb.length!==1||aa[0].training_date!==group.day||bb[0].training_date!==group.day||!targetKey(aa[0])||targetKey(aa[0])!==targetKey(bb[0]))continue
   const fit=logicalFitSections(group,details)
   if(fit.status!=='ready')continue
   const left=fit.sections.filter(x=>x.activityId===a.id),right=fit.sections.filter(x=>x.activityId===b.id)

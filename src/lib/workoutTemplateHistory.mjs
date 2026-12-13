@@ -54,8 +54,9 @@ function singleEvidence(s,a,d){
 export function templateHistory({template:t,plans=[],assignments=[],activities=[],details=[],members=[],today}={}){
  if(!t||!['source','archive'].includes(t.kind)||!uuid(t.id)||!validDate(today))throw Error('invalid history identity')
  const relevant=assignments.filter(a=>templateAssignmentIdentity(a,t,plans))
- const byActivity=new Map(activities.map(a=>[String(a.activity_id),a]))
- const byDetail=new Map(details.map(d=>[String(d.activity_id),d]))
+ // Duplicated input is not a second session or a reliable replacement row.
+ const uniqueRows=rows=>{const out=new Map(),duplicate=new Set();for(const row of rows){const id=String(row.activity_id);if(out.has(id))duplicate.add(id);out.set(id,row)}for(const id of duplicate)out.delete(id);return out}
+ const byActivity=uniqueRows(activities),byDetail=uniqueRows(details)
  const byGroup=new Map(),claimed=new Map()
  for(const m of members){
   const id=String(m.activity_id)
@@ -65,7 +66,7 @@ export function templateHistory({template:t,plans=[],assignments=[],activities=[
   if(!claimed.has(id))claimed.set(id,new Set())
   claimed.get(id).add(m.group_id)
  }
- const recordings=activities.flatMap(a=>{const rec=logicalRecordingFromFit(a,byDetail.get(String(a.activity_id)));return rec?[rec]:[]})
+ const recordings=[...byActivity.values()].flatMap(a=>{const rec=logicalRecordingFromFit(a,byDetail.get(String(a.activity_id)));return rec?[rec]:[]})
  const logical=resolveLogicalTrainings(recordings,[...byGroup].map(([id,memberIds])=>({id,memberIds})))
  const used=new Set(),rows=[],coachEvidence=[],usedPlans=new Set(),variants=new Map()
  const akey=a=>key([a.source_kind,a.source_id,a.source_revision??null,a.target_snapshot])
@@ -93,7 +94,11 @@ export function templateHistory({template:t,plans=[],assignments=[],activities=[
   let evidence,hr,rpe
   if(group){
    const fit=logicalFitSections(group,details),alignment=logicalPlanAlignment(group,fit,dayAssignments)
-   evidence={status:alignment.status==='partial'&&alignment.observedEfforts!==alignment.plannedEfforts?'deviation':'unverified',observed:alignment.status==='partial'?alignment.observedEfforts:null,pace:null,comparison:null}
+   // A contiguous, exact one-to-one multi-file sequence proves execution,
+   // not performance. Unrecorded time, open/ambiguous steps, or missing laps
+   // remain unverified; never derive a pace grade or coach advice from a split.
+   const exact=alignment.status==='partial'&&group.unrecordedS===0&&alignment.matched===alignment.plannedSteps&&alignment.matched===alignment.observedLaps&&alignment.observedEfforts===expected(s)&&expected(s)>0
+   evidence={status:exact?'completed':alignment.status==='partial'&&alignment.observedEfforts!==alignment.plannedEfforts?'deviation':'unverified',observed:alignment.status==='partial'?alignment.observedEfforts:null,pace:null,comparison:null}
    hr=number(group.weightedAvgHr,35,220);rpe=null
   }else{
    evidence=singleEvidence(s,actual,byDetail.get(id))
@@ -104,8 +109,10 @@ export function templateHistory({template:t,plans=[],assignments=[],activities=[
    // Exact same variant and target structure; not just a shared workout name.
    const signature=key([identity.baseGroup,actual.sport_type,s.warmup,s.group,s.cooldown])
    const prior=variants.get(signature)
-   if(prior&&prior.date<row.date)row.previous={date:prior.date,pace:prior.pace,avgHr:prior.avgHr,rpe:prior.rpe}
-   variants.set(signature,row)
+   if(!group&&prior&&prior.date<row.date)row.previous={date:prior.date,pace:prior.pace,avgHr:prior.avgHr,rpe:prior.rpe}
+   // A split with no comparable performance evidence must not displace a
+   // measured single-recording baseline for the next pace comparison.
+   if(!group)variants.set(signature,row)
    if(!group&&['running','track_running'].includes(actual.sport_type)&&evidence.comparison&&rpe!==null&&rpe<=7&&normalizeGarminFeeling(actual.feeling_raw)!==null&&normalizeGarminFeeling(actual.feeling_raw)>=50&&a.training_date<today&&Date.parse(today+'T12:00:00Z')-Date.parse(a.training_date+'T12:00:00Z')<=28*86400000)coachEvidence.push({id,date:a.training_date,sport:actual.sport_type,rpe,feeling:normalizeGarminFeeling(actual.feeling_raw),group:s.group,comparison:evidence.comparison})
   }
   rows.push(row)
