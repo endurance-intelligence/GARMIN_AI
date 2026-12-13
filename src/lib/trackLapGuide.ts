@@ -16,6 +16,13 @@ export type TrackLapCue={
 }
 const extractBlocks=(group:TrainerGroup):number[]=>{
  const n=group.steps.filter(s=>s.kind==='run').length
+ const explicit=group.steps.some(s=>s.kind==='recovery'&&['set-active','set-passive','set-unknown'].includes(s.pauseRole??''))
+ if(explicit){
+  const blocks:number[]=[];let count=0
+  for(const s of group.steps){if(s.kind==='run')count++;else if(['set-active','set-passive','set-unknown'].includes(workoutStepRole(s))&&count){blocks.push(count);count=0}}
+  if(count)blocks.push(count)
+  return blocks.length?blocks:[n]
+ }
  const m=group.notes.match(/(?:^|\b)([1-9]\d?(?:\s*\+\s*[1-9]\d?){1,6})\b/)
  if(!m)return [n]
  const values=m[1].split('+').map(Number)

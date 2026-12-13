@@ -2,14 +2,14 @@
 // A source record is immutable; the selected variant is a new personal review copy.
 const normalize=s=>String(s??'').trim().replace(/[–—]/g,'-').replace(/\s+/g,' ')
 const uniform=(xs,key)=>xs.every(x=>key(x)===key(xs[0]))
-const signature=s=>JSON.stringify([s.kind,s.distanceMeters,s.durationSeconds,s.paceSecondsPerKm,s.notes,s.endMode??'lap'])
+const signature=s=>JSON.stringify([s.kind,s.distanceMeters,s.durationSeconds,s.paceSecondsPerKm,s.notes,s.endMode??'lap',s.pauseRole??null])
 function alternating(group){
  const steps=group?.steps
  if(!Array.isArray(steps)||steps.length<3||steps.length%2!==1)return null
  if(steps.some((s,i)=>s.kind!==(i%2?'recovery':'run')||!Number.isSafeInteger(s.distanceMeters)||s.distanceMeters<=0||s.durationSeconds!==null))return null
  const runs=steps.filter((_,i)=>i%2===0),rests=steps.filter((_,i)=>i%2===1)
  // No drink/series breaks, fixed time or heterogeneous recovery may be removed.
- if(!uniform(rests,signature)||!(/^(?:locker traben|\d+ m trabpause|aktive pause)$/i.test(normalize(rests[0].notes))))return null
+ if(rests.some(s=>s.pauseRole!==undefined&&!['jog','float'].includes(s.pauseRole))||!uniform(rests,signature)||!(/^(?:locker traben|\d+ m trabpause|aktive pause)$/i.test(normalize(rests[0].notes))))return null
  return {runs,rests}
 }
 export function orcRepeatVariants(entry,group){

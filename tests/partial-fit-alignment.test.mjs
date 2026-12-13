@@ -29,3 +29,8 @@ test('bad distance, time, order or invalid original evidence is not aligned',()=
  const wrong=structuredClone(f.laps);wrong[1].start+=90000
  assert.equal(partialFitAlignment(snapshot,wrong,f.activity),null)
 })
+
+test('explicit rest is not matched to recovery intensity even at the exact planned time',()=>{
+ const f=fixture([['warmup',1000,600],['active',300,90],['recovery',0,30,43],['active',500,150],['cooldown',500,300]])
+ assert.equal(partialFitAlignment(snapshot,f.laps,f.activity).rows[2].step,null)
+})

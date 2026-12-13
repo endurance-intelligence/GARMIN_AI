@@ -3,7 +3,7 @@
  * presented as tentative correspondences. Missing/extra identical repetitions
  * therefore never shift the remaining repetitions by one.
  */
-import {workoutStepRole} from './workoutStructure.mjs'
+import {workoutStepRole,proposedFitIntensity} from './workoutStructure.mjs'
 const finite=x=>typeof x==='number'&&Number.isFinite(x)
 const close=(a,b,tol,rel)=>Math.abs(a-b)<=Math.max(tol,b*rel)
 const phase=r=>['warmup','cooldown','drill'].includes(r)
@@ -13,6 +13,8 @@ const match=(s,l)=>{
  const role=workoutStepRole(s)
  if(role==='effort'?!work(l):phase(role)?l.intensity!==(role==='drill'?'other':role):!rest(l))return false
  if(role==='unknown')return false
+ const intensity=proposedFitIntensity(s)
+ if(s.kind==='recovery'&&s.pauseRole!==undefined&&intensity!==null&&l.intensity!==intensity)return false
  const mode=s.endMode??'lap',dist=s.distanceMeters,duration=s.durationSeconds
  if(!['lap','distance','time'].includes(mode))return false
  if(mode==='time')return finite(duration)&&duration>=10&&close(l.movingS,duration,5,.05)

@@ -73,13 +73,13 @@ async function historicalGroupWeather(activity:SessionResponse['activity'],list:
  return {felt:Math.round(felt),temperature:Math.round(temperature),location:o.location_label,hour}
 }
 const intervalPace=(n:number|null)=>n===null?'–':Math.floor(Math.round(n)/60)+':'+String(Math.round(n)%60).padStart(2,'0')
-const stepNames={effort:'Belastung',hill:'Bergauf · nach Belastung',jog:'Trabpause',drink:'Trinkpause',set:'Serienpause',float:'Float-Pause',warmup:'Einlaufen',cooldown:'Auslaufen',drill:'Lauf-ABC'} as const
+const stepNames={effort:'Belastung',hill:'Bergauf · nach Belastung',jog:'Trabpause',drink:'Trinkpause',set:'Serienpause',float:'Float-Pause',warmup:'Einlaufen',cooldown:'Auslaufen',drill:'Lauf-ABC',standing:'Stehpause','unknown-pause':'Pause · Art offen'} as const
 function OrderedStepDetails({comparison:c}:{comparison:NonNullable<Extract<IntervalTargetComparison,{status:'plausible'}>['ordered']>}){
  if(c.status!=='plausible')return <p className="lsa-metric-note">Pausen nicht einzeln zuordenbar: {c.reason}</p>
  return <details className="lsa-ordered-steps"><summary>Alle {c.rows.length} Schritte · {c.pauseCount} Pausen separat</summary>
   <div className="lsa-target-rows">{c.rows.map(row=><div className="lsa-target-row" key={row.step}>
-   <div><strong>{row.step}. {stepNames[row.role]}</strong><small>{row.targetDistance!==null?'Soll '+row.targetDistance+' m · ':''}Ist {Math.round(row.actualDistance)} m{row.targetDuration!==null?' · Soll '+intervalPace(row.targetDuration)+' Min.':''}</small></div>
-   <div><small>Timer / verstrichen</small><strong>{intervalPace(row.movingS)} / {intervalPace(row.elapsedS)} Min.</strong><small>{row.timeStatus==='shorter'?'Kürzer als Zeitvorgabe':row.timeStatus==='longer'?'Länger als Zeitvorgabe':row.timeStatus==='near'?'Zeitvorgabe passend':'Keine bewertete Zeitvorgabe'}</small></div>
+   <div><strong>{row.step}. {row.plannedRole?roleLabel(row.plannedRole):stepNames[row.role]}</strong><small>{row.targetDistance!==null?'Soll '+row.targetDistance+' m · ':''}Ist {Math.round(row.actualDistance)} m{row.targetDuration!==null?' · Soll '+intervalPace(row.targetDuration)+' Min.':''}</small></div>
+   <div><small>Timer / verstrichen</small><strong>{intervalPace(row.movingS)} / {intervalPace(row.elapsedS)} Min.</strong>{row.timerStoppedS>2&&<small>Timer aus: {intervalPace(row.timerStoppedS)} Min.</small>}<small>{row.timeStatus==='shorter'?'Kürzer als Zeitvorgabe':row.timeStatus==='longer'?'Länger als Zeitvorgabe':row.timeStatus==='near'?'Zeitvorgabe passend':'Keine bewertete Zeitvorgabe'}</small></div>
    <div><small>{row.targetLow!==null&&row.targetHigh!==null?intervalPace(row.targetLow)+'–'+intervalPace(row.targetHigh)+' min/km':'Pace ohne feste Bewertung'}</small><strong>{row.actualPace===null?'–':intervalPace(row.actualPace)+' /km'}</strong><small>{row.status==='near'?'Im Zielbereich':row.status==='fast'?'Schneller als Zielbereich':row.status==='slow'?'Langsamer als Zielbereich':'Nur Kontext'} · {row.avgHr===null?'HF –':Math.round(row.avgHr)+' bpm'}</small>{row.hillReferenceS!==null&&<small>Trainer-Richtzeit bergauf: {intervalPace(row.hillReferenceS)} Min. · keine Pace-Note</small>}{row.terrain&&<small>Aufstieg {Math.round(row.terrain.ascentM)} m · Abstieg {Math.round(row.terrain.descentM)} m</small>}</div>
   </div>)}</div><small>Timerzeit ist keine nachgewiesene Bewegungszeit. Die Pausenrolle stammt aus dem Plan, nicht aus beobachtetem Trinkverhalten. Bergauf sind HF und gemessene Höhenmeter Kontext, kein automatisch bestimmter Intensitätsbereich.</small>
  </details>
@@ -98,7 +98,7 @@ function IntervalTargetReview({comparison:c}:{comparison:IntervalTargetCompariso
   </div>)}</div>
   <small>{c.reason} {c.ordered?.status==='plausible'?'Veröffentlichte Zielbereiche; Bergabschnitte ohne flache Pace-Note.':'Vergleichsband ±3 %, mindestens 3 s/km. Ein-/Auslaufen sowie Trab-/Trinkpausen nicht in der Intervallnote.'}</small>
   </div>
-  {c.ordered?.status==='plausible'&&<p className="p113-pause-glance">{c.ordered.pauseCount} Pausen separat zugeordnet · {c.ordered.rows.filter(r=>['jog','drink','set','float'].includes(r.role)&&(r.status==='fast'||r.status==='slow'||r.timeStatus==='shorter'||r.timeStatus==='longer')).length} mit erkennbarer Abweichung</p>}
+  {c.ordered?.status==='plausible'&&<p className="p113-pause-glance">{c.ordered.pauseCount} Pausen separat zugeordnet · {c.ordered.rows.filter(r=>['jog','drink','set','float','standing','unknown-pause'].includes(r.role)&&(r.status==='fast'||r.status==='slow'||r.timeStatus==='shorter'||r.timeStatus==='longer')).length} mit erkennbarer Abweichung</p>}
   {c.ordered&&<OrderedStepDetails comparison={c.ordered}/>}
  </section>
 }

@@ -1,5 +1,6 @@
 /** Ordered, original FIT lap evidence. Never infer pause length from GPS gaps,
  * or label observed drinking / actual slope from a planned instruction. */
+import {workoutStepRole,proposedFitIntensity} from './workoutStructure.mjs'
 import {paceBounds} from './workoutPaceBounds.mjs'
 const finite=x=>typeof x==='number'&&Number.isFinite(x)
 const val=(x,min,max)=>finite(x)&&x>=min&&x<=max?x:null
@@ -30,6 +31,7 @@ const role=s=>{
  if(s.kind==='run')return /bergauf.*(?:belastung|zielzeit)|bergauf nach/i.test(note)?'hill':'effort'
  if(s.kind==='warmup'||s.kind==='cooldown'||s.kind==='drill')return s.kind
  if(s.kind!=='recovery')return null
+ if(s.pauseRole!==undefined){const p=workoutStepRole(s);return ['set-active','set-passive','set-unknown'].includes(p)?'set':p==='recovery-unknown'?'unknown-pause':p}
  if(/trinkpause/i.test(note))return 'drink'
  if(/satzpause|serienpause/i.test(note))return 'set'
  if(/float|zügige pause/i.test(note))return 'float'
@@ -54,7 +56,7 @@ export function compareOrderedSteps(snapshot,laps,activity){
  let repeat=0
  for(let i=0;i<steps.length;i++){
   const s=steps[i],l=laps[i],r=role(s),mode=s.endMode??'lap'
-  if(!r||!allowed(r,l)||!['lap','distance','time'].includes(mode))return none('FIT-Abschnitt '+(i+1)+' hat keine eindeutige Rolle in der Sollfolge.')
+  if(!r||!allowed(r,l)||(s.kind==='recovery'&&s.pauseRole!==undefined&&proposedFitIntensity(s)!==null&&l.intensity!==proposedFitIntensity(s))||!['lap','distance','time'].includes(mode))return none('FIT-Abschnitt '+(i+1)+' hat keine eindeutige Rolle in der Sollfolge.')
   const dist=val(s.distanceMeters,20,50000),seconds=val(s.durationSeconds,10,10800)
   if(mode==='distance'&&dist===null||mode==='time'&&seconds===null)return none('Unvollständige Sollvorgabe.')
   // Distance and time are independent anchors, not estimates of pauses.
@@ -70,14 +72,14 @@ export function compareOrderedSteps(snapshot,laps,activity){
   const timerPace=l.distanceM>0?l.movingS*1000/l.distanceM:null
   const measured=validPace(pace)&&validPace(timerPace)&&Math.abs(pace-timerPace)<=Math.max(8,timerPace*.08)?Math.round(pace):null
   const flex=/\d{1,2}:\d{2}\s*(?:[-–—]|bis|\/)\s*\d{1,2}:\d{2}|individuell|nach gefühl|frei(?:es|e)? tempo|steigerung|progressiv|alternativ/i.test(strip(s.notes)+' '+String(snapshot.group.notes??''))
-  const target=(r==='effort'||r==='float'||r==='jog'||r==='set')&&band&&(!flex||band.explicit)?band:null
+  const target=(s.kind!=='recovery'||s.pauseRole===undefined||proposedFitIntensity(s)==='recovery')&&(r==='effort'||r==='float'||r==='jog'||r==='set')&&band&&(!flex||band.explicit)?band:null
   const judged=target&&measured!==null
   const status=judged?(measured<band.fast?'fast':measured>band.slow?'slow':'near'):'reference-only'
   const terrain=r==='hill'&&finite(l.ascentM)&&finite(l.descentM)?{ascentM:l.ascentM,descentM:l.descentM}:null
-  rows.push({step:i+1,repeat:r==='effort'||r==='hill'?++repeat:null,role:r,mode,targetDistance:dist,targetDuration:seconds,actualDistance:l.distanceM,elapsedS:l.elapsedS,movingS:l.movingS,actualPace:measured,avgHr:val(l.avgHr,35,220),targetLow:target?target.fast:null,targetHigh:target?target.slow:null,status,terrain,
+  rows.push({step:i+1,repeat:r==='effort'||r==='hill'?++repeat:null,role:r,plannedRole:s.kind==='recovery'&&s.pauseRole!==undefined?workoutStepRole(s):undefined,fitIntensity:l.intensity,timerStoppedS:Math.max(0,l.elapsedS-l.movingS),mode,targetDistance:dist,targetDuration:seconds,actualDistance:l.distanceM,elapsedS:l.elapsedS,movingS:l.movingS,actualPace:measured,avgHr:val(l.avgHr,35,220),targetLow:target?target.fast:null,targetHigh:target?target.slow:null,status,terrain,
    hillReferenceS:r==='hill'?val(Number(/zielzeit (\d+) s/i.exec(strip(s.notes))?.[1]),10,1800):null,
    timeStatus:seconds!==null&&mode==='lap'?(closeTime(l.movingS,seconds)?'near':l.movingS<seconds?'shorter':'longer'):mode==='time'?'near':'reference-only'})
  }
  const workRows=rows.filter(x=>x.role==='effort'||x.role==='hill'),judged=workRows.filter(x=>x.status!=='reference-only')
- return {status:'plausible',reason:'Alle FIT-Runden passen in Reihenfolge, Rolle, Distanz/Timerzeit und Gesamtumfang zur veröffentlichten Sollfolge. Kein direkter Workout-ID-Nachweis. Pausenrolle stammt aus dem Plan; Trinken selbst ist nicht messbar.',rows,workCount:workRows.length,judged:judged.length,fast:judged.filter(x=>x.status==='fast').length,slow:judged.filter(x=>x.status==='slow').length,near:judged.filter(x=>x.status==='near').length,pauseCount:rows.filter(x=>['jog','drink','set','float'].includes(x.role)).length}
+ return {status:'plausible',reason:'Alle FIT-Runden passen in Reihenfolge, Rolle, Distanz/Timerzeit und Gesamtumfang zur veröffentlichten Sollfolge. Kein direkter Workout-ID-Nachweis. Pausenrolle stammt aus dem Plan; Trinken selbst ist nicht messbar.',rows,workCount:workRows.length,judged:judged.length,fast:judged.filter(x=>x.status==='fast').length,slow:judged.filter(x=>x.status==='slow').length,near:judged.filter(x=>x.status==='near').length,pauseCount:rows.filter(x=>['jog','drink','set','float','standing','unknown-pause'].includes(x.role)).length}
 }
