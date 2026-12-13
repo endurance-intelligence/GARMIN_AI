@@ -3,6 +3,7 @@
  * Supabase Auth is verified INSIDE the function; never turn this into an anonymous data API.
  */
 import { createClient } from 'npm:@supabase/supabase-js@2'
+import {fitPauseReviewApi} from '../_shared/fit-pause-review-api.ts'
 import {sessionAssignmentApi} from '../_shared/session-assignment-api.ts'
 import {logicalTrainingApi} from '../_shared/logical-training-api.ts'
 import { normalizeGear, normalizeSchedule, validCalendarRange } from '../_shared/garmin-connect-context.mjs'
@@ -130,7 +131,7 @@ Deno.serve(async (req: Request) => {
   const headers = cors(origin)
   if (origin && !headers['Access-Control-Allow-Origin']) return json({ error: 'Origin not allowed' }, 403, headers)
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers })
-  if (req.method !== 'GET' && !(req.method==='POST' && (new URL(req.url).searchParams.get('assignment')==='1'||new URL(req.url).searchParams.get('logical')==='1'))) return json({ error: 'Method not allowed' }, 405, headers)
+  if (req.method !== 'GET' && !(req.method==='POST' && (new URL(req.url).searchParams.get('assignment')==='1'||new URL(req.url).searchParams.get('logical')==='1'||new URL(req.url).searchParams.get('pause_review')==='1'))) return json({ error: 'Method not allowed' }, 405, headers)
   if (!projectUrl || !ownerEmail || !key('publishable') || !key('secret')) {
     return json({ error: 'Private analyst not configured' }, 503, headers)
   }
@@ -153,6 +154,7 @@ Deno.serve(async (req: Request) => {
     const id = url.searchParams.get('id')
     if (id !== null && !/^\d{5,20}$/.test(id)) return json({ error: 'Invalid activity ID' }, 400, headers)
 
+    if(url.searchParams.get('pause_review')==='1')return await fitPauseReviewApi(req,admin,user.id,id,headers)
     if(url.searchParams.get('assignment')==='1')return await sessionAssignmentApi(req,admin,user.id,id,headers)
     if(url.searchParams.get('logical')==='1')return await logicalTrainingApi(req,admin,user.id,id,headers)
 

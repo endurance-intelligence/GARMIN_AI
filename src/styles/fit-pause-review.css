@@ -1,0 +1,13 @@
+/* Use the established private analysis card and shared action tokens. */
+.fit-pause-review{border:1px solid var(--ds-border);border-radius:12px;padding:12px;background:var(--ds-tile);min-width:0}
+.fit-pause-review>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+.fit-pause-review>summary::before{content:'▸';margin-right:8px}.fit-pause-review[open]>summary::before{content:'▾'}
+.fpr-content,.fpr-row{display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+.fpr-content p,.fpr-content small{margin:0;line-height:1.5}
+.fpr-row{padding:12px;border:1px solid var(--ds-border);border-radius:12px;background:var(--ds-panel)}
+.fpr-row label{display:grid;gap:5px;font-size:12px}
+.fpr-row select{width:100%;min-width:0;min-height:44px;padding:8px;border:1px solid var(--ds-border);border-radius:10px;background:var(--ds-tile);color:inherit;font:inherit;font-size:14px}
+.fpr-actions{display:flex;gap:8px;flex-wrap:wrap}
+.fit-pause-review button{min-height:44px;max-width:100%;white-space:normal}
+.fit-pause-review button:focus-visible,.fit-pause-review select:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
+@media(max-width:420px){.fpr-actions button{flex:1 1 100%}}

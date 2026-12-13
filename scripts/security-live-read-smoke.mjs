@@ -19,7 +19,8 @@ for(const endpoint of endpoints){
  const invalid=await check(path,{authorization:'Bearer not-a-valid-session'},[401,403])
  console.log(endpoint+': anonymous '+anonymous+', invalid '+invalid)
 }
-for(const table of ['garmin_activities','garmin_daily_metrics','garmin_training_plan','garmin_weekly_plan_history','garmin_athlete_profile','garmin_workout_archive','garmin_intervals_connection','garmin_coach_context','garmin_cross_training_sessions']){
+for(const path of ['/functions/v1/read-garmin-session?pause_review=1&id=123456789']){await check(path,{},[401,403]);await check(path,{authorization:'Bearer not-a-valid-session'},[401,403])}
+for(const table of ['garmin_fit_pause_review','garmin_activities','garmin_daily_metrics','garmin_training_plan','garmin_weekly_plan_history','garmin_athlete_profile','garmin_workout_archive','garmin_intervals_connection','garmin_coach_context','garmin_cross_training_sessions']){
  const status=await check('/rest/v1/'+table+'?select=*&limit=1',{},[401,403,404])
  console.log(table+': direct anonymous read denied '+status)
 }
