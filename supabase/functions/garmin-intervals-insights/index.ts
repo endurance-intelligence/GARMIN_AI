@@ -1,7 +1,7 @@
 /** GARMIN_AI v0.9.64: owner-only, READ-ONLY Intervals.icu training context. */
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {runningSportSettings,wellnessTrend,matchOneGarminActivity,activityEvidence,relativeActivityRoute,geographicActivityRoute} from './intervalsInsights.mjs'
-import {sourceCoverage,sportTrends,plannedProjection,activityCoverage,powerDurations,powerSportTypes,powerPeriodComparison,permittedActivityRows} from './intelligence.mjs'
+import {sourceCoverage,sportTrends,plannedProjection,activityCoverage,powerDurations,powerSportTypes,powerPeriodComparison,permittedActivityRows,pacePeriodWindows,pacePeriodComparison} from './intelligence.mjs'
 import {activityLoadComparison,weekLoadComparison,loadCoachFinding} from './loadComparison.mjs'
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -148,14 +148,21 @@ Deno.serve(async req=>{
    ])
    const local=extra[0].status==='fulfilled'?extra[0].value:null
    const projection=extra[1].status==='fulfilled'?extra[1].value:null
-   // At most two optional provider requests; only current week and sports
+   // At most three optional provider requests; only current week and sports
    // with actual power evidence. Earlier weeks and single FIT reads unchanged.
    const powerSports=current?powerSportTypes(remoteActivities,asOf):[]
-   const powerResults=await Promise.allSettled(powerSports.map(type=>remote('/athlete/0/activity-power-curves.json?'+new URLSearchParams({oldest:dayAdd(asOf,-55),newest:asOf,type,secs:powerDurations.join(',')}),secret)))
+   const paceWindows=pacePeriodWindows(asOf)
+   const paceRequested=current
+   const paceEligible=current&&remoteActivities?.some(a=>a.type==='Run'&&typeof a.distance==='number'&&a.distance>=400&&String(a.start_date_local).slice(0,10)>=paceWindows[1].start&&String(a.start_date_local).slice(0,10)<=asOf)
+   const [powerResults,paceResult]=await Promise.all([
+    Promise.allSettled(powerSports.map(type=>remote('/athlete/0/activity-power-curves.json?'+new URLSearchParams({oldest:dayAdd(asOf,-55),newest:asOf,type,secs:powerDurations.join(',')}),secret))),
+    paceEligible?remote('/athlete/0/pace-curves.json?'+new URLSearchParams({type:'Run',curves:paceWindows.map(w=>'r.'+w.start+'.'+w.end).join(','),gap:'false',now:asOf,includeRanks:'false',subMaxEfforts:'0'}),secret).catch(()=>null):Promise.resolve(null)
+   ])
+   const pace=pacePeriodComparison(paceResult,remoteActivities,asOf)
    const power=powerSports.map((sport,i)=>({sport,comparison:powerResults[i].status==='fulfilled'?powerPeriodComparison(powerResults[i].value,remoteActivities,sport,asOf):null}))
    intelligence={coverage:sourceCoverage({profile,wellness,activities:rawActivities,asOf,start:earliest}),
     sports:sportTrends(remoteActivities,asOf),reconciliation:local&&!local.error?activityCoverage(local.data,rawActivities,earliest,asOf):null,
-    projection,projectionRequested:includeProjection,powerRequested:current,power}
+    projection,projectionRequested:includeProjection,powerRequested:current,power,paceRequested,pace}
   }
   // Geographic points only for an explicitly requested, owner-authorized matched route. No credentials or raw source IDs.
   return json(200,{connected:true,zones,trend,activity,routePreview,...(url.searchParams.get('route')==='1'&&url.searchParams.get('geographic')==='1'?{geographicRoute}:{}),loadContext,intelligence,

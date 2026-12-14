@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {sourceCoverage,sportTrends,plannedProjection,activityCoverage,powerSportTypes,powerPeriodComparison,permittedActivityRows} from '../supabase/functions/garmin-intervals-insights/intelligence.mjs'
+import {sourceCoverage,sportTrends,plannedProjection,activityCoverage,powerSportTypes,powerPeriodComparison,permittedActivityRows,pacePeriodWindows,pacePeriodComparison} from '../supabase/functions/garmin-intervals-insights/intelligence.mjs'
 import {activityEvidence} from '../supabase/functions/garmin-intervals-insights/intervalsInsights.mjs'
 const today='2026-11-28',start='2026-10-04'
 const run=(id,date,load,more={})=>({id,source:'GARMIN_CONNECT',type:'Run',start_date_local:date+'T08:00:00',distance:10000,moving_time:3600,icu_training_load:load,...more})
@@ -95,4 +95,19 @@ test('replacement assessment never promotes conflicting IDs, unsupported sports 
  const later=activityCoverage([g],[a,run('i4',today,50,{start_date_local:today+'T14:00:00'})],start,today)
  assert.equal(later.matched,1);assert.equal(later.unmatched,1)
  assert.equal(later.replacement.enabled,false)
+})
+
+test('pace curve comparisons require exact distance, dated period and permitted winning activity',()=>{
+ const windows=pacePeriodWindows(today)
+ const a=run('r1',today,50),b=run('r2','2026-10-25',50),excluded=run('x',today,50,{source:'STRAVA'})
+ const curve=(w,id,values)=>({type:'PACE',start_date_local:w.start,end_date_local:w.end,distance:[1000,5000,9999,42195],values,activity_id:[id,id,id,id]})
+ const payload={list:[curve(windows[1],b.id,[250,1300,2700,12000]),curve(windows[0],a.id,[240,1250,2500,12000])]}
+ const v=pacePeriodComparison(payload,[a,b,excluded],today)
+ assert.deepEqual(v.points.find(p=>p.meters===5000),{meters:5000,recent:1250,previous:1300})
+ assert.deepEqual(v.points.find(p=>p.meters===10000),{meters:10000,recent:null,previous:null})
+ assert.equal(v.points.find(p=>p.meters===42195).recent,null)
+ assert.equal(pacePeriodComparison(payload,[a,b,{...a,source:'STRAVA'}],today).points.find(p=>p.meters===5000).recent,null)
+ assert.equal(pacePeriodComparison({list:[payload.list[0],{...payload.list[1],type:'GAP'}]},[a,b],today).points.find(p=>p.meters===5000).recent,null)
+ assert.equal(pacePeriodComparison(payload,Array(300).fill(a),today),null)
+ assert.equal(pacePeriodComparison({list:[payload.list[0],payload.list[0]]},[a,b],today),null)
 })

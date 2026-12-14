@@ -139,3 +139,35 @@ export function powerPeriodComparison(payload,activities,sport,asOf){
  const points=powerDurations.map(seconds=>{const i=axis.indexOf(seconds);return {seconds,recent:i<0?null:best(recent,i),previous:i<0?null:best(previous,i)}})
  return {sport,start,asOf,recentCount:recent.length,previousCount:previous.length,points}
 }
+
+// Intervals athlete pace-curves.json: DataCurveSetPaceCurve.list, exact
+// distance (m), values (seconds) and activity_id per winning curve point.
+// Do not use GAP, interpolation, estimated CS or unrestricted all-time maxima.
+export const paceDistances=[400,1000,1609.344,5000,10000,21097.5,42195]
+export function pacePeriodWindows(asOf){
+ if(!validDay(asOf))return []
+ return [{start:shiftDay(asOf,-27),end:asOf},{start:shiftDay(asOf,-55),end:shiftDay(asOf,-28)}]
+}
+export function pacePeriodComparison(payload,activities,asOf){
+ const windows=pacePeriodWindows(asOf),eligible=permittedActivityRows(activities)
+ if(windows.length!==2||!eligible||!Array.isArray(payload?.list)||payload.list.length!==2)return null
+ const ids=new Map(eligible.filter(a=>a.type==='Run').map(a=>[a.id,a]))
+ const curves=windows.map(w=>{
+  const matches=payload.list.filter(x=>day(x?.start_date_local)===w.start&&day(x?.end_date_local)===w.end&&x.type==='PACE')
+  if(matches.length!==1)return null
+  const p=matches[0],axis=p.distance
+  if(!Array.isArray(axis)||!axis.length||axis.length>15000||axis.some(v=>num(v,1,500000)===null)||new Set(axis).size!==axis.length||!Array.isArray(p.values)||p.values.length!==axis.length||!Array.isArray(p.activity_id)||p.activity_id.length!==axis.length)return null
+  return {p,w}
+ })
+ if(curves.every(x=>x===null))return null
+ const point=(curve,meters)=>{
+  if(!curve)return null
+  const {p,w}=curve
+  const ix=p.distance.map((d,i)=>Math.abs(d-meters)<=0.01?i:-1).filter(i=>i>=0)
+  if(ix.length!==1)return null
+  const i=ix[0],id=p.activity_id[i],a=ids.get(id),seconds=p.values[i]
+  if(!a||!validDay(day(a.start_date_local))||day(a.start_date_local)<w.start||day(a.start_date_local)>w.end||num(a.distance,meters-0.01,500000)===null||!Number.isSafeInteger(seconds)||num(seconds,meters/12,meters/0.4)===null)return null
+  return seconds
+ }
+ return {start:windows[1].start,asOf,points:paceDistances.map(meters=>({meters,recent:point(curves[0],meters),previous:point(curves[1],meters)}))}
+}
