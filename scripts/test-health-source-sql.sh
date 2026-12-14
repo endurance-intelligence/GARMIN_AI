@@ -648,24 +648,24 @@ end $$;
 insert into public.garmin_activity_title_pilot(user_id,intervals_id,activation_day,requested_at,connection_generation,expires_at)
  select user_id,'i701',current_date,now(),updated_at,now()+interval '1 hour' from public.garmin_intervals_connection where user_id='00000000-0000-4000-8000-000000000001';
 set role service_role;
-do $ declare t timestamptz; begin
+do $$ declare t timestamptz; begin
  select requested_at into t from public.garmin_activity_title_pilot where user_id='00000000-0000-4000-8000-000000000001';
  if public.garmin_activity_title_pilot_claim('00000000-0000-4000-8000-000000000001','i701',t) then raise exception 'default disabled claim'; end if;
-end $;
+end $$;
 reset role;
 update public.garmin_activity_title_pilot set enabled=true,connection_generation=connection_generation-interval '1 second';
 set role service_role;
-do $ declare t timestamptz; begin
+do $$ declare t timestamptz; begin
  select requested_at into t from public.garmin_activity_title_pilot where user_id='00000000-0000-4000-8000-000000000001';
  if public.garmin_activity_title_pilot_claim('00000000-0000-4000-8000-000000000001','i701',t) then raise exception 'stale connection claim'; end if;
-end $;
+end $$;
 reset role;
 update public.garmin_activity_title_pilot p set connection_generation=c.updated_at,requested_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' from public.garmin_intervals_connection c where p.user_id=c.user_id;
 set role service_role;
-do $ declare t timestamptz; begin
+do $$ declare t timestamptz; begin
  select requested_at into t from public.garmin_activity_title_pilot where user_id='00000000-0000-4000-8000-000000000001';
  if public.garmin_activity_title_pilot_claim('00000000-0000-4000-8000-000000000001','i701',t) then raise exception 'expired claim'; end if;
-end $;
+end $$;
 reset role;
 update public.garmin_activity_title_pilot set requested_at=now(),expires_at=now()+interval '1 hour';
 set role service_role;
