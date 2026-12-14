@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {runTitlePilot,writeIntervalsTitle} from '../supabase/functions/_shared/activity-title-write.mjs';
+const garmin=[{activity_id:'101',activity_name:'Bahn – 2 × 200 m',start_time_local:'2026-03-01T10:00:00',raw_activity:{activityId:'101',activityName:'Bahn – 2 × 200 m'}}];
+const remote={id:'i701',source:'GARMIN_CONNECT',external_id:'101',strava_id:'901',name:'Morning run'};
+function fixture(){
+ let rows=[remote],calls=[],reserved=false;
+ const args={enabled:true,scheduled:true,primary:true,activationDay:'2026-03-01',today:'2026-03-02',rows:garmin,requestedId:remote.id,
+ readIntervals:async()=>{calls.push('read');return {complete:true,activities:rows}},
+ verifyOwner:async()=>{calls.push('owner');return true},
+ claim:async()=>{calls.push('claim');if(reserved)return false;reserved=true;return true},
+ write:async p=>{calls.push('write');rows=[{...remote,name:p.desiredName}];return {status:200}},
+ settle:async state=>{calls.push('settle:'+state)}};
+ return {args,calls,setRows:r=>{rows=r}};
+}
+test('only enabled primary scheduler can write; reservation and fresh snapshots required',async()=>{
+ for(const patch of [{enabled:false},{primary:false},{scheduled:false},{requestedId:'901'},{claim:async()=>false},{verifyOwner:async()=>false}]){
+  const f=fixture();await runTitlePilot({...f.args,...patch});assert.equal(f.calls.includes('write'),false);
+ }
+ const f=fixture();const result=await runTitlePilot(f.args);
+ assert.deepEqual(result,{state:'intervals-confirmed',stravaConfirmed:false});
+ assert.ok(f.calls.indexOf('claim')<f.calls.indexOf('write'));assert.equal(f.calls.filter(x=>x==='read').length,3);
+ assert.equal(JSON.stringify(result).includes('i701'),false);
+ assert.equal((await runTitlePilot(f.args)).state,'no-safe-change');
+});
+test('stale or conflicting remote identity cannot be written',async()=>{
+ const f=fixture();let reads=0;
+ const r=await runTitlePilot({...f.args,readIntervals:async()=>({complete:true,activities:[++reads===1?remote:{...remote,strava_id:'902'}]})});
+ assert.equal(r.state,'stale');assert.equal(f.calls.includes('claim'),false);assert.equal(f.calls.includes('write'),false);
+});
+test('uncertain write is consumed; no automatic replay and no false Strava success',async()=>{
+ const f=fixture();const args={...f.args,write:async()=>{f.calls.push('write');return {status:0}}};
+ assert.equal((await runTitlePilot(args)).state,'unknown');
+ assert.equal((await runTitlePilot(args)).state,'not-reserved');
+ assert.equal(f.calls.filter(x=>x==='write').length,1);
+ const g=fixture();assert.equal((await runTitlePilot({...g.args,readStrava:async()=>({authorized:true,id:'901',name:garmin[0].activity_name})})).state,'confirmed');
+});
+test('PUT only name on fixed Garmin-origin activity path; never follow redirects',async()=>{
+ let calls=0;
+ const proposal={intervalsId:'i701',desiredName:garmin[0].activity_name};
+ const fetcher=async(url,o)=>{calls++;assert.equal(url,'https://intervals.icu/api/v1/activity/i701');assert.equal(o.method,'PUT');assert.equal(o.redirect,'error');assert.equal(o.cache,'no-store');assert.deepEqual(JSON.parse(o.body),{name:proposal.desiredName});assert.equal(o.headers.Authorization,'Basic '+btoa('API_KEY:fixture'));return {status:200}};
+ assert.equal((await writeIntervalsTitle({apiKey:'fixture',proposal,fetcher})).status,200);
+ for(const id of ['901','i1/../../events','https://example.com'])assert.equal((await writeIntervalsTitle({apiKey:'fixture',proposal:{...proposal,intervalsId:id},fetcher})).status,400);
+ assert.equal(calls,1);
+});
+
+import {readFileSync} from 'node:fs';
+test('pilot is wired only to authenticated scheduled primary import and private one-shot reservation',()=>{
+ const worker=readFileSync(new URL('../supabase/functions/sync-garmin/index.ts',import.meta.url),'utf8');
+ const sql=readFileSync(new URL('../supabase/sql/fw3_activity_title_pilot.sql',import.meta.url),'utf8');
+ assert.match(worker,/!scheduled \|\| url!=='https:\/\/eurgupsebxypjqvyizci\.supabase\.co'/);
+ assert.match(worker,/GARMIN_ACTIVITY_TITLE_PILOT_ENABLED'\)!=='true'/);
+ assert.ok(worker.indexOf("allowed!==true")<worker.indexOf("await pilotRecentActivityTitle(admin,url,scheduled,titleAuditRows)"));
+ assert.match(worker,/getUserById\(uid\)/);assert.match(worker,/current\.data===secret/);
+ assert.match(sql,/enable row level security/);
+ assert.match(sql,/requested_at is distinct from attempted_request_at/);
+ assert.match(sql,/where user_id=p_user_id and intervals_id=p_intervals_id/);
+ assert.match(sql,/security invoker set search_path=''/);
+ assert.match(sql,/revoke all on function[\s\S]*from public,anon,authenticated/);
+ assert.doesNotMatch(sql,/grant (?:insert|delete|update\(requested_at)/i);
+});
+test('failed outcome persistence is explicitly unconfirmed and reservation stays consumed',async()=>{
+ const f=fixture();
+ assert.equal((await runTitlePilot({...f.args,settle:async()=>{throw Error('fixture')}})).state,'reservation-outcome-unconfirmed');
+ assert.equal(f.calls.filter(x=>x==='write').length,1);
+});
