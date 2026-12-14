@@ -255,6 +255,11 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     flow.projectionReads=(flow.projectionReads||0)+1
     return send(200,flow.projectionFixture)
    }
+   if(flow.weekEvidenceFixture&&name==='garmin-coach-review'&&req.method()==='GET'&&u.searchParams.get('start')===flow.weekEvidenceFixture.start)return send(200,flow.weekEvidenceFixture.review)
+   if(flow.weekEvidenceFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'&&u.searchParams.get('start')===flow.weekEvidenceFixture.start){
+    flow.weekEvidenceReads=(flow.weekEvidenceReads||0)+1
+    return send(200,flow.weekEvidenceFixture.insights)
+   }
    if(flow.sessionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'){
     const streams=[{type:'latlng',data:[10,10.002,10.003,10.001,10],data2:[20,20.002,20.003,20.004,20]}]
     const geographic=u.searchParams.get('geographic')==='1'
@@ -740,6 +745,8 @@ try{
  fallbackFlow.developmentFixture.intelligence.paceRequested=true
  fallbackFlow.developmentFixture.intelligence.pace={start:coachAddDays(today,-55),asOf:today,points:[{meters:400,recent:95,previous:100},{meters:5000,recent:1250,previous:1300},{meters:10000,recent:null,previous:2700},{meters:21097.5,recent:5700,previous:null},{meters:42195,recent:null,previous:null}]}
  fallbackFlow.developmentFixture.intelligence.reconciliation={start:coachAddDays(today,-55),end:today,matched:2,garminOnly:1,unmatched:1,ambiguous:1,duplicates:1,restricted:1,unsupported:1,conflictingIds:1,replacement:{enabled:false,reason:'canonical-garmin-identity-not-verified'}}
+ const completedWeekStart=coachAddDays(coachMonday(today),-7),completedWeekEnd=coachAddDays(completedWeekStart,6)
+ fallbackFlow.weekEvidenceFixture={start:completedWeekStart,review:{source:'synthetic',updatedAt:today+'T08:00:00Z',week:{weekStart:completedWeekStart,endExclusive:coachAddDays(completedWeekStart,7),runCount:2,distanceKm:20,previousKm:18,intervalCount:0,footballCount:0,observation:'Zwei erfasste Läufe.',effort:'Belastung nachvollziehbar.',next:'Plan im Kalender prüfen.'},reviews:[]},insights:{connected:true,trend:{asOf:completedWeekEnd,ctl:40,atl:50,form:-10,ctlChange:2,atlChange:3,daysBetween:6},availability:{profile:true,wellness:true,activity:true},intelligence:{...fallbackFlow.developmentFixture.intelligence,coverage:{...fallbackFlow.developmentFixture.intelligence.coverage,start:coachAddDays(completedWeekEnd,-55),asOf:completedWeekEnd},sports:[{sport:'Run',recent:{count:2,load:110,minutes:120,lthr:170,thresholdSpeed:3,ftp:null,decoupling:4.2},previous:{count:2,load:100,minutes:110,lthr:168,thresholdSpeed:2.9,ftp:null,decoupling:null}}],powerRequested:false,power:[],paceRequested:false,pace:null,projectionRequested:false,projection:null}}}
  const fallbackView=await context('owner',390,844,fallbackFlow)
  const fallbackPage=fallbackView.page
  const fallbackNav=fallbackPage.locator('.footmobile')
@@ -807,6 +814,19 @@ try{
  await sourceVisual('p14-analysis-pace-unavailable')
  await development.locator('summary').click()
  await development.locator('.ii-body').waitFor({state:'detached'})
+ assert.equal(fallbackFlow.weekEvidenceReads||0,0,'completed week supplement is not loaded until requested')
+ const weekToggle=fallbackPage.getByText('Coach-Lernsignale & Trainingsbelastung',{exact:true})
+ await weekToggle.click()
+ const weekEvidence=fallbackPage.locator('.page.active .cr-week')
+ await weekEvidence.getByRole('heading',{name:'2 Läufe · 20 km'}).waitFor()
+ const weekDetails=weekEvidence.locator('.ii-details')
+ await weekDetails.locator('summary').click()
+ await weekDetails.getByText('110 / 100',{exact:true}).waitFor()
+ assert.equal(await weekDetails.getByText('Laufbestzeiten · 28 / 28 Tage',{exact:true}).count(),0,'completed week does not present current best efforts')
+ assert.equal(await weekDetails.getByText('Prognose · nächste 14 Tage',{exact:true}).count(),0,'historical week does not present current prediction')
+ await sourceVisual('p14-coach-week-evidence')
+ await weekToggle.click()
+ await weekEvidence.waitFor({state:'detached'})
  await fallbackNav.getByRole('button',{name:'Mehr',exact:true}).click()
  await fallbackPage.getByRole('button',{name:/Einstellungen/}).click()
  const fallbackSync=fallbackPage.getByRole('region',{name:'Synchronisierungsstatus'})
