@@ -737,6 +737,9 @@ try{
  const fallbackFlow={snapshot:fallbackSnapshot,plan:null,writes:[],syncFixture:{sources:{activities:stale,health:{...stale,latestDate:today},intervalsHealth:{state:'ok',lastSuccessAt:source.importedAt,latestDate:today},equipment:{state:'manual'},calendar:{state:'manual'},fit:{state:'idle',pending:0,counts:{}}},weightEntries:[],weightTransferAvailable:false}}
  fallbackFlow.projectionFixture={connected:true,asOf:today,projection:{start:coachAddDays(today,1),end:coachAddDays(today,14),localPlans:1,uncovered:1,conflicting:1,orphaned:1,invalidEvents:0,points:[{date:coachAddDays(today,1),workouts:1,load:65,ctl:43,atl:49,form:-6}]}}
  fallbackFlow.developmentFixture={connected:true,intelligence:{coverage:{asOf:today,start:coachAddDays(today,-55),wellnessAvailable:true,activityAvailable:true,profileAvailable:true,capped:false,days:10,activities:2,fields:{hrv:8,restingHR:8,sleepSecs:8,sleepScore:8,ctl:10,atl:10,load:2,decoupling:1,lthr:1,thresholdSpeed:1,ftp:0}},sports:[],reconciliation:null,projection:null,projectionRequested:false,powerRequested:true,power:[{sport:'Run',comparison:{sport:'Run',start:coachAddDays(today,-55),asOf:today,recentCount:1,previousCount:1,points:[{seconds:300,recent:260,previous:240}]}}]}}
+ fallbackFlow.developmentFixture.intelligence.paceRequested=true
+ fallbackFlow.developmentFixture.intelligence.pace={start:coachAddDays(today,-55),asOf:today,points:[{meters:400,recent:95,previous:100},{meters:5000,recent:1250,previous:1300},{meters:10000,recent:null,previous:2700},{meters:21097.5,recent:5700,previous:null},{meters:42195,recent:null,previous:null}]}
+ fallbackFlow.developmentFixture.intelligence.reconciliation={start:coachAddDays(today,-55),end:today,matched:2,garminOnly:1,unmatched:1,ambiguous:1,duplicates:1,restricted:1,unsupported:1,conflictingIds:1,replacement:{enabled:false,reason:'canonical-garmin-identity-not-verified'}}
  const fallbackView=await context('owner',390,844,fallbackFlow)
  const fallbackPage=fallbackView.page
  const fallbackNav=fallbackPage.locator('.footmobile')
@@ -788,8 +791,20 @@ try{
  assert.equal(fallbackFlow.developmentReads||0,0,'no development GET before opening')
  await development.locator('summary').click()
  await development.getByText('260 W / 240 W',{exact:true}).waitFor()
+ await development.getByText('20:50 / 21:40',{exact:true}).waitFor()
+ assert.equal(await development.locator('.ii-tile').filter({hasText:'10 km'}).locator('strong').innerText(),'– / 45:00')
+ assert.equal(await development.locator('.ii-tile').filter({hasText:'Halbmarathon'}).locator('strong').innerText(),'1:35:00 / –')
+ await development.getByText('Widersprüchliche Identität',{exact:true}).waitFor()
+ await development.getByText(/kein automatischer Ersatzimport/).waitFor()
  assert.equal(await development.getByText('Prognose · nächste 14 Tage',{exact:true}).count(),0,'forecast belongs to plan/coach surfaces')
  await sourceVisual('p14-analysis-development')
+ await development.locator('summary').click()
+ await development.locator('.ii-body').waitFor({state:'detached'})
+ fallbackFlow.developmentFixture.intelligence.pace=null
+ await development.locator('summary').click()
+ await development.getByText('Keine verifizierbaren Pace-Bestwerte verfügbar.',{exact:true}).waitFor()
+ assert.equal(await development.getByText('20:50 / 21:40',{exact:true}).count(),0,'previous evidence not retained when provider unavailable')
+ await sourceVisual('p14-analysis-pace-unavailable')
  await development.locator('summary').click()
  await development.locator('.ii-body').waitFor({state:'detached'})
  await fallbackNav.getByRole('button',{name:'Mehr',exact:true}).click()
