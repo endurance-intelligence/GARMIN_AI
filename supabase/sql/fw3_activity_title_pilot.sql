@@ -6,6 +6,9 @@ create table public.garmin_activity_title_pilot(
  intervals_id text not null check(intervals_id ~ '^i[1-9][0-9]*$'),
  activation_day date not null,
  requested_at timestamptz not null,
+ enabled boolean not null default false,
+ connection_generation timestamptz not null,
+ expires_at timestamptz not null check(expires_at>requested_at and expires_at<=requested_at+interval '24 hours'),
  attempted_request_at timestamptz,
  outcome text not null default 'idle' check(outcome in ('idle','running','owner-unverified','unknown','intervals-confirmed','confirmed','authorization-required','not-confirmed')),
  checked_at timestamptz
@@ -23,7 +26,9 @@ returns boolean language sql security invoker set search_path='' as $$
   set attempted_request_at=requested_at,outcome='running',checked_at=clock_timestamp()
   where user_id=p_user_id and intervals_id=p_intervals_id
     and requested_at=p_requested_at and requested_at is distinct from attempted_request_at
-    and requested_at<=clock_timestamp()
+    and enabled is true and requested_at<=clock_timestamp() and expires_at>clock_timestamp()
+    and exists(select 1 from public.garmin_intervals_connection c
+     where c.user_id=p_user_id and c.updated_at=garmin_activity_title_pilot.connection_generation)
   returning user_id
  )
  select exists(select 1 from claimed);

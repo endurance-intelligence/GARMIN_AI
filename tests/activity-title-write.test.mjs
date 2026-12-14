@@ -49,7 +49,13 @@ test('pilot is wired only to authenticated scheduled primary import and private 
  const worker=readFileSync(new URL('../supabase/functions/sync-garmin/index.ts',import.meta.url),'utf8');
  const sql=readFileSync(new URL('../supabase/sql/fw3_activity_title_pilot.sql',import.meta.url),'utf8');
  assert.match(worker,/!scheduled \|\| url!=='https:\/\/eurgupsebxypjqvyizci\.supabase\.co'/);
- assert.match(worker,/GARMIN_ACTIVITY_TITLE_PILOT_ENABLED'\)!=='true'/);
+ assert.match(worker,/request\.enabled!==true/);
+ assert.match(worker,/request\.connection_generation!==generation/);
+ assert.match(worker,/active\.requested_at!==request\.requested_at/);
+ assert.match(worker,/Date\.parse\(active\.expires_at\)<=Date\.now\(\)/);
+ assert.match(sql,/enabled boolean not null default false/);
+ assert.match(sql,/and enabled is true and requested_at<=clock_timestamp\(\) and expires_at>clock_timestamp\(\)/);
+ assert.match(sql,/c\.updated_at=garmin_activity_title_pilot\.connection_generation/);
  assert.ok(worker.indexOf("allowed!==true")<worker.indexOf("await pilotRecentActivityTitle(admin,url,scheduled,titleAuditRows)"));
  assert.match(worker,/getUserById\(uid\)/);assert.match(worker,/current\.data===secret/);
  assert.match(sql,/enable row level security/);

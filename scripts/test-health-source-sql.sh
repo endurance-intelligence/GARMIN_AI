@@ -634,6 +634,9 @@ do $$ begin
  or has_table_privilege('authenticated','public.garmin_activity_title_pilot','select,insert,update,delete')
  or has_column_privilege('service_role','public.garmin_activity_title_pilot','requested_at','update')
  or has_column_privilege('service_role','public.garmin_activity_title_pilot','intervals_id','update')
+ or has_column_privilege('service_role','public.garmin_activity_title_pilot','enabled','update')
+ or has_column_privilege('service_role','public.garmin_activity_title_pilot','connection_generation','update')
+ or has_column_privilege('service_role','public.garmin_activity_title_pilot','expires_at','update')
  or has_table_privilege('service_role','public.garmin_activity_title_pilot','insert,delete')
  or not has_column_privilege('service_role','public.garmin_activity_title_pilot','outcome','update')
  or not (select relrowsecurity from pg_class where oid='public.garmin_activity_title_pilot'::regclass)
@@ -642,12 +645,34 @@ do $$ begin
  or not has_function_privilege('service_role','public.garmin_activity_title_pilot_claim(uuid,text,timestamptz)','execute')
  then raise exception 'title pilot ACL'; end if;
 end $$;
-insert into public.garmin_activity_title_pilot(user_id,intervals_id,activation_day,requested_at)
- values ('00000000-0000-4000-8000-000000000001','i701','2025-03-01','2025-03-01T10:00:00Z');
+insert into public.garmin_activity_title_pilot(user_id,intervals_id,activation_day,requested_at,connection_generation,expires_at)
+ select user_id,'i701',current_date,now(),updated_at,now()+interval '1 hour' from public.garmin_intervals_connection where user_id='00000000-0000-4000-8000-000000000001';
+set role service_role;
+do $ declare t timestamptz; begin
+ select requested_at into t from public.garmin_activity_title_pilot where user_id='00000000-0000-4000-8000-000000000001';
+ if public.garmin_activity_title_pilot_claim('00000000-0000-4000-8000-000000000001','i701',t) then raise exception 'default disabled claim'; end if;
+end $;
+reset role;
+update public.garmin_activity_title_pilot set enabled=true,connection_generation=connection_generation-interval '1 second';
+set role service_role;
+do $ declare t timestamptz; begin
+ select requested_at into t from public.garmin_activity_title_pilot where user_id='00000000-0000-4000-8000-000000000001';
+ if public.garmin_activity_title_pilot_claim('00000000-0000-4000-8000-000000000001','i701',t) then raise exception 'stale connection claim'; end if;
+end $;
+reset role;
+update public.garmin_activity_title_pilot p set connection_generation=c.updated_at,requested_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' from public.garmin_intervals_connection c where p.user_id=c.user_id;
+set role service_role;
+do $ declare t timestamptz; begin
+ select requested_at into t from public.garmin_activity_title_pilot where user_id='00000000-0000-4000-8000-000000000001';
+ if public.garmin_activity_title_pilot_claim('00000000-0000-4000-8000-000000000001','i701',t) then raise exception 'expired claim'; end if;
+end $;
+reset role;
+update public.garmin_activity_title_pilot set requested_at=now(),expires_at=now()+interval '1 hour';
 set role service_role;
 do $$
-declare u uuid:='00000000-0000-4000-8000-000000000001'; v uuid:='00000000-0000-4000-8000-000000000002'; t timestamptz:='2025-03-01T10:00:00Z';
+declare u uuid:='00000000-0000-4000-8000-000000000001'; v uuid:='00000000-0000-4000-8000-000000000002'; t timestamptz;
 begin
+ select requested_at into t from public.garmin_activity_title_pilot where user_id=u;
  if public.garmin_activity_title_pilot_claim(v,'i701',t) or public.garmin_activity_title_pilot_claim(u,'i702',t) or public.garmin_activity_title_pilot_claim(u,'i701',t+interval '1 second') then raise exception 'wrong owner/id/request'; end if;
  if not public.garmin_activity_title_pilot_claim(u,'i701',t) then raise exception 'first claim'; end if;
  if public.garmin_activity_title_pilot_claim(u,'i701',t) then raise exception 'duplicate claim'; end if;

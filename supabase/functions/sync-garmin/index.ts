@@ -137,25 +137,31 @@ async function auditRecentActivityTitles(
 async function pilotRecentActivityTitle(
   admin: ReturnType<typeof createClient>, url: string, scheduled: boolean, rows: RecordLike[]
 ) {
-  if(!scheduled || url!=='https://eurgupsebxypjqvyizci.supabase.co' ||
-    Deno.env.get('GARMIN_ACTIVITY_TITLE_PILOT_ENABLED')!=='true')return {state:'disabled'}
+  // A new release must be separately authorized by a private, expiring,
+  // connection-bound admin request. Browser/manual sync and Secondary cannot write.
+  if(!scheduled || url!=='https://eurgupsebxypjqvyizci.supabase.co')return {state:'disabled'}
   const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
   if(!owner)return {state:'unavailable'}
-  const {data:connections,error:connectionError}=await admin.from('garmin_intervals_connection').select('user_id').limit(2)
+  const {data:connections,error:connectionError}=await admin.from('garmin_intervals_connection').select('user_id,updated_at').limit(2)
   if(connectionError||connections?.length!==1)return {state:'unavailable'}
-  const uid=connections[0].user_id
+  const uid=connections[0].user_id,generation=connections[0].updated_at
   const {data:{user},error:userError}=await admin.auth.admin.getUserById(uid)
   if(userError||!user?.email_confirmed_at||user.email?.trim().toLowerCase()!==owner)return {state:'owner-unverified'}
   const {data:request,error:requestError}=await admin.from('garmin_activity_title_pilot')
-    .select('intervals_id,requested_at,attempted_request_at,activation_day')
+    .select('enabled,intervals_id,requested_at,attempted_request_at,activation_day,connection_generation,expires_at')
     .eq('user_id',uid).maybeSingle()
   if(requestError)return {state:'unavailable'}
-  if(!request?.requested_at||request.requested_at===request.attempted_request_at)return {state:'idle'}
+  if(!request||request.enabled!==true)return {state:'disabled'}
+  if(request.requested_at===request.attempted_request_at)return {state:'idle'}
+  if(request.connection_generation!==generation||!Number.isFinite(Date.parse(request.expires_at))||Date.parse(request.expires_at)<=Date.now()||Date.parse(request.requested_at)>Date.now())return {state:'authorization-required'}
   const {data:secret,error:secretError}=await admin.rpc('garmin_intervals_key_get',{p_user_id:uid})
   if(secretError||typeof secret!=='string'||!secret)return {state:'unavailable'}
   const verifyOwner=async()=>{
-    const {data:connections,error}=await admin.from('garmin_intervals_connection').select('user_id').limit(2)
-    if(error||connections?.length!==1||connections[0].user_id!==uid)return false
+    const {data:connections,error}=await admin.from('garmin_intervals_connection').select('user_id,updated_at').limit(2)
+    if(error||connections?.length!==1||connections[0].user_id!==uid||connections[0].updated_at!==generation)return false
+    const authorization=await admin.from('garmin_activity_title_pilot').select('enabled,intervals_id,requested_at,connection_generation,expires_at').eq('user_id',uid).maybeSingle()
+    const active=authorization.data
+    if(authorization.error||active?.enabled!==true||active.intervals_id!==request.intervals_id||active.requested_at!==request.requested_at||active.connection_generation!==generation||active.expires_at!==request.expires_at||Date.parse(active.expires_at)<=Date.now())return false
     const {data:{user},error:userError}=await admin.auth.admin.getUserById(uid)
     if(userError||!user?.email_confirmed_at||user.email?.trim().toLowerCase()!==owner)return false
     const current=await admin.rpc('garmin_intervals_key_get',{p_user_id:uid})
