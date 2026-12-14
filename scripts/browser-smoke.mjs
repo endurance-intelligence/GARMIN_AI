@@ -7,7 +7,7 @@ import {readFileSync,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {instanceStoragePrefix,PRIMARY_URL} from './validate-public-config.mjs'
 import {buildCoachStructuredSnapshot,coachWorkoutAllowed} from '../supabase/functions/_shared/coach-structured-workout.mjs'
-import {buildSevenDayCoach,coachAddDays} from '../src/lib/coachSevenDay.mjs'
+import {buildSevenDayCoach,coachAddDays,coachMonday} from '../src/lib/coachSevenDay.mjs'
 import {recoveryAdviceForSnapshot} from '../src/lib/coachRecoveryAdvice.mjs'
 import {quickCoachAction} from '../src/lib/calendarQuickAccept.mjs'
 import {buildIntervalsEvent,buildIntervalsWorkout,validateStoredIntervalsWorkout} from '../supabase/functions/_shared/intervals-workout.mjs'
@@ -247,6 +247,19 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    }
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET'&&u.searchParams.get('assignment')==='1')return send(200,{assignments:[],options:flow.plan?[{source:'plan',id:flow.plan.id,title:flow.plan.title,revision:flow.plan.revision,groups:[flow.plan.archive_snapshot.group],warmup:flow.plan.archive_snapshot.warmup,cooldown:flow.plan.archive_snapshot.cooldown}]:[],activity:flow.sessionFixture.activity})
    if(flow.sessionFixture&&name==='read-garmin-session'&&req.method()==='GET')return send(200,u.searchParams.has('id')?flow.sessionFixture.detail:{activities:[flow.sessionFixture.activity]})
+   if(flow.developmentFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'&&u.searchParams.get('development')==='1'){
+    flow.developmentReads=(flow.developmentReads||0)+1
+    return send(200,flow.developmentFixture)
+   }
+   if(flow.projectionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'&&u.searchParams.get('projection')==='1'){
+    flow.projectionReads=(flow.projectionReads||0)+1
+    return send(200,flow.projectionFixture)
+   }
+   if(flow.weekEvidenceFixture&&name==='garmin-coach-review'&&req.method()==='GET'&&u.searchParams.get('start')===flow.weekEvidenceFixture.start)return send(200,flow.weekEvidenceFixture.review)
+   if(flow.weekEvidenceFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'&&u.searchParams.get('start')===flow.weekEvidenceFixture.start){
+    flow.weekEvidenceReads=(flow.weekEvidenceReads||0)+1
+    return send(200,flow.weekEvidenceFixture.insights)
+   }
    if(flow.sessionFixture&&name==='garmin-intervals-insights'&&req.method()==='GET'){
     const streams=[{type:'latlng',data:[10,10.002,10.003,10.001,10],data2:[20,20.002,20.003,20.004,20]}]
     const geographic=u.searchParams.get('geographic')==='1'
@@ -721,11 +734,19 @@ try{
  // complete, Garmin-only previous-day indicators unavailable. Pure fixtures.
  const fallbackSnapshot=structuredClone(snapshot)
  const prior=coachAddDays(today,-1)
+ fallbackSnapshot.health.training.intervalsModel={source:'Intervals.icu',asOf:prior,ctl:40,atl:50,form:-10,fresh:true,baseline:45,sampleCount:10,elevated:false}
  const source={source:'intervals',measurementDate:today,importedAt:today+'T07:00:00Z'}
  fallbackSnapshot.health.metrics=fallbackSnapshot.health.metrics.map(row=>row.metric_date===today?{...row,stress_avg:null,body_battery_max:null,synced_at:source.importedAt,healthSources:{hrv_ms:source,resting_heart_rate:source,sleep_seconds:source,sleep_score:source},sleepDetail:{score:82}}:row.metric_date===prior?{...row,stress_avg:null,body_battery_max:null}:row)
  fallbackSnapshot.health.longRecoveryMetrics=fallbackSnapshot.health.longRecoveryMetrics.map(row=>row.metric_date===today?{...fallbackSnapshot.health.metrics.at(-1),sleepDetail:{score:82}}:row.metric_date===prior?{...row,stress_avg:null,body_battery_max:null}:row)
  const stale={state:'failed',lastSuccessAt:prior+'T06:00:00Z'}
  const fallbackFlow={snapshot:fallbackSnapshot,plan:null,writes:[],syncFixture:{sources:{activities:stale,health:{...stale,latestDate:today},intervalsHealth:{state:'ok',lastSuccessAt:source.importedAt,latestDate:today},equipment:{state:'manual'},calendar:{state:'manual'},fit:{state:'idle',pending:0,counts:{}}},weightEntries:[],weightTransferAvailable:false}}
+ fallbackFlow.projectionFixture={connected:true,asOf:today,projection:{start:coachAddDays(today,1),end:coachAddDays(today,14),localPlans:1,uncovered:1,conflicting:1,orphaned:1,invalidEvents:0,points:[{date:coachAddDays(today,1),workouts:1,load:65,ctl:43,atl:49,form:-6}]}}
+ fallbackFlow.developmentFixture={connected:true,intelligence:{coverage:{asOf:today,start:coachAddDays(today,-55),wellnessAvailable:true,activityAvailable:true,profileAvailable:true,capped:false,days:10,activities:2,fields:{hrv:8,restingHR:8,sleepSecs:8,sleepScore:8,ctl:10,atl:10,load:2,decoupling:1,lthr:1,thresholdSpeed:1,ftp:0}},sports:[],reconciliation:null,projection:null,projectionRequested:false,powerRequested:true,power:[{sport:'Run',comparison:{sport:'Run',start:coachAddDays(today,-55),asOf:today,recentCount:1,previousCount:1,points:[{seconds:300,recent:260,previous:240}]}}]}}
+ fallbackFlow.developmentFixture.intelligence.paceRequested=true
+ fallbackFlow.developmentFixture.intelligence.pace={start:coachAddDays(today,-55),asOf:today,points:[{meters:400,recent:95,previous:100},{meters:5000,recent:1250,previous:1300},{meters:10000,recent:null,previous:2700},{meters:21097.5,recent:5700,previous:null},{meters:42195,recent:null,previous:null}]}
+ fallbackFlow.developmentFixture.intelligence.reconciliation={start:coachAddDays(today,-55),end:today,matched:2,garminOnly:1,unmatched:1,ambiguous:1,duplicates:1,restricted:1,unsupported:1,conflictingIds:1,replacement:{enabled:false,reason:'canonical-garmin-identity-not-verified'}}
+ const completedWeekStart=coachAddDays(coachMonday(today),-7),completedWeekEnd=coachAddDays(completedWeekStart,6)
+ fallbackFlow.weekEvidenceFixture={start:completedWeekStart,review:{source:'synthetic',updatedAt:today+'T08:00:00Z',week:{weekStart:completedWeekStart,endExclusive:coachAddDays(completedWeekStart,7),runCount:2,distanceKm:20,previousKm:18,intervalCount:0,footballCount:0,observation:'Zwei erfasste Läufe.',effort:'Belastung nachvollziehbar.',next:'Plan im Kalender prüfen.'},reviews:[]},insights:{connected:true,trend:{asOf:completedWeekEnd,ctl:40,atl:50,form:-10,ctlChange:2,atlChange:3,daysBetween:6},availability:{profile:true,wellness:true,activity:true},intelligence:{...fallbackFlow.developmentFixture.intelligence,coverage:{...fallbackFlow.developmentFixture.intelligence.coverage,start:coachAddDays(completedWeekEnd,-55),asOf:completedWeekEnd},sports:[{sport:'Run',recent:{count:2,load:110,minutes:120,lthr:170,thresholdSpeed:3,ftp:null,decoupling:4.2},previous:{count:2,load:100,minutes:110,lthr:168,thresholdSpeed:2.9,ftp:null,decoupling:null}}],powerRequested:false,power:[],paceRequested:false,pace:null,projectionRequested:false,projection:null}}}
  const fallbackView=await context('owner',390,844,fallbackFlow)
  const fallbackPage=fallbackView.page
  const fallbackNav=fallbackPage.locator('.footmobile')
@@ -749,12 +770,63 @@ try{
  const fallbackHealth=fallbackPage.locator('.page.active.health-dashboard')
  await fallbackHealth.locator('.co-sleep-score').getByText(/Intervals\.icu/).waitFor()
  assert.equal(await fallbackHealth.locator('.co-sleep-bar').count(),0,'same source and no fabricated phases in Health')
+ const modelHealth=fallbackHealth.getByRole('region',{name:'Modellierte Trainingsbelastung'})
+ await modelHealth.getByText('Letzter abgeschlossener Tag',{exact:false}).waitFor()
+ assert.equal(await modelHealth.locator('.ii-tile').count(),3)
+ assert.equal(await modelHealth.locator('.ii-tile').filter({hasText:'Form'}).locator('strong').innerText(),'-10')
+ await modelHealth.getByText('Gleiche Datengrundlage wie im Coach',{exact:false}).waitFor()
  const fallbackFresh=fallbackHealth.locator('.health-freshness')
  await fallbackFresh.getByText('3/5 erwartete Messwerte vorhanden · Datenlücken',{exact:false}).waitFor()
  await fallbackFresh.locator('summary').click()
  assert.equal(await fallbackFresh.locator('li').filter({hasText:'Intervals.icu'}).count(),3)
  assert.equal(await fallbackFresh.locator('li').filter({hasText:'Fehlt am erwarteten Tag'}).count(),2)
  await sourceVisual('health-intervals')
+ await fallbackNav.getByRole('button',{name:'Kalender',exact:true}).click()
+ const calendarForecast=fallbackPage.locator('.page.active').locator('.ii-details').filter({hasText:'Trainingsprognose · Intervals.icu'})
+ await calendarForecast.locator('summary').waitFor()
+ assert.equal(fallbackFlow.projectionReads||0,0,'no automatic forecast GET before opening')
+ await calendarForecast.locator('summary').click()
+ await calendarForecast.getByText('Prognose unvollständig.',{exact:false}).waitFor()
+ assert.equal(await calendarForecast.locator('.ii-tile').filter({hasText:'Form modelliert'}).locator('strong').innerText(),'-6')
+ await sourceVisual('p14-calendar-projection')
+ await calendarForecast.locator('summary').click()
+ await calendarForecast.locator('.ii-forecast').waitFor({state:'detached'})
+ await fallbackNav.getByRole('button',{name:'Analyse',exact:true}).click()
+ await fallbackPage.getByRole('button',{name:'Entwicklung Fortschritt & Trends'}).click()
+ const development=fallbackPage.locator('.page.active .ii-details').filter({hasText:'Intervals.icu · Belastungs- & Leistungsentwicklung'})
+ await development.locator('summary').waitFor()
+ assert.equal(fallbackFlow.developmentReads||0,0,'no development GET before opening')
+ await development.locator('summary').click()
+ await development.getByText('260 W / 240 W',{exact:true}).waitFor()
+ await development.getByText('20:50 / 21:40',{exact:true}).waitFor()
+ assert.equal(await development.locator('.ii-tile').filter({hasText:'10 km'}).locator('strong').innerText(),'– / 45:00')
+ assert.equal(await development.locator('.ii-tile').filter({hasText:'Halbmarathon'}).locator('strong').innerText(),'1:35:00 / –')
+ await development.getByText('Widersprüchliche Identität',{exact:true}).waitFor()
+ await development.getByText(/kein automatischer Ersatzimport/).waitFor()
+ assert.equal(await development.getByText('Prognose · nächste 14 Tage',{exact:true}).count(),0,'forecast belongs to plan/coach surfaces')
+ await sourceVisual('p14-analysis-development')
+ await development.locator('summary').click()
+ await development.locator('.ii-body').waitFor({state:'detached'})
+ fallbackFlow.developmentFixture.intelligence.pace=null
+ await development.locator('summary').click()
+ await development.getByText('Keine verifizierbaren Pace-Bestwerte verfügbar.',{exact:true}).waitFor()
+ assert.equal(await development.getByText('20:50 / 21:40',{exact:true}).count(),0,'previous evidence not retained when provider unavailable')
+ await sourceVisual('p14-analysis-pace-unavailable')
+ await development.locator('summary').click()
+ await development.locator('.ii-body').waitFor({state:'detached'})
+ assert.equal(fallbackFlow.weekEvidenceReads||0,0,'completed week supplement is not loaded until requested')
+ const weekToggle=fallbackPage.getByText('Coach-Lernsignale & Trainingsbelastung',{exact:true})
+ await weekToggle.click()
+ const weekEvidence=fallbackPage.locator('.page.active .cr-week')
+ await weekEvidence.getByRole('heading',{name:'2 Läufe · 20 km'}).waitFor()
+ const weekDetails=weekEvidence.locator('.ii-details')
+ await weekDetails.locator('summary').click()
+ await weekDetails.getByText('110 / 100',{exact:true}).waitFor()
+ assert.equal(await weekDetails.getByText('Laufbestzeiten · 28 / 28 Tage',{exact:true}).count(),0,'completed week does not present current best efforts')
+ assert.equal(await weekDetails.getByText('Prognose · nächste 14 Tage',{exact:true}).count(),0,'historical week does not present current prediction')
+ await sourceVisual('p14-coach-week-evidence')
+ await weekToggle.click()
+ await weekEvidence.waitFor({state:'detached'})
  await fallbackNav.getByRole('button',{name:'Mehr',exact:true}).click()
  await fallbackPage.getByRole('button',{name:/Einstellungen/}).click()
  const fallbackSync=fallbackPage.getByRole('region',{name:'Synchronisierungsstatus'})

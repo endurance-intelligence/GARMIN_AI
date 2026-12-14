@@ -4,6 +4,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {berlinHealthWindow} from '../../../src/lib/healthIngestionCoverage.mjs'
 import {normalizeIntervalsWellness,intervalsRetrySeconds,intervalsExtendedCoverage} from '../../../src/lib/intervalsHealth.mjs'
+import {normalizeIntervalsLoadModel} from '../../../src/lib/intervalsLoadModel.mjs'
 import {provisionBodyBatteryMax} from '../../../src/lib/intervalsWellnessSetup.mjs'
 const project=Deno.env.get('SUPABASE_URL')||''
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -28,9 +29,9 @@ Deno.serve(async req=>{
  let category='wellness-unavailable'
  try{
   // Exactly one connected account, and the same confirmed owner as the app.
-  const {data:connections,error}=await db.from('garmin_intervals_connection').select('user_id').limit(2)
+  const {data:connections,error}=await db.from('garmin_intervals_connection').select('user_id,updated_at').limit(2)
   if(error||!connections||connections.length!==1){category='owner-connection-unavailable';throw Error(category)}
-  const uid=connections[0].user_id
+  const uid=connections[0].user_id,generation=connections[0].updated_at
   const user=await db.auth.admin.getUserById(uid)
   if(user.error||!user.data.user?.email_confirmed_at||user.data.user.email?.trim().toLowerCase()!==owner){category='owner-connection-unavailable';throw Error(category)}
   const secret=await db.rpc('garmin_intervals_key_get',{p_user_id:uid})
@@ -78,11 +79,17 @@ Deno.serve(async req=>{
   if(connection.error||!connection.data||current.error||current.data!==secret.data){category='connection-changed';throw Error(category)}
   const stored=await db.rpc('garmin_merge_health_sources',{p_source:'intervals',p_days:incoming,p_observed_at:observed.toISOString()})
   if(stored.error||stored.data?.saved!==true){category='wellness-save-unconfirmed';throw Error(category)}
+  const model=normalizeIntervalsLoadModel(payload,start,end)
+  // Optional model persistence never changes morning health coverage or schedules a retry.
+  let modelStored=false
+  if(model.length&&generation){
+   try{const saved=await db.rpc('garmin_store_intervals_load_model',{p_user_id:uid,p_generation:generation,p_observed_at:observed.toISOString(),p_rows:model});modelStored=!saved.error&&saved.data===true}catch{/* independent optional context */}
+  }
   const extended=intervalsExtendedCoverage(incoming,end)
   // Fixed allowlisted presence flags only, no raw provider fields or values.
   const log=await db.from('garmin_sync_runs').insert({source:'intervals-health',result:'success',activity_count:0,message:'wellness-read; extended-v1; '+Object.entries(extended).map(([field,present])=>field+'='+Number(present)).join(','),finished_at:new Date().toISOString()})
   if(log.error)return reply(503,{ok:false,error:'Wellness logging unconfirmed'})
-  return reply(200,{ok:true,source:'Intervals.icu',updatedDays:stored.data.updatedDays,morningSaved:stored.data.morningSaved,extendedCoverage:extended})
+  return reply(200,{ok:true,source:'Intervals.icu',updatedDays:stored.data.updatedDays,morningSaved:stored.data.morningSaved,extendedCoverage:extended,loadModelAvailable:modelStored})
  }catch{
   await db.from('garmin_sync_runs').insert({source:'intervals-health',result:'error',activity_count:0,message:category,finished_at:new Date().toISOString()})
   return reply(503,{ok:false,error:category})

@@ -1,6 +1,8 @@
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {readLogicalTrainingGroups} from './logical-training-reader.ts'
 import {projectLogicalActivityRows} from '../../../src/lib/logicalTraining.mjs'
+import {intervalsLoadContext} from '../../../src/lib/intervalsLoadModel.mjs'
+import {berlinHealthWindow} from '../../../src/lib/healthIngestionCoverage.mjs'
 export function utcDay(daysAgo: number): string {
   const d = new Date()
   d.setUTCDate(d.getUTCDate() - daysAgo)
@@ -76,7 +78,18 @@ export async function readTraining(admin: ReturnType<typeof createClient>,userId
   if (progressError) console.error('GARMIN_AI history status unavailable:', progressError.code)
   const historyStatus = !progressError && progress?.status === 'complete' ? 'complete'
     : !progressError && progress?.status ? 'backfill' : 'unknown'
+  let intervalsModel=null
+  try{
+    const {start,end}=berlinHealthWindow(new Date(),28)
+    const conn=await admin.from('garmin_intervals_connection').select('updated_at').eq('user_id',userId).maybeSingle()
+    if(!conn.error&&conn.data?.updated_at){
+      const m=await admin.from('garmin_intervals_load_model').select('metric_date,ctl,atl').eq('user_id',userId).eq('connection_generation',conn.data.updated_at).gte('metric_date',start).lt('metric_date',end).order('metric_date').limit(28)
+      const recheck=await admin.from('garmin_intervals_connection').select('updated_at').eq('user_id',userId).maybeSingle()
+      if(!m.error&&!recheck.error&&recheck.data?.updated_at===conn.data.updated_at)intervalsModel=intervalsLoadContext(m.data,end)
+    }
+  }catch{/* optional evidence does not block canonical health or activity data */}
   return {
+    intervalsModel,
     source: 'Garmin activity list / Supabase', windowDays: 28,
     historyStatus, truncated: rows.length === 1000,
     activityCount7: count[3], activityCount28: count.reduce((a, b) => a + b, 0),

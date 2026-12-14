@@ -566,3 +566,56 @@ end $$;
 reset role;
 SQL
 echo "Isolated P13.5 private pause annotation ACL, optimistic revisions and owner/scope isolation passed."
+
+# P14: real SQL execution, only in the same disposable local PostgreSQL.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+create table public.garmin_intervals_connection (
+ user_id uuid primary key references auth.users(id), updated_at timestamptz not null
+);
+grant select,update on public.garmin_intervals_connection to service_role;
+insert into public.garmin_intervals_connection(user_id,updated_at) values
+ ('00000000-0000-4000-8000-000000000001',now()-interval '10 days'),
+ ('00000000-0000-4000-8000-000000000002',now()-interval '9 days');
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p14_intervals_load_model.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$ begin
+ if has_table_privilege('anon','public.garmin_intervals_load_model','select,insert,update,delete')
+ or has_table_privilege('authenticated','public.garmin_intervals_load_model','select,insert,update,delete')
+ or not has_table_privilege('service_role','public.garmin_intervals_load_model','select,insert,update,delete')
+ or has_function_privilege('anon','public.garmin_store_intervals_load_model(uuid,timestamptz,timestamptz,jsonb)','execute')
+ or has_function_privilege('authenticated','public.garmin_store_intervals_load_model(uuid,timestamptz,timestamptz,jsonb)','execute')
+ or not has_function_privilege('service_role','public.garmin_store_intervals_load_model(uuid,timestamptz,timestamptz,jsonb)','execute')
+ or not (select relrowsecurity from pg_class where oid='public.garmin_intervals_load_model'::regclass)
+ then raise exception 'P14 ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare
+ u uuid:='00000000-0000-4000-8000-000000000001';
+ v uuid:='00000000-0000-4000-8000-000000000002';
+ g timestamptz; h timestamptz; t timestamptz:=now();
+ d date:=(t at time zone 'Europe/Berlin')::date-2;
+ rows jsonb;
+begin
+ select updated_at into g from public.garmin_intervals_connection where user_id=u;
+ select updated_at into h from public.garmin_intervals_connection where user_id=v;
+ rows:=jsonb_build_array(jsonb_build_object('metric_date',d,'ctl',40,'atl',55));
+ if not public.garmin_store_intervals_load_model(u,g,t,rows) then raise exception 'P14 insert'; end if;
+ if not public.garmin_store_intervals_load_model(u,g,t,rows) then raise exception 'P14 replay'; end if;
+ if not public.garmin_store_intervals_load_model(v,h,t,jsonb_build_array(jsonb_build_object('metric_date',d,'ctl',25,'atl',30))) then raise exception 'P14 second owner insert'; end if;
+ if public.garmin_store_intervals_load_model(u,h,t,rows) then raise exception 'P14 cross-generation accepted'; end if;
+ if not public.garmin_store_intervals_load_model(u,g,t-interval '1 minute',jsonb_build_array(jsonb_build_object('metric_date',d,'ctl',99,'atl',99))) then raise exception 'P14 stale replay failed'; end if;
+ if (select count(*) from public.garmin_intervals_load_model)<>2 or (select ctl from public.garmin_intervals_load_model where user_id=u and connection_generation=g and metric_date=d) is distinct from 40 or (select ctl from public.garmin_intervals_load_model where user_id=v and connection_generation=h and metric_date=d) is distinct from 25 then raise exception 'P14 stale overwrite or duplicate or isolation'; end if;
+ if not public.garmin_store_intervals_load_model(u,g,t+interval '1 second',jsonb_build_array(jsonb_build_object('metric_date',d,'ctl',42,'atl',54))) then raise exception 'P14 newer update'; end if;
+ if (select ctl from public.garmin_intervals_load_model where user_id=u and connection_generation=g and metric_date=d) is distinct from 42 then raise exception 'P14 newer observation not stored'; end if;
+ if public.garmin_store_intervals_load_model(u,g,t,jsonb_build_array(jsonb_build_object('metric_date',(t at time zone 'Europe/Berlin')::date,'ctl',40,'atl',55))) then raise exception 'P14 current day accepted'; end if;
+ if public.garmin_store_intervals_load_model(u,g,t,jsonb_build_array(jsonb_build_object('metric_date',d,'ctl',-1,'atl',55))) then raise exception 'P14 invalid CTL accepted'; end if;
+ update public.garmin_intervals_connection set updated_at=t where user_id=u;
+ if public.garmin_store_intervals_load_model(u,g,t,rows) then raise exception 'P14 disconnected generation accepted'; end if;
+ if not public.garmin_store_intervals_load_model(u,t,t,rows) then raise exception 'P14 reconnect insert'; end if;
+ if (select count(*) from public.garmin_intervals_load_model where user_id=u and connection_generation=t)<>1 or (select count(*) from public.garmin_intervals_load_model where user_id=v)<>1 then raise exception 'P14 reconnect isolation'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P14 load-model SQL: ACL, generation, replay, freshness, range and owner isolation passed."

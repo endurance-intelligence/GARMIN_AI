@@ -17,12 +17,15 @@ import {WeeklyTrainingCard} from './WeeklyTrainingCard'
 import {WeeklyPlanActualCard} from './WeeklyPlanActualCard'
 import {buildSevenDayCoach,coachAddDays,coachMonday} from '../lib/coachSevenDay.mjs'
 import {CoachLongTermCard} from './CoachLongTermCard'
+import {IntervalsCoachContext} from './IntervalsCoachContext'
 
 /** Deliberately on demand: opening a particular Garmin run never loads older weeks. */
 export function TrainingDevelopment({active,onGoals,onRacePrep,onOpenSession,onOpenCalendar,onStrength}:{
  active:boolean;onGoals:()=>void;onRacePrep:()=>void;onOpenSession:(id:string)=>void;onOpenCalendar:()=>void;onStrength:()=>void
 }){
  const [evidenceOpen,setEvidenceOpen]=useState(false)
+ const [intervalsOpen,setIntervalsOpen]=useState(false)
+ useEffect(()=>{if(!active)setIntervalsOpen(false)},[active])
  const [snapshot,setSnapshot]=useState<CoachSnapshot|null>(null)
  const [error,setError]=useState('')
  const [loading,setLoading]=useState(false)
@@ -50,6 +53,10 @@ export function TrainingDevelopment({active,onGoals,onRacePrep,onOpenSession,onO
    {error&&<p role="alert" className="lsa-error">{error}</p>}
    {!garminSupabase&&<p className="lsa-note">Garmin-Verbindung nicht konfiguriert.</p>}
    {garminSupabase&&!loading&&<button type="button" className="secondary" onClick={()=>setRefresh(n=>n+1)}>Entwicklung aktualisieren</button>}
+   <details className="ii-details" open={intervalsOpen} onToggle={event=>setIntervalsOpen(event.currentTarget.open)}>
+    <summary>Intervals.icu · Belastungs- &amp; Leistungsentwicklung</summary>
+    {intervalsOpen&&<IntervalsCoachContext key={today+':'+refresh} active={active} mode="week" weekStart={coachMonday(today)} presentation="development" refreshKey={refresh}/>}
+   </details>
    {snapshot&&!loading&&!error&&<>
     <WeeklyTrainingCard budget={plan?.weeklyBudgets?.find(w=>w.current)}/>
     <GoalProgressCard today={today} snapshot={snapshot} onRacePrep={onRacePrep}/>

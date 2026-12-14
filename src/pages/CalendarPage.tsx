@@ -21,6 +21,7 @@ import {calendarRaceGoals,raceGoalMeta} from '../lib/goalPortfolio.mjs'
 import {calendarWeekOffset,isRecordedRestDay} from '../lib/calendarMonth.mjs'
 import {saveTrainingWeek} from '../lib/trainingHistoryApi'
 import {CalendarWeekBoard} from '../components/CalendarWeekBoard'
+import {IntervalsCalendarProjection} from '../components/IntervalsCalendarProjection'
 import type {CalendarActivity} from '../components/CalendarWeekBoard'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
 import {CoachSevenDay} from '../components/CoachSevenDay'
@@ -147,6 +148,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const selectedRaces=calendarRaceGoals(raceGoals,selected)
  const maxWeek=Math.max(6,week,...raceGoals.map(g=>calendarWeekOffset(g.race_date,today)??0))
  const start=moveDay(monday(today),week*7)
+ const projectionRevision=JSON.stringify([refresh,plans.filter(p=>p.training_date>today&&p.training_date<=moveDay(today,14)).map(p=>[p.id,p.training_date,p.state,p.revision,p.intervals_event_id,p.intervals_published_revision,p.intervals_sync_status]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))])
  // Current week: forward-looking seven days. Following week: the full
  // visible Monday-Sunday, so Saturday race day cannot fall off the edge.
  const planStart=week>0?start:today
@@ -590,6 +592,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
      ORC-Einheit am Renntag. Die vorgeschlagenen Trainingstage sind auf den Start ausgerichtet.</small>
    </div>}
 
+  <IntervalsCalendarProjection active={active} today={today} weekStart={monday(today)} revision={projectionRevision} pending={busy||acting!==null||moving}/>
   <div className="hc-weekpanel">
    <div className="hc-toolbar">
     <div><small>DEIN TRAININGSKALENDER</small><h2>{calendarView==='week'?'Wochenansicht':'Monatsansicht'}</h2><div className="cmb-switch" role="group" aria-label="Kalenderansicht"><button type="button" aria-pressed={calendarView==='week'} onClick={()=>setCalendarView('week')}>Woche</button><button type="button" aria-pressed={calendarView==='month'} onClick={()=>{setVisibleMonth(selected.slice(0,7));setCalendarView('month')}}>Monat</button></div></div>
