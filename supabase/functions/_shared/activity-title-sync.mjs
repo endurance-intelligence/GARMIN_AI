@@ -15,7 +15,13 @@ export function titleSyncWindow(control,today){
 }
 const statusOf=e=>e?.status===401||e?.status===403?'authorization-required':'deferred';
 const delayOf=e=>Number.isFinite(e?.retryAfterSeconds)&&e.retryAfterSeconds>=0?Math.max(3600,Math.ceil(e.retryAfterSeconds)):3600;
-const digest=async p=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify([p.garminId,p.intervalsId,p.stravaId,p.desiredName])))),v=>v.toString(16).padStart(2,'0')).join('');
+const sha256=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),v=>v.toString(16).padStart(2,'0')).join('');
+// Digest of the exact approved Primary public project URL. Unlike a URL
+// literal, it cannot be rewritten by secondary-instance bundle preparation.
+export async function titleSyncPrimary(url){
+ return typeof url==='string'&&await sha256(url)==='0e0200d341df0ff13f8c08425902dd004522409f3fbacc6d347e668eadded106';
+}
+const digest=async p=>sha256(JSON.stringify([p.garminId,p.intervalsId,p.stravaId,p.desiredName]));
 
 /** One safe correction per durable scheduler lease. No parallel writer,
  * no provider data logged, no new activity import, no Strava-native API.
@@ -23,9 +29,15 @@ const digest=async p=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-
 export async function runAutomaticTitleSync({enabled=false,scheduled=false,primary=false,window,rows,complete=false,readIntervals,verifyOwner,verifyOriginal,claim,write,finish}={}){
  if(!enabled||!scheduled||!primary)return {state:'disabled'};
  if(!window||!day(window.oldest)||!day(window.newest)||window.oldest>window.newest||shift(window.oldest,29)<window.newest||complete!==true||
-    !Array.isArray(rows)||[readIntervals,verifyOwner,verifyOriginal,claim,write,finish].some(f=>typeof f!=='function'))return {state:'incomplete'};
+    !Array.isArray(rows)||[readIntervals,verifyOwner,verifyOriginal,claim,write,finish].some(f=>typeof f!=='function')){
+  if(typeof finish==='function')try{await finish('deferred',3600)}catch{return {state:'reservation-outcome-unconfirmed'}}
+  return {state:'incomplete'};
+ }
  const w=prospectiveTitleWindow({activationDay:window.oldest,today:window.newest,rows});
- if(!w||w.garmin.length!==rows.length)return {state:'incomplete'};
+ if(!w||w.garmin.length!==rows.length){
+  try{await finish('deferred',3600)}catch{return {state:'reservation-outcome-unconfirmed'}}
+  return {state:'incomplete'};
+ }
  let settlementAttempted=false, retryAfter=900, reason=null;
  async function settle(state){settlementAttempted=true;await finish(state,retryAfter);}
  async function read(args){try{return await readIntervals(args)}catch(e){reason=statusOf(e);retryAfter=Math.max(retryAfter,delayOf(e));throw e}}
@@ -50,7 +62,7 @@ export async function runAutomaticTitleSync({enabled=false,scheduled=false,prima
   const result=await runTitlePilot({enabled:true,scheduled,primary,activationDay:window.oldest,today:window.newest,rows,requestedId:proposal.intervalsId,verifyOwner,
    readIntervals:args=>{if(first){first=false;return initial}return read(args)},
    claim:async p=>{
-    if(await verifyOriginal(p)!==true){sourceChanged=true;return false}
+    try{if(await verifyOriginal(p)!==true){sourceChanged=true;return false}}catch(e){reason=statusOf(e);retryAfter=Math.max(retryAfter,delayOf(e));throw e}
     const reserved=await claim(p,fingerprint);
     if(reserved!==true)refused=true;
     return reserved;

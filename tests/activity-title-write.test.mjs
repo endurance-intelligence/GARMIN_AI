@@ -48,8 +48,8 @@ import {readFileSync} from 'node:fs';
 test('pilot is wired only to authenticated scheduled primary import and private one-shot reservation',()=>{
  const worker=readFileSync(new URL('../supabase/functions/sync-garmin/index.ts',import.meta.url),'utf8');
  const sql=readFileSync(new URL('../supabase/sql/fw3_activity_title_pilot.sql',import.meta.url),'utf8');
- assert.match(worker,/!scheduled \|\| !titleSyncPrimary\(url\)/);
- assert.match(worker,/return url==='https:\/\/'\+'eurgupsebxypjqvyizci'\+'\.supabase\.co'/);
+ assert.match(worker,/!scheduled \|\| !\(await titleSyncPrimary\(url\)\)/);
+ assert.match(worker,/import .*titleSyncPrimary.*activity-title-sync\.mjs/);
  assert.match(worker,/autoSelect:request\.intervals_id==='auto'/);
  assert.match(worker,/request\.enabled!==true/);
  assert.match(worker,/request\.connection_generation!==generation/);

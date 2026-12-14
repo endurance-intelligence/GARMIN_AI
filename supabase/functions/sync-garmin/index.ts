@@ -7,7 +7,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2'
 import { createGarminPersonalClient, GarminPersonalDeferred } from '../_shared/garmin-personal-client.mjs'
 import { inspectProspectiveTitles, readIntervalsTitleSnapshot } from '../_shared/activity-title-audit.mjs'
 import { runTitlePilot, writeIntervalsTitle } from '../_shared/activity-title-write.mjs'
-import { runAutomaticTitleSync, titleSyncWindow } from '../_shared/activity-title-sync.mjs'
+import { runAutomaticTitleSync, titleSyncWindow, titleSyncPrimary } from '../_shared/activity-title-sync.mjs'
 
 type RecordLike = Record<string, unknown>
 const GARMIN = 'https://personal.connectapi.garmin.com'
@@ -102,13 +102,10 @@ async function readActivities(api: Awaited<ReturnType<typeof createGarminPersona
  * to the Garmin ingestion, owner checks, workout publication or other instance.
  * The feature remains off without separately reviewed deployment configuration.
  */
-function titleSyncPrimary(url:string){
-  return url==='https://'+'eurgupsebxypjqvyizci'+'.supabase.co'
-}
 async function auditRecentActivityTitles(
   admin: ReturnType<typeof createClient>, url: string, scheduled: boolean, rows: RecordLike[]
 ) {
-  if (!scheduled || !titleSyncPrimary(url) ||
+  if (!scheduled || !(await titleSyncPrimary(url)) ||
       Deno.env.get('GARMIN_ACTIVITY_TITLE_AUDIT_ENABLED') !== 'true')
     return {state:'disabled'}
   const activationDay = Deno.env.get('GARMIN_ACTIVITY_TITLE_ACTIVATION_DAY') ?? ''
@@ -143,7 +140,7 @@ async function pilotRecentActivityTitle(
 ) {
   // A new release must be separately authorized by a private, expiring,
   // connection-bound admin request. Browser/manual sync and Secondary cannot write.
-  if(!scheduled || !titleSyncPrimary(url))return {state:'disabled'}
+  if(!scheduled || !(await titleSyncPrimary(url)))return {state:'disabled'}
   const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
   if(!owner)return {state:'unavailable'}
   const {data:connections,error:connectionError}=await admin.from('garmin_intervals_connection').select('user_id,updated_at').limit(2)
@@ -193,7 +190,7 @@ async function pilotRecentActivityTitle(
  * lease and reservation. Historical names are rechecked with the same shared
  * official Garmin client and its existing request gate before a correction. */
 async function syncActivityTitles(admin:ReturnType<typeof createClient>,url:string,scheduled:boolean,rows:RecordLike[],api:Awaited<ReturnType<typeof createGarminPersonalClient>>){
- if(!scheduled||!titleSyncPrimary(url))return {state:'disabled'}
+ if(!scheduled||!(await titleSyncPrimary(url)))return {state:'disabled'}
  const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
  if(!owner)return {state:'unavailable'}
  const conn=await admin.from('garmin_intervals_connection').select('user_id,updated_at').limit(2)

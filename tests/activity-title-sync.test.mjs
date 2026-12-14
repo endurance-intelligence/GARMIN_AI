@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {titleSyncWindow,runAutomaticTitleSync} from '../supabase/functions/_shared/activity-title-sync.mjs';
+import {titleSyncWindow,runAutomaticTitleSync,titleSyncPrimary} from '../supabase/functions/_shared/activity-title-sync.mjs';
 const date='2026-03-02',g={activity_id:'101',activity_name:'Fixture A',start_time_local:date+'T10:00:00',raw_activity:{activityId:'101',activityName:'Fixture A'}};
 const row={id:'i701',source:'GARMIN_CONNECT',external_id:'101',strava_id:'901',name:'Old'};
 const window={history:true,oldest:'2026-03-01',newest:date};
@@ -50,4 +50,19 @@ test('provider authorization stops; rate limit backoff is observed without a fur
 test('uncertain settlement never silently retries',async()=>{
  const f=fixture();const result=await runAutomaticTitleSync({...f.args,finish:async()=>{throw Error('fixture')}});
  assert.equal(result.state,'reservation-outcome-unconfirmed');assert.equal(f.writes(),1);
+});
+
+test('only the exact Primary URL passes the independent digest guard',async()=>{
+ assert.equal(await titleSyncPrimary('https://eurgupsebxypjqvyizci.supabase.co'),true);
+ assert.equal(await titleSyncPrimary('https://yinlaorrgfeodsnwxhah.supabase.co'),false);
+ assert.equal(await titleSyncPrimary('https://eurgupsebxypjqvyizci.supabase.co/'),false);
+ assert.equal(await titleSyncPrimary(undefined),false);
+});
+test('incomplete source after acquisition settles the lease without a write',async()=>{
+ const f=fixture();assert.equal((await runAutomaticTitleSync({...f.args,complete:false})).state,'incomplete');
+ assert.equal(f.writes(),0);assert.deepEqual(f.calls,[{s:'deferred',delay:3600}]);
+});
+test('historical Garmin backoff stops before mutation and persists cooldown',async()=>{
+ const f=fixture();const result=await runAutomaticTitleSync({...f.args,verifyOriginal:async()=>{throw Object.assign(Error('fixture'),{status:429,retryAfterSeconds:7200})}});
+ assert.equal(result.state,'deferred');assert.equal(f.writes(),0);assert.deepEqual(f.calls,[{s:'deferred',delay:7200}]);
 });

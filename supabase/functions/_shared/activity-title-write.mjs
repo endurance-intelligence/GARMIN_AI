@@ -18,7 +18,8 @@ export async function writeIntervalsTitle({apiKey,proposal,fetcher=globalThis.fe
    body:JSON.stringify({name:proposal.desiredName})
   });
   const raw=response.headers?.get('Retry-After');
-  const retryAfterSeconds=raw&&/^\d+$/.test(raw)?Number(raw):undefined;
+  const delay=raw&&/^\d+$/.test(raw)?Number(raw):raw?Math.ceil((Date.parse(raw)-Date.now())/1000):NaN;
+  const retryAfterSeconds=Number.isFinite(delay)&&delay>=0?delay:undefined;
   return {status:response.status,retryAfterSeconds};
  }catch{return {status:0}}
 }
