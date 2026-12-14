@@ -695,3 +695,56 @@ end $$;
 reset role;
 SQL
 echo "Isolated title pilot automatic selection reservation passed."
+
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$ begin
+ if has_table_privilege('anon','public.garmin_activity_title_sync','select,insert,update,delete')
+ or has_table_privilege('authenticated','public.garmin_activity_title_attempt','select,insert,update,delete')
+ or has_column_privilege('service_role','public.garmin_activity_title_sync','enabled','update')
+ or has_column_privilege('service_role','public.garmin_activity_title_sync','strava_verified_at','update')
+ or has_function_privilege('authenticated','public.garmin_activity_title_sync_begin(uuid,timestamptz)','execute')
+ or not has_function_privilege('service_role','public.garmin_activity_title_sync_reserve(uuid,timestamptz,uuid,text,text)','execute')
+ then raise exception 'automatic title sync ACL'; end if;
+end $$;
+insert into public.garmin_activity_title_sync(user_id,connection_generation,pilot_requested_at,strava_verified_at,history_start,history_end,history_cursor)
+ select user_id,connection_generation,requested_at,clock_timestamp(),'2025-01-01','2025-03-01','2025-01-01' from public.garmin_activity_title_pilot;
+set role service_role;
+do $$ declare u uuid:='00000000-0000-4000-8000-000000000001'; g timestamptz; begin
+ select connection_generation into g from public.garmin_activity_title_sync where user_id=u;
+ if public.garmin_activity_title_sync_begin(u,g) is not null then raise exception 'auto default-off'; end if;
+end $$;
+reset role;
+update public.garmin_activity_title_sync set enabled=true;
+set role service_role;
+do $$ declare u uuid:='00000000-0000-4000-8000-000000000001'; g timestamptz; begin
+ select connection_generation into g from public.garmin_activity_title_sync where user_id=u;
+ if public.garmin_activity_title_sync_begin(u,g) is not null then raise exception 'auto without confirmed pilot'; end if;
+end $$;
+reset role;
+update public.garmin_activity_title_pilot set outcome='intervals-confirmed',checked_at=clock_timestamp();
+update public.garmin_activity_title_sync set strava_verified_at=clock_timestamp();
+set role service_role;
+do $$ declare u uuid:='00000000-0000-4000-8000-000000000001'; v uuid:='00000000-0000-4000-8000-000000000002'; g timestamptz; l uuid; claim jsonb; h text:=repeat('a',64); begin
+ select connection_generation into g from public.garmin_activity_title_sync where user_id=u;
+ if public.garmin_activity_title_sync_begin(v,g) is not null then raise exception 'cross owner'; end if;
+ if public.garmin_activity_title_sync_begin(u,g-interval '1 second') is not null then raise exception 'stale generation'; end if;
+ claim:=public.garmin_activity_title_sync_begin(u,g);l:=(claim->>'lease')::uuid;
+ if l is null or public.garmin_activity_title_sync_begin(u,g) is not null then raise exception 'lease failure'; end if;
+ if public.garmin_activity_title_sync_reserve(v,g,l,'i702',h) or not public.garmin_activity_title_sync_reserve(u,g,l,'i702',h) or public.garmin_activity_title_sync_reserve(u,g,l,'i703',h) then raise exception 'reservation failure'; end if;
+ if not public.garmin_activity_title_sync_finish(u,g,l,'intervals-confirmed',900) then raise exception 'settlement failure'; end if;
+ if public.garmin_activity_title_sync_begin(u,g) is not null then raise exception 'cooldown failure'; end if;
+end $$;
+reset role;
+update public.garmin_activity_title_sync set next_allowed_at=clock_timestamp()-interval '1 second';
+set role service_role;
+do $$ declare u uuid:='00000000-0000-4000-8000-000000000001'; g timestamptz; l uuid; claim jsonb; begin
+ select connection_generation into g from public.garmin_activity_title_sync where user_id=u;
+ claim:=public.garmin_activity_title_sync_begin(u,g);l:=(claim->>'lease')::uuid;
+ if l is null or public.garmin_activity_title_sync_reserve(u,g,l,'i702',repeat('a',64)) then raise exception 'replay accepted'; end if;
+ if not public.garmin_activity_title_sync_finish(u,g,l,'window-partial',900) then raise exception 'history cursor settlement'; end if;
+ if (select history_cursor from public.garmin_activity_title_sync where user_id=u) is distinct from date '2025-01-31' then raise exception 'history cursor'; end if;
+ if (select review_windows from public.garmin_activity_title_sync where user_id=u)<>1 then raise exception 'review count'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated full title sync pilot proof, lease, ACL, replay, history and cooldown passed."

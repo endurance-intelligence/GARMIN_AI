@@ -55,7 +55,13 @@ export async function readIntervalsTitleSnapshot({apiKey,oldest,newest,fetcher=g
     method:'GET',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(6000),
     headers:{Authorization:'Basic '+btoa('API_KEY:'+apiKey),Accept:'application/json'}
   });
-  if(!response.ok)throw Error('Title audit read failed');
+  if(!response.ok){
+    const failure=Error('Title audit read failed');
+    failure.status=response.status;
+    const raw=response.headers?.get('Retry-After');
+    if(raw){const n=/^\d+$/.test(raw)?Number(raw):Math.ceil((Date.parse(raw)-Date.now())/1000);if(Number.isFinite(n)&&n>=0)failure.retryAfterSeconds=n;}
+    throw failure;
+  }
   const activities=await response.json();
   const complete=Array.isArray(activities)&&activities.length<1000&&activities.every(row=>
     row!==null&&typeof row==='object'&&!Array.isArray(row)&&typeof row.id==='string'&&typeof row.source==='string');

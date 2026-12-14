@@ -59,6 +59,10 @@ export async function runTitlePilot({enabled=false,scheduled=false,primary=false
   claimed=true;
   if(await verifyOwner()!==true){state='owner-unverified';return {state};}
   const result=await write(proposal);
+  // Respect the provider's limit and authorization response immediately.
+  // Never perform an extra read while the provider has instructed us to stop.
+  if(result?.status===429){state='unknown';return {state};}
+  if(result?.status===401||result?.status===403){state='authorization-required';return {state};}
   // A timeout or HTTP failure might still have applied. Read before deciding.
   if(await verifyOwner()!==true){state='unknown';return {state};}
   const after=await snapshot();
