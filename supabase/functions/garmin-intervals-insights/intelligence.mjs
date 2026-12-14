@@ -86,20 +86,35 @@ export function activityCoverage(garmin,remote,start,end){
  if(!Array.isArray(garmin)||!Array.isArray(remote)||garmin.length>=500||remote.length>=300||!validDay(start)||!validDay(end))return null
  const g=garmin.filter(x=>validDay(day(x.start_time_local))&&day(x.start_time_local)>=start&&day(x.start_time_local)<=end)
  const within=remote.filter(x=>validDay(day(x.start_date_local))&&day(x.start_date_local)>=start&&day(x.start_date_local)<=end)
- const r=within.filter(sourceOK)
- const seen=new Set(),matched=new Set();let duplicates=0,unmatched=0,ambiguous=0,restricted=within.length-r.length
- const family=x=>({running:'Run',track_running:'Run',trail_running:'TrailRun',treadmill_running:'VirtualRun',cycling:'Ride',road_biking:'Ride',rowing:'Rowing',indoor_rowing:'VirtualRow',soccer:'Soccer',walking:'Walk',hiking:'Hike',strength_training:'WeightTraining'}[x]||null)
+ // Compare all revisions of an ID before applying source or date filters.
+ // Never select the first copy of a conflicting identity. Identical copies
+ // count once; divergent copies remain a separate unresolved diagnostic.
+ const eligible=within.filter(sourceOK)
+ const byId=new Map(),conflicts=new Set()
+ for(const a of remote){
+  if(typeof a?.id!=='string'||!a.id)continue
+  if(byId.has(a.id)&&JSON.stringify(byId.get(a.id))!==JSON.stringify(a))conflicts.add(a.id)
+  else if(!byId.has(a.id))byId.set(a.id,a)
+ }
+ const conflictingIds=new Set(eligible.filter(a=>conflicts.has(a.id)).map(a=>a.id))
+ const r=eligible.filter(a=>!conflictingIds.has(a.id))
+ const seen=new Set(),matched=new Set();let duplicates=0,unmatched=0,ambiguous=0,restricted=within.length-eligible.length,unsupported=0
+ const families={running:'Run',track_running:'Run',trail_running:'TrailRun',treadmill_running:'VirtualRun',cycling:'Ride',road_biking:'Ride',rowing:'Rowing',indoor_rowing:'VirtualRow',soccer:'Soccer',walking:'Walk',hiking:'Hike',strength_training:'WeightTraining'}
+ const family=x=>Object.hasOwn(families,x)?families[x]:null
+ const supported=new Set(Object.values(families))
  const time=x=>{const s=String(x||'').slice(0,19).replace(' ','T');return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(s)?Date.parse(s+'Z'):NaN}
  for(const a of r){
   if(typeof a.id!=='string'||!a.id||num(a.distance,0,500000)===null||num(a.moving_time,1,604800)===null||!Number.isFinite(time(a.start_date_local))){restricted++;continue}
   if(seen.has(a.id)){duplicates++;continue}seen.add(a.id)
+  if(!supported.has(a.type)){unsupported++;continue}
   const near=g.filter(x=>Math.abs(time(x.start_time_local)-time(a.start_date_local))<=300000)
   const exact=near.filter(x=>family(x.sport_type)===a.type&&num(x.distance_m,0,500000)!==null&&num(x.duration_s,1,604800)!==null&&Math.abs(x.distance_m-a.distance)<=Math.max(150,a.distance*.02)&&Math.abs(x.duration_s-a.moving_time)<=Math.max(30,a.moving_time*.05))
   if(exact.length===1){const id=String(exact[0].activity_id);if(matched.has(id)){duplicates++;continue}matched.add(id)}
   else if(near.length)ambiguous++
   else unmatched++
  }
- return {start,end,matched:matched.size,garminOnly:g.length-matched.size,unmatched,ambiguous,duplicates,restricted,mode:'read-only'}
+ return {start,end,matched:matched.size,garminOnly:g.length-matched.size,unmatched,ambiguous,duplicates,restricted,unsupported,conflictingIds:conflictingIds.size,mode:'read-only',
+  replacement:{enabled:false,reason:'canonical-garmin-identity-not-verified'}}
 }
 
 // Provider contract: GET activity-power-curves.json returns {secs,curves:[{id,start_date_local,watts}]}.

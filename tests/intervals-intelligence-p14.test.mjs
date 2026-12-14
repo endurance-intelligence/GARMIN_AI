@@ -83,3 +83,16 @@ test('activity supplement and comparison inputs exclude restricted and conflicti
  assert.equal(permittedActivityRows(null),null)
  assert.deepEqual(permittedActivityRows([b,d]),[])
 })
+
+test('replacement assessment never promotes conflicting IDs, unsupported sports or missing Garmin identities',()=>{
+ const a=run('i1',today,60),g={activity_id:'12345',sport_type:'running',start_time_local:a.start_date_local,distance_m:10000,duration_s:3600}
+ const v=activityCoverage([g],[a,{...a,start_date_local:'2026-11-27T08:00:00'},run('i2',today,60,{type:'Swim'}),run('i3',today,50,{start_date_local:today+'T14:00:00'})],start,today)
+ assert.equal(v.matched,0);assert.equal(v.garminOnly,1)
+ assert.equal(v.conflictingIds,1);assert.equal(v.unsupported,1);assert.equal(v.unmatched,1)
+ assert.deepEqual(v.replacement,{enabled:false,reason:'canonical-garmin-identity-not-verified'})
+ const identical=activityCoverage([g],[a,a],start,today)
+ assert.equal(identical.matched,1);assert.equal(identical.duplicates,1);assert.equal(identical.conflictingIds,0)
+ const later=activityCoverage([g],[a,run('i4',today,50,{start_date_local:today+'T14:00:00'})],start,today)
+ assert.equal(later.matched,1);assert.equal(later.unmatched,1)
+ assert.equal(later.replacement.enabled,false)
+})
