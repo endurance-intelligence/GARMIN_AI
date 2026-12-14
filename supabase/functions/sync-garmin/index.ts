@@ -101,10 +101,13 @@ async function readActivities(api: Awaited<ReturnType<typeof createGarminPersona
  * to the Garmin ingestion, owner checks, workout publication or other instance.
  * The feature remains off without separately reviewed deployment configuration.
  */
+function titleSyncPrimary(url:string){
+  return url==='https://'+'eurgupsebxypjqvyizci'+'.supabase.co'
+}
 async function auditRecentActivityTitles(
   admin: ReturnType<typeof createClient>, url: string, scheduled: boolean, rows: RecordLike[]
 ) {
-  if (!scheduled || url !== 'https://eurgupsebxypjqvyizci.supabase.co' ||
+  if (!scheduled || !titleSyncPrimary(url) ||
       Deno.env.get('GARMIN_ACTIVITY_TITLE_AUDIT_ENABLED') !== 'true')
     return {state:'disabled'}
   const activationDay = Deno.env.get('GARMIN_ACTIVITY_TITLE_ACTIVATION_DAY') ?? ''
@@ -139,7 +142,7 @@ async function pilotRecentActivityTitle(
 ) {
   // A new release must be separately authorized by a private, expiring,
   // connection-bound admin request. Browser/manual sync and Secondary cannot write.
-  if(!scheduled || url!=='https://eurgupsebxypjqvyizci.supabase.co')return {state:'disabled'}
+  if(!scheduled || !titleSyncPrimary(url))return {state:'disabled'}
   const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
   if(!owner)return {state:'unavailable'}
   const {data:connections,error:connectionError}=await admin.from('garmin_intervals_connection').select('user_id,updated_at').limit(2)
@@ -169,7 +172,7 @@ async function pilotRecentActivityTitle(
   }
   const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
   return await runTitlePilot({enabled:true,scheduled,primary:true,activationDay:request.activation_day,today,rows,
-    requestedId:request.intervals_id,verifyOwner,
+    requestedId:request.intervals_id,autoSelect:request.intervals_id==='auto',verifyOwner,
     readIntervals:({oldest,newest}:{oldest:string;newest:string})=>readIntervalsTitleSnapshot({apiKey:secret,oldest,newest}),
     claim:async(proposal:{intervalsId:string})=>{
       const result=await admin.rpc('garmin_activity_title_pilot_claim',{p_user_id:uid,p_intervals_id:proposal.intervalsId,p_requested_at:request.requested_at})

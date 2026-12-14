@@ -682,3 +682,16 @@ end $$;
 reset role;
 SQL
 echo "Isolated title pilot owner scope, reservation, ACL and uncertain replay passed."
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+update public.garmin_activity_title_pilot set intervals_id='auto',requested_at=clock_timestamp(),expires_at=clock_timestamp()+interval '1 hour',attempted_request_at=null,claimed_intervals_id=null,outcome='idle';
+set role service_role;
+do $$ declare t timestamptz; u uuid:='00000000-0000-4000-8000-000000000001'; begin
+ select requested_at into t from public.garmin_activity_title_pilot where user_id=u;
+ if public.garmin_activity_title_pilot_claim(u,'auto',t) then raise exception 'invalid auto claim'; end if;
+ if not public.garmin_activity_title_pilot_claim(u,'i702',t) then raise exception 'auto claim failed'; end if;
+ if public.garmin_activity_title_pilot_claim(u,'i703',t) then raise exception 'second auto claim'; end if;
+ if (select claimed_intervals_id from public.garmin_activity_title_pilot where user_id=u) is distinct from 'i702' then raise exception 'claimed identity missing'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated title pilot automatic selection reservation passed."

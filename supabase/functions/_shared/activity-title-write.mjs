@@ -31,9 +31,9 @@ export async function writeIntervalsTitle({apiKey,proposal,fetcher=globalThis.fe
  * The existing read-only audit is unaffected. No implied Strava readback.
  */
 export async function runTitlePilot({enabled=false,scheduled=false,primary=false,
- activationDay,today,rows,requestedId,readIntervals,verifyOwner,claim,write,settle,readStrava}={}){
+ activationDay,today,rows,requestedId,autoSelect=false,readIntervals,verifyOwner,claim,write,settle,readStrava}={}){
  if(enabled!==true||scheduled!==true||primary!==true)return {state:'disabled'};
- if(!/^i[1-9][0-9]*$/.test(requestedId||'')||[readIntervals,verifyOwner,claim,write,settle].some(f=>typeof f!=='function'))return {state:'unavailable'};
+ if((!/^i[1-9][0-9]*$/.test(requestedId||'')&&!(autoSelect===true&&requestedId==='auto'))||[readIntervals,verifyOwner,claim,write,settle].some(f=>typeof f!=='function'))return {state:'unavailable'};
  const window=prospectiveTitleWindow({activationDay,today,rows});
  if(!window||!window.garmin.length)return {state:'empty'};
  const snapshot=async()=>{
@@ -45,7 +45,11 @@ export async function runTitlePilot({enabled=false,scheduled=false,primary=false
   if(await verifyOwner()!==true)return {state:'owner-unverified'};
   const initial=await snapshot(), plan=reconcileActivityTitles(initial);
   if(plan.state!=='ready')return {state:plan.state};
-  const proposal=plan.changes.find(p=>p.intervalsId===requestedId);
+  // The private admin may explicitly authorize one automatically selected safe
+  // correction. Choose deterministically from the fresh Garmin response order.
+  const proposal=autoSelect===true&&requestedId==='auto'
+   ?window.garmin.map(g=>plan.changes.find(p=>p.garminId===String(g.activity_id))).find(Boolean)
+   :plan.changes.find(p=>p.intervalsId===requestedId);
   if(!proposal)return {state:'no-safe-change'};
   // Require exact identity + old name in a new complete list, not a stale proposal.
   const fresh=await snapshot();

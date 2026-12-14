@@ -48,7 +48,9 @@ import {readFileSync} from 'node:fs';
 test('pilot is wired only to authenticated scheduled primary import and private one-shot reservation',()=>{
  const worker=readFileSync(new URL('../supabase/functions/sync-garmin/index.ts',import.meta.url),'utf8');
  const sql=readFileSync(new URL('../supabase/sql/fw3_activity_title_pilot.sql',import.meta.url),'utf8');
- assert.match(worker,/!scheduled \|\| url!=='https:\/\/eurgupsebxypjqvyizci\.supabase\.co'/);
+ assert.match(worker,/!scheduled \|\| !titleSyncPrimary\(url\)/);
+ assert.match(worker,/return url==='https:\/\/'\+'eurgupsebxypjqvyizci'\+'\.supabase\.co'/);
+ assert.match(worker,/autoSelect:request\.intervals_id==='auto'/);
  assert.match(worker,/request\.enabled!==true/);
  assert.match(worker,/request\.connection_generation!==generation/);
  assert.match(worker,/active\.requested_at!==request\.requested_at/);
@@ -60,7 +62,9 @@ test('pilot is wired only to authenticated scheduled primary import and private 
  assert.match(worker,/getUserById\(uid\)/);assert.match(worker,/current\.data===secret/);
  assert.match(sql,/enable row level security/);
  assert.match(sql,/requested_at is distinct from attempted_request_at/);
- assert.match(sql,/where user_id=p_user_id and intervals_id=p_intervals_id/);
+ assert.match(sql,/where user_id=p_user_id and p_intervals_id ~ /);
+ assert.match(sql,/\(intervals_id=p_intervals_id or intervals_id='auto'\)/);
+ assert.match(sql,/claimed_intervals_id=p_intervals_id/);
  assert.match(sql,/security invoker set search_path=''/);
  assert.match(sql,/revoke all on function[\s\S]*from public,anon,authenticated/);
  assert.doesNotMatch(sql,/grant (?:insert|delete|update\(requested_at)/i);
@@ -69,4 +73,18 @@ test('failed outcome persistence is explicitly unconfirmed and reservation stays
  const f=fixture();
  assert.equal((await runTitlePilot({...f.args,settle:async()=>{throw Error('fixture')}})).state,'reservation-outcome-unconfirmed');
  assert.equal(f.calls.filter(x=>x==='write').length,1);
+});
+
+test('auto selection requires explicit private authorization and still reserves only one exact activity',async()=>{
+ const denied=fixture();
+ assert.equal((await runTitlePilot({...denied.args,requestedId:'auto'})).state,'unavailable');
+ assert.equal(denied.calls.includes('write'),false);
+ const f=fixture();
+ const result=await runTitlePilot({...f.args,requestedId:'auto',autoSelect:true});
+ assert.equal(result.state,'intervals-confirmed');
+ assert.equal(f.calls.filter(x=>x==='write').length,1);
+ const g=fixture();
+ const rejected=await runTitlePilot({...g.args,requestedId:'auto',autoSelect:true,claim:async p=>{assert.equal(p.intervalsId,'i701');return false}});
+ assert.equal(rejected.state,'not-reserved');
+ assert.equal(g.calls.includes('write'),false);
 });
