@@ -1,5 +1,5 @@
 import {blankRacePassage,parseRacePassageDrafts,passageOpeningStatus} from '../lib/racePassageDetails.mjs'
-import type {RacePassageDraft} from '../lib/racePassageDetails.mjs'
+import type {DetailedRacePassage,RacePassageDraft} from '../lib/racePassageDetails.mjs'
 import type {RaceExecution} from '../lib/raceExecution.mjs'
 import {Icon} from './Icon'
 const fmt=(n:number)=>n.toLocaleString('de-DE',{maximumFractionDigits:3})
@@ -44,5 +44,25 @@ export function RacePassageEditor({drafts,distanceKm,execution,disabled,onChange
   {!valid.ok&&<p role="alert" className="rsp-error">{valid.reason}</p>}
   <div className="rsp-actions"><button type="button" disabled={disabled||drafts.length>=100} onClick={()=>onChange([...drafts,blankRacePassage(crypto.randomUUID())])}><Icon name="plus"/> Versorgungspunkt hinzufügen</button>
    <button type="button" disabled={disabled||!valid.ok||drafts.length<2} className="rsp-passage-secondary" onClick={()=>onChange([...drafts].sort((a,b)=>Number(a.distanceKm.replace(',','.'))-Number(b.distanceKm.replace(',','.'))))}>Nach km sortieren</button></div>
+ </section>
+}
+
+/** Read-only projection of the exact same strategy row, not another plan. */
+export function RacePassageSummary({passages,execution,raceStart,saved}:{passages:DetailedRacePassage[];execution:RaceExecution|null;raceStart:string|null;saved:boolean}){
+ if(!passages.length)return null
+ const plan=execution?.passagePlan?.status==='ready'?execution.passagePlan:null
+ const byId=new Map(plan?.passages.map(p=>[p.id,p])??[])
+ return <section className="rsp-section rsp-passages" aria-label="Versorgungspassagen im Rennplan">
+  <h3><Icon name="flag"/> Versorgungspassagen</h3>
+  <p className="rsp-context">{saved?'Gespeicherte Planung':'Ungespeicherte Vorschau'} · Mengen ohne bestätigte Nährwerte werden nicht angerechnet.</p>
+  <div className="rsp-ready-notes">{passages.map(p=>{
+   const t=byId.get(p.id),availability=t?passageOpeningStatus(p,raceStart,t.arrivalMinutes,t.departureMinutes):p.availability==='unavailable'?'unavailable':'unknown'
+   return <article key={p.id}><strong>km {fmt(p.distanceKm)} · {p.name}</strong>
+    {p.direction&&<p>{p.direction}</p>}
+    <p>{t?'Ankunft +'+elapsed(t.arrivalMinutes)+' · Weiter +'+elapsed(t.departureMinutes):'Zeit noch offen'} · Pause {fmt(p.pauseMinutes)} Min.</p>
+    <p>{p.availability==='confirmed'?'Selbst bestätigte Versorgung':p.availability==='unavailable'?'Nicht verfügbar':'Versorgung ungeprüft'}{availability==='outside-window'?' · außerhalb Öffnungsfenster':availability==='within-window'?' · im angegebenen Öffnungsfenster':availability==='unknown'?' · Öffnungszeit nicht prüfbar':''}</p>
+    {p.water&&<p>Getränke: {p.water}</p>}{p.food&&<p>Speisen: {p.food}</p>}{p.logistics&&<p>Logistik: {p.logistics}</p>}{p.source&&<p>Quelle: {p.source}</p>}
+   </article>
+  })}</div>
  </section>
 }
