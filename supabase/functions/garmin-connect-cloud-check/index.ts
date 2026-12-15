@@ -11,6 +11,7 @@
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {isGarminCloudSession} from '../_shared/garmin-connect-tokens.mjs'
 import {classifyGarminCloudCheck,accessTokenNotExpired} from '../_shared/garmin-cloud-check.mjs'
+import {activeGarminCooldown,authRejectedForVersion} from '../_shared/garmin-cloud-backoff.mjs'
 
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -72,10 +73,17 @@ Deno.serve(async req=>{
     const db=createClient(project,configuredKey('secret'),{
       auth:{autoRefreshToken:false,persistSession:false}
     })
+    const guard=await db.from('garmin_cloud_backoff').select('retry_after,auth_rejected_version').eq('id','garmin').single()
+    if(guard.error||!guard.data)return respond(503,{error:'Cloud protection unavailable'},headers)
+    if(activeGarminCooldown(guard.data))return respond(200,{status:'rate_limited',verified:false,readOnly:true},headers)
+    const state=await db.rpc('garmin_connect_session_state')
+    if(state.error)return respond(503,{error:'Cloud session state unavailable'},headers)
+    if(authRejectedForVersion(guard.data,state.data?.version))return respond(200,{status:'auth_failed',verified:false,readOnly:true},headers)
     const {data:stored,error:readError}=await db.rpc('garmin_connect_session_get')
     if(readError)return respond(503,{error:'Vault access unavailable'},headers)
     if(!stored?.connected)
       return respond(409,{status:'not_connected',verified:false},headers)
+    if(authRejectedForVersion(guard.data,stored.version))return respond(200,{status:'auth_failed',verified:false,readOnly:true},headers)
     if(!isGarminCloudSession(stored.tokens))
       return respond(503,{status:'invalid_session',verified:false},headers)
 

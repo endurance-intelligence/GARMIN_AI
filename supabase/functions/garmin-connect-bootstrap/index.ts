@@ -6,10 +6,11 @@
  * loopback-only GARMIN_AI Node/Vite adapter over HTTPS after an explicit click.
  *
  * This function never returns/logs OAuth tokens, never writes to Garmin,
- * and refuses to overwrite an existing Cloud Connect session.
+ * and permits an explicit replacement only of the rejected current session.
  */
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {isGarminCloudSession} from '../_shared/garmin-connect-tokens.mjs'
+import {cloudBootstrapExpectedVersion} from '../_shared/garmin-cloud-backoff.mjs'
 
 const endpoint=Deno.env.get('SUPABASE_URL')||''
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -67,8 +68,6 @@ Deno.serve(async req=>{
     })
     const {data:existing,error:stateError}=await db.rpc('garmin_connect_session_state')
     if(stateError)return reply(503,{error:'Vault foundation not available'},h)
-    if(existing?.connected===true)
-      return reply(409,{error:'Cloud Connect session already present; no overwrite permitted'},h)
 
     if(!(req.headers.get('content-type')||'').toLowerCase().startsWith('application/json'))
       return reply(415,{error:'JSON required'},h)
@@ -81,12 +80,33 @@ Deno.serve(async req=>{
     if(!payload||typeof payload!=='object'||Array.isArray(payload))
       return reply(422,{error:'Invalid envelope'},h)
     const input=payload as Record<string,unknown>
-    if(input.consent!==true || input.expectedVersion!==0 ||
+    if(input.consent!==true || (input.reauthorize!==undefined&&typeof input.reauthorize!=='boolean') ||
       !isGarminCloudSession(input.tokens))
       return reply(422,{error:'Consent or session validation failed'},h)
+    const reauthorize=input.reauthorize===true
+    let gate=null
+    if(reauthorize){
+      const read=await db.from('garmin_cloud_backoff').select('retry_after,auth_rejected_version').eq('id','garmin').single()
+      if(read.error||!read.data)return reply(503,{error:'Recovery state unavailable'},h)
+      gate=read.data
+    }
+    const expectedVersion=cloudBootstrapExpectedVersion(existing,gate,reauthorize)
+    if(expectedVersion===null||input.expectedVersion!==expectedVersion)
+      return reply(409,{error:'Cloud session changed or replacement is not authorized'},h)
+    if(reauthorize){
+      const prior=await db.rpc('garmin_connect_session_get')
+      if(prior.error||prior.data?.version!==expectedVersion||!isGarminCloudSession(prior.data?.tokens))
+        return reply(409,{error:'Previous session changed'},h)
+      const next=input.tokens as {oauth1:{oauth_token:string};oauth2:{access_token:string;refresh_token:string;expires_at:number;refresh_token_expires_at:number}}
+      const old=prior.data.tokens
+      const now=Math.floor(Date.now()/1000)
+      if(next.oauth2.expires_at<=now+30||next.oauth2.refresh_token_expires_at<=now+30||
+         (next.oauth1.oauth_token===old.oauth1.oauth_token&&next.oauth2.access_token===old.oauth2.access_token&&next.oauth2.refresh_token===old.oauth2.refresh_token))
+        return reply(422,{error:'A newly authorized usable session is required'},h)
+    }
 
     const {data:saved,error:writeError}=await db.rpc('garmin_connect_session_store',{
-      p_tokens:input.tokens,p_expected_version:0
+      p_tokens:input.tokens,p_expected_version:expectedVersion
     })
     // A failure could have written the session already. Do not attempt a
     // second insert: the next GET will show whether Vault has a session.

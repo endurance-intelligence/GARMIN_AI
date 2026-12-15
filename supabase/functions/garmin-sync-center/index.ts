@@ -160,6 +160,8 @@ Deno.serve(async req=>{
       const sourceHealth=healthFirst?.message||''
       const sourcesMatch=/sources=(\d+)\/(\d+)/.exec(sourceHealth)
       const partialHealth=!!sourcesMatch && Number(sourcesMatch[1])<Number(sourcesMatch[2])
+      const checkBelongsToSession=!cloudSession.error&&!cloudCheck.error&&Date.parse(cloudCheck.data?.lastCheckedAt||'')>=Date.parse(cloudSession.data?.updatedAt||'')
+      const rejected=!cloudSession.error&&!cloudBackoff.error&&authRejectedForVersion(cloudBackoff.data,cloudSession.data?.version)
       return reply({
         sources:{
           activities:{...activities,checkedAt:first?.finished_at??null,
@@ -179,13 +181,14 @@ Deno.serve(async req=>{
         cloudConnect:cloudSession.error||!cloudSession.data?
           {connected:false,status:'unknown',lastResult:'unknown'}:
           {connected:cloudSession.data.connected===true,status:'configured',
-            lastResult:cloudCheck.error||!cloudCheck.data?'unknown':cloudCheck.data.lastResult,
-            lastCheckedAt:cloudCheck.error?null:cloudCheck.data?.lastCheckedAt??null,
+            lastResult:rejected?'auth_failed':cloudCheck.error||!cloudCheck.data?'unknown':checkBelongsToSession?cloudCheck.data.lastResult:'never',
+            lastCheckedAt:checkBelongsToSession?cloudCheck.data?.lastCheckedAt??null:null,
             lastSuccessAt:cloudCheck.error?null:cloudCheck.data?.lastSuccessAt??null},
         cloudBackoff:cloudBackoff.error||!cloudBackoff.data?
           {available:false,active:false,retryAfter:null,attempts:0}:
           {available:true,
            authRejected:!cloudSession.error&&authRejectedForVersion(cloudBackoff.data,cloudSession.data?.version),
+           recoveryVersion:!cloudSession.error&&authRejectedForVersion(cloudBackoff.data,cloudSession.data?.version)?cloudSession.data.version:null,
            active:!!cloudBackoff.data.retry_after&&
              Date.parse(cloudBackoff.data.retry_after)>Date.now(),
            retryAfter:cloudBackoff.data.retry_after,

@@ -31,7 +31,7 @@ type SyncPayload={sources:{
   activities:Source;health:Source;intervalsHealth?:Source;equipment:Source;calendar:Source;fit:Source
 };scheduler?:{available:boolean;jobs:CronJob[]};cloudConnect?:{
   connected:boolean;status:string;lastResult?:string;lastCheckedAt?:string|null;lastSuccessAt?:string|null
-};cloudBackoff?:{available:boolean;active:boolean;authRejected?:boolean;retryAfter:string|null;lastLimitedAt?:string|null;attempts:number};
+};cloudBackoff?:{available:boolean;active:boolean;authRejected?:boolean;recoveryVersion?:number|null;retryAfter:string|null;lastLimitedAt?:string|null;attempts:number};
   weightEntries:Weight[];weightTransferAvailable:boolean}
 function berlinDay(){
   const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date())
@@ -254,9 +254,11 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
   }
 
   async function connectCloudFromLocal() {
-    if(!session||connecting||!data||data.cloudConnect?.status!=='configured' ||
-      data.cloudConnect.connected)return
-    const accepted=window.confirm(
+    if(!session||connecting||!data||data.cloudConnect?.status!=='configured')return
+    const reauthorize=data.cloudConnect.connected===true&&data.cloudBackoff?.authRejected===true&&data.cloudBackoff.active===false
+    if(data.cloudConnect.connected&&!reauthorize)return
+    const accepted=window.confirm(reauthorize?
+      'Abgelehnte Garmin-Cloud-Sitzung erneuern? Die neu autorisierte lokale Sitzung wird einmalig geprüft und verschlüsselt gespeichert. Bestehende Daten bleiben unverändert.':
       'Garmin Connect Cloud einmalig verbinden?\n\n'+
       'Die bestehende lokale Garmin-Connect-OAuth-Sitzung wird über eine geschützte Verbindung '+
       'verschlüsselt in Supabase Vault gespeichert.\n\n'+
@@ -270,7 +272,7 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
         method:'POST',
         headers:{
           authorization:'Bearer '+session.access_token,
-          'x-garmin-cloud-consent':'ja'
+          'x-garmin-cloud-consent':reauthorize?'erneuern':'ja'
         },
         cache:'no-store'
       })
@@ -288,7 +290,7 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
   }
 
   async function checkCloudLive() {
-    if(!session||!data?.cloudConnect?.connected||cloudChecking)return
+    if(!session||!data?.cloudConnect?.connected||cloudChecking||data.cloudBackoff?.authRejected||data.cloudBackoff?.active)return
     setCloudChecking(true);setError('');setNotice('')
     try{
       const response=await fetch(garminSupabaseUrl+'/functions/v1/garmin-connect-cloud-check',{
@@ -516,17 +518,16 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
             <small>Reiner Lesezugriff. Es werden weder Garmin-Daten noch Token geändert.</small>
           </div>
           {import.meta.env.DEV && <button type="button" onClick={()=>void checkCloudLive()}
-            disabled={cloudChecking}>
+            disabled={cloudChecking||data.cloudBackoff?.authRejected||data.cloudBackoff?.active}>
             {cloudChecking?'Prüfe Verbindung …':'Cloud-Verbindung testen'}
           </button>}
         </div>}
-        {import.meta.env.DEV && data.cloudConnect?.status==='configured'&&!data.cloudConnect.connected&&
+        {import.meta.env.DEV && data.cloudConnect?.status==='configured'&&(!data.cloudConnect.connected||data.cloudBackoff?.authRejected)&&
           <div className="sync-cloud-bootstrap">
-            <p>Deine bestehende lokale Garmin-Connect-Sitzung kann einmalig in den verschlüsselten
-              Supabase Vault übernommen werden. Es werden keine Garmin-Daten geändert.</p>
+            <p>{data.cloudBackoff?.authRejected?'Nach erneuter lokaler Garmin-Anmeldung kann die abgelehnte Cloud-Sitzung sicher ersetzt werden.':'Deine bestehende lokale Garmin-Connect-Sitzung kann einmalig in den verschlüsselten Supabase Vault übernommen werden.'} Es werden keine Garmin-Daten geändert.</p>
             <button type="button" onClick={()=>void connectCloudFromLocal()}
-              disabled={connecting}>
-              {connecting?'Verbinde sicher …':'Garmin Connect Cloud verbinden'}
+              disabled={connecting||data.cloudBackoff?.active}>
+              {connecting?'Verbinde sicher …':data.cloudBackoff?.authRejected?'Garmin-Cloud-Sitzung erneuern':'Garmin Connect Cloud verbinden'}
             </button>
           </div>}
         <p>Scheduler: {data.scheduler?.available?

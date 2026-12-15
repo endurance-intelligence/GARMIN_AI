@@ -36,3 +36,11 @@ export function clearedGarminCooldown(now=new Date().toISOString()){
 export function authRejectedForVersion(state,version){
  return Number.isSafeInteger(version)&&version>0&&state?.auth_rejected_version===version
 }
+
+/** Bootstrap must never overwrite a healthy session. A deliberate recovery can
+ * replace only the currently rejected version, outside the provider cooldown. */
+export function cloudBootstrapExpectedVersion(session,gate,reauthorize,now=new Date().toISOString()){
+ if(session?.connected===false&&reauthorize===false)return 0
+ if(session?.connected===true&&reauthorize===true&&authRejectedForVersion(gate,session.version)&&!activeGarminCooldown(gate,now))return session.version
+ return null
+}
