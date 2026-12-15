@@ -67,7 +67,25 @@ test('pilot is wired only to authenticated scheduled primary import and private 
  assert.match(sql,/claimed_intervals_id=p_intervals_id/);
  assert.match(sql,/security invoker set search_path=''/);
  assert.match(sql,/revoke all on function[\s\S]*from public,anon,authenticated/);
- assert.doesNotMatch(sql,/grant (?:insert|delete|update\(requested_at)/i);
+ // Admin-controlled pilot and sync policy grants must not allow new requests,
+ // enablement or changing proof. Only the private attempt ledger can insert.
+ const grants=sql.split('\n').filter(line=>/^\s*grant\b/i.test(line));
+ for(const grant of grants.filter(line=>/\bon (?:table )?public\.garmin_activity_title_(?:pilot|sync)\s+to service_role/i.test(line))){
+  assert.doesNotMatch(grant,/grant (?:insert|delete)/i);
+  if(/\bgrant update/i.test(grant)){
+   const columns=grant.match(/update\(([^)]+)\)/i)?.[1]?.split(',').map(s=>s.trim());
+   assert.ok(columns);
+   const allowed=grant.includes('public.garmin_activity_title_pilot ')?
+    ['attempted_request_at','claimed_intervals_id','outcome','checked_at']:
+    ['history_cursor','review_windows','next_allowed_at','lease','pending_id','pending_digest','state','checked_at'];
+   assert.ok(columns.every(column=>allowed.includes(column)));
+  }
+ }
+ assert.deepEqual(grants.filter(line=>/\bgrant insert/i.test(line)),[
+  'grant insert(user_id,connection_generation,intervals_id,title_digest,outcome),update(outcome,checked_at) on public.garmin_activity_title_attempt to service_role;'
+ ]);
+ assert.ok(grants.some(line=>line.startsWith('grant update(')&&line.includes('public.garmin_activity_title_pilot ')));
+ assert.ok(grants.some(line=>line.startsWith('grant update(')&&line.includes('public.garmin_activity_title_sync ')));
 });
 test('failed outcome persistence is explicitly unconfirmed and reservation stays consumed',async()=>{
  const f=fixture();
