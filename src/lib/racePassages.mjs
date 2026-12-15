@@ -53,15 +53,16 @@ export function reconcileRacePassages({distanceKm,movingMinutes,passages=[],lapS
  const explicit=planRacePassages({distanceKm,movingMinutes,passages})
  if(explicit.status!=='ready')return explicit
  if(!Array.isArray(lapStops)||lapStops.length>50000)return invalid('lap-stops')
- const events=explicit.passages.map(p=>({distanceKm:p.distanceKm,pauseMinutes:p.pauseMinutes,passage:p,lap:null}))
- const used=new Set()
+ const explicitEvents=explicit.passages.map(p=>({distanceKm:p.distanceKm,pauseMinutes:p.pauseMinutes,passage:p,lap:null}))
+ const events=[...explicitEvents]
+ const used=new Set(),lapDistances=new Set()
  for(const lap of lapStops){
   if(!lap||!Number.isInteger(lap.index)||lap.index<1||used.has(lap.index)||
    !valid(lap.distanceKm,0.001,distanceKm)||lap.distanceKm>=distanceKm||
    !valid(lap.pauseMinutes,0,240)||!valid(lap.longBreakMinutes,0,120)||
-   lap.longBreakMinutes>lap.pauseMinutes)return invalid('lap-stops')
-  used.add(lap.index)
-  const matching=events.find(e=>e.passage&&Math.abs(e.distanceKm-lap.distanceKm)<1e-6)
+   lap.longBreakMinutes>lap.pauseMinutes||lapDistances.has(lap.distanceKm))return invalid('lap-stops')
+  used.add(lap.index);lapDistances.add(lap.distanceKm)
+  const matching=explicitEvents.find(e=>Math.abs(e.distanceKm-lap.distanceKm)<1e-6)
   if(matching){
    if(matching.lap)return invalid('lap-stops')
    matching.lap=lap
