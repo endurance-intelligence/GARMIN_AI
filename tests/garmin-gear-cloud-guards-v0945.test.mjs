@@ -44,6 +44,8 @@ test('scheduled job stays on main, with explicit 3-hour cadence and no privilege
  assert.match(workflow,/github\.ref == 'refs\/heads\/main'/)
  assert.match(workflow,/id-token: write/)
  assert.match(workflow,/persist-credentials: false/)
+ assert.ok(workflow.includes('ref: '+String.fromCharCode(36)+'{{ github.sha }}'))
+ assert.doesNotMatch(workflow,/ref: [a-f0-9]{40}/)
  assert.match(workflow,/node scripts\/cloud\/sync-garmin-gear\.mjs/)
  assert.match(workflow,/inputs\.task == 'full-audit'/)
  assert.doesNotMatch(workflow,/pull_request:/)

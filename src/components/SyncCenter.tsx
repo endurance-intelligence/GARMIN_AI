@@ -31,7 +31,7 @@ type SyncPayload={sources:{
   activities:Source;health:Source;intervalsHealth?:Source;equipment:Source;calendar:Source;fit:Source
 };scheduler?:{available:boolean;jobs:CronJob[]};cloudConnect?:{
   connected:boolean;status:string;lastResult?:string;lastCheckedAt?:string|null;lastSuccessAt?:string|null
-};cloudBackoff?:{available:boolean;active:boolean;retryAfter:string|null;lastLimitedAt?:string|null;attempts:number};
+};cloudBackoff?:{available:boolean;active:boolean;authRejected?:boolean;recoveryVersion?:number|null;retryAfter:string|null;lastLimitedAt?:string|null;attempts:number};
   weightEntries:Weight[];weightTransferAvailable:boolean}
 function berlinDay(){
   const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date())
@@ -66,6 +66,15 @@ async function api<T>(session:Session,method:'GET'|'POST',body?:unknown):Promise
   return payload
 }
 
+function intervalsMorningText(reason?:string) {
+  switch(reason){
+    case 'morning-complete':return 'Heutige vier Morgenwerte vollständig gespeichert.'
+    case 'morning-incomplete':return 'Heutige Morgenwerte fehlen oder sind unvollständig; ein erfolgreicher Abruf allein bestätigt keine Messdaten.'
+    case 'morning-settled-with-gap':return 'Messlücke berücksichtigt; heutige Morgenwerte bleiben unvollständig.'
+    case 'morning-unverified':return 'Vollständigkeit der heutigen Morgenwerte nicht prüfbar.'
+    default:return ''
+  }
+}
 function stateText(value?:string) {
   const states:Record<string,string>={
     ok:'Aktuell',stale:'Veraltet',failed:'Fehlgeschlagen',unknown:'Nicht verifiziert',
@@ -245,9 +254,11 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
   }
 
   async function connectCloudFromLocal() {
-    if(!session||connecting||!data||data.cloudConnect?.status!=='configured' ||
-      data.cloudConnect.connected)return
-    const accepted=window.confirm(
+    if(!session||connecting||!data||data.cloudConnect?.status!=='configured')return
+    const reauthorize=data.cloudConnect.connected===true&&data.cloudBackoff?.authRejected===true&&data.cloudBackoff.active===false
+    if(data.cloudConnect.connected&&!reauthorize)return
+    const accepted=window.confirm(reauthorize?
+      'Abgelehnte Garmin-Cloud-Sitzung erneuern? Die neu autorisierte lokale Sitzung wird einmalig geprüft und verschlüsselt gespeichert. Bestehende Daten bleiben unverändert.':
       'Garmin Connect Cloud einmalig verbinden?\n\n'+
       'Die bestehende lokale Garmin-Connect-OAuth-Sitzung wird über eine geschützte Verbindung '+
       'verschlüsselt in Supabase Vault gespeichert.\n\n'+
@@ -261,7 +272,7 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
         method:'POST',
         headers:{
           authorization:'Bearer '+session.access_token,
-          'x-garmin-cloud-consent':'ja'
+          'x-garmin-cloud-consent':reauthorize?'erneuern':'ja'
         },
         cache:'no-store'
       })
@@ -279,7 +290,7 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
   }
 
   async function checkCloudLive() {
-    if(!session||!data?.cloudConnect?.connected||cloudChecking)return
+    if(!session||!data?.cloudConnect?.connected||cloudChecking||data.cloudBackoff?.authRejected||data.cloudBackoff?.active)return
     setCloudChecking(true);setError('');setNotice('')
     try{
       const response=await fetch(garminSupabaseUrl+'/functions/v1/garmin-connect-cloud-check',{
@@ -320,7 +331,7 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
       detail:'Letzter bestätigter Import: '+dateText(data?.sources.activities.lastSuccessAt)},
     {name:'Health · Garmin Personal API',source:data?.sources.health,
       detail:'Letzter Messtag (beide Quellen): '+(data?.sources.health.latestDate||'unbekannt')},
-    ...(data?.sources.intervalsHealth?[{name:'Health · Intervals.icu',source:data.sources.intervalsHealth,detail:'Letzter bestätigter Wellness-Abruf: '+dateText(data.sources.intervalsHealth.lastSuccessAt)}]:[]),
+    ...(data?.sources.intervalsHealth?[{name:'Health · Intervals.icu',source:data.sources.intervalsHealth,detail:'Letzter bestätigter Wellness-Abruf: '+dateText(data.sources.intervalsHealth.lastSuccessAt)+'. Letzter Messtag (beide Quellen): '+(data.sources.intervalsHealth.latestDate||'unbekannt')+'. '+intervalsMorningText(data.sources.intervalsHealth.reason)}]:[]),
     ...(gearFromCloud?[{name:'Laufschuhe · Garmin-Cloud-Abgleich',source:data?.sources.equipment,
       detail:'Letzter bestätigter Schuhabgleich: '+dateText(data?.sources.equipment.checkedAt)}]:[])
   ]
@@ -422,6 +433,10 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
           <small>Aktivitäten automatisch alle 15 Minuten · mindestens 5 Minuten zwischen Importen.</small>
           {activitySyncNotice&&<p role="status" className="sync-hint">{activitySyncNotice}</p>}
         </div>
+        {data.cloudBackoff?.authRejected&&<div className="sync-garmin-backoff" role="status">
+          <strong>Garmin-Cloud-Sitzung abgelehnt</strong>
+          <p>Der automatische Schuhabgleich pausiert, bis eine neu autorisierte Garmin-Connect-Sitzung gespeichert wurde. Bestehende Schuhzuordnungen bleiben erhalten. Garmin Personal API und Intervals.icu sind davon unabhängig.</p>
+        </div>}
         {data.cloudBackoff?.active&&<div className="sync-garmin-backoff" role="status">
           <strong>Garmin-Zugang vorübergehend pausiert (HTTP 429)</strong>
           <p>Garmin hat den Tokenabruf begrenzt. Der automatische Cloud-Job
@@ -503,17 +518,16 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
             <small>Reiner Lesezugriff. Es werden weder Garmin-Daten noch Token geändert.</small>
           </div>
           {import.meta.env.DEV && <button type="button" onClick={()=>void checkCloudLive()}
-            disabled={cloudChecking}>
+            disabled={cloudChecking||data.cloudBackoff?.authRejected||data.cloudBackoff?.active}>
             {cloudChecking?'Prüfe Verbindung …':'Cloud-Verbindung testen'}
           </button>}
         </div>}
-        {import.meta.env.DEV && data.cloudConnect?.status==='configured'&&!data.cloudConnect.connected&&
+        {import.meta.env.DEV && data.cloudConnect?.status==='configured'&&(!data.cloudConnect.connected||data.cloudBackoff?.authRejected)&&
           <div className="sync-cloud-bootstrap">
-            <p>Deine bestehende lokale Garmin-Connect-Sitzung kann einmalig in den verschlüsselten
-              Supabase Vault übernommen werden. Es werden keine Garmin-Daten geändert.</p>
+            <p>{data.cloudBackoff?.authRejected?'Nach erneuter lokaler Garmin-Anmeldung kann die abgelehnte Cloud-Sitzung sicher ersetzt werden.':'Deine bestehende lokale Garmin-Connect-Sitzung kann einmalig in den verschlüsselten Supabase Vault übernommen werden.'} Es werden keine Garmin-Daten geändert.</p>
             <button type="button" onClick={()=>void connectCloudFromLocal()}
-              disabled={connecting}>
-              {connecting?'Verbinde sicher …':'Garmin Connect Cloud verbinden'}
+              disabled={connecting||data.cloudBackoff?.active}>
+              {connecting?'Verbinde sicher …':data.cloudBackoff?.authRejected?'Garmin-Cloud-Sitzung erneuern':'Garmin Connect Cloud verbinden'}
             </button>
           </div>}
         <p>Scheduler: {data.scheduler?.available?

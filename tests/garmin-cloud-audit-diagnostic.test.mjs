@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {safeAuditDiagnostic,safeGarminFailureKind} from '../scripts/cloud/safe-audit-diagnostic.mjs'
+import {safeAuditDiagnostic,safeGarminFailureKind,isGarminAuthRejection} from '../scripts/cloud/safe-audit-diagnostic.mjs'
 
 test('safe GitHub OIDC status only prints numeric HTTP status',()=>{
   assert.equal(
@@ -38,4 +38,9 @@ test('only trusted Garmin exception names and HTTP status are reported',()=>{
     const output=safeAuditDiagnostic('garmin-oauth-refresh',classification.status,classification.kind)
     assert.equal(output.includes(secret),false)
   }
+})
+
+test('only explicit auth rejection activates the version guard',()=>{
+ for(const error of [{name:'GarminAuthError'},{name:'GarminHttpError',status:401},{name:'GarminHttpError',status:403}])assert.equal(isGarminAuthRejection(safeGarminFailureKind(error)),true)
+ for(const error of [{name:'GarminRateLimitError'},{name:'GarminHttpError',status:503},{name:'GarminConnectionError'},{name:'SyntaxError'},{name:'Error'}])assert.equal(isGarminAuthRejection(safeGarminFailureKind(error)),false)
 })

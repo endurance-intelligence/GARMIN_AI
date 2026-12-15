@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {
- activeGarminCooldown,retryAfterLimit,clearedGarminCooldown
+ activeGarminCooldown,retryAfterLimit,clearedGarminCooldown,authRejectedForVersion
 } from '../supabase/functions/_shared/garmin-cloud-backoff.mjs'
 const source=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
 const start='2026-11-12T18:00:00.000Z'
@@ -73,4 +73,22 @@ test('both scheduled and manual audit respect the gate and report 429 via owner 
  assert.match(runner,/getActivityGear\(activity\.activityId\)/)
  assert.doesNotMatch(runner,/getGearActivities\(|addGearToActivity\(|removeGearFromActivity\(/)
  assert.doesNotMatch(runner,/console\.log\([^\n]*(credentials\.tokens|jwt|access_token)/)
+})
+
+test('authentication rejection blocks only the exact saved session version',()=>{
+ const state={auth_rejected_version:4}
+ assert.equal(authRejectedForVersion(state,4),true)
+ assert.equal(authRejectedForVersion(state,5),false)
+ for(const v of [null,undefined,'4',0,-1,4.2])assert.equal(authRejectedForVersion(state,v),false)
+ assert.equal(authRejectedForVersion({},4),false)
+ const edge=source('supabase/functions/garmin-cloud-worker/index.ts')
+ assert.ok(edge.indexOf('authRejectedForVersion(gate.data,sessionState.data.version)')<edge.indexOf("db.rpc('garmin_connect_session_get')"))
+ assert.match(edge,/state\.data\.version!==version/)
+ assert.match(edge,/auth_rejected_version\.is\.null,auth_rejected_version\.lte\./)
+ for(const path of ['scripts/cloud/sync-garmin-gear.mjs','scripts/cloud/audit-garmin-connect.mjs']){
+  const runner=source(path)
+  assert.match(runner,/action:'record-auth-rejection'/)
+  assert.match(runner,/reason==='garmin-auth-rejected'/)
+  assert.match(runner,/!refreshRejected&&after/)
+ }
 })

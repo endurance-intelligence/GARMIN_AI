@@ -21,3 +21,10 @@ test('live access smoke is bounded read-only and never prints response payloads'
  assert.match(w,/node scripts\/validate-public-config\.mjs/)
  assert.ok(w.indexOf('node scripts/security-live-read-smoke.mjs')<w.indexOf('Upload verified static site'))
 })
+
+test('live gate explicitly rejects the internal pg_net schema without reading queue contents',()=>{
+ const s=readFileSync(new URL('../scripts/security-live-read-smoke.mjs',import.meta.url),'utf8')
+ assert.match(s,/'Accept-Profile':'net'/)
+ assert.match(s,/select=id&limit=0/)
+ assert.match(s,/\[406\]/)
+})

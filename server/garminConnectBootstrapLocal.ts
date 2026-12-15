@@ -47,7 +47,7 @@ export function garminConnectBootstrapLocal():Plugin {
         if(transferring)return send(res,409,{error:'Übertragung läuft bereits.'})
         // Do not accept OAuth data or filenames from the browser.
         const consent=req.headers['x-garmin-cloud-consent']
-        if(consent!=='ja')
+        if(consent!=='ja'&&consent!=='erneuern')
           return send(res,422,{error:'Ausdrückliche Freigabe erforderlich.'})
         transferring=true
         try {
@@ -61,6 +61,12 @@ export function garminConnectBootstrapLocal():Plugin {
           if(!ownerCheck.ok)
             return send(res,403,{error:'Supabase-Besitzeranmeldung nicht bestätigt.'})
 
+          const ownerState=await ownerCheck.json() as {cloudConnect?:{connected?:boolean;status?:string};cloudBackoff?:{active?:boolean;authRejected?:boolean;recoveryVersion?:number|null}}
+          const reauthorize=consent==='erneuern'
+          const expectedVersion=reauthorize?ownerState.cloudBackoff?.recoveryVersion:0
+          if(ownerState.cloudConnect?.status!=='configured'||(reauthorize?ownerState.cloudConnect.connected!==true||ownerState.cloudBackoff?.authRejected!==true||ownerState.cloudBackoff?.active!==false||typeof expectedVersion!=='number'||!Number.isSafeInteger(expectedVersion)||expectedVersion<1:ownerState.cloudConnect.connected!==false))
+            return send(res,409,{error:'Cloud-Sitzung nicht zur Erneuerung freigegeben oder bereits eingerichtet.'})
+
           const localRoot=join(process.env.LOCALAPPDATA||join(homedir(),'.local','share'),'GARMIN_AI')
           const client=new GarminClient({
             tokenStore:new FileTokenStore(join(localRoot,'garmin-connect-tokens')),
@@ -70,6 +76,7 @@ export function garminConnectBootstrapLocal():Plugin {
             return send(res,409,{error:'Lokale Garmin-Connect-Sitzung fehlt. Bitte lokal anmelden.'})
           const garmin=new Garmin(client)
           // Validates that the session is usable, and refreshes tokens locally if needed.
+          if(reauthorize)await client.refreshTokens()
           await garmin.getUserProfile()
           const tokens=client.getTokens()
           if(!isGarminCloudSession(tokens))
@@ -82,12 +89,12 @@ export function garminConnectBootstrapLocal():Plugin {
               apikey:apiKey,
               'content-type':'application/json'
             },
-            body:JSON.stringify({consent:true,expectedVersion:0,tokens}),
+            body:JSON.stringify({consent:true,reauthorize,expectedVersion,tokens}),
             signal:AbortSignal.timeout(30000),
             cache:'no-store'
           })
           if(upload.status===409)
-            return send(res,409,{error:'Cloud-Sitzung ist bereits eingerichtet. Keine Überschreibung.'})
+            return send(res,409,{error:'Cloud-Sitzung oder Freigabe wurde geändert. Keine Überschreibung.'})
           if(!upload.ok)
             return send(res,502,{
               error:'Vault-Übertragung nicht bestätigt. Erst Status prüfen, nicht blind wiederholen.'

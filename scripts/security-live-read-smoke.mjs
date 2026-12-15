@@ -24,4 +24,10 @@ for(const table of ['garmin_fit_pause_review','garmin_activities','garmin_daily_
  const status=await check('/rest/v1/'+table+'?select=*&limit=1',{},[401,403,404])
  console.log(table+': direct anonymous read denied '+status)
 }
+// pg_net is a Supabase-managed protected schema. Explicitly demand rejection
+// of the schema selector; limit=0 and a fixed id column never read queue content.
+for(const table of ['http_request_queue','_http_response']){
+ const status=await check('/rest/v1/'+table+'?select=id&limit=0',{'Accept-Profile':'net'},[406])
+ console.log('net schema not selectable: '+status)
+}
 console.log('Live read-only access denial smoke passed.')

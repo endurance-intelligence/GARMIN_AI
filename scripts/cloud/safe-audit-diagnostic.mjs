@@ -30,3 +30,9 @@ export function safeAuditDiagnostic(stage,httpStatus=null,failureKind='unknown')
  return 'GARMIN CLOUD DATA AUDIT: stopped at '+phase+' ['+kind+']'+status+
    '. Gear, calendar and weight records were not changed.'
 }
+
+// Only explicit provider authentication rejection; network, HTTP 429 and 5xx
+// retain their separate recovery policies. No raw error messages are used.
+export function isGarminAuthRejection(verdict){
+ return verdict?.kind==='auth-rejected'||(verdict?.kind==='http-error'&&[401,403].includes(verdict.status))
+}

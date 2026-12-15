@@ -34,9 +34,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Main hosts only release workflows. Worker sources are pinned to the
-          # same fully tested source commit as the Pages release.
-          ref: 62dbe49a857e219db8e3fd05a7d45298431fd26c
+          # Execute the exact trusted main event revision, never an old source pin
+          # or a later moving branch. The job-level main guard remains mandatory.
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:

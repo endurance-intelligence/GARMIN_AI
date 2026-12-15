@@ -835,6 +835,32 @@ try{
  await fallbackSync.locator('.sync-source').filter({hasText:'Health · Garmin Personal API'}).getByText('Fehlgeschlagen',{exact:true}).waitFor()
  await fallbackSync.scrollIntoViewIfNeeded()
  await sourceVisual('sync-intervals')
+ // #316: the same status endpoint may confirm a request but not today's
+ // observations. Exercise the visible transitions and refresh without writes.
+ const refreshSync=()=>fallbackSync.getByRole('button',{name:'Prüfen',exact:true}).click()
+ fallbackFlow.syncFixture.sources.intervalsHealth={state:'partial',reason:'morning-incomplete',lastSuccessAt:source.importedAt,latestDate:prior}
+ fallbackFlow.syncFixture.cloudConnect={connected:true,status:'configured',lastResult:'auth_failed'}
+ fallbackFlow.syncFixture.cloudBackoff={available:true,active:false,authRejected:true,retryAfter:null,attempts:0}
+ await refreshSync()
+ await intervalsRow.getByText('Teilweise erfolgreich',{exact:true}).waitFor()
+ await intervalsRow.getByText(/ein erfolgreicher Abruf allein bestätigt keine Messdaten/).waitFor()
+ await fallbackSync.getByText('Garmin-Cloud-Sitzung abgelehnt',{exact:true}).waitFor()
+ await sourceVisual('316-incomplete-rejected')
+ fallbackFlow.syncFixture.sources.intervalsHealth={state:'partial',reason:'morning-settled-with-gap',lastSuccessAt:source.importedAt,latestDate:today}
+ fallbackFlow.syncFixture.cloudBackoff={available:true,active:false,authRejected:false,retryAfter:null,attempts:0}
+ await refreshSync()
+ await intervalsRow.getByText(/Messlücke berücksichtigt/).waitFor()
+ assert.equal(await fallbackSync.getByText('Garmin-Cloud-Sitzung abgelehnt',{exact:true}).count(),0)
+ await sourceVisual('316-settled')
+ fallbackFlow.syncFixture.sources.intervalsHealth={state:'ok',reason:'morning-complete',lastSuccessAt:source.importedAt,latestDate:today}
+ await refreshSync()
+ await intervalsRow.getByText('Aktuell',{exact:true}).waitFor()
+ await intervalsRow.getByText(/Heutige vier Morgenwerte vollständig gespeichert/).waitFor()
+ await sourceVisual('316-complete')
+ fallbackFlow.syncFixture.sources.intervalsHealth={state:'unknown',reason:'morning-unverified',lastSuccessAt:source.importedAt,latestDate:today}
+ await refreshSync()
+ await intervalsRow.getByText('Nicht verifiziert',{exact:true}).waitFor()
+ await intervalsRow.getByText(/Vollständigkeit der heutigen Morgenwerte nicht prüfbar/).waitFor()
  assert.deepEqual(fallbackFlow.writes,[],'fallback visual checks do not modify training or providers')
  assert.deepEqual(fallbackView.errors,[])
  await fallbackView.ctx.close()
