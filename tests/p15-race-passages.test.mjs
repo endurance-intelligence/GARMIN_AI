@@ -2,6 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {planRacePassages} from '../src/lib/racePassages.mjs'
 import {buildRaceExecution} from '../src/lib/raceExecution.mjs'
+import {buildAidPlan} from '../src/lib/raceAidPlan.mjs'
+import {buildRunnerFocus} from '../src/lib/raceRunnerFocus.mjs'
 
 test('explicit route passages model cumulative travel and unique stop time, including a repeated POI',()=>{
  const plan=planRacePassages({distanceKm:60,movingMinutes:360,passages:[
@@ -118,4 +120,22 @@ test('invalid supplied passages never silently fall back to a legacy estimate',(
   assert.equal(data.nutrition,null)
   assert.deepEqual(data.checkpoints,[])
  }
+})
+
+test('individual boundary prevents counting a generic or stale station portion',()=>{
+ const data=buildRaceExecution({...lapInput,passages:[stop('explicit',10,7)]})
+ assert.equal(data.checkpoints[1].passageId,'explicit')
+ const settings={aid_confirmed:true,aid_every_laps:1,aid_drink_mix:'160',
+  aid_drink_ml_per_stop:500,aid_food_carbs_g_per_stop:20,aid_food_name:'Synthetic food',aid_custom_carbs_g_per_500:0}
+ const aid=buildAidPlan({checkpoints:data.checkpoints,settings})
+ assert.equal(aid.status,'ready')
+ assert.deepEqual(aid.events.map(e=>e.round),[1])
+ assert.equal(aid.totalCarbsG,60)
+ const stale={...aid.events[0],round:2,foodName:'Old station food'}
+ const focus=buildRunnerFocus({checkpoints:data.checkpoints,completed:1,gelEvents:[],aidEvents:[stale]})
+ assert.equal(focus.nextAid,null)
+ assert.equal(focus.meal.foodConfirmed,false)
+ assert.equal(focus.meal.plannedFoodCarbsG,0)
+ assert.equal(focus.meal.plannedDrinkCarbsG,0)
+ assert.equal(focus.meal.foodAvailableAtEvent,false)
 })
