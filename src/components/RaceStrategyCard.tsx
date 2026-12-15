@@ -22,11 +22,11 @@ type Mode='laps'|'point_to_point'|'other'
 type Draft={
  courseMode:Mode;loopKm:string;movingMinutes:string;regularPause:string;
  longStopEvery:string;longStopMinutes:string;pace:string;
- carbs:string;fluid:string;sodium:string;fuelNotes:string;stopsNotes:string;gearNotes:string;passages:RacePassageDraft[]
+ carbs:string;fluid:string;sodium:string;fuelNotes:string;stopsNotes:string;gearNotes:string;passages:RacePassageDraft[];startOffset:string
 }
 const blank:Draft={courseMode:'laps',loopKm:'',movingMinutes:'',regularPause:'',
  longStopEvery:'',longStopMinutes:'',pace:'',carbs:'',fluid:'',sodium:'',
- fuelNotes:'',stopsNotes:'',gearNotes:'',passages:[]}
+ fuelNotes:'',stopsNotes:'',gearNotes:'',passages:[],startOffset:''}
 const str=(v:unknown)=>v===null||v===undefined?'':String(v)
 const asDraft=(row:Record<string,unknown>,distanceKm:number):Draft=>({
  courseMode:['laps','point_to_point','other'].includes(String(row.course_mode))?
@@ -38,7 +38,7 @@ const asDraft=(row:Record<string,unknown>,distanceKm:number):Draft=>({
   String(row.target_pace_seconds%60).padStart(2,'0'):'',
  carbs:str(row.carbs_g_per_hour),fluid:str(row.fluid_ml_per_hour),
  sodium:str(row.sodium_mg_per_hour),fuelNotes:str(row.fuel_notes),
- stopsNotes:str(row.stops_notes),gearNotes:str(row.gear_notes),passages:racePassageDrafts(row.route_passages,distanceKm)
+ stopsNotes:str(row.stops_notes),gearNotes:str(row.gear_notes),passages:racePassageDrafts(row.route_passages,distanceKm),startOffset:str(row.route_start_offset)
 })
 const asNumber=(text:string,min:number,max:number,integer=true)=>{
  const raw=text.trim()
@@ -108,7 +108,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
   }catch{/* Browser cache is optional. */}
  },[viewerId,goal,offlineMode])
  const update=<K extends keyof Draft,>(name:K,value:Draft[K])=>{
-  if(name==='passages')passagesChanged.current=true
+  if(name==='passages'||name==='startOffset')passagesChanged.current=true
   setDraft(old=>({...old,[name]:value}));setSaved(false);setNotice('Änderung noch nicht gespeichert.')
  }
  useEffect(()=>{
@@ -148,7 +148,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
    if(dbError)throw Error('Rennstrategie derzeit nicht verfügbar: '+dbError.message)
    if(!live)return
    const suggested=selectedGoal?null:recommendRacePlan(nextGoal)
-   const resolved=data?asDraft(data as Record<string,unknown>,Number(nextGoal.distance_km)):suggested?{...suggested,passages:[]}:blank
+   const resolved=data?asDraft(data as Record<string,unknown>,Number(nextGoal.distance_km)):suggested?{...suggested,passages:[],startOffset:''}:blank
    loadedRevision.current=typeof data?.updated_at==='string'?data.updated_at:null
    loadedOwner.current=sessionUserId;passageSchema.current=Boolean(data&&Object.prototype.hasOwnProperty.call(data,'route_passages'))
    setDraft(resolved)
@@ -182,7 +182,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
      (selectedGoal&&(cachedGoal.race_date!==selectedGoal.race_date||cachedGoal.race_name!==selectedGoal.race_name))||
      !['laps','point_to_point','other'].includes(cachedDraft.courseMode))
      throw Error('No valid verified cache')
-    setGoal(cachedGoal);setDraft({...cachedDraft,passages:cachedDraft.passages??[]});setSaved(Boolean(cache.saved))
+    setGoal(cachedGoal);setDraft({...cachedDraft,passages:cachedDraft.passages??[],startOffset:cachedDraft.startOffset??''});setSaved(Boolean(cache.saved))
     setFuelSchedule(Array.isArray(cache.fuelSchedule)?cache.fuelSchedule:null)
     setAidSchedule(Array.isArray(cache.aidSchedule)?cache.aidSchedule:null)
     setOfflineMode(true);setError('')
@@ -209,6 +209,8 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
   [Math.round(Math.min(...raceHours.map(h=>h.feelsLike))),
    Math.round(Math.max(...raceHours.map(h=>h.feelsLike)))]:null
  const parsedPassages=useMemo(()=>parseRacePassageDrafts(draft.passages,Number(goal?.distance_km)),[draft.passages,goal?.distance_km])
+ const offsetValid=draft.startOffset===''||/^(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)$/.test(draft.startOffset)
+ const raceStart=goal?.race_start_time&&offsetValid&&draft.startOffset?goal.race_date+'T'+goal.race_start_time.slice(0,5)+draft.startOffset:null
  const executionInput=goal?{
   distanceKm:Number(goal.distance_km),courseMode:draft.courseMode,loopKm:loop,
   movingMinutes:moving,regularPauseMinutes:regular,longStopEvery:every,
@@ -229,6 +231,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
    const {data:{session}}=await garminSupabase.auth.getSession()
    if(!session||session.user.id!==loadedOwner.current)throw Error('Bitte Rennplan nach erneutem Anmelden neu laden.')
    if(!parsedPassages.ok)throw Error(parsedPassages.reason)
+   if(!offsetValid)throw Error('Bitte UTC-Offset als +01:00, +02:00 usw. eingeben oder leer lassen.')
    const payload={
     user_id:session.user.id,race_date:goal.race_date,race_name:goal.race_name,
     course_mode:draft.courseMode,
@@ -247,24 +250,24 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
    if([payload.fuel_notes,payload.stops_notes,payload.gear_notes].some(v=>v.length>500))
     throw Error('Bitte höchstens 500 Zeichen pro Notiz verwenden.')
    if(passagesChanged.current||passageSchema.current){
-    const row={...payload,route_passages:parsedPassages.passages}
+    const row={...payload,route_passages:parsedPassages.passages,route_start_offset:draft.startOffset}
     const table=garminSupabase.from('garmin_race_strategy')
     const write=loadedRevision.current?table.update(row).eq('user_id',session.user.id)
      .eq('race_date',goal.race_date).eq('race_name',goal.race_name).eq('updated_at',loadedRevision.current):table.insert(row)
-    const {data,error:dbError}=await write.select('race_date,race_name,route_passages,updated_at').maybeSingle()
+    const {data,error:dbError}=await write.select('race_date,race_name,route_passages,route_start_offset,updated_at').maybeSingle()
     if(dbError||!data)throw Error(dbError?.message||'Rennplan wurde inzwischen geändert. Bitte neu laden.')
-    const {data:verified,error:readError}=await garminSupabase.from('garmin_race_strategy').select('race_date,race_name,route_passages,updated_at')
+    const {data:verified,error:readError}=await garminSupabase.from('garmin_race_strategy').select('race_date,race_name,route_passages,route_start_offset,updated_at')
      .eq('user_id',session.user.id).eq('race_date',goal.race_date).eq('race_name',goal.race_name).maybeSingle()
     const normalized=verified?parseRacePassageDrafts(racePassageDrafts(verified.route_passages,Number(goal.distance_km)),Number(goal.distance_km)):null
-    if(readError||!verified||verified.updated_at!==data.updated_at||!normalized?.ok||JSON.stringify(normalized.passages)!==JSON.stringify(parsedPassages.passages))
+    if(readError||!verified||verified.updated_at!==data.updated_at||verified.route_start_offset!==draft.startOffset||!normalized?.ok||JSON.stringify(normalized.passages)!==JSON.stringify(parsedPassages.passages))
      throw Error('Speicherung nicht eindeutig bestätigt. Bitte vor einem neuen Versuch den Rennplan neu laden.')
     loadedRevision.current=verified.updated_at;passageSchema.current=true;passagesChanged.current=false
     setDraft(old=>({...old,passages:racePassageDrafts(verified.route_passages,Number(goal.distance_km))}))
    }else{
     const {data,error:dbError}=await garminSupabase.from('garmin_race_strategy')
-     .upsert(payload,{onConflict:'user_id,race_date,race_name'}).select('race_date').single()
+     .upsert(payload,{onConflict:'user_id,race_date,race_name'}).select('race_date,updated_at').single()
     if(dbError||!data)throw Error(dbError?.message||'Speicherung nicht bestätigt.')
-    loadedRevision.current=payload.updated_at
+    loadedRevision.current=typeof data.updated_at==='string'?data.updated_at:payload.updated_at
    }
    setSaved(true);setOfflineMode(false)
    try{
@@ -361,7 +364,8 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
        placeholder="Wo und wann längere Stopps, Schuhwechsel oder Wechselkleidung?"
        onChange={e=>update('stopsNotes',e.target.value)}/></label>
     </div>}
-    {section!=='fuel'&&<RacePassageEditor drafts={draft.passages} distanceKm={Number(goal.distance_km)} execution={execution} disabled={busy||loading||offlineMode||loadedOwner.current!==viewerId||loadedKey.current!==goal.race_date+'|'+goal.race_name} onChange={rows=>update('passages',rows)}/>}
+    {section!=='fuel'&&<RacePassageEditor drafts={draft.passages} distanceKm={Number(goal.distance_km)} execution={execution} disabled={busy||loading||offlineMode||loadedOwner.current!==viewerId||loadedKey.current!==goal.race_date+'|'+goal.race_name} onChange={rows=>update('passages',rows)} raceStart={raceStart} offset={draft.startOffset} onOffsetChange={v=>update('startOffset',v)}/>}
+    {!offsetValid&&<p className="rsp-error" role="alert">UTC-Offset ungültig. Bitte z. B. +01:00 eingeben oder Feld leeren.</p>}
     {section!=='strategy'&&<div className="rsp-section">
      <h3><Icon name="droplets"/> Verpflegung &amp; Trinken</h3>
      <div className="rsp-grid">
@@ -387,7 +391,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
     </details>
     <div className="rsp-actions">
      <p>Deine Rennstrategie bleibt privat in GARMIN_AI. Keine automatische Trainingsfreigabe.</p>
-     <button type="button" disabled={busy||loading||offlineMode||!parsedPassages.ok||loadedOwner.current!==viewerId||loadedKey.current!==goal.race_date+'|'+goal.race_name} onClick={()=>void save()}>
+     <button type="button" disabled={busy||loading||offlineMode||!parsedPassages.ok||!offsetValid||loadedOwner.current!==viewerId||loadedKey.current!==goal.race_date+'|'+goal.race_name} onClick={()=>void save()}>
       <Icon name="check"/> {busy?'Speichere …':'Rennplan speichern'}
      </button>
      </div>
