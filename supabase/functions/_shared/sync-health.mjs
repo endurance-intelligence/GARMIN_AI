@@ -24,3 +24,14 @@ export function classifyFit({queued=0,retry=0,processing=0,paused=0,unavailable=
   const pending=queued+retry+processing
   return {state:paused>0?'attention':retry>0?'attention':pending>0?'processing':'idle',pending}
 }
+
+/** The canonical measured-morning RPC includes exact Berlin date and a same-day
+ * successful Intervals import. A settled unrecorded night is NOT complete.
+ * Completed days intentionally stop polling; an old run then need not be stale. */
+export function classifyIntervalsMorning(run,{complete=null,settled=null}={}) {
+  if(!run||!['ok','stale'].includes(run.state))return run
+  if(complete===true)return {...run,state:'ok',reason:'morning-complete'}
+  if(complete!==false)return {...run,state:'unknown',reason:'morning-unverified'}
+  if(settled===true)return {...run,state:'partial',reason:'morning-settled-with-gap'}
+  return {...run,state:run.state==='ok'?'partial':run.state,reason:'morning-incomplete'}
+}

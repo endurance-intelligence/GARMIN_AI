@@ -17,7 +17,7 @@ function validWeightEntry(data:unknown,todayMs=Date.now()):WeightEntry|null{
  return {date,kg}
 }
 
-import {classifySync,classifyFit} from '../_shared/sync-health.mjs'
+import {classifySync,classifyFit,classifyIntervalsMorning} from '../_shared/sync-health.mjs'
 
 const endpoint = Deno.env.get('SUPABASE_URL') || ''
 const owner = (Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -73,7 +73,8 @@ Deno.serve(async req=>{
     if(req.method==='GET'){
       // Source outcome comes from actual Edge Function logs, never inferred
       // solely from the presence of yesterday's Garmin records.
-      const [activityRuns,healthRuns,intervalsHealthRuns,health,gear,weight,fitCounts,cron,cloudSession,cloudCheck,cloudBackoff] =
+      const checkAt=new Date().toISOString()
+      const [activityRuns,healthRuns,intervalsHealthRuns,health,gear,weight,fitCounts,cron,cloudSession,cloudCheck,cloudBackoff,morningComplete,morningSettled] =
         await Promise.all([
           db.from('garmin_sync_runs')
             .select('source,result,finished_at')
@@ -103,7 +104,9 @@ Deno.serve(async req=>{
           db.rpc('garmin_connect_cloud_check_state'),
           db.from('garmin_cloud_backoff')
             .select('retry_after,last_limited_at,consecutive_429')
-            .eq('id','garmin').maybeSingle()
+            .eq('id','garmin').maybeSingle(),
+          db.rpc('garmin_intervals_morning_complete',{p_at:checkAt}),
+          db.rpc('garmin_intervals_morning_settled',{p_at:checkAt})
         ])
       if(activityRuns.error||healthRuns.error||health.error||gear.error||weight.error ||
          fitCounts.some(r=>r.error))
@@ -137,7 +140,11 @@ Deno.serve(async req=>{
         lastResult:healthFirst?.result??null,thresholdHours:30
       })
       const intervalsFirst=intervalsHealthRuns.data?.[0]
-      const intervalsHealth=intervalsHealthRuns.error?classifySync({}):classifySync({lastAttemptAt:intervalsFirst?.finished_at??null,lastSuccessAt:lastSuccess(intervalsHealthRuns.data),lastResult:intervalsFirst?.result??null,thresholdHours:3})
+      const intervalsRun=intervalsHealthRuns.error?classifySync({}):classifySync({lastAttemptAt:intervalsFirst?.finished_at??null,lastSuccessAt:lastSuccess(intervalsHealthRuns.data),lastResult:intervalsFirst?.result??null,thresholdHours:3,now:Date.parse(checkAt)})
+      const intervalsHealth=classifyIntervalsMorning(intervalsRun,{
+        complete:morningComplete.error?null:morningComplete.data,
+        settled:morningSettled.error?null:morningSettled.data
+      })
       const gearSource=gear.data?.gear_links_sync_source==='cloud'?'cloud':'manual'
       const gearState=gearSource==='cloud'?classifySync({
         lastAttemptAt:gear.data?.gear_links_checked_at??null,

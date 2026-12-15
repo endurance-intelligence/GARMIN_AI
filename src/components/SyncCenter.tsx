@@ -66,6 +66,15 @@ async function api<T>(session:Session,method:'GET'|'POST',body?:unknown):Promise
   return payload
 }
 
+function intervalsMorningText(reason?:string) {
+  switch(reason){
+    case 'morning-complete':return 'Heutige vier Morgenwerte vollständig gespeichert.'
+    case 'morning-incomplete':return 'Heutige Morgenwerte fehlen oder sind unvollständig; ein erfolgreicher Abruf allein bestätigt keine Messdaten.'
+    case 'morning-settled-with-gap':return 'Messlücke berücksichtigt; heutige Morgenwerte bleiben unvollständig.'
+    case 'morning-unverified':return 'Vollständigkeit der heutigen Morgenwerte nicht prüfbar.'
+    default:return ''
+  }
+}
 function stateText(value?:string) {
   const states:Record<string,string>={
     ok:'Aktuell',stale:'Veraltet',failed:'Fehlgeschlagen',unknown:'Nicht verifiziert',
@@ -320,7 +329,7 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
       detail:'Letzter bestätigter Import: '+dateText(data?.sources.activities.lastSuccessAt)},
     {name:'Health · Garmin Personal API',source:data?.sources.health,
       detail:'Letzter Messtag (beide Quellen): '+(data?.sources.health.latestDate||'unbekannt')},
-    ...(data?.sources.intervalsHealth?[{name:'Health · Intervals.icu',source:data.sources.intervalsHealth,detail:'Letzter bestätigter Wellness-Abruf: '+dateText(data.sources.intervalsHealth.lastSuccessAt)}]:[]),
+    ...(data?.sources.intervalsHealth?[{name:'Health · Intervals.icu',source:data.sources.intervalsHealth,detail:'Letzter bestätigter Wellness-Abruf: '+dateText(data.sources.intervalsHealth.lastSuccessAt)+'. Letzter Messtag (beide Quellen): '+(data.sources.intervalsHealth.latestDate||'unbekannt')+'. '+intervalsMorningText(data.sources.intervalsHealth.reason)}]:[]),
     ...(gearFromCloud?[{name:'Laufschuhe · Garmin-Cloud-Abgleich',source:data?.sources.equipment,
       detail:'Letzter bestätigter Schuhabgleich: '+dateText(data?.sources.equipment.checkedAt)}]:[])
   ]
