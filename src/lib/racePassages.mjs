@@ -42,3 +42,47 @@ export function planRacePassages({distanceKm,movingMinutes,passages=[]}={}){
   movingMinutes:round1(movingMinutes),pauseMinutes:round1(pauses),
   totalMinutes:round1(movingMinutes+pauses),planOnly:true}
 }
+
+/**
+ * Combine explicit route passages with existing lap boundaries. A passage
+ * exactly at a lap boundary REPLACES that boundary's regular/long pause,
+ * not adds to it. Interior passages add their own stop. Lap identity and
+ * round count stay unchanged for consumers that expect actual round indices.
+ */
+export function reconcileRacePassages({distanceKm,movingMinutes,passages=[],lapStops=[]}={}){
+ const explicit=planRacePassages({distanceKm,movingMinutes,passages})
+ if(explicit.status!=='ready')return explicit
+ if(!Array.isArray(lapStops)||lapStops.length>50000)return invalid('lap-stops')
+ const events=explicit.passages.map(p=>({distanceKm:p.distanceKm,pauseMinutes:p.pauseMinutes,passage:p,lap:null}))
+ const used=new Set()
+ for(const lap of lapStops){
+  if(!lap||!Number.isInteger(lap.index)||lap.index<1||used.has(lap.index)||
+   !valid(lap.distanceKm,0.001,distanceKm)||lap.distanceKm>=distanceKm||
+   !valid(lap.pauseMinutes,0,240)||!valid(lap.longBreakMinutes,0,120)||
+   lap.longBreakMinutes>lap.pauseMinutes)return invalid('lap-stops')
+  used.add(lap.index)
+  const matching=events.find(e=>e.passage&&Math.abs(e.distanceKm-lap.distanceKm)<1e-6)
+  if(matching){
+   if(matching.lap)return invalid('lap-stops')
+   matching.lap=lap
+  }else events.push({distanceKm:lap.distanceKm,pauseMinutes:lap.pauseMinutes,passage:null,lap})
+ }
+ events.sort((a,b)=>a.distanceKm-b.distanceKm)
+ let pauses=0,previousKm=0
+ const schedule=[],laps=[]
+ for(const event of events){
+  const arrival=event.distanceKm/distanceKm*movingMinutes+pauses
+  const departure=arrival+event.pauseMinutes
+  const timing={arrivalMinutes:round1(arrival),departureMinutes:round1(departure),pauseMinutes:event.pauseMinutes}
+  if(event.passage)schedule.push({...event.passage,...timing,
+   legDistanceKm:round1(event.distanceKm-previousKm),
+   replacesLapIndex:event.lap?.index??null})
+  if(event.lap)laps.push({index:event.lap.index,...timing,
+   longBreakMinutes:event.passage?0:event.lap.longBreakMinutes})
+  if(event.passage)previousKm=event.distanceKm
+  pauses+=event.pauseMinutes
+ }
+ return {...explicit,passages:schedule,laps,
+  finish:{distanceKm,legDistanceKm:round1(distanceKm-previousKm),arrivalMinutes:round1(movingMinutes+pauses)},
+  pauseMinutes:round1(pauses),totalMinutes:round1(movingMinutes+pauses)}
+}
