@@ -619,3 +619,132 @@ end $$;
 reset role;
 SQL
 echo "Isolated P14 load-model SQL: ACL, generation, replay, freshness, range and owner isolation passed."
+
+# FW3: no live data, use the same isolated database and roles.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+-- Synthetic database only; called from the isolated PostgreSQL harness.
+create schema if not exists auth;
+create table if not exists auth.users(id uuid primary key);
+insert into auth.users(id) values ('00000000-0000-4000-8000-000000000001'),('00000000-0000-4000-8000-000000000002') on conflict do nothing;
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/fw3_activity_title_pilot.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$ begin
+ if has_table_privilege('anon','public.garmin_activity_title_pilot','select,insert,update,delete')
+ or has_table_privilege('authenticated','public.garmin_activity_title_pilot','select,insert,update,delete')
+ or has_column_privilege('service_role','public.garmin_activity_title_pilot','requested_at','update')
+ or has_column_privilege('service_role','public.garmin_activity_title_pilot','intervals_id','update')
+ or has_column_privilege('service_role','public.garmin_activity_title_pilot','enabled','update')
+ or has_column_privilege('service_role','public.garmin_activity_title_pilot','connection_generation','update')
+ or has_column_privilege('service_role','public.garmin_activity_title_pilot','expires_at','update')
+ or has_table_privilege('service_role','public.garmin_activity_title_pilot','insert,delete')
+ or not has_column_privilege('service_role','public.garmin_activity_title_pilot','outcome','update')
+ or not (select relrowsecurity from pg_class where oid='public.garmin_activity_title_pilot'::regclass)
+ or has_function_privilege('anon','public.garmin_activity_title_pilot_claim(uuid,text,timestamptz)','execute')
+ or has_function_privilege('authenticated','public.garmin_activity_title_pilot_claim(uuid,text,timestamptz)','execute')
+ or not has_function_privilege('service_role','public.garmin_activity_title_pilot_claim(uuid,text,timestamptz)','execute')
+ then raise exception 'title pilot ACL'; end if;
+end $$;
+insert into public.garmin_activity_title_pilot(user_id,intervals_id,activation_day,requested_at,connection_generation,expires_at)
+ select user_id,'i701',current_date,now(),updated_at,now()+interval '1 hour' from public.garmin_intervals_connection where user_id='00000000-0000-4000-8000-000000000001';
+set role service_role;
+do $$ declare t timestamptz; begin
+ select requested_at into t from public.garmin_activity_title_pilot where user_id='00000000-0000-4000-8000-000000000001';
+ if public.garmin_activity_title_pilot_claim('00000000-0000-4000-8000-000000000001','i701',t) then raise exception 'default disabled claim'; end if;
+end $$;
+reset role;
+update public.garmin_activity_title_pilot set enabled=true,connection_generation=connection_generation-interval '1 second';
+set role service_role;
+do $$ declare t timestamptz; begin
+ select requested_at into t from public.garmin_activity_title_pilot where user_id='00000000-0000-4000-8000-000000000001';
+ if public.garmin_activity_title_pilot_claim('00000000-0000-4000-8000-000000000001','i701',t) then raise exception 'stale connection claim'; end if;
+end $$;
+reset role;
+update public.garmin_activity_title_pilot p set connection_generation=c.updated_at,requested_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' from public.garmin_intervals_connection c where p.user_id=c.user_id;
+set role service_role;
+do $$ declare t timestamptz; begin
+ select requested_at into t from public.garmin_activity_title_pilot where user_id='00000000-0000-4000-8000-000000000001';
+ if public.garmin_activity_title_pilot_claim('00000000-0000-4000-8000-000000000001','i701',t) then raise exception 'expired claim'; end if;
+end $$;
+reset role;
+update public.garmin_activity_title_pilot set requested_at=now(),expires_at=now()+interval '1 hour';
+set role service_role;
+do $$
+declare u uuid:='00000000-0000-4000-8000-000000000001'; v uuid:='00000000-0000-4000-8000-000000000002'; t timestamptz;
+begin
+ select requested_at into t from public.garmin_activity_title_pilot where user_id=u;
+ if public.garmin_activity_title_pilot_claim(v,'i701',t) or public.garmin_activity_title_pilot_claim(u,'i702',t) or public.garmin_activity_title_pilot_claim(u,'i701',t+interval '1 second') then raise exception 'wrong owner/id/request'; end if;
+ if not public.garmin_activity_title_pilot_claim(u,'i701',t) then raise exception 'first claim'; end if;
+ if public.garmin_activity_title_pilot_claim(u,'i701',t) then raise exception 'duplicate claim'; end if;
+ update public.garmin_activity_title_pilot set outcome='unknown' where user_id=u and attempted_request_at=t;
+ if public.garmin_activity_title_pilot_claim(u,'i701',t) then raise exception 'uncertain replay'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated title pilot owner scope, reservation, ACL and uncertain replay passed."
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+update public.garmin_activity_title_pilot set intervals_id='auto',requested_at=clock_timestamp(),expires_at=clock_timestamp()+interval '1 hour',attempted_request_at=null,claimed_intervals_id=null,outcome='idle';
+set role service_role;
+do $$ declare t timestamptz; u uuid:='00000000-0000-4000-8000-000000000001'; begin
+ select requested_at into t from public.garmin_activity_title_pilot where user_id=u;
+ if public.garmin_activity_title_pilot_claim(u,'auto',t) then raise exception 'invalid auto claim'; end if;
+ if not public.garmin_activity_title_pilot_claim(u,'i702',t) then raise exception 'auto claim failed'; end if;
+ if public.garmin_activity_title_pilot_claim(u,'i703',t) then raise exception 'second auto claim'; end if;
+ if (select claimed_intervals_id from public.garmin_activity_title_pilot where user_id=u) is distinct from 'i702' then raise exception 'claimed identity missing'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated title pilot automatic selection reservation passed."
+
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$ begin
+ if has_table_privilege('anon','public.garmin_activity_title_sync','select,insert,update,delete')
+ or has_table_privilege('authenticated','public.garmin_activity_title_attempt','select,insert,update,delete')
+ or has_column_privilege('service_role','public.garmin_activity_title_sync','enabled','update')
+ or has_column_privilege('service_role','public.garmin_activity_title_sync','strava_verified_at','update')
+ or has_function_privilege('authenticated','public.garmin_activity_title_sync_begin(uuid,timestamptz)','execute')
+ or not has_function_privilege('service_role','public.garmin_activity_title_sync_reserve(uuid,timestamptz,uuid,text,text)','execute')
+ then raise exception 'automatic title sync ACL'; end if;
+end $$;
+insert into public.garmin_activity_title_sync(user_id,connection_generation,pilot_requested_at,strava_verified_at,history_start,history_end,history_cursor)
+ select user_id,connection_generation,requested_at,clock_timestamp(),'2025-01-01','2025-03-01','2025-01-01' from public.garmin_activity_title_pilot;
+set role service_role;
+do $$ declare u uuid:='00000000-0000-4000-8000-000000000001'; g timestamptz; begin
+ select connection_generation into g from public.garmin_activity_title_sync where user_id=u;
+ if public.garmin_activity_title_sync_begin(u,g) is not null then raise exception 'auto default-off'; end if;
+end $$;
+reset role;
+update public.garmin_activity_title_sync set enabled=true;
+set role service_role;
+do $$ declare u uuid:='00000000-0000-4000-8000-000000000001'; g timestamptz; begin
+ select connection_generation into g from public.garmin_activity_title_sync where user_id=u;
+ if public.garmin_activity_title_sync_begin(u,g) is not null then raise exception 'auto without confirmed pilot'; end if;
+end $$;
+reset role;
+update public.garmin_activity_title_pilot set outcome='intervals-confirmed',checked_at=clock_timestamp();
+update public.garmin_activity_title_sync set strava_verified_at=clock_timestamp();
+set role service_role;
+do $$ declare u uuid:='00000000-0000-4000-8000-000000000001'; v uuid:='00000000-0000-4000-8000-000000000002'; g timestamptz; l uuid; claim jsonb; h text:=repeat('a',64); begin
+ select connection_generation into g from public.garmin_activity_title_sync where user_id=u;
+ if public.garmin_activity_title_sync_begin(v,g) is not null then raise exception 'cross owner'; end if;
+ if public.garmin_activity_title_sync_begin(u,g-interval '1 second') is not null then raise exception 'stale generation'; end if;
+ claim:=public.garmin_activity_title_sync_begin(u,g);l:=(claim->>'lease')::uuid;
+ if l is null or public.garmin_activity_title_sync_begin(u,g) is not null then raise exception 'lease failure'; end if;
+ if public.garmin_activity_title_sync_reserve(v,g,l,'i702',h) or not public.garmin_activity_title_sync_reserve(u,g,l,'i702',h) or public.garmin_activity_title_sync_reserve(u,g,l,'i703',h) then raise exception 'reservation failure'; end if;
+ if not public.garmin_activity_title_sync_finish(u,g,l,'intervals-confirmed',900) then raise exception 'settlement failure'; end if;
+ if public.garmin_activity_title_sync_begin(u,g) is not null then raise exception 'cooldown failure'; end if;
+end $$;
+reset role;
+update public.garmin_activity_title_sync set next_allowed_at=clock_timestamp()-interval '1 second';
+set role service_role;
+do $$ declare u uuid:='00000000-0000-4000-8000-000000000001'; g timestamptz; l uuid; claim jsonb; begin
+ select connection_generation into g from public.garmin_activity_title_sync where user_id=u;
+ claim:=public.garmin_activity_title_sync_begin(u,g);l:=(claim->>'lease')::uuid;
+ if l is null or public.garmin_activity_title_sync_reserve(u,g,l,'i702',repeat('a',64)) then raise exception 'replay accepted'; end if;
+ if not public.garmin_activity_title_sync_finish(u,g,l,'window-partial',900) then raise exception 'history cursor settlement'; end if;
+ if (select history_cursor from public.garmin_activity_title_sync where user_id=u) is distinct from date '2025-01-31' then raise exception 'history cursor'; end if;
+ if (select review_windows from public.garmin_activity_title_sync where user_id=u)<>1 then raise exception 'review count'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated full title sync pilot proof, lease, ACL, replay, history and cooldown passed."
