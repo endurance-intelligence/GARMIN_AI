@@ -34,7 +34,7 @@ export function buildAidPlan({checkpoints=[],settings=null,startTime=null}={}){
  const events=[]
  let drinkCarbsG=0,foodCarbsG=0,fluidMl=0
  for(const c of checkpoints){
-  if(c?.finish||!Number.isInteger(c?.index)||
+  if(c?.finish||c?.passageId||!Number.isInteger(c?.index)||
      c.index%s.aid_every_laps!==0||!valid(c.arrivalMinutes,0,2880))continue
   const ml=s.aid_drink_ml_per_stop
   const drink=round1(ml*(drinkCarbs500||0)/500)
