@@ -1,22 +1,25 @@
-import {blankRacePassage,parseRacePassageDrafts} from '../lib/racePassageDetails.mjs'
+import {blankRacePassage,parseRacePassageDrafts,passageOpeningStatus} from '../lib/racePassageDetails.mjs'
 import type {RacePassageDraft} from '../lib/racePassageDetails.mjs'
 import type {RaceExecution} from '../lib/raceExecution.mjs'
 import {Icon} from './Icon'
 const fmt=(n:number)=>n.toLocaleString('de-DE',{maximumFractionDigits:3})
 const elapsed=(n:number)=>{const m=Math.round(n);return Math.floor(m/60)+':'+String(m%60).padStart(2,'0')+' h'}
-export function RacePassageEditor({drafts,distanceKm,execution,disabled,onChange}:{drafts:RacePassageDraft[];distanceKm:number;execution:RaceExecution|null;disabled:boolean;onChange:(rows:RacePassageDraft[])=>void}){
+export function RacePassageEditor({drafts,distanceKm,execution,disabled,onChange,raceStart,offset,onOffsetChange}:{drafts:RacePassageDraft[];distanceKm:number;execution:RaceExecution|null;disabled:boolean;onChange:(rows:RacePassageDraft[])=>void;raceStart:string|null;offset:string;onOffsetChange:(value:string)=>void}){
  const valid=parseRacePassageDrafts(drafts,distanceKm)
  const timing=execution?.passagePlan?.status==='ready'?execution.passagePlan:null
  const byId=new Map(timing?.passages.map(p=>[p.id,p])??[])
  const update=<K extends keyof RacePassageDraft,>(id:string,key:K,value:RacePassageDraft[K])=>onChange(drafts.map(row=>row.id===id?{...row,[key]:value}:row))
- return <section className="rsp-section" aria-label="Individuelle Versorgungspunkte">
+ return <section className="rsp-section rsp-passages" aria-label="Individuelle Versorgungspunkte">
   <h3><Icon name="flag"/> Individuelle Versorgungspunkte</h3>
   <p className="rsp-context">Kilometer entlang deiner gesamten Rennstrecke. Auf Hin- und Rückweg denselben Ort getrennt erfassen. An einer Rundengrenze ersetzt der individuelle Stopp die Standardpause; dazwischen kommt er hinzu.</p>
+  {drafts.length>0&&<label className="rsp-wide">Zeitzone am Rennstart (UTC-Offset, optional)<input disabled={disabled} value={offset} maxLength={6} placeholder="z. B. +01:00 oder +02:00" onChange={e=>onOffsetChange(e.target.value)}/><small>Nur nötig für den Abgleich hinterlegter Öffnungszeiten. Keine Zeitzone wird angenommen.</small></label>}
   {!drafts.length&&<p className="rsp-context">Noch keine individuellen Versorgungspunkte hinterlegt.</p>}
   {drafts.map((row,index)=>{
    const p=byId.get(row.id)
+   const canonical=valid.ok?valid.passages.find(v=>v.id===row.id):null
+   const availability=p&&canonical?passageOpeningStatus(canonical,raceStart,p.arrivalMinutes,p.departureMinutes):row.availability==='unavailable'?'unavailable':'unknown'
    const field=(key:'name'|'direction'|'source'|'opensAt'|'closesAt'|'water'|'food'|'logistics',label:string,max:number,placeholder?:string)=><label>{label}<input disabled={disabled} value={row[key]} maxLength={max} placeholder={placeholder} onChange={e=>update(row.id,key,e.target.value)}/></label>
-   return <details key={row.id} className="rsp-edit" open={!row.name||undefined}>
+   return <details key={row.id} className="rsp-edit" open>
     <summary>{row.name||'Versorgungspunkt '+(index+1)}{row.distanceKm?' · km '+row.distanceKm:''}</summary>
     <div className="rsp-section">
      <div className="rsp-grid">
@@ -33,12 +36,13 @@ export function RacePassageEditor({drafts,distanceKm,execution,disabled,onChange
       {field('logistics','Dropbag, Schuhwechsel, Crew',250)}
      </div>
      {p?<p className="rsp-context">km {fmt(p.distanceKm)} · Ankunft +{elapsed(p.arrivalMinutes)} · Weiter +{elapsed(p.departureMinutes)}{p.replacesLapIndex!==null?' · ersetzt Rundenpause '+p.replacesLapIndex:''}. Modellrechnung, keine Verfügbarkeitszusage.</p>:<p className="rsp-context">Zeit noch nicht berechenbar.</p>}
+     <p className="rsp-context" role="status">{availability==='unavailable'?'Als nicht verfügbar markiert – alternative Versorgung einplanen.':availability==='within-window'?'Geplante Ankunft und Abfahrt liegen im eingegebenen Öffnungsfenster.':availability==='outside-window'?'Geplante Ankunft oder Abfahrt außerhalb des eingegebenen Öffnungsfensters – prüfen.':'Öffnungsfenster nicht prüfbar (Zeitangaben fehlen oder sind ungültig).'}</p>
      <div className="rsp-actions"><button type="button" className="rsp-passage-remove" disabled={disabled} onClick={()=>onChange(drafts.filter(x=>x.id!==row.id))}>Punkt entfernen</button></div>
     </div>
    </details>
   })}
   {!valid.ok&&<p role="alert" className="rsp-error">{valid.reason}</p>}
   <div className="rsp-actions"><button type="button" disabled={disabled||drafts.length>=100} onClick={()=>onChange([...drafts,blankRacePassage(crypto.randomUUID())])}><Icon name="plus"/> Versorgungspunkt hinzufügen</button>
-   <button type="button" disabled={disabled||!valid.ok||drafts.length<2} onClick={()=>onChange([...drafts].sort((a,b)=>Number(a.distanceKm.replace(',','.'))-Number(b.distanceKm.replace(',','.'))))}>Nach km sortieren</button></div>
+   <button type="button" disabled={disabled||!valid.ok||drafts.length<2} className="rsp-passage-secondary" onClick={()=>onChange([...drafts].sort((a,b)=>Number(a.distanceKm.replace(',','.'))-Number(b.distanceKm.replace(',','.'))))}>Nach km sortieren</button></div>
  </section>
 }
