@@ -26,7 +26,7 @@ export function buildRunnerFocus({checkpoints=[],completed=0,gelEvents=null,
  const upcoming=gels?.find(g=>g.minute>currentMinute)||null
  const gel=due||upcoming
  const nextAid=Array.isArray(aidEvents)?aidEvents.find(e=>
-   next&&e?.round===next.index&&e.planOnly===true)||null:null
+   next&&!next.passageId&&e?.round===next.index&&e.planOnly===true)||null:null
  const gelTiming=due?'due':gel?'upcoming':gels===null?'loading':'none'
  const drinkDue=live&&currentMinute>=20&&currentMinute%20<=8
  // Only events in THIS planned lap are eligible for runner recommendations.
@@ -51,26 +51,27 @@ export function buildRunnerFocus({checkpoints=[],completed=0,gelEvents=null,
  const suggestedFood=longPause?
   (latePhase?'kleine Portion Nudeln, wenn gut verträglich':'kleine Portion Nudeln'):
   foodIdeas[ideaOffset%foodIdeas.length]
- const menuSuggestion=suggestEventFood(eventMenu,{
+ const individual=Boolean(next?.passageId)
+ const menuSuggestion=suggestEventFood(individual?null:eventMenu,{
   round:next?.index||0,longPause,arrivalMinutes:next?.arrivalMinutes
  })
  const foodConfirmed=Boolean(nextAid&&typeof nextAid.foodName==='string'&&
   nextAid.foodName.trim())
  const food=foodConfirmed?nextAid.foodName.trim():
-  menuSuggestion?.primary||suggestedFood
+  individual?'Keine Portionsmenge an diesem individuellen Stopp bestätigt':menuSuggestion?.primary||suggestedFood
  const foodCarbsCounted=Boolean(foodConfirmed&&Number(nextAid?.foodCarbsG)>0)
  const gelName=nextRoundGel?nextRoundGel.brand+' · '+nextRoundGel.name:null
  // Never silently replace a counted gel with food of unknown quantity.
  const primaryKind=gelName?'gel':'food'
  const primary=gelName||food
- const otherFood=menuSuggestion?.alternative||
+ const otherFood=individual?'Eigene verträgliche Verpflegung prüfen':menuSuggestion?.alternative||
   (longPause?'halbes Brötchen':foodIdeas[(ideaOffset+1)%foodIdeas.length])
  const alternative=gelName?food:otherFood
  const alternativeKind='food'
  const foodIsAdditional=Boolean(gelName&&foodCarbsCounted)
  const drink=nextAid?.drinkMl>0?
   nextAid.drinkMl+' ml '+nextAid.drinkName:
-  menuSuggestion?'MAURTEN Drink Mix 160 aus dem großen Pott (frei zugänglich) oder Wasser – Trinkmenge nach Bedarf':
+  individual?'Individueller Versorgungspunkt – Getränk und Menge prüfen':menuSuggestion?'MAURTEN Drink Mix 160 aus dem großen Pott (frei zugänglich) oder Wasser – Trinkmenge nach Bedarf':
   'Wasser oder Maurten Drink Mix – Portion vor Ort prüfen'
  const meal={primary,primaryKind,alternative,alternativeKind,
   foodConfirmed,foodCarbsCounted,foodIsAdditional,
