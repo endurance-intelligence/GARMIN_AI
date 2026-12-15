@@ -57,6 +57,7 @@ export function buildRaceExecution(input){
    nutrition:null,target:null,passagePlan,
    warning:'Individuelle Versorgungspunkte oder Laufzeit bitte prüfen.'}
   const byIndex=new Map(passagePlan.laps.map(l=>[l.index,l]))
+  const explicitByLap=new Map(passagePlan.passages.filter(p=>p.replacesLapIndex!==null).map(p=>[p.replacesLapIndex,p.id]))
   for(const c of checkpoints){
    const timing=c.finish?{arrivalMinutes:passagePlan.totalMinutes,
     departureMinutes:passagePlan.totalMinutes,pauseMinutes:0,longBreakMinutes:0}:byIndex.get(c.index)
@@ -65,6 +66,7 @@ export function buildRaceExecution(input){
    c.departureMinutes=Math.round(timing.departureMinutes)
    c.arrivalText=minutesText(c.arrivalMinutes);c.departureText=minutesText(c.departureMinutes)
    c.pauseMinutes=timing.pauseMinutes;c.longBreakMinutes=timing.longBreakMinutes
+   if(explicitByLap.has(c.index))c.passageId=explicitByLap.get(c.index)
   }
   const totalMinutes=Math.round(passagePlan.totalMinutes)
   base={...base,movingMinutes:Math.round(passagePlan.movingMinutes),
