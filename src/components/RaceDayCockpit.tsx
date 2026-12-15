@@ -271,7 +271,7 @@ export function RaceDayCockpit({active,goal,input,saved,viewerId,fuelSchedule,ai
    Zeitvergleiche verwenden die aktuelle Vorschau; Änderungen können die Sollzeiten verschieben.</p>}
   <div className="rdc-context">
    <div className="rdc-start">
-    <label>Bestätigte Startuhrzeit · Fulda (HH:MM)
+    <label>Bestätigte Startuhrzeit (HH:MM)
      <input aria-label="Startuhrzeit" value={startInput} maxLength={5}
       inputMode="numeric" placeholder="z. B. 06:00"
       onChange={e=>setStartInput(e.target.value)}/></label>
