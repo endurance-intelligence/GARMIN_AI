@@ -54,7 +54,7 @@ test('runner workspace remains in source but does not mount; second login wizard
  const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
  const race=read('src/pages/RacePage.tsx'),gate=read('src/components/OnlineAccessGate.tsx'),setup=read('src/components/SecondaryOnboarding.tsx'),ask=read('src/components/AskCoachCard.tsx')
  assert.match(race,/section=\{modal==='fuel'\?'fuel':'strategy'\}/)
- assert.match(read('src/components/RaceStrategyCard.tsx'),/!section&&executionInput&&viewerId&&<RaceDayCockpit/)
+ assert.match(read('src/components/RaceStrategyCard.tsx'),/!section&&executionInput&&parsedPassages\.ok&&viewerId&&<RaceDayCockpit/)
  assert.match(gate,/optional=\{import.meta.env.VITE_GARMIN_INSTANCE!=='secondary'\}/)
  assert.match(setup,/if\(optional\)return true/)
  assert.match(read('src/pages/SettingsPage.tsx'),/Persönliches Athletenprofil bearbeiten/)
