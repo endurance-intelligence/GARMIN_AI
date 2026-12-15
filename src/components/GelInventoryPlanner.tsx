@@ -122,7 +122,7 @@ export function GelInventoryPlanner({active,goal,durationMinutes,carbsGPerHour,
    quantity:item.quantity,priority:item.priority,isBulk:Boolean(p?.is_bulk)}
  }),[inventory,byId])
  const eventMenu=eventMenuForRace({raceName:goal.race_name,raceDate:goal.race_date})
- const checkpointKey=JSON.stringify((checkpoints||[]).map(c=>[c.index,c.arrivalMinutes,c.finish]))
+ const checkpointKey=JSON.stringify((checkpoints||[]).map(c=>[c.index,c.arrivalMinutes,c.departureMinutes,c.pauseMinutes,c.longBreakMinutes,c.finish,c.passageId]))
  const aidPlan=useMemo(()=>buildAidPlan({checkpoints,settings,startTime:goal.race_start_time}),
   [checkpointKey,settings,goal.race_start_time])
  const racePlan=useMemo(()=>buildGelPlan({
@@ -432,6 +432,7 @@ export function GelInventoryPlanner({active,goal,durationMinutes,carbsGPerHour,
        <small>Nur eine Planmenge für die Vorschau, keine Trinkpflicht und kein Ist-Verbrauch.
         Erst mit aktivierter Bestätigung und gespeichertem Plan anrechnen.</small>
       </div>}
+      {checkpoints?.some(c=>c.passageId)&&<p className="gip-guidance">Individuell geplante Rundengrenzen erhalten keine pauschalen Portionswerte. Ihre Mengen bleiben offen, bis sie ausdrücklich bestätigt sind.</p>}
       <label>Verpflegung alle wie viele Runden?
        <input type="number" min={1} max={25} step={1}
         value={settings.aid_every_laps}
