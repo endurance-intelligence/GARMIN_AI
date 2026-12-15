@@ -30,3 +30,9 @@ export function clearedGarminCooldown(now=new Date().toISOString()){
  if(iso(now)===null)throw Error('Invalid UTC clock')
  return {retry_after:null,consecutive_429:0,last_success_at:now,updated_at:now}
 }
+
+/** A rejected version must not be handed to the scheduler again. A newly
+ * authorized session has a strictly different version and is not blocked. */
+export function authRejectedForVersion(state,version){
+ return Number.isSafeInteger(version)&&version>0&&state?.auth_rejected_version===version
+}

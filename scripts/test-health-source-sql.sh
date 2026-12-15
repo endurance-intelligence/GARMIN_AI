@@ -619,3 +619,24 @@ end $$;
 reset role;
 SQL
 echo "Isolated P14 load-model SQL: ACL, generation, replay, freshness, range and owner isolation passed."
+
+# Synthetic cloud rejection state (no Vault, credentials or HTTP calls).
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/migrations/20261112173000_garmin_cloud_oauth_backoff.sql" -f "$ROOT/supabase/sql/hotfix_316_cloud_auth_guard.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if has_table_privilege('anon','public.garmin_cloud_backoff','select') or has_table_privilege('authenticated','public.garmin_cloud_backoff','update') or not has_table_privilege('service_role','public.garmin_cloud_backoff','update') then raise exception 'cloud guard ACL'; end if;
+end $$;
+set role service_role;
+update public.garmin_cloud_backoff set auth_rejected_version=4,consecutive_429=1,retry_after=now()+interval '1 hour' where id='garmin';
+do $$
+begin
+ if not exists(select 1 from public.garmin_cloud_backoff where id='garmin' and auth_rejected_version=4 and consecutive_429=1 and retry_after>now()) then raise exception 'independent cooldown'; end if;
+ begin
+  update public.garmin_cloud_backoff set auth_rejected_version=0 where id='garmin';
+  raise exception 'invalid rejected version accepted';
+ exception when check_violation then null; end;
+end $$;
+reset role;
+SQL
+echo "Isolated cloud rejection state passed."

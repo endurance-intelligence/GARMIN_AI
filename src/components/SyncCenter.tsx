@@ -31,7 +31,7 @@ type SyncPayload={sources:{
   activities:Source;health:Source;intervalsHealth?:Source;equipment:Source;calendar:Source;fit:Source
 };scheduler?:{available:boolean;jobs:CronJob[]};cloudConnect?:{
   connected:boolean;status:string;lastResult?:string;lastCheckedAt?:string|null;lastSuccessAt?:string|null
-};cloudBackoff?:{available:boolean;active:boolean;retryAfter:string|null;lastLimitedAt?:string|null;attempts:number};
+};cloudBackoff?:{available:boolean;active:boolean;authRejected?:boolean;retryAfter:string|null;lastLimitedAt?:string|null;attempts:number};
   weightEntries:Weight[];weightTransferAvailable:boolean}
 function berlinDay(){
   const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Berlin',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date())
@@ -431,6 +431,10 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
           <small>Aktivitäten automatisch alle 15 Minuten · mindestens 5 Minuten zwischen Importen.</small>
           {activitySyncNotice&&<p role="status" className="sync-hint">{activitySyncNotice}</p>}
         </div>
+        {data.cloudBackoff?.authRejected&&<div className="sync-garmin-backoff" role="status">
+          <strong>Garmin-Cloud-Sitzung abgelehnt</strong>
+          <p>Der automatische Schuhabgleich pausiert, bis eine neu autorisierte Garmin-Connect-Sitzung gespeichert wurde. Bestehende Schuhzuordnungen bleiben erhalten. Garmin Personal API und Intervals.icu sind davon unabhängig.</p>
+        </div>}
         {data.cloudBackoff?.active&&<div className="sync-garmin-backoff" role="status">
           <strong>Garmin-Zugang vorübergehend pausiert (HTTP 429)</strong>
           <p>Garmin hat den Tokenabruf begrenzt. Der automatische Cloud-Job

@@ -10,7 +10,7 @@ import {createRemoteJWKSet,jwtVerify} from 'npm:jose@5.9.6'
 import {isGarminCloudSession} from '../_shared/garmin-connect-tokens.mjs'
 import {trustedGarminWorkerClaims} from '../_shared/garmin-worker-claims.mjs'
 import {mergeActivityGear,selectActivityTargets,runningSport} from '../_shared/garmin-gear-incremental.mjs'
-import {activeGarminCooldown,retryAfterLimit,clearedGarminCooldown} from '../_shared/garmin-cloud-backoff.mjs'
+import {activeGarminCooldown,retryAfterLimit,clearedGarminCooldown,authRejectedForVersion} from '../_shared/garmin-cloud-backoff.mjs'
 
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const audience='garmin-ai-cloud-audit:eurgupsebxypjqvyizci'
@@ -55,11 +55,16 @@ Deno.serve(async req=>{
       // Fail closed: never hand out Garmin tokens while an OAuth/API 429
       // cooldown is active or the private guard state cannot be read.
       const gate=await db.from('garmin_cloud_backoff')
-        .select('retry_after,consecutive_429,last_limited_at').eq('id','garmin').single()
+        .select('retry_after,consecutive_429,last_limited_at,auth_rejected_version').eq('id','garmin').single()
       if(gate.error||!gate.data)return respond(503,{error:'Rate-limit guard unavailable'})
       if(activeGarminCooldown(gate.data))
         return respond(200,{deferred:true,reason:'garmin-rate-limit',
           retryAfter:gate.data.retry_after,attempts:gate.data.consecutive_429})
+      const sessionState=await db.rpc('garmin_connect_session_state')
+      if(sessionState.error||!sessionState.data?.connected||!Number.isSafeInteger(sessionState.data.version)||sessionState.data.version<1)
+        return respond(503,{error:'Private Garmin session status unavailable'})
+      if(authRejectedForVersion(gate.data,sessionState.data.version))
+        return respond(200,{deferred:true,reason:'garmin-auth-rejected'})
       const since=new Date(Date.now()-21*86400000).toISOString().slice(0,10)
       const [session,baseline,activities]=await Promise.all([
         db.rpc('garmin_connect_session_get'),
@@ -74,6 +79,9 @@ Deno.serve(async req=>{
          baseline.data?.activity_gear_scope!=='complete'||!Array.isArray(baseline.data.activity_gear)||
          !Array.isArray(baseline.data.gear)||!baseline.data.synced_at)
         return respond(503,{error:'Private Garmin prerequisites unavailable'})
+      // A concurrent session change cannot re-enable a rejected version.
+      if(authRejectedForVersion(gate.data,session.data.version))
+        return respond(200,{deferred:true,reason:'garmin-auth-rejected'})
       return respond(200,{
         version:session.data.version,
         tokens:session.data.tokens,
@@ -93,6 +101,22 @@ Deno.serve(async req=>{
     if(!input||typeof input!=='object'||Array.isArray(input))
       return respond(422,{error:'Invalid request'})
     const value=input as Record<string,unknown>
+    if(value.action==='record-auth-rejection'){
+      const version=value.expectedVersion
+      if(typeof version!=='number'||!Number.isSafeInteger(version)||version<1)
+        return respond(422,{error:'Invalid session version'})
+      const state=await db.rpc('garmin_connect_session_state')
+      if(state.error||!state.data?.connected)return respond(503,{error:'Session state unavailable'})
+      if(state.data.version!==version)return respond(409,{error:'Session changed; rejection not recorded'})
+      // An older concurrent report cannot replace a newer rejected version.
+      const {data:recorded,error:storeError}=await db.from('garmin_cloud_backoff')
+        .update({auth_rejected_version:version,updated_at:new Date().toISOString()})
+        .eq('id','garmin').or('auth_rejected_version.is.null,auth_rejected_version.lte.'+version)
+        .select('auth_rejected_version').maybeSingle()
+      if(storeError||recorded?.auth_rejected_version!==version)
+        return respond(409,{error:'Session rejection not confirmed'})
+      return respond(200,{saved:true,deferred:true,reason:'garmin-auth-rejected',garminWritten:false})
+    }
     if(value.action==='record-rate-limit'){
       // No caller-supplied expiry or duration. All options are server-policy.
       if(!['oauth-refresh','activity-gear','full-audit'].includes(String(value.phase)))

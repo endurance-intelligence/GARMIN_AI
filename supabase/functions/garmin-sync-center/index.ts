@@ -18,6 +18,7 @@ function validWeightEntry(data:unknown,todayMs=Date.now()):WeightEntry|null{
 }
 
 import {classifySync,classifyFit,classifyIntervalsMorning} from '../_shared/sync-health.mjs'
+import {authRejectedForVersion} from '../_shared/garmin-cloud-backoff.mjs'
 
 const endpoint = Deno.env.get('SUPABASE_URL') || ''
 const owner = (Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -103,7 +104,7 @@ Deno.serve(async req=>{
           db.rpc('garmin_connect_session_state'),
           db.rpc('garmin_connect_cloud_check_state'),
           db.from('garmin_cloud_backoff')
-            .select('retry_after,last_limited_at,consecutive_429')
+            .select('retry_after,last_limited_at,consecutive_429,auth_rejected_version')
             .eq('id','garmin').maybeSingle(),
           db.rpc('garmin_intervals_morning_complete',{p_at:checkAt}),
           db.rpc('garmin_intervals_morning_settled',{p_at:checkAt})
@@ -184,6 +185,7 @@ Deno.serve(async req=>{
         cloudBackoff:cloudBackoff.error||!cloudBackoff.data?
           {available:false,active:false,retryAfter:null,attempts:0}:
           {available:true,
+           authRejected:!cloudSession.error&&authRejectedForVersion(cloudBackoff.data,cloudSession.data?.version),
            active:!!cloudBackoff.data.retry_after&&
              Date.parse(cloudBackoff.data.retry_after)>Date.now(),
            retryAfter:cloudBackoff.data.retry_after,

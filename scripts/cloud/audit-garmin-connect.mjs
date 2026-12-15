@@ -9,7 +9,7 @@
 import {GarminClient,Garmin,MemoryTokenStore} from 'garminconnect-js'
 import {isGarminCloudSession,tokenChanged} from './garmin-cloud-session.mjs'
 import {buildCloudPreview} from './garmin-cloud-data-audit-model.mjs'
-import {safeAuditDiagnostic,safeGarminFailureKind} from './safe-audit-diagnostic.mjs'
+import {safeAuditDiagnostic,safeGarminFailureKind,isGarminAuthRejection} from './safe-audit-diagnostic.mjs'
 
 let diagnosticPhase='github-oidc'
 let diagnosticHttpStatus=null
@@ -62,6 +62,10 @@ async function main(){
   mark('supabase-vault-read')
   const credential=await workerCall(jwt,'GET')
   if(credential?.deferred===true){
+    if(credential.reason==='garmin-auth-rejected'){
+      console.log('::warning::GARMIN CLOUD AUDIT deferred: the saved Garmin session was rejected. A newly authorized session is required. No Garmin call was made.')
+      return
+    }
     if(credential.reason!=='garmin-rate-limit'||
        !Number.isFinite(Date.parse(credential.retryAfter||'')))
       throw Error('Invalid server-side Garmin cooldown')
@@ -79,7 +83,7 @@ async function main(){
   const client=new GarminClient({tokenStore:store,timeoutMs:15000,retries:0})
   if(!await client.loadTokens())throw Error('Cloud session cannot be loaded')
   const garmin=new Garmin(client)
-  let completed=false
+  let completed=false,refreshRejected=false
   try{
     mark('load-baseline')
     const baseline=credential.baseline
@@ -95,6 +99,14 @@ async function main(){
     } catch (error) {
       const result=safeGarminFailureKind(error)
       diagnosticKind=result.kind; diagnosticHttpStatus=result.status
+      if(isGarminAuthRejection(result)){
+        refreshRejected=true
+        try{
+          const saved=await workerCall(jwt,'POST',{action:'record-auth-rejection',expectedVersion:credential.version})
+          if(saved?.saved!==true||saved?.reason!=='garmin-auth-rejected')throw Error('Rejection not confirmed')
+          console.error('Garmin session rejected; future automatic attempts deferred until session replacement.')
+        }catch{console.error('Garmin session rejection persistence could not be confirmed.')}
+      }
       throw error
     }
     mark('garmin-profile-request')
@@ -164,7 +176,7 @@ async function main(){
     // Garmin can rotate OAuth2 during ANY read. Persist the new session
     // even if a later data request failed, to keep the next check functional.
     const after=client.getTokens()
-    if(after&&isGarminCloudSession(after)&&tokenChanged(credential.tokens,after)){
+    if(!refreshRejected&&after&&isGarminCloudSession(after)&&tokenChanged(credential.tokens,after)){
       mark('save-rotated-session')
       const saved=await workerCall(jwt,'POST',{
         tokens:after,expectedVersion:credential.version

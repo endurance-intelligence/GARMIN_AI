@@ -5,7 +5,7 @@
 import {GarminClient,Garmin,MemoryTokenStore} from 'garminconnect-js'
 import {isGarminCloudSession,tokenChanged} from './garmin-cloud-session.mjs'
 import {readActivityGear,validActivityId} from '../../supabase/functions/_shared/garmin-gear-incremental.mjs'
-import {safeAuditDiagnostic,safeGarminFailureKind} from './safe-audit-diagnostic.mjs'
+import {safeAuditDiagnostic,safeGarminFailureKind,isGarminAuthRejection} from './safe-audit-diagnostic.mjs'
 const url='https://eurgupsebxypjqvyizci.supabase.co/functions/v1/garmin-cloud-worker'
 const audience='garmin-ai-cloud-audit:eurgupsebxypjqvyizci'
 let phase='github-oidc',httpStatus=null,kind='unknown'
@@ -53,6 +53,10 @@ async function main(){
  mark('supabase-vault-read')
  const credentials=await bridge(jwt,'GET')
  if(credentials?.deferred===true){
+  if(credentials.reason==='garmin-auth-rejected'){
+   console.log('::warning::GARMIN GEAR SYNC deferred: the saved Garmin session was rejected. A newly authorized session is required. No Garmin call was made.')
+   return
+  }
   if(credentials.reason!=='garmin-rate-limit'||
      !Number.isFinite(Date.parse(credentials.retryAfter||'')))
    throw Error('Invalid server-side Garmin cooldown')
@@ -77,13 +81,22 @@ async function main(){
  const client=new GarminClient({tokenStore:store,timeoutMs:15000,retries:0})
  if(!await client.loadTokens())throw Error('Saved cloud session unavailable')
  const garmin=new Garmin(client)
- let reports=null
+ let reports=null,refreshRejected=false
  try{
   mark('garmin-oauth-refresh')
   try {await client.refreshTokens()}
   catch(e){
    const v=await recordGarmin429(jwt,'oauth-refresh',e)
-   httpStatus=v.status;kind=v.kind;throw e
+   httpStatus=v.status;kind=v.kind
+   if(isGarminAuthRejection(v)){
+    refreshRejected=true
+    try{
+     const saved=await bridge(jwt,'POST',{action:'record-auth-rejection',expectedVersion:credentials.version})
+     if(saved?.saved!==true||saved?.reason!=='garmin-auth-rejected')throw Error('Rejection not confirmed')
+     console.error('Garmin session rejected; future automatic attempts deferred until session replacement.')
+    }catch{console.error('Garmin session rejection persistence could not be confirmed.')}
+   }
+   throw e
   }
   mark('garmin-activity-gear')
   const read=[]
@@ -103,7 +116,7 @@ async function main(){
   // OAuth tokens can rotate during any read. Preserve them even if one
   // later activity had an incomplete Garmin response; never print tokens.
   const after=client.getTokens()
-  if(after&&isGarminCloudSession(after)&&tokenChanged(credentials.tokens,after)){
+  if(!refreshRejected&&after&&isGarminCloudSession(after)&&tokenChanged(credentials.tokens,after)){
    mark('save-rotated-session')
    const saved=await bridge(jwt,'POST',{tokens:after,expectedVersion:credentials.version})
    if(saved?.saved!==true)throw Error('OAuth refresh state not persisted')
