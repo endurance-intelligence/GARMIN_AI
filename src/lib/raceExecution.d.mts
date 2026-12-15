@@ -4,7 +4,7 @@ export type RacePassagePlan={status:'ready';method:'uniform-moving-pace';passage
 export type RaceCheckpoint={
  index:number;distanceKm:number;legDistanceKm:number;moveMinutes:number;
  arrivalMinutes:number;arrivalText:string;pauseMinutes:number;longBreakMinutes:number;
- departureMinutes:number;departureText:string;finish:boolean
+ departureMinutes:number;departureText:string;finish:boolean;passageId?:string
 }
 export type RaceExecution={
  status:'ready'|'missing';checkpoints:RaceCheckpoint[];
