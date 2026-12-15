@@ -1,7 +1,7 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {Icon} from './Icon'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
-import {RacePassageEditor} from './RacePassageEditor'
+import {RacePassageEditor,RacePassageSummary} from './RacePassageEditor'
 import {parseRacePassageDrafts,racePassageDrafts} from '../lib/racePassageDetails.mjs'
 import type {RacePassageDraft} from '../lib/racePassageDetails.mjs'
 import {recommendRacePlan} from '../lib/raceAutoPlan.mjs'
@@ -316,9 +316,10 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
     {section!=='strategy'&&(!offlineMode?<GelInventoryPlanner active={active} goal={goal}
       durationMinutes={draft.passages.length?(calculation?.totalMinutes??null):(eventPlan?.durationMinutes??calculation?.totalMinutes??null)} carbsGPerHour={get(draft.carbs)??eventPlan?.suggestedCarbsPerHour??null}
       checkpoints={draft.passages.length?planCheckpoints:(eventPlan?.checkpoints.length?eventPlan.checkpoints:planCheckpoints)}
-      onScheduleChange={onGelSchedule} onAidScheduleChange={onAidSchedule}/>:
+      onScheduleChange={!passagesChanged.current&&(!draft.passages.length||saved)?onGelSchedule:undefined} onAidScheduleChange={!passagesChanged.current&&(!draft.passages.length||saved)?onAidSchedule:undefined}/>:
      <p className="rsp-context">Gel Buddy nutzt offline den zuletzt gesicherten
       Einnahmeplan. Vorrat wird ohne Netz nicht verändert.</p>)}
+    {parsedPassages.ok&&<RacePassageSummary passages={parsedPassages.passages} execution={execution} raceStart={raceStart} saved={saved}/>}
     <div className="rsp-ready-notes" aria-label="Vorbereitete Versorgung und Ausrüstung">
      {section!=='strategy'&&draft.fuelNotes&&<article><strong>🥤 Verpflegung und KH</strong><p>{draft.fuelNotes}</p></article>}
      {section!=='fuel'&&draft.stopsNotes&&<article><strong>⏱️ Stopps und Wechsel</strong><p>{draft.stopsNotes}</p></article>}
