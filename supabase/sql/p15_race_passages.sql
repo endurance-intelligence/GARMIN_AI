@@ -44,7 +44,17 @@ $$;
 revoke all on function public.garmin_valid_route_passages(jsonb) from public, anon;
 grant execute on function public.garmin_valid_route_passages(jsonb) to authenticated, service_role;
 alter table public.garmin_race_strategy
- add column if not exists route_passages jsonb not null default '[]'::jsonb;
+ add column if not exists route_passages jsonb not null default '[]'::jsonb,
+ add column if not exists route_start_offset text not null default '';
+alter table public.garmin_race_strategy drop constraint if exists garmin_route_start_offset_valid;
+alter table public.garmin_race_strategy add constraint garmin_route_start_offset_valid
+ check (route_start_offset='' or route_start_offset ~ '^(Z|[+-](0[0-9]|1[0-3]):[0-5][0-9]|[+-]14:00)
+alter table public.garmin_race_strategy drop constraint if exists garmin_route_passages_valid;
+alter table public.garmin_race_strategy add constraint garmin_route_passages_valid
+ check (public.garmin_valid_route_passages(route_passages));
+-- No new table, grants to anonymous users, external API writes, or row backfills.
+commit;
+);
 alter table public.garmin_race_strategy drop constraint if exists garmin_route_passages_valid;
 alter table public.garmin_race_strategy add constraint garmin_route_passages_valid
  check (public.garmin_valid_route_passages(route_passages));
