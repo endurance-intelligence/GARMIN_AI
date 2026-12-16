@@ -1,4 +1,6 @@
 import {useEffect,useState} from 'react'
+import type {Session} from '@supabase/supabase-js'
+import {FuelActualReview} from './FuelActualReview'
 import type {CoachGoal} from '../lib/coachGoal'
 import {berlinDateToday} from '../lib/coachGoal'
 import {coachMonday} from '../lib/coachSevenDay.mjs'
@@ -10,9 +12,10 @@ import '../styles/race-after-action.css'
 
 const clock=(mins:number)=>Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'m'
 type RaceBoard={activities:Record<string,unknown>[]}
-export function RaceAfterActionCard({goal,plannedMinutes,onCoach}:{
- goal:CoachGoal;plannedMinutes:number|null;onCoach:()=>void
+export function RaceAfterActionCard({goal,plannedMinutes,plannedCarbsG=null,onCoach}:{
+ goal:CoachGoal;plannedMinutes:number|null;plannedCarbsG?:number|null;onCoach:()=>void
 }){
+ const [reviewSession,setReviewSession]=useState<Session|null>(null)
  const [outcome,setOutcome]=useState<RaceOutcome|null>(null)
  const [board,setBoard]=useState<RaceBoard|null>(null)
  const [checks,setChecks]=useState<unknown[]>([])
@@ -33,7 +36,7 @@ export function RaceAfterActionCard({goal,plannedMinutes,onCoach}:{
   let mounted=true
   const controller=new AbortController()
   setPending(true);setError('');setNotice('');setOutcome(null);setBoard(null)
-  setRuns([]);setSelected('');setChecks([])
+  setRuns([]);setSelected('');setChecks([]);setReviewSession(null)
   void (async()=>{
    const {data:{session}}=await garminSupabase.auth.getSession()
    if(!session)throw Error('Bitte anmelden.')
@@ -53,14 +56,15 @@ export function RaceAfterActionCard({goal,plannedMinutes,onCoach}:{
     life.context.race_recovery_checks as unknown[]:[]
    const candidates=listRaceDayActivities({raceDate:goal.race_date,board:nextBoard})
    if(mounted){
-    setBoard(nextBoard);setChecks(nextChecks);setRuns(candidates)
+    setBoard(nextBoard);setChecks(nextChecks);setRuns(candidates);setReviewSession(session)
     setOutcome(build(nextBoard,nextLinks,nextChecks))
     if(candidates.length===1)setSelected(candidates[0].activityId)
    }
   })().catch(e=>{if(mounted&&e?.name!=='AbortError')
    setError(e instanceof Error?e.message:'Ergebnisdaten nicht verfügbar.')})
    .finally(()=>{if(mounted)setPending(false)})
-  return ()=>{mounted=false;controller.abort()}
+  const {data:{subscription}}=garminSupabase.auth.onAuthStateChange((_event,next)=>{if(mounted)setReviewSession(old=>old&&next?.user.id===old.user.id?next:null)})
+  return ()=>{mounted=false;controller.abort();subscription.unsubscribe()}
  },[raceEnded,goal.race_date,goal.race_name,goal.distance_km,plannedMinutes])
 
  async function changeLink(action:'confirm_race_activity'|'unlink_race_activity'){
@@ -161,6 +165,7 @@ export function RaceAfterActionCard({goal,plannedMinutes,onCoach}:{
     disabled={saving} onClick={()=>void changeLink('unlink_race_activity')}>
     Zuordnung wieder lösen</button>}
    <p className="raa-note">{outcome.caveat}</p>
+   {matched&&outcome.activityId&&reviewSession&&<FuelActualReview key={'fuel:'+reviewSession.user.id+':'+outcome.activityId} session={reviewSession} activityId={outcome.activityId} plannedCarbsG={partial?null:plannedCarbsG}/>}
   </>}
   <button type="button" className="raa-coach" onClick={onCoach}>
    <Icon name="activity"/> Erholungs-Barometer im Coach öffnen <Icon name="arrow-up-right"/>
