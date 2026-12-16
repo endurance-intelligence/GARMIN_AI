@@ -259,6 +259,23 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     return send(200,{saved:true,gapReport:flow.snapshot.health.gapReport,garminChanged:false,intervalsChanged:false})
    }
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
+   if(flow.actualFuelFixture&&name==='garmin_gel_inventory'){
+    assert.equal(req.method(),'GET','actual review never changes stock')
+    assert.equal(u.searchParams.get('user_id'),'eq.'+uid)
+    return send(200,flow.actualFuelFixture.inventory)
+   }
+   if(flow.actualFuelFixture&&name==='garmin_gel_catalog')return send(200,[])
+   if(flow.actualFuelFixture&&name==='read-garmin-session'&&u.searchParams.get('fuel_review')==='1'){
+    const f=flow.actualFuelFixture
+    assert.equal(u.searchParams.get('id'),flow.sessionFixture.activity.id)
+    const result=()=>({activityId:flow.sessionFixture.activity.id,revision:f.revision,entries:f.entries,recordingCount:2,actualOnly:true})
+    if(req.method()==='GET')return send(200,result())
+    assert.equal(req.method(),'POST');assert.equal(body.action,'replace');assert.equal(body.confirm,true)
+    if(body.expectedRevision!==f.revision)return send(409,{error:'Verpflegungsangabe inzwischen geändert. Bitte neu laden.'})
+    assert.ok(Array.isArray(body.entries))
+    f.entries=body.entries;f.revision=crypto.randomUUID();f.writes++
+    return send(200,{...result(),saved:true})
+   }
    if(flow.logicalFixture&&name==='read-garmin-session'&&u.searchParams.get('logical')==='1'){
     const f=flow.logicalFixture
     assert.ok(f.activities.some(a=>a.id===u.searchParams.get('id')))
@@ -1131,6 +1148,49 @@ try{
  await pauseReview.getByText('Persönliche Pausenangabe entfernt.',{exact:true}).waitFor()
  assert.deepEqual(partialFlow.writes,['pause-save','pause-save','pause-remove'])
  assert.equal(partialFlow.pauseFixture.rows[0].note,null)
+ // P15.2: shared private actual intake, independent of plan and original data.
+ partialFlow.actualFuelFixture={revision:null,entries:[],writes:0,inventory:[
+  {id:'00000000-0000-4000-8000-000000000051',user_id:uid,catalog_id:null,custom_brand:'Fixture',custom_name:'Drink',custom_kind:'drink',custom_serving_label:'500 ml',custom_carbs_g:40,custom_caffeine_mg:0,custom_sodium_mg:null,custom_fluid_ml:500,quantity:4,priority:1,flavor_note:''}
+ ]}
+ const actualFuel=pp135.locator('.far-root')
+ await actualFuel.locator('summary').click()
+ const actualAdd=actualFuel.getByRole('button',{name:'Aufnahme hinzufügen'})
+ await actualAdd.click()
+ await actualFuel.getByLabel('Tatsächliche Portionen',{exact:true}).fill('0.5')
+ await actualFuel.getByLabel('Verträglichkeit',{exact:true}).selectOption('good')
+ assert.equal(partialFlow.actualFuelFixture.writes,0,'draft is not actual saved intake')
+ await actualFuel.getByRole('button',{name:'Tatsächliche Verpflegung speichern'}).click()
+ await actualFuel.getByText('Tatsächliche Verpflegung gespeichert und bestätigt.').waitFor()
+ assert.equal(partialFlow.actualFuelFixture.entries[0].quantity,0.5)
+ assert.equal(partialFlow.actualFuelFixture.entries[0].product.sodiumMg,null)
+ assert.equal(partialFlow.actualFuelFixture.inventory[0].quantity,4)
+ await actualFuel.getByText('Gespeicherte Aufnahme · selbst berichtet').waitFor()
+ await actualFuel.getByText(/Dieses Training besteht aus 2 verbundenen Originalaufzeichnungen/).waitFor()
+ for(const width of [320,390,820,1440]){
+  await pp135.setViewportSize({width,height:844})
+  await actualFuel.locator('.far-saved').scrollIntoViewIfNeeded()
+  assert.ok(await pp135.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'actual fuel fits '+width)
+  if(visualDir)await pp135.screenshot({path:join(visualDir,secondary?'secondary':'primary','p152-actual-fuel-'+width+'.png'),fullPage:false,animations:'disabled'})
+ }
+ await pp135.setViewportSize({width:390,height:844})
+ await pp135.reload()
+ await actualFuel.locator('summary').click()
+ await actualFuel.getByText('Gespeicherte Aufnahme · selbst berichtet').waitFor()
+ assert.equal(await actualFuel.getByLabel('Tatsächliche Portionen',{exact:true}).inputValue(),'0.5')
+ assert.equal(await actualFuel.getByLabel('Verträglichkeit',{exact:true}).inputValue(),'good')
+ partialFlow.actualFuelFixture.revision=crypto.randomUUID()
+ await actualFuel.getByRole('button',{name:'Aufnahme entfernen'}).click()
+ await actualFuel.getByRole('button',{name:'Verpflegungsangaben löschen'}).click()
+ await actualFuel.getByText(/Verpflegungsangabe inzwischen geändert/).waitFor()
+ assert.equal(partialFlow.actualFuelFixture.entries.length,1)
+ await actualFuel.getByRole('button',{name:'Entwurf verwerfen und neu laden'}).click()
+ await actualFuel.getByLabel('Tatsächliche Portionen',{exact:true}).waitFor()
+ await actualFuel.getByRole('button',{name:'Aufnahme entfernen'}).click()
+ await actualFuel.getByRole('button',{name:'Verpflegungsangaben löschen'}).click()
+ await actualFuel.getByText('Verpflegungsangaben entfernt und bestätigt.').waitFor()
+ assert.deepEqual(partialFlow.actualFuelFixture.entries,[])
+ assert.equal(partialFlow.actualFuelFixture.writes,2)
+ assert.equal(partialFlow.actualFuelFixture.inventory[0].quantity,4)
  assert.deepEqual(partialFlow.plan,partialPlan,'no changes to immutable target')
  assert.deepEqual(partialFlow.sessionFixture.review.orderedLaps,partialLaps,'no changes to original FIT fixture')
  assert.deepEqual(partialBrowser.errors,[])
