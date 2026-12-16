@@ -81,6 +81,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
  const loadedRevision=useRef<string|null>(null)
  const loadedOwner=useRef<string|null>(null)
  const passagesChanged=useRef(false)
+ const strategyEdited=useRef(false)
  const passageSchema=useRef(false)
  const cacheKey=(id:string)=>'garmin-ai:race-prep:v1:'+encodeURIComponent(id)+(selectedGoal?':'+encodeURIComponent(garminSupabaseUrl+'|'+selectedGoal.race_date+'|'+selectedGoal.race_name):'')
  const onGelSchedule=useCallback((events:GelPlanEvent[]|null)=>{
@@ -108,6 +109,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
   }catch{/* Browser cache is optional. */}
  },[viewerId,goal,offlineMode])
  const update=<K extends keyof Draft,>(name:K,value:Draft[K])=>{
+  strategyEdited.current=true
   if(name==='passages'||name==='startOffset')passagesChanged.current=true
   setDraft(old=>({...old,[name]:value}));setSaved(false);setNotice('Änderung noch nicht gespeichert.')
  }
@@ -141,7 +143,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
    const key=nextGoal.race_date+'|'+nextGoal.race_name
    // Preserve unsaved changes when switching tabs; a different event gets its own draft.
    if(key===loadedKey.current&&sessionUserId===loadedOwner.current)return
-   loadedKey.current=null;loadedOwner.current=null;loadedRevision.current=null;passageSchema.current=false;passagesChanged.current=false
+   loadedKey.current=null;loadedOwner.current=null;loadedRevision.current=null;passageSchema.current=false;passagesChanged.current=false;strategyEdited.current=false
    const {data,error:dbError}=await garminSupabase.from('garmin_race_strategy')
     .select('*').eq('user_id',session.user.id).eq('race_date',nextGoal.race_date)
     .eq('race_name',nextGoal.race_name).maybeSingle()
@@ -224,6 +226,8 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
     draft.pace,draft.carbs,draft.fluid,draft.sodium,parsedPassages])
  const calculation=execution?.estimate??null
  const planCheckpoints=execution?.checkpoints??[]
+ const useEventPlan=!saved&&!strategyEdited.current&&!draft.passages.length&&!passagesChanged.current&&Boolean(eventPlan?.checkpoints.length)
+ const strategyReady=!loading&&Boolean(goal)&&loadedOwner.current===viewerId&&loadedKey.current===goal?.race_date+'|'+goal?.race_name&&parsedPassages.ok&&!strategyEdited.current&&(saved||useEventPlan)
  async function save(){
   if(busy||loading||!goal||!garminSupabase||offlineMode||loadedKey.current!==goal.race_date+'|'+goal.race_name)return
   setBusy(true);setError('');setNotice('')
@@ -269,6 +273,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
     if(dbError||!data)throw Error(dbError?.message||'Speicherung nicht bestätigt.')
     loadedRevision.current=typeof data.updated_at==='string'?data.updated_at:payload.updated_at
    }
+   strategyEdited.current=false
    setSaved(true);setOfflineMode(false)
    try{
     const key=cacheKey(session.user.id)
@@ -314,8 +319,10 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
        Kleidung und Trinkmenge an Wetter, Durst und Verträglichkeit anpassen.</p>}
     {section!=='fuel'&&calculation&&executionInput&&<RaceExecutionCard saved={saved} weightKg={weightKg} input={executionInput}/>}
     {section!=='strategy'&&(!offlineMode?<GelInventoryPlanner active={active} goal={goal}
-      durationMinutes={draft.passages.length?(calculation?.totalMinutes??null):(eventPlan?.durationMinutes??calculation?.totalMinutes??null)} carbsGPerHour={get(draft.carbs)??eventPlan?.suggestedCarbsPerHour??null}
-      checkpoints={draft.passages.length?planCheckpoints:(eventPlan?.checkpoints.length?eventPlan.checkpoints:planCheckpoints)}
+      durationMinutes={useEventPlan?eventPlan?.durationMinutes??null:calculation?.totalMinutes??null} carbsGPerHour={get(draft.carbs)??eventPlan?.suggestedCarbsPerHour??null}
+      checkpoints={useEventPlan?eventPlan?.checkpoints:planCheckpoints}
+      courseMode={useEventPlan?'laps':draft.courseMode} strategySaved={strategyReady}
+      passages={parsedPassages.passages} passagePlan={execution?.passagePlan??null} raceStart={raceStart}
       onScheduleChange={!passagesChanged.current&&(!draft.passages.length||saved)?onGelSchedule:undefined} onAidScheduleChange={!passagesChanged.current&&(!draft.passages.length||saved)?onAidSchedule:undefined}/>:
      <p className="rsp-context">Gel Buddy nutzt offline den zuletzt gesicherten
       Einnahmeplan. Vorrat wird ohne Netz nicht verändert.</p>)}
