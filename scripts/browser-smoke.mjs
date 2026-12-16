@@ -141,6 +141,20 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     }else throw Error('unexpected cycle action')
     return send(200,{...flow.cycle,saved:true})
    }
+   if(flow.designFixture&&flow.cockpitFixture&&name==='garmin-race-goals'&&req.method()==='POST'&&['cockpit_read','cockpit_save'].includes(body?.action)){
+    const f=flow.cockpitFixture
+    assert.equal(body.targetGoalId,flow.sideGoal?.id)
+    assert.equal(body.raceDate,flow.sideGoal?.race_date)
+    assert.equal(body.raceName,flow.sideGoal?.race_name)
+    const result=()=>({raceDate:body.raceDate,raceName:body.raceName,revision:f.revision,snapshot:f.snapshot})
+    if(body.action==='cockpit_read')return send(200,result())
+    assert.equal(body.confirm,true)
+    if(body.expectedRevision!==f.revision)return send(409,{error:'Rennstand auf einem anderen Gerät geändert.'})
+    assert.equal(body.snapshot.raceDate,body.raceDate)
+    assert.equal(body.snapshot.raceName,body.raceName)
+    f.snapshot=structuredClone(body.snapshot);f.revision=crypto.randomUUID();f.writes++
+    return send(200,{...result(),saved:true})
+   }
    if(flow.designFixture&&name==='garmin-race-goals'&&req.method()==='POST'){
     assert.equal(body.confirm,true);assert.equal(body.id,flow.sideGoal?.id)
     if(body.action==='update'){flow.sideGoal={...flow.sideGoal,race_name:body.raceName,race_date:body.raceDate,distance_km:body.distanceKm,preparation_mode:body.preparationMode,race_start_time:body.raceStartTime,race_location:body.raceLocation,coach_note:body.coachNote};return send(200,{saved:true,goal:flow.sideGoal,primaryUnchanged:true})}
@@ -1803,6 +1817,63 @@ try{
   assert.deepEqual(designFlow.routeStrategyRows[strategyKey].route_passages,[])
   assert.equal(designFlow.routeStrategyWrites,3)
   await closeStrategy(p15Modal)
+  // P15.3: new device read, offline runner intake, reconnect and explicit conflict resolution.
+  designFlow.cockpitFixture={revision:null,snapshot:null,writes:0}
+  const openCockpit=async()=>{
+   await strategyButton.click()
+   const modal=design.page.getByRole('dialog',{name:'Wettkampfstrategie',exact:true})
+   const section=modal.locator('details.rsp-cockpit')
+   await section.locator(':scope > summary').waitFor()
+   if(!await section.evaluate(el=>el.open))await section.locator(':scope > summary').click()
+   const sync=section.getByRole('region',{name:'Rennstand Synchronisierung'})
+   await sync.getByText('Cloud-Abgleich bestätigt',{exact:true}).waitFor()
+   return {modal,section,sync,runner:section.getByRole('region',{name:'Runner Mode: nächste Runde und Versorgung'})}
+  }
+  let cockpit=await openCockpit()
+  await cockpit.runner.getByRole('button',{name:'Runde geschafft'}).click()
+  await cockpit.sync.getByText('Cloud-Abgleich bestätigt',{exact:true}).waitFor()
+  assert.equal(designFlow.cockpitFixture.snapshot.runnerCompleted,1)
+  await goalVisual(cockpit.runner,'p153-runner')
+  await design.ctx.setOffline(true)
+  await cockpit.runner.locator('details.rrf-fuel-check > summary').click()
+  await cockpit.runner.getByRole('button',{name:'Etwas anderes'}).click()
+  await cockpit.sync.getByText('Offline · lokaler Rennstand',{exact:true}).waitFor()
+  assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{})
+  await goalVisual(cockpit.sync,'p153-offline-sync')
+  await design.ctx.setOffline(false)
+  await cockpit.sync.getByText('Cloud-Abgleich bestätigt',{exact:true}).waitFor()
+  assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{'1':'different'})
+  await design.ctx.setOffline(true)
+  await cockpit.runner.getByRole('button',{name:'Ausgelassen'}).click()
+  await cockpit.sync.getByText('Offline · lokaler Rennstand',{exact:true}).waitFor()
+  designFlow.cockpitFixture.revision=crypto.randomUUID()
+  designFlow.cockpitFixture.snapshot={...designFlow.cockpitFixture.snapshot,fuelMarks:{'1':'planned'}}
+  await design.ctx.setOffline(false)
+  await cockpit.sync.getByText('Rennstand-Konflikt',{exact:true}).waitFor()
+  assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{'1':'planned'})
+  await goalVisual(cockpit.sync,'p153-sync-conflict')
+  design.page.once('dialog',d=>d.accept())
+  await cockpit.sync.getByRole('button',{name:'Cloud-Stand übernehmen'}).click()
+  await cockpit.sync.getByText('Cloud-Abgleich bestätigt',{exact:true}).waitFor()
+  assert.equal(await cockpit.runner.getByRole('button',{name:'Wie geplant',exact:true}).getAttribute('aria-pressed'),'true')
+  await closeStrategy(cockpit.modal)
+  // Remove only the local copy, like an authenticated fresh device. Server state must restore.
+  await design.page.evaluate(()=>{for(const key of Object.keys(localStorage))if(key.startsWith('garmin-ai:race-day:v2:'))localStorage.removeItem(key)})
+  cockpit=await openCockpit()
+  await cockpit.runner.getByText('Geschafft!',{exact:true}).waitFor()
+  await cockpit.runner.locator('details.rrf-fuel-check > summary').click()
+  assert.equal(await cockpit.runner.getByRole('button',{name:'Wie geplant',exact:true}).getAttribute('aria-pressed'),'true')
+  const crew=cockpit.section.locator('details.rrf-crew')
+  await crew.locator(':scope > summary').click()
+  await goalVisual(crew.getByLabel('Startuhrzeit',{exact:true}),'p153-crew')
+  const oldRevision=designFlow.cockpitFixture.revision
+  design.page.once('dialog',d=>d.accept())
+  await crew.getByRole('button',{name:'Rennlog zurücksetzen'}).click()
+  await cockpit.sync.getByText('Cloud-Abgleich bestätigt',{exact:true}).waitFor()
+  assert.notEqual(designFlow.cockpitFixture.revision,oldRevision)
+  assert.equal(designFlow.cockpitFixture.snapshot.runnerCompleted,0)
+  assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{})
+  await closeStrategy(cockpit.modal)
   designFlow.primaryRouteFixture=true
   await selector.selectOption('primary')
   await workspace.getByRole('heading',{name:'Synthetic race',exact:true}).waitFor()
