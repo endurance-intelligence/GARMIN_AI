@@ -181,6 +181,27 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     flow.sideTrack={race_date:body.raceDate,route_url:body.routeUrl,coordinates:body.coordinates,distance_m:2500,ascent_m:50,descent_m:50,saved_at:flow.snapshot.today+'T12:05:00Z'}
     return send(200,{saved:true,route:flow.sideTrack})
    }
+   if(flow.designFixture&&flow.fuelFixture&&name==='garmin_gel_inventory'){
+    assert.equal(req.method(),'GET','portion plan must not write stock')
+    assert.equal(u.searchParams.get('user_id'),'eq.'+uid)
+    return send(200,flow.fuelFixture.inventory)
+   }
+   if(flow.designFixture&&flow.fuelFixture&&name==='garmin_gel_plan_settings'){
+    const f=flow.fuelFixture
+    if(req.method()==='GET'){
+     assert.equal(u.searchParams.get('user_id'),'eq.'+uid)
+     const matches=f.prefs&&u.searchParams.get('race_name')==='eq.'+f.prefs.race_name&&u.searchParams.get('race_date')==='eq.'+f.prefs.race_date
+     return send(200,matches?[f.prefs]:[])
+    }
+    const row=req.postDataJSON()
+    assert.equal(row.user_id,uid);assert.equal(row.race_name,flow.sideGoal?.race_name);assert.equal(row.race_date,flow.sideGoal?.race_date)
+    if(req.method()==='PATCH'){
+     if(u.searchParams.get('updated_at')!=='eq.'+f.prefs?.updated_at)return send(200,null)
+    }else{assert.equal(req.method(),'POST');assert.equal(f.prefs,undefined)}
+    assert.ok(Array.isArray(row.passage_portions))
+    f.prefs={...row};f.writes=(f.writes||0)+1
+    return send(200,f.prefs)
+   }
    if(flow.designFixture&&flow.routeStrategyRows&&name==='garmin_race_strategy'){
     const key=(name,date)=>date+'|'+name
     if(req.method()==='GET'){
@@ -1655,6 +1676,42 @@ try{
   assert.notEqual(designFlow.routeStrategyRows[strategyKey].route_passages[0].id,designFlow.routeStrategyRows[strategyKey].route_passages[1].id)
   await goalVisual(p15Modal.getByRole('region',{name:'Versorgungspassagen im Rennplan',exact:true}),'p151-saved-passages')
   await closeStrategy(p15Modal)
+  // P15.2 manual portions use the existing inventory, preserve unknowns,
+  // remain explicitly planned and survive authenticated fixture reload.
+  designFlow.fuelFixture={inventory:[
+   {id:'00000000-0000-4000-8000-000000000041',user_id:uid,catalog_id:null,custom_brand:'Fixture',custom_name:'Gel',custom_kind:'gel',custom_serving_label:'Gel',custom_carbs_g:20,custom_caffeine_mg:0,custom_sodium_mg:30,custom_fluid_ml:0,quantity:3,priority:1,flavor_note:''},
+   {id:'00000000-0000-4000-8000-000000000042',user_id:uid,catalog_id:null,custom_brand:'Fixture',custom_name:'Drink',custom_kind:'drink',custom_serving_label:'500 ml',custom_carbs_g:40,custom_caffeine_mg:0,custom_sodium_mg:null,custom_fluid_ml:500,quantity:2,priority:1,flavor_note:''}
+  ]}
+  const fuelButton=workspace.getByRole('button',{name:'Verpflegung',exact:true})
+  const openPortions=async()=>{
+   await fuelButton.click()
+   const fuelModal=design.page.getByRole('dialog',{name:'Verpflegung',exact:true})
+   const portionEditor=fuelModal.locator('details.gip-crew-backup').filter({hasText:'Individuelle Portionen an Versorgungspunkten'})
+   await portionEditor.getByRole('button',{name:'Portion hinzufügen'}).waitFor()
+   return {fuelModal,portionEditor}
+  }
+  let {fuelModal,portionEditor}=await openPortions()
+  await portionEditor.getByRole('button',{name:'Portion hinzufügen'}).click()
+  await portionEditor.getByLabel('Produkt',{exact:true}).selectOption('00000000-0000-4000-8000-000000000042')
+  await portionEditor.getByLabel('Anzahl Portionen',{exact:true}).fill('0.5')
+  await portionEditor.getByLabel('Menge für diesen Punkt bestätigt',{exact:true}).check()
+  await portionEditor.getByText(/KH 20 g · Flüssigkeit 250 ml/).waitFor()
+  await goalVisual(portionEditor.getByLabel('Anzahl Portionen',{exact:true}),'p152-portion-editor')
+  await fuelModal.getByRole('button',{name:'Verpflegungsplan speichern',exact:true}).click()
+  await fuelModal.getByText('Verpflegungs- und Koffeinplanung für diesen Wettkampf gespeichert.').waitFor()
+  assert.equal(designFlow.fuelFixture.prefs.passage_portions[0].quantity,0.5)
+  assert.equal(designFlow.fuelFixture.inventory[1].quantity,2)
+  await fuelModal.getByRole('button',{name:'Detailansicht schließen'}).click()
+  await fuelModal.waitFor({state:'hidden'})
+  ;({fuelModal,portionEditor}=await openPortions())
+  assert.equal(await portionEditor.getByLabel('Anzahl Portionen',{exact:true}).inputValue(),'0.5')
+  await portionEditor.getByRole('button',{name:'Portion entfernen',exact:true}).click()
+  await fuelModal.getByRole('button',{name:'Verpflegungsplan speichern',exact:true}).click()
+  await fuelModal.getByText('Verpflegungs- und Koffeinplanung für diesen Wettkampf gespeichert.').waitFor()
+  assert.deepEqual(designFlow.fuelFixture.prefs.passage_portions,[])
+  assert.equal(designFlow.fuelFixture.writes,2)
+  await fuelModal.getByRole('button',{name:'Detailansicht schließen'}).click()
+  await fuelModal.waitFor({state:'hidden'})
   await design.page.reload()
   await workspace.getByRole('heading',{name:'Synthetic side event'}).waitFor()
   ;({modal:p15Modal,passages:p15Editor}=await openPassages())
