@@ -640,3 +640,88 @@ end $$;
 reset role;
 SQL
 echo "Isolated cloud rejection state passed."
+
+
+# P15.1: only synthetic owner/date/name rows. Retain the former RLS policies and
+# exercise the additive migration exactly as it will be applied.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+create table public.garmin_race_strategy(
+ user_id uuid not null, race_date date not null, race_name text not null,
+ fuel_notes text not null default '', updated_at timestamptz not null default now(),
+ primary key (user_id,race_date,race_name));
+alter table public.garmin_race_strategy enable row level security;
+revoke all on public.garmin_race_strategy from public,anon;
+grant select,insert,update on public.garmin_race_strategy to authenticated;
+create policy route_owner_select on public.garmin_race_strategy for select to authenticated
+ using (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid);
+create policy route_owner_insert on public.garmin_race_strategy for insert to authenticated
+ with check (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid);
+create policy route_owner_update on public.garmin_race_strategy for update to authenticated
+ using (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid)
+ with check (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid);
+insert into public.garmin_race_strategy(user_id,race_date,race_name,updated_at)
+ values('00000000-0000-4000-8000-000000000001','2026-01-01','Fixture','2026-01-01T00:00:00Z'),
+       ('00000000-0000-4000-8000-000000000002','2026-01-01','Fixture','2026-01-01T00:00:00Z');
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p15_race_passages.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if has_function_privilege('anon','public.garmin_valid_route_passages(jsonb)','execute')
+ or not has_function_privilege('authenticated','public.garmin_valid_route_passages(jsonb)','execute')
+ or has_table_privilege('anon','public.garmin_race_strategy','select')
+ then raise exception 'P15 route ACL'; end if;
+ if not (select relrowsecurity from pg_class where oid='public.garmin_race_strategy'::regclass)
+ or (select count(*) from pg_policies where schemaname='public' and tablename='garmin_race_strategy')<>3
+ then raise exception 'P15 RLS changed'; end if;
+ if exists(select 1 from public.garmin_race_strategy where route_passages<>'[]'::jsonb or route_start_offset<>'')
+ then raise exception 'P15 legacy defaults'; end if;
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+do $$
+declare p jsonb:='{"id":"out","name":"Fixture station","distanceKm":5,"pauseMinutes":3,"direction":"out","source":"Fixture","availability":"confirmed","opensAt":"2026-01-01T23:00+01:00","closesAt":"2026-01-02T03:00+01:00","water":"water","food":"","logistics":""}';
+ q jsonb; n integer;
+begin
+ q:=p||'{"id":"back","distanceKm":15,"direction":"back"}'::jsonb;
+ if not public.garmin_valid_route_passages(jsonb_build_array(p,q))
+ or public.garmin_valid_route_passages(jsonb_build_array(p,p))
+ or public.garmin_valid_route_passages(jsonb_build_array(p,q||'{"distanceKm":5}'::jsonb))
+ or public.garmin_valid_route_passages(jsonb_build_array(p||'{"opensAt":"2026-02-31T23:00+01:00"}'::jsonb))
+ or public.garmin_valid_route_passages(jsonb_build_array(p||'{"source":""}'::jsonb))
+ or public.garmin_valid_route_passages(jsonb_build_array(p||'{"pauseMinutes":-1}'::jsonb))
+ then raise exception 'P15 passage validation'; end if;
+ if (select count(*) from public.garmin_race_strategy)<>1 then raise exception 'P15 owner read'; end if;
+ update public.garmin_race_strategy set route_passages=jsonb_build_array(p,q),route_start_offset='+01:00',
+  updated_at='2026-01-01T00:00:01Z' where race_name='Fixture' and updated_at='2026-01-01T00:00:00Z';
+ get diagnostics n = row_count;
+ if n<>1 then raise exception 'P15 first CAS'; end if;
+ update public.garmin_race_strategy set route_passages='[]' where race_name='Fixture' and updated_at='2026-01-01T00:00:00Z';
+ get diagnostics n = row_count;
+ if n<>0 then raise exception 'P15 stale CAS overwrote plan'; end if;
+ update public.garmin_race_strategy set fuel_notes='legacy write';
+ if (select route_passages from public.garmin_race_strategy) is distinct from jsonb_build_array(p,q)
+ then raise exception 'P15 legacy writer erased passages'; end if;
+ begin
+  update public.garmin_race_strategy set route_start_offset='+14:30';
+  raise exception 'P15 invalid offset accepted';
+ exception when check_violation then null; end;
+ begin
+  update public.garmin_race_strategy set route_passages=jsonb_build_array(p,p);
+  raise exception 'P15 duplicate passage accepted';
+ exception when check_violation then null; end;
+ update public.garmin_race_strategy set route_passages='[]',route_start_offset='',
+  updated_at='2026-01-01T00:00:02Z' where updated_at='2026-01-01T00:00:01Z';
+ if (select route_passages from public.garmin_race_strategy)<>'[]'::jsonb then raise exception 'P15 delete readback'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
+do $$
+begin
+ if (select count(*) from public.garmin_race_strategy)<>1 or
+ exists(select 1 from public.garmin_race_strategy where user_id='00000000-0000-4000-8000-000000000001')
+ or exists(select 1 from public.garmin_race_strategy where route_passages<>'[]'::jsonb or fuel_notes<>'')
+ then raise exception 'P15 cross-owner contamination'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P15 race-passage SQL: ACL, legacy defaults, metadata, optimistic update and owner isolation passed."
