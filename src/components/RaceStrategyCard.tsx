@@ -82,6 +82,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
  const loadedOwner=useRef<string|null>(null)
  const passagesChanged=useRef(false)
  const strategyEdited=useRef(false)
+ const editRevision=useRef(0)
  const passageSchema=useRef(false)
  const cacheKey=(id:string)=>'garmin-ai:race-prep:v1:'+encodeURIComponent(id)+(selectedGoal?':'+encodeURIComponent(garminSupabaseUrl+'|'+selectedGoal.race_date+'|'+selectedGoal.race_name):'')
  const onGelSchedule=useCallback((events:GelPlanEvent[]|null)=>{
@@ -109,7 +110,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
   }catch{/* Browser cache is optional. */}
  },[viewerId,goal,offlineMode])
  const update=<K extends keyof Draft,>(name:K,value:Draft[K])=>{
-  strategyEdited.current=true
+  strategyEdited.current=true;editRevision.current++
   if(name==='passages'||name==='startOffset')passagesChanged.current=true
   setDraft(old=>({...old,[name]:value}));setSaved(false);setNotice('Änderung noch nicht gespeichert.')
  }
@@ -143,7 +144,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
    const key=nextGoal.race_date+'|'+nextGoal.race_name
    // Preserve unsaved changes when switching tabs; a different event gets its own draft.
    if(key===loadedKey.current&&sessionUserId===loadedOwner.current)return
-   loadedKey.current=null;loadedOwner.current=null;loadedRevision.current=null;passageSchema.current=false;passagesChanged.current=false;strategyEdited.current=false
+   loadedKey.current=null;loadedOwner.current=null;loadedRevision.current=null;passageSchema.current=false;passagesChanged.current=false;strategyEdited.current=false;editRevision.current++
    const {data,error:dbError}=await garminSupabase.from('garmin_race_strategy')
     .select('*').eq('user_id',session.user.id).eq('race_date',nextGoal.race_date)
     .eq('race_name',nextGoal.race_name).maybeSingle()
@@ -230,11 +231,12 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
  const strategyReady=!loading&&Boolean(goal)&&loadedOwner.current===viewerId&&loadedKey.current===goal?.race_date+'|'+goal?.race_name&&parsedPassages.ok&&!strategyEdited.current&&(saved||useEventPlan)
  async function save(){
   if(busy||loading||!goal||!garminSupabase||offlineMode||loadedKey.current!==goal.race_date+'|'+goal.race_name)return
+  const writeKey=goal.race_date+'|'+goal.race_name,writeRevision=editRevision.current
   setBusy(true);setError('');setNotice('')
   try{
    const {data:{session}}=await garminSupabase.auth.getSession()
    if(!session||session.user.id!==loadedOwner.current)throw Error('Bitte Rennplan nach erneutem Anmelden neu laden.')
-   if(parsedPassages.ok===false)throw Error(parsedPassages.reason)
+   if(!parsedPassages.ok)throw Error('reason' in parsedPassages?parsedPassages.reason:'Versorgungspunkte ungültig.')
    if(!offsetValid)throw Error('Bitte UTC-Offset als +01:00, +02:00 usw. eingeben oder leer lassen.')
    const payload={
     user_id:session.user.id,race_date:goal.race_date,race_name:goal.race_name,
@@ -265,13 +267,21 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
     const normalized=verified?parseRacePassageDrafts(racePassageDrafts(verified.route_passages,Number(goal.distance_km)),Number(goal.distance_km)):null
     if(readError||!verified||verified.updated_at!==data.updated_at||verified.route_start_offset!==draft.startOffset||!normalized?.ok||JSON.stringify(normalized.passages)!==JSON.stringify(parsedPassages.passages))
      throw Error('Speicherung nicht eindeutig bestätigt. Bitte vor einem neuen Versuch den Rennplan neu laden.')
-    loadedRevision.current=verified.updated_at;passageSchema.current=true;passagesChanged.current=false
-    setDraft(old=>({...old,passages:racePassageDrafts(verified.route_passages,Number(goal.distance_km))}))
+    if(loadedKey.current!==writeKey||loadedOwner.current!==session.user.id)return
+    loadedRevision.current=verified.updated_at;passageSchema.current=true
+    if(editRevision.current===writeRevision){
+     passagesChanged.current=false
+     setDraft(old=>({...old,passages:racePassageDrafts(verified.route_passages,Number(goal.distance_km))}))
+    }
    }else{
     const {data,error:dbError}=await garminSupabase.from('garmin_race_strategy')
      .upsert(payload,{onConflict:'user_id,race_date,race_name'}).select('race_date,updated_at').single()
     if(dbError||!data)throw Error(dbError?.message||'Speicherung nicht bestätigt.')
+    if(loadedKey.current!==writeKey||loadedOwner.current!==session.user.id)return
     loadedRevision.current=typeof data.updated_at==='string'?data.updated_at:payload.updated_at
+   }
+   if(editRevision.current!==writeRevision){
+    setNotice('Vorheriger Stand gespeichert. Neuere Änderungen sind noch offen.');return
    }
    strategyEdited.current=false
    setSaved(true);setOfflineMode(false)
