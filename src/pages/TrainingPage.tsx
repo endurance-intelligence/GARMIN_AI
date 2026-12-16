@@ -8,12 +8,12 @@ import '../styles/training-workspace.css'
 const views=[
  {id:'session',title:'Einzelanalyse',description:'Lauf & Coach-Fazit'},
  {id:'development',title:'Entwicklung',description:'Fortschritt & Trends'},
- {id:'history',title:'Historie',description:'Wochen & Monate'}
+ {id:'history',title:'Historie',description:'Wochen, Monate & Jahre'}
 ] as const
 type View=typeof views[number]['id']
 
 /** One visible analysis scope and one active reader at a time. */
-export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar}:{active:boolean;onGo:(page:Page)=>void;onOpenSession:(id:string)=>void;onOpenCalendar:()=>void;
+export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar}:{active:boolean;onGo:(page:Page)=>void;onOpenSession:(id:string)=>void;onOpenCalendar:(date?:string)=>void;
  focus?:{activityId:string;token:number}|null}){
  const [view,setView]=useState<View>('session')
  const [historyFocus,setHistoryFocus]=useState(0)
@@ -42,7 +42,7 @@ export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar}:{a
     <strong>{item.title}</strong><small>{item.description}</small>
    </button>)}
   </nav>
-  <TrainingHistory active={active&&view==='history'} focusToken={historyFocus} onCalendar={onOpenCalendar}/>
+  <TrainingHistory active={active&&view==='history'} focusToken={historyFocus} onCalendar={onOpenCalendar} onOpenSession={onOpenSession}/>
   <TrainingDevelopment active={active&&view==='development'} onGoals={()=>onGo('goals')} onRacePrep={()=>onGo('race')} onOpenSession={onOpenSession} onOpenCalendar={onOpenCalendar} onStrength={()=>onGo('strength')}/>
   <LiveSessionAnalyst active={active&&view==='session'} focus={focus}/>
   <p className="page-disclaimer">Nur verfügbare Garmin- und Intervals.icu-Daten. Keine künstlichen Trainingsnoten,
