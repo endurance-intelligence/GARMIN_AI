@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {garminSupabase} from '../lib/garminSupabase'
 import {buildGelPlan} from '../lib/gelTiming.mjs'
-import {buildPassageFuelPlan} from '../lib/racePortions.mjs'
+import {buildPassageFuelPlan,inventoryFuelProducts} from '../lib/racePortions.mjs'
 import type {OwnedFuelProduct,PortionDraft} from '../lib/racePortions.mjs'
 import {PassagePortionEditor} from './PassagePortionEditor'
 import {buildAidPlan} from '../lib/raceAidPlan.mjs'
@@ -144,13 +144,7 @@ export function GelInventoryPlanner({active,goal,durationMinutes,carbsGPerHour,
    caffeineMg:num(p?.caffeine_mg??item.custom_caffeine_mg),
    quantity:item.quantity,priority:item.priority,isBulk:Boolean(p?.is_bulk)||Boolean(item.custom_kind&&item.custom_kind!=='gel')}
  }),[inventory,byId])
- const fuelProducts:OwnedFuelProduct[]=useMemo(()=>inventory.map(item=>{
-  const p=item.catalog_id?byId.get(item.catalog_id):null
-  return {id:item.id,name:[p?.brand||item.custom_brand,p?.name||item.custom_name,p?.flavor||item.flavor_note].filter(Boolean).join(' · ').slice(0,200),
-   kind:p?(p.is_bulk?'other':'gel'):item.custom_kind??'gel',unit:p?(num(p.serving_g)!==null&&Number(p.serving_g)>0?fmt(Number(p.serving_g))+' g':'Portion'):item.custom_serving_label||'Portion',
-   carbsG:num(p?.carbs_g??item.custom_carbs_g),caffeineMg:num(p?.caffeine_mg??item.custom_caffeine_mg),
-   sodiumMg:num(p?.sodium_mg??item.custom_sodium_mg),fluidMl:p?null:num(item.custom_fluid_ml),stock:item.quantity,priority:item.priority as 1|2|3}
- }),[inventory,byId])
+ const fuelProducts:OwnedFuelProduct[]=useMemo(()=>inventoryFuelProducts(inventory,catalog),[inventory,catalog])
  const portionPlan=useMemo(()=>buildPassageFuelPlan({products:fuelProducts,portions,passagePlan,allowCaffeine:settings.allow_caffeine,
   caffeineStartMinute:settings.caffeine_start_minute,caffeineMaxMg:settings.caffeine_max_mg}),[fuelProducts,portions,passagePlan,settings.allow_caffeine,settings.caffeine_start_minute,settings.caffeine_max_mg])
  const drinkOverlap=portionPlan.rows.some(p=>p.product.kind==='drink')&&Number(settings.drink_carbs_g_per_hour)>0&&!settings.additional_own_drink_confirmed
