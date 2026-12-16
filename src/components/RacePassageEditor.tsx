@@ -41,7 +41,7 @@ export function RacePassageEditor({drafts,distanceKm,execution,disabled,onChange
     </div>
    </details>
   })}
-  {!valid.ok&&<p role="alert" className="rsp-error">{valid.reason}</p>}
+  {valid.ok===false&&<p role="alert" className="rsp-error">{valid.reason}</p>}
   <div className="rsp-actions"><button type="button" disabled={disabled||drafts.length>=100} onClick={()=>onChange([...drafts,blankRacePassage(crypto.randomUUID())])}><Icon name="plus"/> Versorgungspunkt hinzufügen</button>
    <button type="button" disabled={disabled||!valid.ok||drafts.length<2} className="rsp-passage-secondary" onClick={()=>onChange([...drafts].sort((a,b)=>Number(a.distanceKm.replace(',','.'))-Number(b.distanceKm.replace(',','.'))))}>Nach km sortieren</button></div>
  </section>
