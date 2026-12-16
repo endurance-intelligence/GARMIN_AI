@@ -34,12 +34,14 @@ export function RaceAfterActionCard({goal,plannedMinutes,plannedCarbsG=null,onCo
  useEffect(()=>{
   if(!raceEnded||!garminSupabase)return
   let mounted=true
+  let authenticatedOwner=''
   const controller=new AbortController()
   setPending(true);setError('');setNotice('');setOutcome(null);setBoard(null)
   setRuns([]);setSelected('');setChecks([]);setReviewSession(null)
   void (async()=>{
    const {data:{session}}=await garminSupabase.auth.getSession()
    if(!session)throw Error('Bitte anmelden.')
+   authenticatedOwner=session.user.id
    const headers={authorization:'Bearer '+session.access_token,apikey:garminPublishableKey}
    const [week,context]=await Promise.all([
     fetch(garminSupabaseUrl+'/functions/v1/garmin-week-board?start='+
@@ -63,7 +65,11 @@ export function RaceAfterActionCard({goal,plannedMinutes,plannedCarbsG=null,onCo
   })().catch(e=>{if(mounted&&e?.name!=='AbortError')
    setError(e instanceof Error?e.message:'Ergebnisdaten nicht verfügbar.')})
    .finally(()=>{if(mounted)setPending(false)})
-  const {data:{subscription}}=garminSupabase.auth.onAuthStateChange((_event,next)=>{if(mounted)setReviewSession(old=>old&&next?.user.id===old.user.id?next:null)})
+  const {data:{subscription}}=garminSupabase.auth.onAuthStateChange((_event,next)=>{
+   if(!mounted)return
+   if(authenticatedOwner&&next?.user.id!==authenticatedOwner){controller.abort();setOutcome(null);setBoard(null);setRuns([]);setChecks([]);setReviewSession(null);return}
+   setReviewSession(old=>old&&next?.user.id===old.user.id?next:null)
+  })
   return ()=>{mounted=false;controller.abort();subscription.unsubscribe()}
  },[raceEnded,goal.race_date,goal.race_name,goal.distance_km,plannedMinutes])
 
