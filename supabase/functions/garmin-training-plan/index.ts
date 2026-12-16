@@ -9,6 +9,9 @@ import {currentQualityCandidate,qualityStillAllowed,currentRaceReturnCandidate} 
 import {buildCoachStructuredSnapshot,coachWorkoutAllowed,coachWorkoutDuration} from '../_shared/coach-structured-workout.mjs'
 import {fixedTrackAppointment,isArchiveTrainingPlan,normalizeTrackAppointment,photoTrackSource} from '../../../src/lib/trackPlanLink.mjs'
 import {validCalendarMove} from '../../../src/lib/calendarMove.mjs'
+import {checkFlexibleSession} from '../_shared/flexible-week-api.ts'
+const availabilityMessage='Diese Coach-Einheit passt nicht mehr in die bestätigte Wochenverfügbarkeit. Bitte aktualisieren.'
+function structuredMinutes(snapshot:unknown){const seconds=coachWorkoutDuration(snapshot);return typeof seconds==='number'&&Number.isFinite(seconds)?seconds/60:null}
 
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -137,6 +140,7 @@ Deno.serve(async req=>{
       return response(200,{saved:true,created:false,id:existing.id,
         revision:existing.revision,state:existing.state,structured:true,garminUpdated:false},h)
     }
+    if(!await checkFlexibleSession(db,user.id,input.date,structuredMinutes(snapshot),typeof snapshot.startTime==='string'?snapshot.startTime:null))return response(409,{error:availabilityMessage},h)
     if(input.kind==='intervals'&&!await qualityStillAllowed(db,user.id,input.date,undefined,snapshot))return response(409,{error:'Qualitätseinheit aktuell nicht vom Coach empfohlen. Bitte Tagesentscheidung aktualisieren.'},h)
     const {data:other,error:otherError}=await db.from('garmin_training_plan')
       .select('id').eq('training_date',input.date).neq('state','cancelled').limit(1)
@@ -183,6 +187,10 @@ Deno.serve(async req=>{
       return response(200,{saved:true,created:false,id:existing.id,
         revision:existing.revision,state:existing.state,garminUpdated:false},h)
     }
+    if(Object.hasOwn(input,'coachMinutes')){
+      if(kind!=='event'||(input.coachMinutes!==null&&(typeof input.coachMinutes!=='number'||!Number.isFinite(input.coachMinutes)||input.coachMinutes<=0||input.coachMinutes>600)))return response(422,{error:'Invalid Coach duration'},h)
+      if(!await checkFlexibleSession(db,user.id,input.date,input.coachMinutes as number|null,null))return response(409,{error:availabilityMessage},h)
+    }
     const {data:saved,error:saveError}=await db.from('garmin_training_plan')
       .insert(row).select('id,revision,state').single()
     if(saveError)return response(409,{error:'Could not create training draft'},h)
@@ -228,6 +236,7 @@ Deno.serve(async req=>{
     }
     if(choices.data?.some(c=>c.choice==='selected'&&(appointment?.mode!=='fixed'||c.option_code!==appointment.code)))return response(409,{error:'Am Zieltag ist bereits ein anderer Gruppentermin bestätigt.'},h)
     if(source?.sourceKind==='coach'){
+      if(!await checkFlexibleSession(db,user.id,target,structuredMinutes(source),typeof source.startTime==='string'?source.startTime:null))return response(409,{error:availabilityMessage},h)
       const raceVerified=source.coachKind==='return_easy'&&typeof source.raceReturnDate==='string'&&!!await currentRaceReturnCandidate(db,user.id,target,(coachWorkoutDuration(source)??0)/60,current.id,source.raceReturnDate)
       if(source.raceReturnDate&&!raceVerified)return response(409,{error:'Wiedereinstieg passt nicht mehr zum Zieltag. Coach prüfen.'},h)
       if(!coachWorkoutAllowed(c,source.coachKind,target,raceVerified))return response(409,{error:'Das Training passt nicht zum aktuellen Wiedereinstieg oder zur Verfügbarkeit.'},h)
@@ -254,6 +263,7 @@ Deno.serve(async req=>{
       if(lookupError||!current)return response(409,{error:'Training draft no longer available'},h)
       const source=current.archive_snapshot
       if(source?.sourceKind==='coach'){
+        if(!await checkFlexibleSession(db,user.id,current.training_date,structuredMinutes(source),typeof source.startTime==='string'?source.startTime:null))return response(409,{error:availabilityMessage},h)
         const {data:context,error:contextError}=await db.from('garmin_coach_context')
           .select('illness_state,return_started_on,blocked_periods')
           .eq('user_id',user.id).maybeSingle()
