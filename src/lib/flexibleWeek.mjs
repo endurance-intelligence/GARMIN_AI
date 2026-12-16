@@ -115,6 +115,12 @@ export function applyFlexibleWeeks(days,{today,weeks,budgetFor}){
 
 /** A structured new session must fit both the date-specific duration and,
  * if it has one, the explicit time window. Unknown duration is not a pass. */
+/** Match supported workout export quarter-hours; do not silently choose an out-of-window start. */
+export function flexibleScheduledStarts(day){
+ if(!day?.availabilityStart)return Array.from({length:31},(_,i)=>String(6+Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00'))
+ const window={date:day.date,start:day.availabilityStart,end:day.availabilityEnd,maxMinutes:day.availabilityMaxMinutes}
+ return Array.from({length:72},(_,i)=>String(5+Math.floor(i/4)).padStart(2,'0')+':'+String((i%4)*15).padStart(2,'0')).filter(time=>flexibleSessionFits(window,day.minutes,time))
+}
 export function flexibleSessionFits(window,minutes,startTime=null){
  if(!window)return true
  const cap=flexibleMinutes(window)
