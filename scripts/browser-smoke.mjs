@@ -150,6 +150,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     const result=()=>({raceDate:body.raceDate,raceName:body.raceName,revision:f.revision,snapshot:f.snapshot})
     if(body.action==='cockpit_read')return send(200,result())
     assert.equal(body.confirm,true)
+    if(f.failNextWrite){f.failNextWrite=false;return send(503,{error:'Synthetischer Rennstand-Speicherfehler'})}
     if(body.expectedRevision!==f.revision)return send(409,{error:'Rennstand auf einem anderen Gerät geändert.'})
     assert.equal(body.snapshot.raceDate,body.raceDate)
     assert.equal(body.snapshot.raceName,body.raceName)
@@ -698,6 +699,17 @@ try{
   if(secondary){
    assert.equal(await page.evaluate(()=>sessionStorage.getItem('garmin-ai:last-page:v1')),'race','primary navigation is untouched')
    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),prefix+'garmin-ai:last-page:v1'),'more','secondary navigation stays in its own namespace')
+  }
+  if(width===390){
+   const before=await page.evaluate(()=>window.history.state.garminAiNavigation.scope)
+   await page.evaluate(()=>{
+    const foreign={...window.history.state,garminAiNavigation:{...window.history.state.garminAiNavigation,scope:crypto.randomUUID(),route:{page:'training',view:'session',activityId:'foreign-fixture'}}}
+    window.history.pushState(foreign,'');window.dispatchEvent(new PopStateEvent('popstate',{state:foreign}))
+   })
+   await nav.getByRole('button',{name:'Coach',exact:true}).waitFor()
+   await page.waitForFunction(()=>document.querySelector('.footmobile [aria-current=page]')?.textContent?.trim()==='Coach')
+   assert.equal(await page.locator('.lsa-picker').count(),0,'foreign history cannot mount an activity')
+   assert.equal(await page.evaluate(()=>window.history.state.garminAiNavigation.scope),before,'invalid history reset to the verified owner scope')
   }
   assert.deepEqual(errors,[],'no uncaught browser errors at '+width)
   await ctx.close()
@@ -1969,6 +1981,14 @@ try{
   await cockpit.runner.getByText('Geschafft!',{exact:true}).waitFor()
   await cockpit.runner.locator('details.rrf-fuel-check > summary').click()
   assert.equal(await cockpit.runner.getByRole('button',{name:'Wie geplant',exact:true}).getAttribute('aria-pressed'),'true')
+  designFlow.cockpitFixture.failNextWrite=true
+  await cockpit.runner.getByRole('button',{name:'Ausgelassen'}).click()
+  await cockpit.sync.getByText(/Cloud-Abgleich nicht bestätigt/).waitFor()
+  assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{'1':'planned'},'failed cloud write preserves server state')
+  await cockpit.sync.getByRole('button',{name:'Rennstand abgleichen'}).click()
+  await cockpit.sync.getByText('Cloud-Abgleich bestätigt',{exact:true}).waitFor()
+  assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{'1':'skipped'},'explicit retry synchronizes retained local state')
+  const completedProtocol=structuredClone(designFlow.cockpitFixture.snapshot)
   const crew=cockpit.section.locator('details.rrf-crew')
   await crew.locator(':scope > summary').click()
   await goalVisual(crew.getByLabel('Startuhrzeit',{exact:true}),'p153-crew')
@@ -1980,6 +2000,26 @@ try{
   assert.equal(designFlow.cockpitFixture.snapshot.runnerCompleted,0)
   assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{})
   await closeStrategy(cockpit.modal)
+  // Isolated completed race: the existing Race AfterAction reads the confirmed
+  // manual marks separately from planned intake and Garmin observations.
+  const reviewGoal={...designFlow.sideGoal,race_date:coachAddDays(today,-1),race_name:'Synthetic completed event'}
+  const reviewFlow={snapshot:structuredClone(designFlow.snapshot),plan:null,writes:[],designFixture:true,sideGoal:reviewGoal,cockpitFixture:{revision:crypto.randomUUID(),snapshot:{...completedProtocol,raceDate:reviewGoal.race_date,raceName:reviewGoal.race_name},writes:0}}
+  const reviewBrowser=await context('owner',390,844,reviewFlow)
+  await reviewBrowser.page.locator('.footmobile').getByRole('button',{name:'Goals',exact:true}).click()
+  const pastTimeline=reviewBrowser.page.locator('.goal-timeline')
+  await pastTimeline.getByText(/Vergangene Ziele/).click()
+  await pastTimeline.getByRole('button',{name:/Synthetic completed event/}).click()
+  const reviewWorkspace=reviewBrowser.page.locator('.race-b1')
+  await reviewWorkspace.getByRole('heading',{name:'Synthetic completed event',exact:true}).waitFor()
+  await reviewWorkspace.getByRole('button',{name:'Wettkampfstrategie',exact:true}).click()
+  const retrospective=reviewBrowser.page.getByRole('region',{name:'Manuell bestätigtes Rennprotokoll'})
+  await retrospective.getByText(/1 von 1 Abschnitten bestätigt/).waitFor()
+  await retrospective.getByText(/1 ausgelassen/).waitFor()
+  await retrospective.getByText(/Mengen bleiben unbekannt/).waitFor()
+  assert.equal(reviewFlow.cockpitFixture.writes,0,'race retrospective is read-only')
+  assert.deepEqual(reviewFlow.writes,[])
+  assert.deepEqual(reviewBrowser.errors,[])
+  await reviewBrowser.ctx.close()
   designFlow.primaryRouteFixture=true
   await selector.selectOption('primary')
   await workspace.getByRole('heading',{name:'Synthetic race',exact:true}).waitFor()
