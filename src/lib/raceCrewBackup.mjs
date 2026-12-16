@@ -4,6 +4,7 @@
  * No GPS, actual intake, localStorage, network, or inventory mutation.
  */
 import {clockAt} from './gelTiming.mjs'
+import {passageOpeningStatus} from './racePassageDetails.mjs'
 
 const safeText=(value,max=160)=>typeof value==='string'?
  value.replace(/[\u0000-\u001F\u007F]/g,' ').replace(/\s+/g,' ').trim().slice(0,max):''
@@ -11,20 +12,27 @@ const validMinute=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0&&x<=2880
 const asCount=(n)=>Number.isFinite(n)?Math.round(n*10)/10:0
 const at=(startTime,elapsed)=>{
  const clock=clockAt(startTime,elapsed)
- const hours=Math.floor(elapsed/60)
- const mins=Math.round(elapsed%60)
+ const rounded=Math.round(elapsed)
+ const hours=Math.floor(rounded/60)
+ const mins=rounded%60
  return (clock?clock+' Uhr':'+'+hours+'h '+String(mins).padStart(2,'0')+'m')
 }
 
 export function buildRaceCrewBackup({raceName='',raceDate='',startTime='',
  roadmap=null,eventMenu=null,gelScheduleReady=false,
- aidScheduleReady=false,planSaved=false}={}){
+ aidScheduleReady=false,planSaved=false,courseMode='laps',strategySaved=true,
+ passages=[],passagePlan=null,raceStart=null}={}){
+ if(!strategySaved)return {status:'missing',text:'',roundCount:0,warnings:['Rennstrategie nicht gespeichert.']}
+ const isLap=courseMode==='laps'
+ const timings=passagePlan?.status==='ready'?new Map(passagePlan.passages.map(p=>[p.id,p])):new Map()
+ if(!Array.isArray(passages)||passages.length>100||passages.some(p=>!p||!timings.has(p.id)))
+  return {status:'missing',text:'',roundCount:0,warnings:['Keine gültigen Zeiten für die individuellen Versorgungspunkte.']}
  const rounds=roadmap?.rounds
  if(!Array.isArray(rounds)||!rounds.length||rounds.length>100||
   rounds.some((r,i)=>!r||r.round!==i+1||
    !validMinute(r.arrivalMinutes)||!validMinute(r.pauseMinutes)||
    typeof r.finish!=='boolean'))
-  return {status:'missing',text:'',roundCount:0,warnings:['Kein gültiger Rundenplan vorhanden.']}
+  return {status:'missing',text:'',roundCount:0,warnings:['Kein gültiger Rennablauf vorhanden.']}
  const warnings=[]
  if(!planSaved)warnings.push('Verpflegungs-Einstellungen nicht gespeichert: nur VORSCHAU.')
  if(!gelScheduleReady)warnings.push('Gel-Plan nicht vollständig geladen.')
@@ -33,7 +41,7 @@ export function buildRaceCrewBackup({raceName='',raceDate='',startTime='',
  const isComplete=planSaved&&gelScheduleReady&&aidScheduleReady
  const lines=[
   safeText(raceName,100).toUpperCase()+' | CREW-SPICKZETTEL',
-  'Datum: '+safeText(raceDate,16)+' · '+rounds.length+' Runden'+
+  'Datum: '+safeText(raceDate,16)+' · '+(isLap?rounds.length+' Runden':'Streckenrennen')+
    (startTime&&clockAt(startTime,0)?' · Start '+clockAt(startTime,0)+' Uhr':' · Startzeit nicht bestätigt'),
   isComplete?'STATUS: Aus den gespeicherten Einstellungen erzeugte Planübersicht.':
    'STATUS: UNVOLLSTÄNDIGE VORSCHAU – vor Verwendung Plan prüfen.',
@@ -46,12 +54,12 @@ export function buildRaceCrewBackup({raceName='',raceDate='',startTime='',
   const stop=finish?'ZIEL – keine weitere Versorgungsstation angenommen':
    (r.breakType==='long'?'LANGE PAUSE':'Kurze Pause')+
     ' '+asCount(r.pauseMinutes)+' Min. · Weiter '+at(startTime,r.arrivalMinutes+r.pauseMinutes)
-  lines.push('RUNDE '+String(r.round).padStart(2,'0')+'/'+rounds.length+
+  lines.push((isLap?'RUNDE '+String(r.round).padStart(2,'0')+'/'+rounds.length:'STRECKE')+
    ' · Ankunft '+time+' · '+stop)
   const gelNames=Array.isArray(r.gelNames)?
    r.gelNames.filter(x=>safeText(x)).map(x=>safeText(x,100)):[]
   if(gelNames.length)lines.push('  Gel laut Plan: '+gelNames.join(' | '))
-  else if(gelScheduleReady)lines.push('  Gel laut Plan: keines in dieser Runde')
+  else if(gelScheduleReady)lines.push('  Gel laut Plan: keines in diesem Abschnitt')
   else lines.push('  Gel laut Plan: noch nicht geladen')
   if(!finish){
    const food=r.primaryKind==='food'?safeText(r.primary):safeText(r.alternative)
@@ -77,8 +85,28 @@ export function buildRaceCrewBackup({raceName='',raceDate='',startTime='',
     'im Plan: '+asCount(r.plannedTotalCarbsG)+
     ' g (inkl. eigene Drinks, ohne unbekannte Essensportionen)')
  }
+ if(passages.length){
+  lines.push('', 'INDIVIDUELLE VERSORGUNGSPASSAGEN (nach Streckenkilometer)')
+  for(const p of [...passages].sort((a,b)=>a.distanceKm-b.distanceKm)){
+   const t=timings.get(p.id)
+   const status=passageOpeningStatus(p,raceStart,t.arrivalMinutes,t.departureMinutes)
+   const opening=status==='unavailable'?'Nicht verfügbar – Alternative planen':status==='outside-window'?
+    'Außerhalb des eingetragenen Öffnungsfensters – prüfen':status==='within-window'?
+    'Sollzeiten im eingetragenen Öffnungsfenster':'Öffnungszeit nicht prüfbar'
+   lines.push('km '+p.distanceKm+' · '+safeText(p.name,100)+(p.direction?' · '+safeText(p.direction,100):''),
+    '  Ankunft '+at(startTime,t.arrivalMinutes)+' · Pause '+asCount(t.pauseMinutes)+' Min. · Weiter '+at(startTime,t.departureMinutes),
+    '  '+(p.availability==='confirmed'?'Selbst bestätigte Versorgung':p.availability==='unavailable'?'Nicht verfügbar':'Versorgung ungeprüft')+' · '+opening)
+   if(p.source)lines.push('  Quelle: '+safeText(p.source,250))
+   if(p.opensAt&&p.closesAt)lines.push('  Eingetragenes Fenster: '+safeText(p.opensAt,32)+' – '+safeText(p.closesAt,32))
+   if(p.water)lines.push('  Wasser/Getränke: '+safeText(p.water,150))
+   if(p.food)lines.push('  Essen: '+safeText(p.food,250))
+   if(p.logistics)lines.push('  Crew/Logistik: '+safeText(p.logistics,250))
+   if(t.replacesLapIndex!==null)lines.push('  Ersetzt den Standardstopp bei Runde '+t.replacesLapIndex+'; nicht zusätzlich zählen.')
+   lines.push('  Keine unbestätigten Portionsmengen angerechnet.')
+  }
+ }
  lines.push('')
- if(eventMenu?.carbDrinkStrength==='160')
+ if(isLap&&eventMenu?.carbDrinkStrength==='160')
   lines.push('STRECKENANGEBOT: MAURTEN Drink Mix 160 aus großem Behälter verfügbar. '+
    'Bei Standardmischung 40 g KH je 500 ml. Keine feste Ausgabemenge; nicht unbegrenzt trinken.')
  if(warnings.length){
@@ -88,5 +116,5 @@ export function buildRaceCrewBackup({raceName='',raceDate='',startTime='',
  lines.push('WICHTIG: Uhrzeiten nur Sollwerte. Keine Live-Position, keine GPS-Kilometer, '+
   'kein erfasster Verzehr. Bei Abweichungen keine Portionen hektisch nachholen.')
  return {status:isComplete?'ready':'partial',
-  text:lines.join('\n'),roundCount:rounds.length,warnings}
+  text:lines.join('\n'),roundCount:isLap?rounds.length:0,warnings}
 }
