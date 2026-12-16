@@ -15,7 +15,7 @@ export function runRaceDayPreflight({storage=null,key='',raceDate='',raceName=''
   check('session','ok','Rennlog geladen','Die Rennansicht hat den lokalen Rennstand geladen.'):
   check('session','blocked','Rennlog nicht bereit',
    'Bitte die Rennansicht neu öffnen und die Anmeldung kontrollieren.'))
- if(!storage||typeof key!=='string'||!key.startsWith('garmin-ai:race-day:v1:')||
+ if(!storage||typeof key!=='string'||!(key.startsWith('garmin-ai:race-day:v1:')||key.startsWith('garmin-ai:race-day:v2:'))||
    !Number.isInteger(total)||total<1||total>500){
   checks.push(check('storage','blocked','Speicherprüfung nicht möglich',
    'Das Gerät oder der Rennplan ist für den Speichertest nicht bereit.'))
@@ -29,7 +29,8 @@ export function runRaceDayPreflight({storage=null,key='',raceDate='',raceName=''
    const raw=storage.getItem(key)
    if(raw!==null){
     const stored=JSON.parse(raw)
-    const valid=validateRunnerSnapshot(stored,{raceDate,raceName,total})
+    const snapshot=stored?.version===2?stored.snapshot:stored
+    const valid=validateRunnerSnapshot(snapshot,{raceDate,raceName,total})
     if(!valid.ok)throw Error('Rennstand ungültig: '+(valid.reason||'unbekannt'))
     if(valid.completed!==expectedCompleted)
      throw Error('Gespeicherter Rundenzähler stimmt nicht mit der Ansicht überein.')
@@ -54,7 +55,7 @@ export function runRaceDayPreflight({storage=null,key='',raceDate='',raceName=''
  checks.push(saved?
   check('plan','ok','Rennstrategie gespeichert','Der Wettkampfplan ist als gespeichert markiert.'):
   check('plan','review','Rennstrategie noch nicht gespeichert',
-   'Rennplan und Pausenzeiten vor Samstag speichern.'))
+   'Rennplan und Pausenzeiten vor dem Start speichern.'))
  checks.push(clock(startTime)?
   check('start','ok','Startuhrzeit hinterlegt',startTime+' Uhr ist für die Rennansicht eingestellt.'):
   check('start','review','Startuhrzeit fehlt',
@@ -69,7 +70,7 @@ export function runRaceDayPreflight({storage=null,key='',raceDate='',raceName=''
   check('aid','ok','Streckenverpflegung eingeplant',
    aidEvents.length+' Versorgungstermin(e) im Plan; tatsächliche Verfügbarkeit vor Ort prüfen.'):
   check('aid','review','Streckenverpflegung nicht bestätigt',
-   'Maurten Drink Mix und Lebensmittel erst nach bestätigter Variante/Portion anrechnen.'))
+   'Getränke und Lebensmittel erst nach bestätigter Variante/Portion anrechnen.'))
  const blocked=checks.filter(x=>x.status==='blocked').length
  const review=checks.filter(x=>x.status==='review').length
  return {status:blocked?'blocked':review?'review':'ready',checks,blocked,review,
