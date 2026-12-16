@@ -1042,8 +1042,8 @@ try{
  const flexView=await context('owner',390,844,flexFlow)
  const flexPage=flexView.page
  async function openFlexible(page){
-  await page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
-  await page.getByRole('button',{name:'Coach-Entscheidung ansehen',exact:true}).click()
+  await page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
+  await page.getByRole('button',{name:'Coach-Einstellungen · Wochenverfügbarkeit',exact:true}).click()
   const modal=page.getByRole('dialog',{name:'Coach-Tagesentscheidung'})
   await modal.locator('#c7-life-settings > summary').click()
   await modal.locator('.fw-card > summary').click()
