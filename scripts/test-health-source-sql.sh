@@ -845,3 +845,56 @@ begin
 end $$;
 SQL
 echo "Isolated P15.2 actual review: strict validation, private ACL, owner scope, revision, clear and independent stock/plan passed."
+
+# P15.3: private cockpit snapshots, revision and conflict-preserving reset.
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p15_race_cockpit.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if not (select relrowsecurity from pg_class where oid='public.garmin_race_cockpit'::regclass)
+ or has_table_privilege('anon','public.garmin_race_cockpit','select')
+ or has_table_privilege('authenticated','public.garmin_race_cockpit','select')
+ or has_table_privilege('authenticated','public.garmin_race_cockpit','update')
+ or has_function_privilege('authenticated','public.garmin_valid_cockpit_snapshot(jsonb)','execute')
+ or not has_table_privilege('service_role','public.garmin_race_cockpit','update')
+ then raise exception 'P15 cockpit ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare s jsonb:='{"version":1,"raceDate":"2026-01-01","raceName":"Fixture race","planSignature":"[[1,5,\"out\",false],[2,10,null,true]]","total":2,"startTime":"06:00","marks":{"1":{"arrivalMinutes":20,"departureMinutes":22}},"runnerCompleted":1,"runnerTapAt":1000,"fuelMarks":{"1":"different"}}';
+ reset_state jsonb;
+ a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002';
+ v uuid; v2 uuid; n integer;
+begin
+ reset_state:=s||'{"marks":{},"runnerCompleted":0,"runnerTapAt":null,"fuelMarks":{}}';
+ if not public.garmin_valid_cockpit_snapshot(s)
+ or not public.garmin_valid_cockpit_snapshot(reset_state)
+ or public.garmin_valid_cockpit_snapshot(s||'{"marks":{"2":{"arrivalMinutes":10}}}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"marks":{"1":{"arrivalMinutes":20},"2":{"arrivalMinutes":10}}}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"marks":{"1":{"arrivalMinutes":20},"2":{"arrivalMinutes":30,"departureMinutes":35}}}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"runnerCompleted":0}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"startTime":"26:30"}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"raceDate":"2026-02-31"}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"unknown":true}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"planSignature":"[[1,10,null,false],[2,5,null,true]]"}')
+ then raise exception 'P15 cockpit validation'; end if;
+ insert into public.garmin_race_cockpit(user_id,race_date,race_name,goal_id,snapshot)
+ values(a,'2026-01-01','Fixture race','primary',s) returning revision into v;
+ insert into public.garmin_race_cockpit(user_id,race_date,race_name,goal_id,snapshot)
+ values(b,'2026-01-01','Fixture race','primary',reset_state);
+ insert into public.garmin_race_cockpit(user_id,race_date,race_name,goal_id,snapshot)
+ values(a,'2026-01-01','Other race','primary',reset_state||'{"raceName":"Other race"}');
+ if (select snapshot from public.garmin_race_cockpit where user_id=a and race_name='Fixture race')<>s
+ or (select snapshot from public.garmin_race_cockpit where user_id=b and race_name='Fixture race')<>reset_state
+ then raise exception 'P15 cockpit owner/event scope'; end if;
+ update public.garmin_race_cockpit set snapshot=reset_state,revision=gen_random_uuid()
+ where user_id=a and race_date='2026-01-01' and race_name='Fixture race' and revision=v returning revision into v2;
+ if v2=v or v2 is null then raise exception 'P15 cockpit reset revision'; end if;
+ update public.garmin_race_cockpit set snapshot=s where user_id=a and race_date='2026-01-01' and race_name='Fixture race' and revision=v;
+ get diagnostics n = row_count;
+ if n<>0 or (select snapshot from public.garmin_race_cockpit where user_id=a and race_name='Fixture race')<>reset_state
+ then raise exception 'P15 cockpit stale revision restored old state'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P15.3 cockpit: strict chronology, private ACL, owner/event isolation, confirmed reset and stale revision rejection passed."
