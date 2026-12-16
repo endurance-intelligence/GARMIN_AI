@@ -179,12 +179,14 @@ export function GelInventoryPlanner({active,goal,durationMinutes,carbsGPerHour,
  }),[checkpointKey,racePlan,aidPlan,eventMenu,carbsGPerHour,portionPlan,
    ownDrinkRate])
  useEffect(()=>{
-  if(!onScheduleChange||settingsDirty||portionsDirty)return // keep last saved schedule while editing
+  if(!onScheduleChange||settingsDirty)return
+  if(portionsDirty)return // keep last saved schedule while editing
   onScheduleChange(!loading&&loadedKey===key&&racePlan.status==='ready'?
    racePlan.events:null)
  },[onScheduleChange,loading,loadedKey,key,racePlan,settingsDirty])
  useEffect(()=>{
-  if(!onAidScheduleChange||settingsDirty||portionsDirty)return // no unsaved aid in Runner Mode
+  if(!onAidScheduleChange||settingsDirty)return
+  if(portionsDirty)return // no unsaved aid in Runner Mode
   onAidScheduleChange(!loading&&loadedKey===key&&aidPlan.status==='ready'?
    aidPlan.events:null)
  },[onAidScheduleChange,loading,loadedKey,key,aidPlan,settingsDirty])
