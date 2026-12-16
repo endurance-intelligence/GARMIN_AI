@@ -21,7 +21,7 @@ const at=(startTime,elapsed)=>{
 export function buildRaceCrewBackup({raceName='',raceDate='',startTime='',
  roadmap=null,eventMenu=null,gelScheduleReady=false,
  aidScheduleReady=false,planSaved=false,courseMode='laps',strategySaved=true,
- passages=[],passagePlan=null,raceStart=null}={}){
+ passages=[],passagePlan=null,raceStart=null,manualPortions=[],manualIssues=false}={}){
  if(!strategySaved)return {status:'missing',text:'',roundCount:0,warnings:['Rennstrategie nicht gespeichert.']}
  const isLap=courseMode==='laps'
  const timings=passagePlan?.status==='ready'?new Map(passagePlan.passages.map(p=>[p.id,p])):new Map()
@@ -38,7 +38,8 @@ export function buildRaceCrewBackup({raceName='',raceDate='',startTime='',
  if(!gelScheduleReady)warnings.push('Gel-Plan nicht vollständig geladen.')
  if(!aidScheduleReady)warnings.push('Verpflegungsplan an der Station nicht bestätigt oder nicht geladen.')
  if(rounds.every(r=>r.gelCount===0))warnings.push('Kein Gel im aktuellen Plan eingeplant.')
- const isComplete=planSaved&&gelScheduleReady&&aidScheduleReady
+ if(manualIssues||manualPortions.some(p=>Object.values(p.nutrients).some(n=>n===null)))warnings.push('Individuelle Portionsmengen oder Nährwerte teilweise offen.')
+ const isComplete=planSaved&&gelScheduleReady&&aidScheduleReady&&!manualIssues&&!manualPortions.some(p=>p.nutrients.carbsG===null)
  const lines=[
   safeText(raceName,100).toUpperCase()+' | CREW-SPICKZETTEL',
   'Datum: '+safeText(raceDate,16)+' · '+(isLap?rounds.length+' Runden':'Streckenrennen')+
@@ -102,6 +103,11 @@ export function buildRaceCrewBackup({raceName='',raceDate='',startTime='',
    if(p.food)lines.push('  Essen: '+safeText(p.food,250))
    if(p.logistics)lines.push('  Crew/Logistik: '+safeText(p.logistics,250))
    if(t.replacesLapIndex!==null)lines.push('  Ersetzt den Standardstopp bei Runde '+t.replacesLapIndex+'; nicht zusätzlich zählen.')
+   for(const portion of manualPortions.filter(r=>r.passageId===p.id)){
+    const n=portion.nutrients
+    lines.push('  Bestätigte Planportion: '+asCount(portion.quantity)+' × '+safeText(portion.product.unit,80)+' · '+safeText(portion.product.name,200)+
+     ' · KH '+(n.carbsG===null?'unbekannt':asCount(n.carbsG)+' g')+' · Flüssigkeit '+(n.fluidMl===null?'unbekannt':asCount(n.fluidMl)+' ml'))
+   }
    lines.push('  Keine unbestätigten Portionsmengen angerechnet.')
   }
  }
