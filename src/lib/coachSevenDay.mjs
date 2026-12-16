@@ -703,7 +703,7 @@ export function buildSevenDayCoach(input){
   const intent=day.kind==='existing'&&saved.length===1?savedQualityIntent(saved[0]):qualityIntent(day,{qualityDay:polarized.qualityDay,protectedPhase:day.qualitySlotBlocked||supplementInput.protectedPhase||globalCrossProtection||polarized.status==='protected'||(!clubWeek&&polarized.status==='recover')})
   return intent?{...day,qualityIntent:intent,qualityBlocked:day.kind==='existing'&&(supplementInput.protectedPhase||globalCrossProtection||polarized.status==='protected'||polarized.status==='recover')}:day
  })
- const flexible=applyFlexibleWeeks(rhythmDaysBeforeAvailability,{today,weeks:(input.life?.flexibleWeeks||[]).flatMap(r=>r?.week?[r.week]:[]),budgetFor})
+ const flexible=applyFlexibleWeeks(rhythmDaysBeforeAvailability,{today,weeks:(Array.isArray(input.life?.flexibleWeeks)?input.life.flexibleWeeks:[]).flatMap(r=>r?.week?[r.week]:[]),budgetFor})
  const rhythmDays=flexible.days
  const availabilityQualityBlocked=effectiveQualityDay&&rhythmDays.some(d=>d.date===effectiveQualityDay&&d.availabilityMaxMinutes!=null&&(d.kind==='recovery'||d.qualityBlocked&&!d.decision))
  const allowedByAvailability=a=>{const d=rhythmDays.find(x=>x.date===a.date);return !d||d.availabilityMaxMinutes==null||a.minutes<=d.availabilityMaxMinutes}
