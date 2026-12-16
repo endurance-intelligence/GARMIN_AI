@@ -7,12 +7,13 @@ import {EventRacePlanCard} from '../components/EventRacePlanCard'
 import {buildEventRacePlan} from '../lib/raceEventPlan.mjs'
 import {RaceStrategyCard} from '../components/RaceStrategyCard'
 import {useRacePortfolio} from '../lib/useRacePortfolio'
-import {upcomingRaceGoals,chooseRaceGoal,goalIdentity,raceGoalMeta,racePreparationLabel} from '../lib/goalPortfolio.mjs'
+import {upcomingRaceGoals,goalIdentity,raceGoalMeta,racePreparationLabel} from '../lib/goalPortfolio.mjs'
 import type {PortfolioGoal} from '../lib/goalPortfolio.mjs'
 import {berlinDateToday} from '../lib/coachGoal'
 import type {Forecast} from '../lib/weatherIntelligence'
 import type {RouteEvidence} from '../lib/raceRouteEvidence.mjs'
 import type {Page} from '../navigation'
+import type {RaceLocation} from '../lib/workspaceRoute.mjs'
 import '../styles/goals-page.css'
 import '../styles/race-prep-layout.css'
 
@@ -22,38 +23,47 @@ const actions=[
  {id:'strategy',label:'Wettkampfstrategie',icon:'clipboard-list'}
 ] as const
 
-export function RacePage({active,onGo,focusWeatherToken=0}:{active:boolean;onGo:(page:Page)=>void;focusWeatherToken?:number}){
+export function RacePage({active,onGo,location,navigationToken,onLocation}:{active:boolean;onGo:(page:Page)=>void;location:RaceLocation|null;navigationToken:number;onLocation:(location:RaceLocation,mode?:'push'|'replace')=>void}){
  const {goals,loading,error,retry}=useRacePortfolio(active,0,true)
- const [selectedId,setSelectedId]=useState<string|null>(null)
  const [focusWeather,setFocusWeather]=useState(false)
  const [revision,setRevision]=useState(0)
  const lastWeatherFocus=useRef(0)
  useEffect(()=>{
-  const select=(e:Event)=>{const id=(e as CustomEvent<string>).detail;if(typeof id==='string'){setSelectedId(id);setFocusWeather(false)}}
   const changed=()=>setRevision(x=>x+1)
-  window.addEventListener('garmin-ai-race-select',select)
   window.addEventListener('garmin-ai-coach-changed',changed)
-  return ()=>{window.removeEventListener('garmin-ai-race-select',select);window.removeEventListener('garmin-ai-coach-changed',changed)}
+  return ()=>window.removeEventListener('garmin-ai-coach-changed',changed)
  },[])
  useEffect(()=>{
-  if(!active){setSelectedId(null);setFocusWeather(false);return}
-  if(focusWeatherToken!==0&&focusWeatherToken!==lastWeatherFocus.current){
-   lastWeatherFocus.current=focusWeatherToken
-   setSelectedId('primary');setFocusWeather(true)
+  if(!active){setFocusWeather(false);return}
+  if(navigationToken!==lastWeatherFocus.current){
+   lastWeatherFocus.current=navigationToken
+   setFocusWeather(location?.weather===true)
   }
- },[active,focusWeatherToken])
+ },[active,navigationToken,location?.weather])
  const today=berlinDateToday(),upcoming=upcomingRaceGoals(goals,today)
- const selected=chooseRaceGoal(goals,today,selectedId)
+ const requested=location?.goalId
+ const selected=requested?goals.find(g=>g.id===requested&&(!location?.goalKey||location.goalKey===goalIdentity(g)))??null:upcoming[0]??null
+ const unavailable=!!requested&&!selected&&!loading&&!error
  const past=goals.filter(g=>g.race_date<today).reverse()
+ useEffect(()=>{
+  // Bind even the default/primary role to the confirmed event identity. A
+  // deleted or replaced primary must not silently open a different event.
+  if(active&&!loading&&!error&&selected&&(!location?.goalId||!location?.goalKey))
+   onLocation({goalId:selected.id,goalKey:goalIdentity(selected),...(location?.weather?{weather:true}:{})},'replace')
+ },[active,loading,error,selected?.id,selected?.race_date,selected?.race_name,location?.goalId,location?.goalKey])
+ function selectGoal(id:string){
+  const goal=goals.find(g=>g.id===id)
+  if(goal){setFocusWeather(false);onLocation({goalId:goal.id,goalKey:goalIdentity(goal)})}
+ }
  return <section className={active?'page active race-prep-page':'page race-prep-page'} aria-label="Vorbereitung auf das kommende Event">
   <header className="page-intro race-prep-intro">
    <div><div className="eyebrow">GARMIN_AI / RACE PREP</div><h1>Bereit für den Start.</h1><p>Deine Veranstaltung. Dein Plan.</p></div>
    <button type="button" className="race-prep-goals-link" onClick={()=>onGo('goals')}><Icon name="target"/> Ziele verwalten <Icon name="arrow-up-right"/></button>
   </header>
-  {active&&(loading?<p role="status">Veranstaltungen werden geladen …</p>:error?<div role="alert" className="race-prep-empty"><p>{error}</p><button type="button" onClick={retry}>Erneut laden</button></div>:!selected?<div className="race-prep-empty"><strong>Kein kommendes Event gespeichert.</strong><p>Lege unter Goals eine Veranstaltung an.</p>{past.length>0&&<button type="button" onClick={()=>setSelectedId(past[0].id)}>Letztes Event ansehen</button>}</div>:
+  {active&&(loading?<p role="status">Veranstaltungen werden geladen …</p>:error?<div role="alert" className="race-prep-empty"><p>{error}</p><button type="button" onClick={retry}>Erneut laden</button></div>:!selected?<div className="race-prep-empty"><strong>{unavailable?'Das ausgewählte Event ist nicht mehr verfügbar.':'Kein kommendes Event gespeichert.'}</strong><p>{unavailable?'Der gespeicherte Navigationskontext stimmt nicht mehr mit deinem Zielportfolio überein. Wähle bewusst ein anderes Event.':'Lege unter Goals eine Veranstaltung an.'}</p>{unavailable&&upcoming.length>0&&<button type="button" onClick={()=>selectGoal(upcoming[0].id)}>Nächstes Event öffnen</button>}{past.length>0&&<button type="button" onClick={()=>selectGoal(past[0].id)}>Letztes Event ansehen</button>}</div>:
    <RaceWorkspace key={selected.id+goalIdentity(selected)} goal={selected} upcoming={upcoming} past={past} revision={revision}
     focusWeather={focusWeather} onInitialHandled={()=>setFocusWeather(false)}
-    onSelect={id=>{setSelectedId(id);setFocusWeather(false)}} onGo={onGo}/>)}
+    onSelect={selectGoal} onGo={onGo}/>)}
  </section>
 }
 

@@ -1,4 +1,5 @@
 import {useEffect,useMemo,useState} from 'react'
+import type {HistoryFocus} from '../lib/workspaceRoute.mjs'
 import {archiveMonths,archiveComparison,archiveModel,archiveDelta} from '../lib/trainingArchive.mjs'
 import type {ArchiveRange,ArchiveModel} from '../lib/trainingArchive.mjs'
 import type {HistoryEntry,SportGroup} from '../lib/trainingHistory.mjs'
@@ -11,14 +12,16 @@ const duration=(n:number|null|undefined)=>n==null?'–':Math.floor(Math.round(n)
 const date=(d:string)=>d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4)
 const monthName=(d:string)=>new Intl.DateTimeFormat('de-DE',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(d+'-01T12:00:00Z'))
 const names:Record<SportGroup,string>={running:'Laufen',cycling:'Radfahren',rowing:'Rudern',strength:'Stabi & Mobility',football:'Fußball',hiking:'Hiking & Gehen',other:'Sonstiges Training'}
-type Props={today:string;mode:'year'|'block';onMonth:(month:string)=>void;onWeek:(date:string)=>void;onSession:(id:string)=>void;onCalendar:(date:string)=>void}
-export function ArchiveOverview({today,mode,onMonth,onWeek,onSession,onCalendar}:Props){
+type Props={initial?:HistoryFocus;onLocation:(focus:HistoryFocus)=>void;today:string;mode:'year'|'block';onMonth:(month:string)=>void;onWeek:(date:string)=>void;onSession:(id:string)=>void;onCalendar:(date:string)=>void}
+export function ArchiveOverview({today,mode,onMonth,onWeek,onSession,onCalendar,initial,onLocation}:Props){
  const currentYear=Number(today.slice(0,4))
- const [year,setYear]=useState(currentYear)
- const [draftStart,setDraftStart]=useState(coachAddDays(today,-89))
- const [draftEnd,setDraftEnd]=useState(today)
- const [block,setBlock]=useState<ArchiveRange>({start:draftStart,end:draftEnd})
- const [compare,setCompare]=useState(false)
+ const [year,setYear]=useState(initial?.year&&initial.year>=2000&&initial.year<=currentYear?initial.year:currentYear)
+ const initialRange=initial?.start&&initial.end&&archiveMonths(initial.start,initial.end,today).length?{start:initial.start,end:initial.end}:{start:coachAddDays(today,-89),end:today}
+ const [draftStart,setDraftStart]=useState(initialRange.start)
+ const [draftEnd,setDraftEnd]=useState(initialRange.end)
+ const [block,setBlock]=useState<ArchiveRange>(initialRange)
+ const [compare,setCompare]=useState(initial?.compare===true)
+ useEffect(()=>{onLocation(mode==='year'?{mode,year,compare}:{mode,start:block.start,end:block.end,compare})},[mode,year,block.start,block.end,compare])
  const [result,setResult]=useState<{key:string;model:ArchiveModel|null;previous:ArchiveModel|null}|null>(null)
  const [loading,setLoading]=useState(false)
  const [refresh,setRefresh]=useState(0)

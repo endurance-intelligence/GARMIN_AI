@@ -244,8 +244,8 @@ async function readPrivate<T>(session: Session, params = ''): Promise<T> {
   return await response.json() as T
 }
 
-export function LiveSessionAnalyst({ active, focus }: { active: boolean;
- focus?:{activityId:string;token:number}|null }) {
+export function LiveSessionAnalyst({ active, focus,onSelection }: { active: boolean;
+ focus?:{activityId:string;token:number}|null;onSelection?:(id:string,mode:'push'|'replace')=>void }) {
   const [zoneSummary,setZoneSummary]=useState<SessionZoneSummary|null>(null)
   const sectionRef=useRef<HTMLElement>(null)
   const scrolledFocus=useRef<number|null>(null)
@@ -288,7 +288,7 @@ export function LiveSessionAnalyst({ active, focus }: { active: boolean;
      consumedFocus.current=focus.token
      const requested=focus?.activityId||''
      requestedActivity.current=requested
-     if(requested){setSelected('');setDetails(null)}
+     setSelected('');setDetails(null)
     }
     setError('')
     void readPrivate<ActivityListResponse>(session).then(response => {
@@ -299,13 +299,16 @@ export function LiveSessionAnalyst({ active, focus }: { active: boolean;
       const requested=requestedActivity.current
       if(requested){
        const found=response.activities.some(a=>String(a.id)===requested)
-       if(found)setSelected(requested)
+       if(found){setSelected(requested);onSelection?.(requested,'replace')}
        else {
         setSelected('');setDetails(null)
         setError('Der ausgewählte Garmin-Lauf ist in der geladenen Analyse-Liste nicht vorhanden. Bitte oben aktualisieren oder später erneut synchronisieren. Es wird kein anderer Lauf stillschweigend geöffnet.')
        }
-      }else setSelected(current=>response.activities.some(a=>a.id===current)?
-       current:(response.activities[0]?.id??''))
+      }else {
+       const next=response.activities.some(a=>a.id===selected)?selected:(response.activities[0]?.id??'')
+       setSelected(next)
+       if(next)onSelection?.(next,'replace')
+      }
     }).catch(err => { if (mounted) setError(err instanceof Error ? err.message : 'Aktivitätsliste nicht verfügbar') })
     return () => { mounted=false }
   }, [active, session?.access_token, refresh, focus?.token])
@@ -356,7 +359,7 @@ export function LiveSessionAnalyst({ active, focus }: { active: boolean;
     {garminSupabaseReady && authReady && !session && <p className="lsa-note">Bitte zuerst unter <strong>Einstellungen</strong> anmelden. Der Analyst nutzt denselben privaten Supabase-Zugang wie Recovery.</p>}
     {session && <>
       <label className="lsa-picker">Garmin-Lauf auswählen
-        <select value={selected} onChange={e=>{requestedActivity.current='';setDetails(null);setSelected(e.target.value)}}>
+        <select value={selected} onChange={e=>{requestedActivity.current=e.target.value;setDetails(null);setSelected(e.target.value);if(e.target.value)onSelection?.(e.target.value,'push')}}>
           {!list.length && <option value="">Noch keine Läufe geladen</option>}
           {list.map(a=><option key={a.id} value={a.id}>{a.date?.slice(0,10)} · {a.name} · {runTypes[a.sport]??a.sport}{a.hrSamples>0?' · HF verfügbar':' · Details ausstehend'}</option>)}
         </select>
