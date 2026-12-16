@@ -11,5 +11,6 @@ export declare function buildRaceCrewBackup(input:{
  roadmap?:RaceFuelRoadmap|null;eventMenu?:EventMenu|null;
  gelScheduleReady?:boolean;aidScheduleReady?:boolean;planSaved?:boolean;
  courseMode?:string;strategySaved?:boolean;passages?:DetailedRacePassage[];
- passagePlan?:RacePassagePlan|null;raceStart?:string|null
+ passagePlan?:RacePassagePlan|null;raceStart?:string|null;
+ manualPortions?:import('./racePortions.mjs').PlannedPortion[];manualIssues?:boolean
 }):CrewBackup
