@@ -59,7 +59,7 @@ export function buildRaceCrewBackup({raceName='',raceDate='',startTime='',
   const gelNames=Array.isArray(r.gelNames)?
    r.gelNames.filter(x=>safeText(x)).map(x=>safeText(x,100)):[]
   if(gelNames.length)lines.push('  Gel laut Plan: '+gelNames.join(' | '))
-  else if(gelScheduleReady)lines.push('  Gel laut Plan: keines in diesem Abschnitt')
+  else if(gelScheduleReady)lines.push(isLap?'  Gel laut Plan: keines in dieser Runde':'  Gel laut Plan: keines in diesem Abschnitt')
   else lines.push('  Gel laut Plan: noch nicht geladen')
   if(!finish){
    const food=r.primaryKind==='food'?safeText(r.primary):safeText(r.alternative)
