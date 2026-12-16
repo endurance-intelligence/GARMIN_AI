@@ -24,6 +24,7 @@ import {CalendarWeekBoard} from '../components/CalendarWeekBoard'
 import {IntervalsCalendarProjection} from '../components/IntervalsCalendarProjection'
 import type {CalendarActivity} from '../components/CalendarWeekBoard'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
+import {FlexibleWeekSummary} from '../components/FlexibleWeekCard'
 import {CoachSevenDay} from '../components/CoachSevenDay'
 import type {Page} from '../navigation'
 import {loadCoachSnapshot} from '../lib/coachSnapshot'
@@ -612,6 +613,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
    <div hidden={calendarView==='month'}><CalendarWeekBoard active={active} start={start} selected={selected}
     today={today} onSelect={selectCalendarDay}
     onActivities={setWeekActivities} plans={plans} planHistoryFrom={planHistoryFrom} trackLinks={trackLinks} completionSnapshot={completionSnapshot} coachDays={coachPlan?.days||[]} raceGoals={raceGoals} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/></div>
+   <FlexibleWeekSummary summary={coachPlan?.flexibleWeeks?.find(s=>s.weekStart===start)}/>
    <div className="hc-day-content" ref={dayDetail}>
     <div className="hc-day-heading">
      <div><span>AUSGEWÄHLTER TAG</span><h3>{longDate(selected)}</h3></div>
