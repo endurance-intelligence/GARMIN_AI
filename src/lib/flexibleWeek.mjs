@@ -9,7 +9,7 @@ const mins=s=>Number(s.slice(0,2))*60+Number(s.slice(3,5))
 const finite=n=>typeof n==='number'&&Number.isFinite(n)
 export function validFlexibleWeek(w){
  return Boolean(exact(w,['weekStart','targetKm','days'])&&validDate(w.weekStart)&&monday(w.weekStart)===w.weekStart&&
-  (w.targetKm===null||finite(w.targetKm)&&w.targetKm>=0&&w.targetKm<=250&&Math.round(w.targetKm*10)===w.targetKm*10)&&
+  (w.targetKm===null||finite(w.targetKm)&&w.targetKm>=0&&w.targetKm<=250&&Math.abs(Math.round(w.targetKm*10)-w.targetKm*10)<1e-8)&&
   Array.isArray(w.days)&&w.days.length<=7&&new Set(w.days.map(d=>d?.date)).size===w.days.length&&
   w.days.every(d=>exact(d,['date','start','end','maxMinutes'])&&validDate(d.date)&&d.date>=w.weekStart&&d.date<=add(w.weekStart,6)&&
    (d.start===null&&d.end===null||validClock(d.start)&&validClock(d.end)&&mins(d.end)>mins(d.start))&&
@@ -35,7 +35,9 @@ const remaining=(d,window)=>{
  if(!window?.start)return null
  const start=d.selectedGroup?.startTime?.slice(0,5)
  if(!validClock(start))return null
- return mins(start)>=mins(window.start)&&mins(start)<mins(window.end)
+ const at=mins(start)
+ if(at<mins(window.start)||at>=mins(window.end))return false
+ return finite(d.minutes)?at+d.minutes<=mins(window.end):null
 }
 const limited=(d,cap,reason)=>({...d,availabilityMaxMinutes:cap,reason:d.reason+' '+reason})
 /** Uses the same budget function as the existing Coach. A wish never raises
@@ -54,11 +56,17 @@ export function applyFlexibleWeeks(days,{today,weeks,budgetFor}){
   if(d.kind==='blocked'){result[i]=limited(d,cap,note+' Dein ganztägiger Sperrzeitraum hat Vorrang.');continue}
   if(fixedKinds.has(d.kind)||d.selectedGroup||d.decision){
    const fits=remaining(d,window)
-   const reason=fits===false?'Fixtermin liegt außerhalb des Zeitfensters.':finite(d.minutes)&&d.minutes>cap?'Fixtermin dauert länger als verfügbar.':'Dauer oder Uhrzeit des bestehenden/festen Termins nicht vollständig geprüft.'
-   conflicts.push({date:d.date,reason});result[i]=limited(d,cap,note+' '+reason+' Nicht automatisch verändert.');continue
+   const reason=fits===false?'Fixtermin passt nicht in das Zeitfenster.':finite(d.minutes)&&d.minutes>cap?'Fixtermin dauert länger als verfügbar.':finite(d.minutes)&&(!window.start||fits===true)?null:'Dauer oder Uhrzeit des bestehenden/festen Termins nicht vollständig geprüft.'
+   if(reason)conflicts.push({date:d.date,reason})
+   result[i]=limited(d,cap,note+(reason?' '+reason+' Nicht automatisch verändert.':''));continue
   }
   if(untouchedKinds.has(d.kind)){result[i]=limited(d,cap,note);continue}
-  if(!finite(d.minutes)){result[i]=limited(d,cap,note+' Dauer nicht belegt; Termin prüfen.');continue}
+  if(!finite(d.minutes)){
+   const reason='Dauer nicht belegt; keine neue Einheit zur Freigabe.'
+   if(d.approvable){conflicts.push({date:d.date,reason});result[i]={...limited(d,cap,note+' '+reason),approvable:false,qualityBlocked:true}}
+   else result[i]=limited(d,cap,note+' Dauer nicht belegt; Termin prüfen.')
+   continue
+  }
   if(d.minutes<=cap){result[i]=limited(d,cap,note);continue}
   const min=d.kind==='long'?35:d.kind==='easy'||d.kind==='return_easy'?20:10
   const next= Math.floor(cap/5)*5
