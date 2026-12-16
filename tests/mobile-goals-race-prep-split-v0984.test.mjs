@@ -33,7 +33,9 @@ test('Goals exclusively owns goal edits, other goals and long-term training bloc
 test('Race Prep exclusively owns event-day dossier, forecast, route and strategy',()=>{
  const race=read('src/pages/RacePage.tsx'),app=read('src/App.tsx')
  assert.match(race,/section=\{modal==='fuel'\?'fuel':'strategy'\}/)
- assert.match(read('src/components/RaceStrategyCard.tsx'),/!section&&executionInput&&parsedPassages\.ok&&viewerId&&<RaceDayCockpit/)
+ assert.match(read('src/components/RaceStrategyCard.tsx'),/!isPastRace&&section!=='fuel'&&executionInput&&parsedPassages\.ok&&viewerId&&<details className="rsp-cockpit"/)
+ assert.match(read('src/components/RaceStrategyCard.tsx'),/cockpitOpen&&cockpitActive&&<RaceDayCockpit/)
+ assert.match(read('src/pages/RacePage.tsx'),/cockpitActive=\{modal==='strategy'\}/)
  assert.match(race,/<RaceStrategyCard active=\{active\} forecast=\{raceForecast\} onCoach=\{\(\)=>onGo\('home'\)\}/)
  assert.match(race,/<RaceEventDossier active=\{active\}/)
  assert.match(race,/<RaceForecastCompact active=\{active\}/)
