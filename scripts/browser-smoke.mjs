@@ -433,7 +433,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
      return send(200,{saved:true,created:true,id:flow.plan.id,archiveChanged:false})
     }
    }
-   if(name==='garmin-training-history'&&req.method()==='GET'&&u.searchParams.has('month')){const month=u.searchParams.get('month');if(flow.monthUnavailable)return send(503,{error:'Fixture history unavailable'});return send(200,{month,today:flow.snapshot.today,activities:flow.snapshot.boards.flatMap(b=>b.activities||[]),manual:flow.snapshot.boards.flatMap(b=>b.manual||[]),revisions:[]})}
+   if(name==='garmin-training-history'&&req.method()==='GET'&&u.searchParams.has('month')){const month=u.searchParams.get('month');if(flow.monthUnavailable)return send(503,{error:'Fixture history unavailable'});if(flow.archiveFixture){if(flow.archiveFixture.fail===month)return send(503,{error:'Synthetic missing month'});return send(200,{month,today:flow.snapshot.today,activities:flow.archiveFixture.rows[month]||[],manual:[],revisions:[]})}return send(200,{month,today:flow.snapshot.today,activities:flow.snapshot.boards.flatMap(b=>b.activities||[]),manual:flow.snapshot.boards.flatMap(b=>b.manual||[]),revisions:[]})}
    if(name==='garmin-training-history'&&req.method()==='GET')return send(200,{rhythm:flow.snapshot.life.trainingRhythm})
    if(name==='garmin-training-history'&&req.method()==='POST'&&body?.snapshot&&body?.requestId){
     // Automatic immutable evidence archiving is not a training-plan mutation.
@@ -602,7 +602,7 @@ try{
   await picker.selectOption('fixture-b')
   await page.locator('.lsa-head').getByRole('button',{name:'Aktualisieren'}).click()
   await page.waitForFunction(()=>document.querySelector('.lsa-picker select')?.value==='fixture-b')
-  await page.getByRole('button',{name:'Historie Wochen & Monate'}).click()
+  await page.getByRole('button',{name:'Historie Wochen, Monate & Jahre'}).click()
   await page.getByRole('heading',{name:'Meine Trainingshistorie'}).waitFor()
   assert.equal(await page.locator('.lsa-picker').count(),0)
   await page.getByRole('button',{name:'Entwicklung Fortschritt & Trends'}).click()
@@ -2042,9 +2042,35 @@ try{
  }
  await design.page.setViewportSize({width:390,height:844})
  await visual(design.page,'design-development')
- await design.page.getByRole('button',{name:'Historie Wochen & Monate'}).click()
+ await design.page.getByRole('button',{name:'Historie Wochen, Monate & Jahre'}).click()
  await design.page.getByRole('heading',{name:'Meine Trainingshistorie'}).waitFor()
  await designSurface('.page.active .th-history','design-history')
+ designFlow.archiveFixture={fail:'2026-02',rows:{
+  '2026-01':[{activity_id:'12340001',start_time_local:'2026-01-08T10:00:00',sport_type:'running',activity_name:'Fixture Winterlauf',distance_m:8000,duration_s:3000}],
+  '2026-11':[{activity_id:'12340002',start_time_local:'2026-11-10T10:00:00',sport_type:'running',activity_name:'Fixture Herbstlauf',distance_m:12000,duration_s:4800}]
+ }}
+ await design.page.getByRole('button',{name:'Jahr',exact:true}).click()
+ const overview=design.page.getByRole('region',{name:'Trainingsarchiv Zeitraum'})
+ await overview.getByRole('button',{name:'November 2026 öffnen',exact:true}).waitFor()
+ assert.match(await overview.locator('.th-metrics').first().innerText(),/20\s*km/)
+ assert.match(await overview.getByRole('button',{name:'Februar 2026 öffnen',exact:true}).innerText(),/Monatsdaten nicht verfügbar/)
+ for(const width of [320,390,820,1440]){
+  await design.page.setViewportSize({width,height:844})
+  await overview.locator('.ta-months').scrollIntoViewIfNeeded()
+  assert.ok(await design.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'year archive fits '+width)
+  if(visualDir)await design.page.screenshot({path:join(visualDir,secondary?'secondary':'primary','p155-year-'+width+'.png'),animations:'disabled'})
+ }
+ await design.page.setViewportSize({width:390,height:844})
+ await overview.getByLabel('Mit Vorjahr vergleichen').check()
+ await overview.getByText('Kein belastbarer Vergleich wegen leerer, fehlender oder unvollständiger Monatswerte.',{exact:true}).waitFor()
+ await overview.getByLabel('Mit Vorjahr vergleichen').uncheck()
+ await design.page.getByRole('button',{name:'Block',exact:true}).click()
+ await overview.getByLabel('Von',{exact:true}).fill('2026-11-09')
+ await overview.getByLabel('Bis',{exact:true}).fill('2026-11-15')
+ await overview.getByRole('button',{name:'Zeitraum anzeigen',exact:true}).click()
+ await overview.locator('.ta-highlights').getByRole('button',{name:'09.11.2026 – 15.11.2026',exact:true}).waitFor()
+ await overview.locator('.ta-highlights').getByRole('button',{name:'09.11.2026 – 15.11.2026',exact:true}).click()
+ await design.page.locator('.th-week[open]').getByRole('button',{name:/Fixture Herbstlauf/}).waitFor()
  assert.deepEqual(designFlow.writes,[],'design navigation is read only')
  assert.deepEqual(design.errors,[])
  await design.ctx.close()
