@@ -1129,6 +1129,10 @@ try{
   runFit(400,300),pauseFit(400,'Float-Bereich 5:20–5:25 min/km; gewählt 5:23 min/km (+ 23 s/km). Exportbereich.',{paceSecondsPerKm:323}),runFit(200,null,'Bergauf, Zielzeit 60 s'),pauseFit(200,'Locker bergab zum Start'),pauseFit(null,'Trinkpause',{durationSeconds:60}),pauseFit(200,'Satzpause'),runFit(1000,300,'Schwelle')]}}}
  const fitFlow={snapshot,plan:fitPlan,writes:[],sessionFixture:{activity:fitActivity,detail:{activity:fitActivity,details:{status:'complete',hrSampleCount:0,lapCount:9,samples:[],fetchedAt:null}},review:{activityId:fitActivity.id,type:'intervals',quality:'fit-intervals',orderedLaps,intervals:[],positive:'Fixture',attention:'Fixture',goal:'Fixture'}}}
  const fitBrowser=await context('owner',390,844,fitFlow)
+ const fitNav=fitBrowser.page.locator('.footmobile')
+ await fitNav.getByRole('button',{name:'Coach',exact:true}).waitFor()
+ assert.equal(await fitNav.getByRole('button',{name:'Coach',exact:true}).getAttribute('aria-current'),'page','legacy unscoped page hint must not restore a new owner workspace')
+ await fitNav.getByRole('button',{name:'Analyse',exact:true}).click()
  const advanced=fitBrowser.page.locator('.lsa-intensity-toggle')
  await advanced.waitFor()
  assert.equal(await advanced.getAttribute('aria-expanded'),'false','advanced analysis is opt-in')
@@ -1207,6 +1211,7 @@ try{
  partialPlan.archive_snapshot.group.steps[4].pauseRole='drink'
  const partialFlow={...fitFlow,plan:partialPlan,writes:[],sessionFixture:{activity:partialActivity,detail:{...fitFlow.sessionFixture.detail,activity:partialActivity},review:{...fitFlow.sessionFixture.review,orderedLaps:partialLaps}}}
  const partialBrowser=await context('owner',390,844,partialFlow),pp135=partialBrowser.page
+ await pp135.locator('.footmobile').getByRole('button',{name:'Analyse',exact:true}).click()
  const partialPanel=pp135.locator('.lsa-ordered-steps').filter({hasText:'Teilzuordnung'})
  await partialPanel.locator('summary').click()
  assert.equal(await partialPanel.locator('.lsa-target-row').count(),partialLaps.length)
@@ -1314,6 +1319,7 @@ try{
    planAlignment:{status:'partial',reason:'Uneindeutige Abschnitte bleiben offen.',title:'Fixture Soll',matched:2,plannedSteps:3,rows:[{activityId:fitActivity.id,originalLap:1,step:1,plannedRole:'warmup',timerStoppedS:0},{activityId:splitId,originalLap:1,step:2,plannedRole:'effort',timerStoppedS:0}]}}}
  const logicalFlow={snapshot,plan:fitPlan,writes:[],sessionFixture:fitFlow.sessionFixture,logicalFixture}
  const logicalBrowser=await context('owner',390,844,logicalFlow),lp=logicalBrowser.page
+ await lp.locator('.footmobile').getByRole('button',{name:'Analyse',exact:true}).click()
  const panel=lp.locator('.lsa-logical-training')
  const openPanel=async()=>{await panel.locator(':scope > summary').waitFor();if(await panel.getAttribute('open')===null)await panel.locator(':scope > summary').click();await panel.getByText('Aufzeichnungen dieses Trainingstags',{exact:true}).waitFor()}
  const captureLogical=async(name)=>{
