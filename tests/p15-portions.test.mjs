@@ -42,3 +42,19 @@ test('actual intake is optional, separate and based only on explicit consumed po
  assert.equal(review.toleranceEvidence[0].tolerance,'watch')
  assert.equal(summarizeActualFuel([{id:'actual1',product:products[0],quantity:1,tolerance:'unknown',note:''},{id:'actual1',product:products[0],quantity:1,tolerance:'unknown',note:''}]).status,'invalid')
 })
+
+import {buildGelPlan} from '../src/lib/gelTiming.mjs'
+import {buildRaceFuelRoadmap} from '../src/lib/raceFuelRoadmap.mjs'
+
+test('manual confirmed portions reduce automatic gel budget and appear exactly once in roadmap totals',()=>{
+ const plan=buildPassageFuelPlan({products,passagePlan,portions:[portion('a','gel',1),portion('b','drink',.5,{passageId:'p2'})]})
+ const stock=[{id:'gel',name:'Fixture gel',brand:'Fixture',carbsG:20,caffeineMg:0,quantity:plan.stock.find(s=>s.id==='gel').remaining,priority:1}]
+ const automatic=buildGelPlan({durationMinutes:150,targetCarbsGPerHour:40,inventory:stock,aidEvents:plan.aidEvents})
+ const checkpoints=[{index:1,arrivalMinutes:60,departureMinutes:65,pauseMinutes:5,longBreakMinutes:0,finish:false,passageId:'p1'},
+  {index:2,arrivalMinutes:150,departureMinutes:150,pauseMinutes:0,longBreakMinutes:0,finish:true}]
+ const roadmap=buildRaceFuelRoadmap({checkpoints,gelEvents:automatic.events,aidEvents:[],targetCarbsGPerHour:40,manualPortions:plan.rows})
+ assert.equal(automatic.aidCarbsG,40)
+ assert.equal(roadmap.totals.manualCarbsG,40)
+ assert.equal(roadmap.totals.plannedTotalCarbsG,automatic.totalPlannedCarbsG)
+ assert.ok(automatic.used.every(x=>x.quantity<=1))
+})
