@@ -273,7 +273,9 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
   }catch(e){setError(e instanceof Error?e.message:'Eigener Vorschlag konnte nicht gespeichert werden.')}
   finally{setSaving(null)}
  }
- if(!active)return null
+ // During a calendar re-read the parent dialog is hidden rather than closed.
+ // Retain the editor and its confirmation/draft state until fresh evidence is mounted.
+ if(!active&&!singleDay)return null
  if(singleDay&&focus&&!plan?.days.some(day=>day.date===focus.date))return <p role="status">Die Empfehlung für diesen Tag wird geprüft …</p>
  return <section className="c7-root" aria-label="Coach Intelligence mit sieben Tagen Trainingsvorschlägen">
   <div className="c7-top">
