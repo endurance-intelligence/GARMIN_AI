@@ -1713,6 +1713,12 @@ try{
   await fuelModal.getByRole('button',{name:'Detailansicht schließen'}).click()
   await fuelModal.waitFor({state:'hidden'})
   await design.page.reload()
+  // P15.1 validates persisted strategy after a full reload and explicit navigation.
+  // Restoration of the selected destination/event itself is a separate P15.6 gate.
+  await designNav.getByRole('button',{name:'Goals',exact:true}).click()
+  await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
+  await selector.waitFor()
+  await selector.selectOption(designFlow.sideGoal.id)
   await workspace.getByRole('heading',{name:'Synthetic side event'}).waitFor()
   ;({modal:p15Modal,passages:p15Editor}=await openPassages())
   await p15Editor.getByLabel('Name',{exact:true}).last().waitFor()
