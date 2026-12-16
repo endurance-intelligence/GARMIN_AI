@@ -10,6 +10,7 @@ import {buildCoachStructuredSnapshot,coachWorkoutAllowed} from '../supabase/func
 import {buildSevenDayCoach,coachAddDays,coachMonday} from '../src/lib/coachSevenDay.mjs'
 import {recoveryAdviceForSnapshot} from '../src/lib/coachRecoveryAdvice.mjs'
 import {quickCoachAction} from '../src/lib/calendarQuickAccept.mjs'
+import {validFlexibleWeek} from '../src/lib/flexibleWeek.mjs'
 import {buildIntervalsEvent,buildIntervalsWorkout,validateStoredIntervalsWorkout} from '../supabase/functions/_shared/intervals-workout.mjs'
 import {assessPlanActual} from '../src/lib/planActual.mjs'
 import {relativeActivityRoute,geographicActivityRoute} from '../supabase/functions/garmin-intervals-insights/intervalsInsights.mjs'
@@ -264,6 +265,18 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    }
    if(flow.syncFixture&&name==='garmin-sync-center'&&req.method()==='GET')return send(200,flow.syncFixture)
    if(name==='garmin-race-goals'&&req.method()==='GET')return send(200,{primary:flow.snapshot.goal?.goal??null,others:flow.snapshot.racePortfolio?.others??[]})
+   if(name==='garmin-coach-context'&&req.method()==='POST'&&body?.action==='set_flexible_week'){
+    assert.equal(body.confirm,true)
+    assert.equal(coachMonday(body.weekStart),body.weekStart)
+    assert.ok(body.week===null||validFlexibleWeek(body.week))
+    const records=flow.snapshot.life.flexibleWeeks||(flow.snapshot.life.flexibleWeeks=[])
+    const previous=records.find(r=>r.weekStart===body.weekStart)
+    if((previous?.revision??null)!==body.expectedRevision)return send(409,{error:'Wochenvorgabe wurde inzwischen geändert. Bitte neu laden.'})
+    const record={weekStart:body.weekStart,week:body.week,revision:crypto.randomUUID()}
+    flow.snapshot.life.flexibleWeeks=[...records.filter(r=>r.weekStart!==body.weekStart),record]
+    flow.writes.push('flexible-week')
+    return send(200,{saved:true,context:flow.snapshot.life.context,runs:flow.snapshot.life.runs,flexibleWeeks:flow.snapshot.life.flexibleWeeks})
+   }
    if(name==='garmin-coach-context'&&req.method()==='POST'&&body?.action==='set_health_gap_reason'){
     assert.equal(body.confirm,true);assert.equal(body.date,flow.snapshot.today)
     assert.ok([null,'not_worn','sync_pending','other'].includes(body.reason))
@@ -429,7 +442,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     assert.ok(body.snapshot.weekStart)
     return send(200,{revision:{id:body.requestId,week_start:body.snapshot.weekStart,created_at:flow.snapshot.today+'T11:00:00Z',snapshot:body.snapshot}})
    }
-   if(name==='garmin-coach-archive'&&req.method()==='GET'){flow.snapshotReads=(flow.snapshotReads||0)+1;return send(200,{...flow.snapshot,plans:{entries:flow.plan?[flow.plan]:[]}})}
+   if(name==='garmin-coach-archive'&&req.method()==='GET'){flow.snapshotReads=(flow.snapshotReads||0)+1;return send(200,{...flow.snapshot,life:{...flow.snapshot.life,flexibleWeeks:flow.snapshot.life.flexibleWeeks??[]},plans:{entries:flow.plan?[flow.plan]:[]}})}
    if(name==='garmin-cross-training'&&req.method()==='GET'&&flow.crossTraining)return send(200,flow.crossTraining)
    if(name==='garmin-cross-training'&&req.method()==='POST'&&flow.crossTraining){
     flow.writes.push('cross-player-completion');flow.lastCrossTrainingBody=body
@@ -1022,6 +1035,58 @@ try{
  assert.equal(await weekDialog.count(),0)
  assert.deepEqual(morning.errors,[])
  await morning.ctx.close()
+ // P15.4: through the real calendar Coach dialog; stateful owner transport,
+ // explicit revisioned save, cross-device readback, remove without plan mutation.
+ const flexFlow={snapshot:structuredClone(snapshot),plan:null,writes:[]}
+ flexFlow.snapshot.life.flexibleWeeks=[]
+ const flexView=await context('owner',390,844,flexFlow)
+ const flexPage=flexView.page
+ async function openFlexible(page){
+  await page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
+  await page.getByRole('button',{name:'Coach-Entscheidung ansehen',exact:true}).click()
+  const modal=page.getByRole('dialog',{name:'Coach-Tagesentscheidung'})
+  await modal.locator('#c7-life-settings > summary').click()
+  await modal.locator('.fw-card > summary').click()
+  return {modal,card:modal.locator('.fw-card')}
+ }
+ const flex=await openFlexible(flexPage)
+ await flex.card.getByLabel('Optionaler Laufumfangswunsch (km/Woche)').fill('35')
+ const slot=flex.card.locator('.fw-day').nth(2)
+ await slot.locator('summary').click()
+ await slot.getByLabel('Von',{exact:false}).fill('09:00')
+ await slot.getByLabel('Bis',{exact:false}).fill('09:45')
+ await slot.getByLabel('Max. Minuten',{exact:false}).fill('30')
+ for(const width of [320,390,820,1440]){
+  await flexPage.setViewportSize({width,height:844})
+  await slot.scrollIntoViewIfNeeded()
+  assert.ok(await slot.isVisible(),'flexible day editor visible '+width)
+  assert.ok(await flexPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'flexible week fits '+width)
+  if(visualDir)await flexPage.screenshot({path:join(visualDir,secondary?'secondary':'primary','p154-flex-week-'+width+'.png'),animations:'disabled'})
+ }
+ await flexPage.setViewportSize({width:390,height:844})
+ await flex.card.getByRole('button',{name:'Wochenvorgabe speichern',exact:true}).click()
+ await flex.card.getByText('Wochenvorgabe gespeichert.',{exact:true}).waitFor()
+ const confirmedWeek=flexFlow.snapshot.life.flexibleWeeks[0]
+ assert.equal(confirmedWeek.week.targetKm,35)
+ assert.deepEqual(confirmedWeek.week.days,[{date:coachAddDays(start,2),start:'09:00',end:'09:45',maxMinutes:30}])
+ assert.deepEqual(flexFlow.writes,['flexible-week'])
+ assert.equal(flexFlow.plan,null)
+ await flex.modal.getByRole('button',{name:'Schließen',exact:true}).click()
+ await flexPage.getByRole('region',{name:'Vorschau flexible Trainingswoche'}).waitFor()
+ const flexFresh=await context('owner',390,844,flexFlow)
+ const freshFlex=await openFlexible(flexFresh.page)
+ assert.equal(await freshFlex.card.getByLabel('Optionaler Laufumfangswunsch (km/Woche)').inputValue(),'35')
+ await freshFlex.card.locator('.fw-day').nth(2).locator('summary').click()
+ assert.equal(await freshFlex.card.locator('.fw-day').nth(2).getByLabel('Max. Minuten',{exact:false}).inputValue(),'30')
+ flexFresh.page.once('dialog',d=>d.accept())
+ await freshFlex.card.getByRole('button',{name:'Wochenvorgabe entfernen',exact:true}).click()
+ await freshFlex.card.getByText('Keine temporäre Wochenvorgabe gespeichert.',{exact:true}).waitFor()
+ assert.equal(flexFlow.snapshot.life.flexibleWeeks[0].week,null)
+ assert.notEqual(flexFlow.snapshot.life.flexibleWeeks[0].revision,confirmedWeek.revision)
+ assert.deepEqual(flexFlow.writes,['flexible-week','flexible-week'])
+ assert.equal(flexFlow.plan,null)
+ assert.deepEqual(flexView.errors,[]);assert.deepEqual(flexFresh.errors,[])
+ await flexView.ctx.close();await flexFresh.ctx.close()
  const fitDay=coachAddDays(today,-1)
  const fitParts=[['warmup',1000,360,360],['active',400,120,120],['recovery',400,130,130],['active',200,70,70],['recovery',200,90,90],['rest',0,40,90],['recovery',200,120,120],['active',1000,300,300],['cooldown',1000,420,420]]
  let fitClock=Date.parse(fitDay+'T18:00:00Z')
