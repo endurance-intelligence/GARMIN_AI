@@ -77,6 +77,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
  const [loading,setLoading]=useState(false)
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
+ const [reloadVersion,setReloadVersion]=useState(0)
  const loadedKey=useRef<string|null>(null)
  const loadedRevision=useRef<string|null>(null)
  const loadedOwner=useRef<string|null>(null)
@@ -197,7 +198,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
   })
    .finally(()=>{if(live)setLoading(false)})
   return ()=>{live=false;controller.abort()}
- },[active,selectedGoal?.race_date,selectedGoal?.race_name,selectedGoal?.updated_at])
+ },[active,selectedGoal?.race_date,selectedGoal?.race_name,selectedGoal?.updated_at,reloadVersion])
  const get=(v:string)=>v.trim()===''?null:Number(v.replace(',','.'))
  const loop=get(draft.loopKm),moving=get(draft.movingMinutes),regular=get(draft.regularPause)
  const every=get(draft.longStopEvery),long=get(draft.longStopMinutes)
@@ -311,7 +312,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
    <Icon name="chevron-down"/>
   </summary>
   <div className="rsp-body">
-   {error&&<p className="rsp-error" role="alert">{error}</p>}
+   {error&&<div className="rsp-section"><p className="rsp-error" role="alert">{error}</p>{goal&&<button className="rsp-reload" type="button" disabled={busy||loading} onClick={()=>{loadedKey.current=null;loadedRevision.current=null;loadedOwner.current=null;setReloadVersion(v=>v+1)}}>Ungespeicherten Entwurf verwerfen und aktuellen Rennplan laden</button>}</div>}
    {notice&&<p className="rsp-success" role="status">{notice}</p>}
    {goal&&<>
     {isPastRace&&<RaceAfterActionCard key={(viewerId??'')+':'+goal.race_date+':'+goal.race_name} goal={goal}
