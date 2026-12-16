@@ -64,7 +64,7 @@ function NumberField({label,value,onChange,min,max,step='1',placeholder}:{
   min={min} max={max} step={step} placeholder={placeholder||'Optional'}
   onChange={e=>onChange(e.target.value)}/></label>
 }
-export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,eventPlan}:{active:boolean;onCoach:()=>void;forecast?:Forecast|null;selectedGoal?:CoachGoal;section?:'fuel'|'strategy';eventPlan?:EventRacePlan}){
+export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,eventPlan,targetGoalId='primary',cockpitActive=true}:{active:boolean;onCoach:()=>void;forecast?:Forecast|null;selectedGoal?:CoachGoal;section?:'fuel'|'strategy';eventPlan?:EventRacePlan;targetGoalId?:string;cockpitActive?:boolean}){
  const [goal,setGoal]=useState<CoachGoal|null>(null)
  const [viewerId,setViewerId]=useState('')
  const [offlineMode,setOfflineMode]=useState(false)
@@ -78,6 +78,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
  const [reloadVersion,setReloadVersion]=useState(0)
+ const [cockpitOpen,setCockpitOpen]=useState(false)
  const loadedKey=useRef<string|null>(null)
  const loadedRevision=useRef<string|null>(null)
  const loadedOwner=useRef<string|null>(null)
@@ -316,13 +317,16 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
    {notice&&<p className="rsp-success" role="status">{notice}</p>}
    {goal&&<>
     {isPastRace&&<RaceAfterActionCard goal={goal} key={(viewerId??'')+':'+goal.race_date+':'+goal.race_name}
-     plannedMinutes={calculation?.totalMinutes??null} plannedCarbsG={strategyReady&&saved&&calculation&&get(draft.carbs)!==null?Math.round(calculation.totalMinutes*(get(draft.carbs)??0)/60*10)/10:null} onCoach={onCoach}/>}
+     plannedMinutes={calculation?.totalMinutes??null} targetGoalId={targetGoalId} plannedCarbsG={strategyReady&&saved&&calculation&&get(draft.carbs)!==null?Math.round(calculation.totalMinutes*(get(draft.carbs)??0)/60*10)/10:null} onCoach={onCoach}/>}
     {offlineMode&&<p className="rsp-weather">Lokale Sicherung geladen. Gel-Vorrat und Wetter können veraltet sein.
      Für einen vollständigen Neustart ohne Internet ist keine App-Offline-Installation eingerichtet.</p>}
-    {!section&&executionInput&&parsedPassages.ok&&viewerId&&<RaceDayCockpit active={active} goal={goal}
-     input={executionInput} saved={saved} viewerId={viewerId}
-     fuelSchedule={fuelSchedule} aidSchedule={aidSchedule}
-     feelsLike={feels?[feels[0],feels[1]]:null}/>}
+    {!isPastRace&&section!=='fuel'&&executionInput&&parsedPassages.ok&&viewerId&&<details className="rsp-cockpit" open={cockpitOpen} onToggle={e=>setCockpitOpen(e.currentTarget.open)}>
+     <summary>Renncockpit und Renntag-Check</summary>
+     {cockpitOpen&&cockpitActive&&<RaceDayCockpit active={active} goal={goal} goalId={targetGoalId}
+      key={viewerId+':'+goal.race_date+':'+goal.race_name} input={executionInput} saved={saved} viewerId={viewerId}
+      fuelSchedule={fuelSchedule} aidSchedule={aidSchedule}
+      feelsLike={feels?[feels[0],feels[1]]:null}/>}
+    </details>}
     <details className="rsp-details" open={section==='fuel'?true:undefined}>
      <summary>Rennplan, Gel Buddy und weitere Einstellungen öffnen</summary>
      <div>
