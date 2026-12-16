@@ -347,7 +347,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
     {section!=='fuel'&&<div className="rsp-section">
      <h3><Icon name="clock"/> Renn- und Pausenstrategie</h3>
      <div className="rsp-grid">
-      <label>Streckenart<select value={draft.courseMode} disabled={busy}
+      <label>Streckenart<select aria-label="Streckenart" value={draft.courseMode} disabled={busy}
        onChange={e=>update('courseMode',e.target.value as Mode)}>
        <option value="laps">Rundenrennen</option>
        <option value="point_to_point">Punkt-zu-Punkt-Rennen</option>
