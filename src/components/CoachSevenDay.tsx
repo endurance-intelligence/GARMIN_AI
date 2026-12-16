@@ -8,6 +8,8 @@ import {loadCoachSnapshot} from '../lib/coachSnapshot'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
 import type {CoachDay} from '../lib/coachSevenDay.mjs'
 import {Icon} from './Icon'
+import {FlexibleWeekSummary} from './FlexibleWeekCard'
+import {flexibleSessionFits} from '../lib/flexibleWeek.mjs'
 import {CoachLifeContext} from './CoachLifeContext'
 import {CoachDecisionLive} from './CoachDecisionLive'
 import {CoachPostRaceBarometer} from './CoachPostRaceBarometer'
@@ -96,7 +98,7 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
   assessCustomProposal({day:customDay,plan,kind:customKind,minutes:customMinutes,
    goal:(snapshot?.goal?.goal||null) as {race_name?:string}|null}):null,
   [customDay,plan,customKind,customMinutes,snapshot?.goal])
- async function updateLife(action:{action:string;[key:string]:string|number|boolean|null}){
+ async function updateLife(action:{action:string;[key:string]:unknown}){
   if(!garminSupabase||contextBusy||saving!==null)return
   setContextBusy(true);setError('');setNotice('')
   try{
@@ -109,11 +111,11 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
     body:JSON.stringify(action)
    })
    const result=await response.json().catch(()=>({})) as {
-    saved?:boolean;context?:CoachContextPayload['context'];runs?:CoachContextPayload['runs'];error?:string
+    saved?:boolean;context?:CoachContextPayload['context'];runs?:CoachContextPayload['runs'];flexibleWeeks?:CoachContextPayload['flexibleWeeks'];error?:string
    }
-   if(!response.ok||result.saved!==true||!result.context||!Array.isArray(result.runs))
+   if(!response.ok||result.saved!==true||!result.context||!Array.isArray(result.runs)||action.action==='set_flexible_week'&&!Array.isArray(result.flexibleWeeks))
     throw Error(result.error||'Coach-Kontext konnte nicht gespeichert werden.')
-   setSnapshot(prev=>prev?{...prev,life:{...prev.life,context:result.context!,runs:result.runs!}}:prev)
+   setSnapshot(prev=>prev?{...prev,life:{...prev.life,context:result.context!,runs:result.runs!,...(result.flexibleWeeks?{flexibleWeeks:result.flexibleWeeks}:{})}}:prev)
    window.dispatchEvent(new Event('garmin-ai-coach-changed'))
    setReview(null)
    setCustomDate(null)
@@ -138,6 +140,7 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
    const requestId=ids.current[day.date]||(ids.current[day.date]=crypto.randomUUID())
    const structured=day.sport==='running'&&
     ['easy','long','return_easy','intervals'].includes(day.kind)&&(Number.isSafeInteger(day.minutes)||!!day.qualityArchive)
+   if(day.availabilityMaxMinutes!=null&&!flexibleSessionFits({date:day.date,maxMinutes:day.availabilityMaxMinutes,start:day.availabilityStart??null,end:day.availabilityEnd??null},day.minutes,structured?startTime:null))throw Error('Diese Einheit passt nicht in dein verfügbares Zeitfenster. Bitte Startzeit oder Dauer prüfen.')
    const payload=structured?{
     action:'create_coach_workout',clientRequestId:requestId,date:day.date,
     title:day.title,kind:day.kind,minutes:day.minutes,startTime,
@@ -298,6 +301,7 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
    </p>}
   {plan&&<>
    {!singleDay&&<WeeklyTrainingCard budget={plan.weeklyBudgets?.find(w=>w.current)}/>}
+   {!singleDay&&plan.flexibleWeeks?.map(s=><FlexibleWeekSummary key={s.weekStart} summary={s}/>)}
    <div className="c7-day-nav" id="c7-week-overview" role="tablist" hidden={singleDay}
     aria-label="Wähle einen Tag für deine persönliche Coach-Entscheidung">
     {plan.days.map(day=><button type="button" key={day.date} role="tab"
