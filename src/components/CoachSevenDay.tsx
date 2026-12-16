@@ -9,7 +9,7 @@ import type {CoachSnapshot} from '../lib/coachSnapshot'
 import type {CoachDay} from '../lib/coachSevenDay.mjs'
 import {Icon} from './Icon'
 import {FlexibleWeekSummary} from './FlexibleWeekCard'
-import {flexibleSessionFits} from '../lib/flexibleWeek.mjs'
+import {flexibleSessionFits,flexibleScheduledStarts} from '../lib/flexibleWeek.mjs'
 import {CoachLifeContext} from './CoachLifeContext'
 import {CoachDecisionLive} from './CoachDecisionLive'
 import {CoachPostRaceBarometer} from './CoachPostRaceBarometer'
@@ -141,6 +141,7 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
    const structured=day.sport==='running'&&
     ['easy','long','return_easy','intervals'].includes(day.kind)&&(Number.isSafeInteger(day.minutes)||!!day.qualityArchive)
    if(day.availabilityMaxMinutes!=null&&!flexibleSessionFits({date:day.date,maxMinutes:day.availabilityMaxMinutes,start:day.availabilityStart??null,end:day.availabilityEnd??null},day.minutes,structured?startTime:null))throw Error('Diese Einheit passt nicht in dein verfügbares Zeitfenster. Bitte Startzeit oder Dauer prüfen.')
+   if(structured&&!flexibleScheduledStarts(day).includes(startTime))throw Error('Bitte eine passende Startzeit wählen.')
    const payload=structured?{
     action:'create_coach_workout',clientRequestId:requestId,date:day.date,
     title:day.title,kind:day.kind,minutes:day.minutes,startTime,
@@ -148,7 +149,7 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
     coachReason:boundedCoachReason(day.reason)
    }:{
     action:'create',clientRequestId:requestId,date:day.date,
-    title:day.title,sessionType:'event',sport:day.kind==='mobility'?'strength':day.sport,
+    title:day.title,sessionType:'event',sport:day.kind==='mobility'?'strength':day.sport,coachMinutes:day.minutes,
     notes:'Coach Intelligence · '+(day.minutes===null?'Freiwillige Gruppenoption':day.minutes+' Min.')+
       ' · Nur Kalendereintrag. Keine automatische Garmin-Übertragung.'
    }
@@ -201,7 +202,7 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
    const segments=choice.segments?.map(s=>s.minutes+' Min. '+s.label+' ('+s.incline+' %)').join(' / ')||''
    const notes=('Coach-Alternative · '+choice.minutes+' Min. · '+choice.intensity+'. '+segments+' '+choice.reason+' Nur Kalendereintrag, kein strukturiertes Workout.').slice(0,500)
    const requestId=ids.current[day.date]||(ids.current[day.date]=crypto.randomUUID())
-   const res=await fetch(garminSupabaseUrl+'/functions/v1/garmin-training-plan',{method:'POST',cache:'no-store',headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey,'content-type':'application/json'},body:JSON.stringify({action:'create',clientRequestId:requestId,date:day.date,title,sessionType:'event',sport,notes})})
+   const res=await fetch(garminSupabaseUrl+'/functions/v1/garmin-training-plan',{method:'POST',cache:'no-store',headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey,'content-type':'application/json'},body:JSON.stringify({action:'create',clientRequestId:requestId,date:day.date,title,sessionType:'event',sport,notes,coachMinutes:choice.minutes})})
    const result=await res.json().catch(()=>({})) as SubmitResponse
    if(!res.ok||result.saved!==true||result.state!=='draft'||!result.id)throw Error(result.error||'Alternative nicht als Entwurf bestätigt.')
    setSnapshot({...fresh,plans:{...fresh.plans,entries:[...fresh.plans.entries,{id:result.id,training_date:day.date,title,sport,state:'draft',session_type:'event',revision:result.revision||1,notes}]}})
@@ -243,6 +244,11 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
   try{
    const {data:{session}}=await garminSupabase.auth.getSession()
    if(!session)throw Error('Bitte erneut anmelden.')
+   const fresh=await loadCoachSnapshot(session,today,undefined,snapshotWeek,4)
+   const current=buildSevenDayCoach({today,startDate:reviewStart,health:fresh.health,boards:fresh.boards,options:fresh.options,plans:fresh.plans,goal:fresh.goal,life:fresh.life,racePortfolio:fresh.racePortfolio,goalRoute:fresh.goalRoute})
+   const latest=current.days.find(d=>d.date===day.date)
+   const next=latest?assessCustomProposal({day:latest,plan:current,kind:customKind,minutes:customMinutes,goal:(fresh.goal?.goal||null) as {race_name?:string}|null}):null
+   if(!next?.canSave||JSON.stringify(next)!==JSON.stringify(assessment)||fresh.plans.entries.some(p=>p.training_date===day.date&&p.state!=='cancelled')){setSnapshot(fresh);setCustomAcknowledged(false);throw Error('Trainingslage hat sich geändert. Bitte den Vorschlag erneut prüfen.')}
    const k='custom:'+day.date+':'+customKind+':'+minutes+':'+title
    const clientRequestId=ids.current[k]||(ids.current[k]=crypto.randomUUID())
    const notes='Eigener Vorschlag · '+minutes+' Min. · Coach: '+
@@ -253,7 +259,7 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
     headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey,
      'content-type':'application/json'},
     body:JSON.stringify({action:'create',clientRequestId,date:day.date,title,
-     sport:pick.sport,sessionType:'event',notes})
+     sport:pick.sport,sessionType:'event',notes,coachMinutes:minutes})
    })
    const answer=await response.json().catch(()=>({})) as SubmitResponse
    if(!response.ok||!answer.saved)throw Error(answer.error||'Eigener Entwurf konnte nicht gespeichert werden.')
@@ -322,7 +328,7 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
    <CoachDecisionLive plan={plan} snapshot={snapshot!} reviewDate={review}
     selectedDate={selectedDay} saving={saving!==null||contextBusy}
     onReview={date=>{
-     setSelectedDay(date);setCustomDate(null);setVariant('original');setReview(date);setStartTime('18:00')
+     setSelectedDay(date);setCustomDate(null);setVariant('original');setReview(date);setStartTime(plan.days.find(d=>d.date===date)?.availabilityStart?flexibleScheduledStarts(plan.days.find(d=>d.date===date))[0]||'':'18:00')
      requestAnimationFrame(()=>document.getElementById('c7-day-'+date)?.scrollIntoView({
       behavior:'smooth',block:'center'
      }))
@@ -355,21 +361,19 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
          <label>Startzeit in Intervals.icu
           <select value={startTime} onChange={e=>setStartTime(e.target.value)}
            disabled={saving!==null}>
-           {Array.from({length:31},(_,i)=>{
-            const time=String(6+Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00')
-            return <option value={time} key={time}>{time} Uhr</option>
-           })}
+           {!flexibleScheduledStarts(day).length&&<option value="">Kein exportierbarer Start im Zeitfenster</option>}
+            {flexibleScheduledStarts(day).map(time=><option value={time} key={time}>{time} Uhr</option>)}
           </select>
          </label>
          <small>Erst hier speichern, danach im Kalender freigeben und ausdrücklich senden.
           Intervals.icu muss das Workout korrekt bestätigen, bevor du es auf Garmin verwendest.</small>
         </div>}
-       <div><button type="button" disabled={saving!==null||(variant==='alternative'&&!alternative)} onClick={()=>{if(variant==='alternative'){if(alternative)void acceptAlternative(day,alternative)}else void accept(day)}}>
+       <div><button type="button" disabled={saving!==null||(variant==='alternative'&&!alternative)||(variant==='original'&&day.sport==='running'&&['easy','long','return_easy','intervals'].includes(day.kind)&&!flexibleScheduledStarts(day).includes(startTime))} onClick={()=>{if(variant==='alternative'){if(alternative)void acceptAlternative(day,alternative)}else void accept(day)}}>
         {saving===day.date?'Speichere …':'Ja, Entwurf speichern'}</button>
         <button type="button" className="c7-secondary" disabled={saving!==null}
          onClick={()=>setReview(null)}>Abbrechen</button></div>
       </div>:
-       <button type="button" disabled={saving!==null} onClick={()=>{setReview(day.date);setStartTime('18:00')}}>
+       <button type="button" disabled={saving!==null} onClick={()=>{setReview(day.date);setStartTime(day.availabilityStart?flexibleScheduledStarts(day)[0]||'':'18:00')}}>
         Vorschlag prüfen</button>}
      </div>}
      {customDate===day.date&&<div className="c7-custom-form">
