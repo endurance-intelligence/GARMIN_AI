@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {validFlexibleWeek,flexibleMinutes,flexibleWeekFor,applyFlexibleWeeks} from '../src/lib/flexibleWeek.mjs'
+import {validFlexibleWeek,flexibleMinutes,flexibleWeekFor,applyFlexibleWeeks,flexibleSessionFits,flexibleScheduledStarts} from '../src/lib/flexibleWeek.mjs'
 const weekStart='2026-01-05', today='2026-01-07'
 const slot=(date,maxMinutes=null,start=null,end=null)=>({date,start,end,maxMinutes})
 const week=(days=[],targetKm=null)=>({weekStart,days,targetKm})
@@ -55,4 +55,17 @@ test('lower wish limits flexible easy proposals, higher wish never creates milea
  assert.deepEqual(high.days,original);assert.match(high.summaries[0].note,/Keine zusätzlichen Kilometer/)
  const expired=applyFlexibleWeeks([day('2026-01-12')],{today:'2026-01-12',weeks:[week([],30)],budgetFor:budget})
  assert.deepEqual(expired.summaries,[]);assert.equal(expired.days[0].minutes,50)
+})
+
+test('structured start and duration both fit; quarter-hours respect export boundaries',()=>{
+ const window=slot('2026-01-08',35,'09:07','09:50')
+ assert.equal(flexibleSessionFits(window,35,'09:15'),true)
+ assert.equal(flexibleSessionFits(window,36,'09:15'),false)
+ assert.equal(flexibleSessionFits(window,20,'09:00'),false)
+ assert.equal(flexibleSessionFits(window,20,'09:45'),false)
+ assert.equal(flexibleSessionFits(window,null,null),false)
+ assert.equal(flexibleSessionFits(window,30,null),true)
+ assert.equal(flexibleSessionFits(null,null,null),true)
+ assert.deepEqual(flexibleScheduledStarts({date:'2026-01-08',minutes:30,availabilityStart:'09:07',availabilityEnd:'09:50',availabilityMaxMinutes:35}),['09:15'])
+ assert.deepEqual(flexibleScheduledStarts({date:'2026-01-08',minutes:30,availabilityStart:'02:00',availabilityEnd:'03:00',availabilityMaxMinutes:35}),[])
 })
