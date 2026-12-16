@@ -89,9 +89,9 @@ export function reconcileActualRows(activities=[],manual=[],today){
  }
  return {activities:actual,manual:logs,matched,matchedManual}
 }
-export function collectActual(activities=[],manual=[],today,logicalGroups=[]){
+export function collectActual(activities=[],manual=[],today,logicalGroups=[],withIdentity=false){
  const rows=reconcileActualRows(activities,manual,today)
- return [...projectLogicalActivityRows(rows.activities,logicalGroups).map(a=>{const kind=sportGroup(a.sport_type);return {date:String(a.start_time_local).slice(0,10),kind,title:String(a.activity_name||kind),minutes:num(a.duration_s)?a.duration_s/60:null,km:kind==='running'&&num(a.distance_m)?a.distance_m/1000:null,source:'Garmin',...(rows.matched.has(String(a.activity_id))||a.logical_member_ids?.some(id=>rows.matched.has(id))?{manualMatched:true}:{})}}),...rows.manual.map(a=>{const kind=sportGroup(a.kind);return {date:a.session_date,kind,title:kind,minutes:num(a.duration_minutes)?a.duration_minutes:null,km:null,source:'manual'}})]
+ return [...projectLogicalActivityRows(rows.activities,logicalGroups).map(a=>{const kind=sportGroup(a.sport_type);return {date:String(a.start_time_local).slice(0,10),kind,title:String(a.activity_name||kind),minutes:num(a.duration_s)?a.duration_s/60:null,km:kind==='running'&&num(a.distance_m)?a.distance_m/1000:null,source:'Garmin',...(withIdentity?{activityId:String(a.activity_id),logicalMemberIds:a.logical_member_ids||[]}:{}),...(rows.matched.has(String(a.activity_id))||a.logical_member_ids?.some(id=>rows.matched.has(id))?{manualMatched:true}:{})}}),...rows.manual.map(a=>{const kind=sportGroup(a.kind);return {date:a.session_date,kind,title:kind,minutes:num(a.duration_minutes)?a.duration_minutes:null,km:null,source:'manual',...(withIdentity?{manualId:String(a.id)}:{})}})]
 }
 export function summarizeEntries(entries,start,end){
  const subset=entries.filter(e=>e.date>=start&&e.date<=end)
