@@ -105,7 +105,7 @@ function RaceWorkspace({goal,upcoming,past,revision,focusWeather,onInitialHandle
    <div hidden={modal!=='fuel'&&modal!=='strategy'}>
     {modal==='strategy'&&<div className="race-b1-guidance"><strong>{racePreparationLabel(goal)}</strong><p>{mode==='participation'?'Mitlaufen statt Leistung erzwingen. Den Renntag in die normale Trainingswoche integrieren und die Belastung anhand des aktuellen Coach-Checks anpassen.':mode==='adapted'?'Gezielt entlasten, ohne den langfristigen Trainingsfokus zu ändern. Tagesform und Erholung haben Vorrang.':'Trainingsaufbau und Entlastung am persönlichen Ziel ausrichten. Aktuelle Coach-Empfehlungen und Erholung beachten.'}</p>{goal.coach_note&&<p>{goal.coach_note}</p>}</div>}
     {modal&&<EventRacePlanCard plan={eventPlan} section={modal} routeStatus={routeEvidence.status}/>}
-    {openedStrategy&&<RaceStrategyCard active={active} forecast={raceForecast} onCoach={()=>onGo('home')} selectedGoal={goal} eventPlan={eventPlan} section={modal==='fuel'?'fuel':'strategy'}/>}
+    {openedStrategy&&<RaceStrategyCard active={active} forecast={raceForecast} onCoach={()=>onGo('home')} selectedGoal={goal} targetGoalId={goal.id} cockpitActive={modal==='strategy'} eventPlan={eventPlan} section={modal==='fuel'?'fuel':'strategy'}/>}
    </div>
   </dialog>
  </RaceEventDossier>
