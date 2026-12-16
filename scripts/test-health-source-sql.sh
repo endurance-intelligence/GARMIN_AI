@@ -898,3 +898,51 @@ end $$;
 reset role;
 SQL
 echo "Isolated P15.3 cockpit: strict chronology, private ACL, owner/event isolation, confirmed reset and stale revision rejection passed."
+
+# P15.4 availability is private and independent of existing context, actuals and plans.
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p15_flexible_weeks.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if not (select relrowsecurity from pg_class where oid='public.garmin_coach_flexible_weeks'::regclass)
+ or has_table_privilege('anon','public.garmin_coach_flexible_weeks','select')
+ or has_table_privilege('authenticated','public.garmin_coach_flexible_weeks','update')
+ or has_table_privilege('authenticated','public.garmin_coach_flexible_weeks','select')
+ or has_function_privilege('authenticated','public.garmin_valid_flexible_week(jsonb,date)','execute')
+ or not has_table_privilege('service_role','public.garmin_coach_flexible_weeks','update')
+ then raise exception 'P15 flexible availability ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare s jsonb:='{"weekStart":"2026-01-05","targetKm":42.1,"days":[{"date":"2026-01-08","start":"17:00","end":"17:35","maxMinutes":40}]}';
+ a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002';
+ v uuid; v2 uuid; n integer;
+begin
+ if not public.garmin_valid_flexible_week(s,'2026-01-05')
+ or public.garmin_valid_flexible_week(s,'2026-01-06')
+ or public.garmin_valid_flexible_week(s||'{"unknown":true}','2026-01-05')
+ or public.garmin_valid_flexible_week(s||'{"targetKm":42.123}','2026-01-05')
+ or public.garmin_valid_flexible_week(jsonb_set(s,'{days,0,end}','"16:00"'),'2026-01-05')
+ or public.garmin_valid_flexible_week(jsonb_set(s,'{days,0,date}','"2026-01-12"'),'2026-01-05')
+ or public.garmin_valid_flexible_week(jsonb_set(s,'{days,0,maxMinutes}','9'),'2026-01-05')
+ or public.garmin_valid_flexible_week(jsonb_set(s,'{days}',(s->'days')||(s->'days')),'2026-01-05')
+ then raise exception 'P15 flexible preference validation'; end if;
+ insert into public.garmin_coach_flexible_weeks(user_id,week_start,settings)
+ values(a,'2026-01-05',s) returning revision into v;
+ insert into public.garmin_coach_flexible_weeks(user_id,week_start,settings)
+ values(b,'2026-01-05',s||'{"targetKm":null}');
+ if (select settings from public.garmin_coach_flexible_weeks where user_id=a and week_start='2026-01-05')<>s
+ or (select settings from public.garmin_coach_flexible_weeks where user_id=b and week_start='2026-01-05')<>(s||'{"targetKm":null}')
+ then raise exception 'P15 flexible owner scope'; end if;
+ update public.garmin_coach_flexible_weeks set settings=null,revision=gen_random_uuid()
+ where user_id=a and week_start='2026-01-05' and revision=v returning revision into v2;
+ if v2=v or v2 is null then raise exception 'P15 flexible reset revision'; end if;
+ update public.garmin_coach_flexible_weeks set settings=s where user_id=a and week_start='2026-01-05' and revision=v;
+ get diagnostics n = row_count;
+ if n<>0 or exists(select 1 from public.garmin_coach_flexible_weeks where user_id=a and settings is not null)
+ or not exists(select 1 from public.garmin_coach_flexible_weeks where user_id=b and settings is not null)
+ then raise exception 'P15 flexible stale revision or owner mix'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P15.4: strict week/window validation, service-only ACL, independent owner rows and conflict-safe reset passed."
