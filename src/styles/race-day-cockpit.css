@@ -99,3 +99,9 @@
 .rdc-cloud-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}
 .rdc-cloud-actions button{min-height:44px;white-space:normal;overflow-wrap:anywhere}
 .rdc-cloud-actions button:focus-visible,.rsp-cockpit>summary:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
+
+/* Cloud state uses the same clear, reachable controls as the other cockpit actions. */
+.rdc-cloud{font-size:var(--ds-body,13px);color:var(--ds-ink,#f3f5ff)}
+.rdc-cloud-actions button{padding:10px 12px;border:1px solid var(--ds-border,#354361);border-radius:var(--ds-radius-button,11px);background:var(--ds-raised,#263554);color:var(--ds-ink,#f3f5ff);font:inherit;font-weight:700;line-height:1.35;cursor:pointer;touch-action:manipulation}
+.rdc-cloud-actions button:not(:disabled):hover{border-color:var(--ds-focus,#b1a3ff)}
+.rdc-cloud-actions button:disabled{opacity:.5;cursor:not-allowed}

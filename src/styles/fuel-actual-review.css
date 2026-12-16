@@ -13,3 +13,15 @@
 .far-metrics>div{min-width:0;padding:8px;border-radius:var(--ds-radius-inset,12px);background:var(--ds-tile)}
 .far-metrics dt,.far-metrics small{font-size:.77rem;line-height:1.35}.far-metrics dd{margin:2px 0;font-weight:700;font-variant-numeric:tabular-nums}
 .far-confirmed{color:var(--ds-mint,#9ae6cb)}.far-error{color:var(--ds-danger,#fda4af)}.far-save:not(:disabled){background:var(--ds-primary,#9ae6cb);color:#142434;font-weight:750}
+
+/* Match the established private-workspace inputs and actions, including keyboard focus. */
+.far-root{font-size:var(--ds-body,13px);color:var(--ds-ink,#f3f5ff)}
+.far-root label{font-size:var(--ds-small,11px);color:var(--ds-muted,#b3c2dd)}
+.far-root input,.far-root select,.far-root textarea{padding:10px;border:1px solid var(--ds-border,#354361);border-radius:var(--ds-radius-button,11px);background:var(--ds-inset,#14213a);color:var(--ds-ink,#f3f5ff);font-size:max(16px,var(--ds-body,13px));color-scheme:dark}
+.far-root textarea{resize:vertical;min-height:60px}
+.far-root button{padding:10px 12px;border:1px solid var(--ds-border,#354361);border-radius:var(--ds-radius-button,11px);background:var(--ds-raised,#263554);color:var(--ds-ink,#f3f5ff);font-weight:700;cursor:pointer;line-height:1.35;touch-action:manipulation}
+.far-root button:not(:disabled):hover{border-color:var(--ds-focus,#b1a3ff)}
+.far-root button:disabled{opacity:.5;cursor:not-allowed}
+.far-root .far-save:not(:disabled){background:var(--ds-accent,#a8e6c0);color:var(--ds-on-accent,#152b21);border-color:transparent}
+.far-root .far-confirmed{color:var(--ds-actual,#a8e6c0)}.far-root .far-error{color:var(--ds-error,#f3bbad)}
+@media(min-width:821px){.far-root input,.far-root select,.far-root textarea{font-size:var(--ds-body,13px)}}

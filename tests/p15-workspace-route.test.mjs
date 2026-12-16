@@ -12,6 +12,11 @@ test('only allowlisted route and focus fields; exact ISO dates, identities and b
  for(const route of [calendar,race,session,archive,{page:'strength',tab:'running',date:'2026-11-17'},{page:'training',view:'history',history:{mode:'weeks',month:'2026-11',week:'2026-11-09'}},homeRoute()])assert.deepEqual(normalizeWorkspaceRoute(route),route)
  for(const route of [null,[],{page:'admin'},{page:'calendar',date:'2026-02-31'},{page:'calendar',coach:true},{page:'race',goalId:'primary',goalKey:'not identity'},{page:'race',goalKey:race.goalKey},{page:'training',view:'history',activityId:'a'},{page:'training',view:'history',history:{mode:'weeks',month:'2026-11',week:'2026-11-10'}},{page:'training',view:'history',history:{mode:'block',start:'2024-01-01',end:'2025-01-02'}},{page:'home',token:'not-allowed'},{page:'training',view:'session',activityId:'https://example.invalid'},{page:'race',goalId:'a'.repeat(101)}])assert.equal(normalizeWorkspaceRoute(route),null)
 })
+test('ISO week crossing the month boundary stays tied to the visible month',()=>{
+ const route={page:'training',view:'history',history:{mode:'weeks',month:'2026-12',week:'2026-11-30'}}
+ assert.deepEqual(normalizeWorkspaceRoute(route),route)
+ assert.equal(normalizeWorkspaceRoute({...route,history:{...route.history,month:'2027-01'}}),null)
+})
 test('browser entries round-trip focus, preserve unrelated replace state and reject foreign scopes',()=>{
  const route={page:'calendar',date:'2026-11-17',view:'week'}
  const state=workspaceState(scope1,route,'training',{other:7})

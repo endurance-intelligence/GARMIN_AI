@@ -7,3 +7,6 @@
 .fw-summary{border:1px solid var(--ds-border,#4b648a);border-radius:var(--ds-radius-card,18px);padding:12px;margin:8px 0;background:var(--ds-inset,#162742);display:grid;gap:8px;color:inherit;font-size:12px}.fw-summary p,.fw-summary ul{margin:0;line-height:1.55}.fw-summary ul{padding-left:20px;color:var(--ds-warning,#f0c58a)}
 .fw-summary-metrics{display:flex;gap:12px;flex-wrap:wrap}.fw-summary-metrics b{display:block;font-variant-numeric:tabular-nums;font-size:16px}
 @media(max-width:520px){.fw-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.fw-fields label:last-child{grid-column:1/-1}.fw-actions button{flex:1 1 100%}}
+
+/* Native time inputs need enough room for both the time and picker affordance. */
+@media(max-width:520px){.fw-fields{grid-template-columns:minmax(0,1fr)}.fw-fields label:last-child{grid-column:auto}.fw-fields input[type=time]{width:100%;min-height:44px}}
