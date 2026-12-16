@@ -36,19 +36,22 @@ export function FuelActualReview({session,activityId,plannedCarbsG=null}:{sessio
   let current=true
   const controller=new AbortController()
   setLoading(true);setError('');setInventoryError('');setNotice('')
-  void reviewRequest(session,activityId,undefined,controller.signal).then(result=>{
-   if(current){setData(result);setDraft(result.entries);loaded.current=reload}
-  }).catch(e=>{if(current&&!controller.signal.aborted){setData(null);setDraft([]);setError(e instanceof Error?e.message:'Verpflegungsangaben nicht verfügbar.')}}).finally(()=>{if(current)setLoading(false)})
-  // Same existing inventory; unavailable stock does not hide saved actual history.
-  if(garminSupabase)void Promise.all([
+  const timer=window.setTimeout(()=>controller.abort(),30000)
+  const inventoryPromise=garminSupabase?Promise.all([
    garminSupabase.from('garmin_gel_inventory').select('*').eq('user_id',session.user.id).abortSignal(controller.signal),
    garminSupabase.from('garmin_gel_catalog').select('*').eq('active',true).abortSignal(controller.signal)
   ]).then(([owned,catalog])=>{
    if(owned.error||catalog.error)throw Error('Produkte derzeit nicht verfügbar.')
-   const next=inventoryFuelProducts(owned.data||[],catalog.data||[]).flatMap(p=>{const snapshot=fuelProductSnapshot(p);return snapshot?[snapshot]:[]})
-   if(current){setProducts(next);setSelected(old=>next.some(p=>p.id===old)?old:next[0]?.id??'')}
-  }).catch(()=>{if(current&&!controller.signal.aborted){setProducts([]);setSelected('');setInventoryError('Dein Produktvorrat konnte nicht geladen werden. Bereits gespeicherte Angaben bleiben bearbeitbar.')}})
-  return ()=>{current=false;controller.abort()}
+   return inventoryFuelProducts(owned.data||[],catalog.data||[]).flatMap(p=>{const snapshot=fuelProductSnapshot(p);return snapshot?[snapshot]:[]})
+  }):Promise.reject(Error('Produkte derzeit nicht verfügbar.'))
+  void Promise.allSettled([reviewRequest(session,activityId,undefined,controller.signal),inventoryPromise]).then(([review,inventory])=>{
+   if(!current)return
+   if(review.status==='fulfilled'){setData(review.value);setDraft(review.value.entries);loaded.current=reload}
+   else{setData(null);setDraft([]);setError(controller.signal.aborted?'Laden hat zu lange gedauert. Bitte erneut versuchen.':review.reason instanceof Error?review.reason.message:'Verpflegungsangaben nicht verfügbar.')}
+   if(inventory.status==='fulfilled'){const next=inventory.value;setProducts(next);setSelected(old=>next.some(p=>p.id===old)?old:next[0]?.id??'')}
+   else{setProducts([]);setSelected('');setInventoryError('Dein Produktvorrat konnte nicht geladen werden. Bereits gespeicherte Angaben bleiben bearbeitbar.')}
+  }).finally(()=>{clearTimeout(timer);if(current)setLoading(false)})
+  return ()=>{current=false;clearTimeout(timer);controller.abort()}
  },[open,reload,activityId,session.access_token,session.user.id])
  const summary=summarizeActualFuel(draft),savedSummary=summarizeActualFuel(data?.entries??[])
  const dirty=!!data&&actualFuelFingerprint(draft)!==actualFuelFingerprint(data.entries)
