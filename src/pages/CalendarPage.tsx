@@ -25,6 +25,7 @@ import {IntervalsCalendarProjection} from '../components/IntervalsCalendarProjec
 import type {CalendarActivity} from '../components/CalendarWeekBoard'
 import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
 import {FlexibleWeekSummary} from '../components/FlexibleWeekCard'
+import {flexibleScheduledStarts,flexibleSessionFits} from '../lib/flexibleWeek.mjs'
 import {CoachSevenDay} from '../components/CoachSevenDay'
 import type {Page} from '../navigation'
 import {loadCoachSnapshot} from '../lib/coachSnapshot'
@@ -284,6 +285,8 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
    const chosenTime=quick?'18:00':coachStartTime
    const structured=day.sport==='running'&&
     ['easy','long','return_easy'].includes(day.kind)&&Number.isSafeInteger(day.minutes)
+   if(day.availabilityMaxMinutes!=null&&!flexibleSessionFits({date:day.date,maxMinutes:day.availabilityMaxMinutes,start:day.availabilityStart??null,end:day.availabilityEnd??null},day.minutes,structured?chosenTime:null))throw Error('Diese Einheit passt nicht in dein verfügbares Zeitfenster.')
+   if(structured&&!flexibleScheduledStarts(day).includes(chosenTime))throw Error('Bitte eine passende Startzeit wählen.')
    const key=[day.date,day.kind,day.minutes,structured?chosenTime:'event'].join(':')
    const requestId=coachRequestIds.current[key]||
     (coachRequestIds.current[key]=crypto.randomUUID())
@@ -294,7 +297,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
    }:{
     action:'create',clientRequestId:requestId,date:day.date,
     title:day.title,sessionType:'event',
-    sport:day.kind==='mobility'?'strength':day.sport,
+    sport:day.kind==='mobility'?'strength':day.sport,coachMinutes:day.minutes,
     notes:'Coach Intelligence · '+day.minutes+
      ' Minuten. Nur Kalendereintrag, kein strukturiertes Lauftraining.'+(['mobility','gym','rowing'].includes(day.kind)?' '+boundedCoachReason(day.reason):'')
    }
@@ -653,15 +656,13 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
         {coachPreview.sport==='running'&&<label>Startzeit des Workouts
          <select value={coachStartTime} onChange={e=>setCoachStartTime(e.target.value)}
           disabled={acting!==null}>
-          {Array.from({length:31},(_,i)=>{
-           const time=String(6+Math.floor(i/2)).padStart(2,'0')+':'+(i%2?'30':'00')
-           return <option value={time} key={time}>{time} Uhr</option>
-          })}
+          {!flexibleScheduledStarts(coachPreview).length&&<option value="">Kein exportierbarer Start im Zeitfenster</option>}
+          {flexibleScheduledStarts(coachPreview).map(time=><option value={time} key={time}>{time} Uhr</option>)}
          </select>
         </label>}
         <div className="hc-coach-confirm-actions">
          <button type="button" className="hc-coach-accept"
-          disabled={acting!==null} onClick={()=>void acceptCoach(coachPreview)}>
+          disabled={acting!==null||coachPreview.sport==='running'&&!flexibleScheduledStarts(coachPreview).includes(coachStartTime)} onClick={()=>void acceptCoach(coachPreview)}>
           {acting==='coach-'+selected?'Speichere …':'Ja, als Entwurf übernehmen'}
          </button>
          <button type="button" className="hc-coach-cancel"
@@ -669,7 +670,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
         </div>
        </div>:
        <button type="button" className="hc-coach-accept"
-        disabled={acting!==null} onClick={()=>{setCoachReview(selected);setCoachStartTime('18:00')}}>
+        disabled={acting!==null} onClick={()=>{setCoachReview(selected);setCoachStartTime(coachPreview.availabilityStart?flexibleScheduledStarts(coachPreview)[0]||'':'18:00')}}>
         <Icon name="check"/> Vorschlag übernehmen
        </button>}
      </details>}
