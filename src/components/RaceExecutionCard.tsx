@@ -1,16 +1,17 @@
 import {buildRaceExecution} from '../lib/raceExecution.mjs'
+import type {RacePassage} from '../lib/raceExecution.mjs'
 import {Icon} from './Icon'
 import '../styles/race-execution.css'
 
 type Input={distanceKm:number;courseMode:string;loopKm:number|null;
  movingMinutes:number|null;regularPauseMinutes:number|null;longStopEvery:number|null;
  longStopMinutes:number|null;paceSeconds:number|null;targetHours:number|null;
- carbsGPerHour:number|null;fluidMlPerHour:number|null;sodiumMgPerHour:number|null}
+ carbsGPerHour:number|null;fluidMlPerHour:number|null;sodiumMgPerHour:number|null;passages?:RacePassage[]}
 const fmt=(n:number)=>n.toLocaleString('de-DE',{maximumFractionDigits:1})
 export function RaceExecutionCard({input,saved,weightKg}:{input:Input;saved:boolean;weightKg?:number|null}){
  const data=buildRaceExecution(input)
  if(data.status!=='ready'||!data.estimate)return null
- return <details className="rex-root" open aria-label="Rennen nach Runden mit Zeit und Versorgung planen">
+ return <details className="rex-root" open aria-label="Rennablauf mit Zeit und Versorgung planen">
   <summary className="rex-summary">
    <span className="rex-icon"><Icon name="timer"/></span>
    <span className="rex-summary-text">
@@ -62,8 +63,8 @@ export function RaceExecutionCard({input,saved,weightKg}:{input:Input;saved:bool
       <td>{c.departureText}</td>
      </tr>)}</tbody>
     </table>
-   </div></details>:<p className="rex-point">Punkt-zu-Punkt: Gesamtzeit berechnet.
-    Ohne gespeicherte Versorgungspunkte werden keine Zwischenstopps erfunden.</p>}
+   </div></details>:<p className="rex-point">Streckenrennen: Gesamtzeit berechnet.
+    {data.passagePlan?.status==='ready'?' Individuelle Stopps sind in der Gesamtzeit enthalten. Siehe Versorgungspassagen.':' Ohne gespeicherte Versorgungspunkte werden keine Zwischenstopps erfunden.'}</p>}
    {data.warning&&<p className="rex-tip">{data.warning}</p>}
    <p className="rex-foot">Zeiten sind relativ zum Start und enthalten keine reale
     Uhrzeit. Unterwegs zählen Wetter, Gelände, tatsächliche Pausen und
