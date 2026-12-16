@@ -87,7 +87,7 @@ export function ArchiveOverview({today,mode,onMonth,onWeek,onSession,onCalendar,
     <p className="th-note">{model.savedWeeks} überlappende ISO-Wochen mit gespeicherten Planständen. {model.planned?fmt(model.planned.runKm)+' km in datierten Laufplänen; ':'Keine archivierten Soll-Stände; '}fehlende Planstände sind unbekannt.</p>
    </div>
    <div className="ta-months" aria-label="Monatskarten">{model.cards.map(m=><button type="button" key={m.month} className="ta-month" onClick={()=>onMonth(m.month)} aria-label={monthName(m.month)+' öffnen'}>
-    <span><strong>{monthName(m.month)}</strong><Icon name="chevron-right"/></span>
+    <span><strong>{monthName(m.month)}</strong><Icon name="arrow-up-right"/></span>
     <span className="ta-month-km">{fmt(m.actual?.runKm)} <small>km</small></span>
     <small>{m.actual?m.actual.total+' erfasste Einheiten · '+duration(m.actual.minutes):m.received?'Keine erfassten Einheiten bestätigt':'Monatsdaten nicht verfügbar'}{m.actual&&!m.received?' · nur angrenzende Wochenwerte':''}</small>
     <small>{m.savedWeeks}/{m.overlapWeeks} Wochen mit Soll-Stand{m.partial?' · Teilmonat':''}</small>

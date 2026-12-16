@@ -2138,7 +2138,12 @@ try{
  for(const width of [320,390,820,1440]){
   await design.page.setViewportSize({width,height:844})
   await overview.locator('.ta-months').scrollIntoViewIfNeeded()
-  if(visualDir)await design.page.screenshot({path:join(visualDir,secondary?'secondary':'primary','p155-year-'+width+'.png'),animations:'disabled'})
+  if(visualDir){
+   const dir=join(visualDir,secondary?'secondary':'primary')
+   await design.page.screenshot({path:join(dir,'p155-year-'+width+'.png'),animations:'disabled'})
+   await overview.locator('.ta-chart').scrollIntoViewIfNeeded()
+   await design.page.screenshot({path:join(dir,'p155-year-chart-'+width+'.png'),animations:'disabled'})
+  }
   const dimensions=await design.page.evaluate(()=>({document:document.documentElement.scrollWidth,viewport:window.innerWidth}))
   assert.ok(dimensions.document<=dimensions.viewport+2,'year archive fits '+width+' ('+JSON.stringify(dimensions)+')')
  }
@@ -2151,6 +2156,13 @@ try{
  await overview.getByLabel('Bis',{exact:true}).fill('2026-11-15')
  await overview.getByRole('button',{name:'Zeitraum anzeigen',exact:true}).click()
  await overview.locator('.ta-highlights').getByRole('button',{name:'09.11.2026 – 15.11.2026',exact:true}).waitFor()
+ for(const width of [320,390,820,1440]){
+  await design.page.setViewportSize({width,height:844})
+  await overview.locator('.ta-controls').scrollIntoViewIfNeeded()
+  assert.ok(await design.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'block archive fits '+width)
+  if(visualDir)await design.page.screenshot({path:join(visualDir,secondary?'secondary':'primary','p155-block-'+width+'.png'),animations:'disabled'})
+ }
+ await design.page.setViewportSize({width:390,height:844})
  await overview.locator('.ta-highlights').getByRole('button',{name:'09.11.2026 – 15.11.2026',exact:true}).click()
  await design.page.locator('.th-week[open]').getByRole('button',{name:/Fixture Herbstlauf/}).waitFor()
  await design.page.goBack()

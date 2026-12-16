@@ -30,7 +30,7 @@ test('training data source disclaimer does not falsely describe real sessions as
   assert.match(training,/Nur verfügbare Garmin- und Intervals\.icu-Daten\. Keine künstlichen Trainingsnoten,\s*keine vorgetäuschten Analyseergebnisse und keine automatischen Änderungen am Trainingsplan\./)
   assert.match(read('src/components/TrainingDevelopment.tsx'),/presentation="development"/)
   assert.doesNotMatch(training,/demoSessions|BEISPIELANALYSEN|DIE BEISPIELANALYSEN/)
-  assert.match(training,/<LiveSessionAnalyst active=\{active&&view==='session'\} focus=\{focus\}\/>/)
+  assert.match(training,/<LiveSessionAnalyst active=\{active&&view==='session'\} focus=\{focus\} onSelection=\{onSelection\}\/>/)
 })
 
 test('equipment cards, charts and recovery data are touch-sized on iPhone',()=>{

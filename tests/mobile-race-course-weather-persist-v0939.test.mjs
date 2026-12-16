@@ -69,8 +69,11 @@ test('scout draft is recoverable only on explicit action; navigation persists wi
  assert.match(scout,/sessionStorage\.removeItem\(scope\)/)
  assert.doesNotMatch(scout,/cacheKey\(goal\.raceDate\)|initializedGoal/)
  assert.doesNotMatch(scout,/setGoal\(null\);setSaved\(\[\]\);setArchive\(\[\]\);setScan\(null\)/)
- assert.match(app,/sessionStorage.getItem\('garmin-ai:last-page:v1'\)/)
- assert.match(app,/sessionStorage.setItem\('garmin-ai:last-page:v1',next\)/)
+ assert.match(app,/readWorkspaceState\(window.history.state,scope\)/)
+ assert.match(app,/window.history.pushState\(workspaceState\(scope!,next,backPage\),''\)/)
+ assert.doesNotMatch(app,/sessionStorage.getItem\('garmin-ai:last-page:v1'\)/)
+ assert.match(app,/sessionStorage.setItem\('garmin-ai:last-page:v1',route.page\)/)
+ assert.doesNotMatch(read('src/lib/workspaceRoute.mjs'),/access_token|refresh_token|location\.href/)
  assert.doesNotMatch(scout,/sessionStorage.setItem\([^)]*,session\.access_token/)
 })
 test('3 compact weather metric cards include distinct icons and wind context',()=>{
