@@ -315,7 +315,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
    {error&&<div className="rsp-section"><p className="rsp-error" role="alert">{error}</p>{goal&&<button className="rsp-reload" type="button" disabled={busy||loading} onClick={()=>{loadedKey.current=null;loadedRevision.current=null;loadedOwner.current=null;setReloadVersion(v=>v+1)}}>Ungespeicherten Entwurf verwerfen und aktuellen Rennplan laden</button>}</div>}
    {notice&&<p className="rsp-success" role="status">{notice}</p>}
    {goal&&<>
-    {isPastRace&&<RaceAfterActionCard key={(viewerId??'')+':'+goal.race_date+':'+goal.race_name} goal={goal}
+    {isPastRace&&<RaceAfterActionCard goal={goal} key={(viewerId??'')+':'+goal.race_date+':'+goal.race_name}
      plannedMinutes={calculation?.totalMinutes??null} plannedCarbsG={strategyReady&&saved&&calculation&&get(draft.carbs)!==null?Math.round(calculation.totalMinutes*(get(draft.carbs)??0)/60*10)/10:null} onCoach={onCoach}/>}
     {offlineMode&&<p className="rsp-weather">Lokale Sicherung geladen. Gel-Vorrat und Wetter können veraltet sein.
      Für einen vollständigen Neustart ohne Internet ist keine App-Offline-Installation eingerichtet.</p>}
