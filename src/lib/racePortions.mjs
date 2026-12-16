@@ -104,3 +104,42 @@ export function summarizeActualFuel(entries){
  return {status:rows.length?'recorded':'empty',totals:rows.length?totals:null,rows,actualOnly:true,
   toleranceEvidence:rows.filter(r=>r.tolerance!=='unknown').map(r=>({productId:r.product.id,tolerance:r.tolerance,note:r.note}))}
 }
+
+/** A snapshot is separate from mutable stock and priority. Both plan and
+ * actual review use this exact projection of the existing inventory. */
+export function inventoryFuelProducts(inventory,catalog){
+ const byId=new Map(catalog.map(p=>[p.id,p]))
+ const num=x=>x===null||x===undefined?null:Number(x)
+ return inventory.map(item=>{
+  const p=item.catalog_id?byId.get(item.catalog_id):null
+  return {id:item.id,name:[p?.brand||item.custom_brand,p?.name||item.custom_name,p?.flavor||item.flavor_note].filter(Boolean).join(' · ').slice(0,200),
+   kind:p?(p.is_bulk?'other':'gel'):item.custom_kind??'gel',
+   unit:p?(num(p.serving_g)!==null&&Number(p.serving_g)>0?Number(p.serving_g).toLocaleString('de-DE',{maximumFractionDigits:1})+' g':'Portion'):item.custom_serving_label||'Portion',
+   carbsG:num(p?.carbs_g??item.custom_carbs_g),caffeineMg:num(p?.caffeine_mg??item.custom_caffeine_mg),
+   sodiumMg:num(p?.sodium_mg??item.custom_sodium_mg),fluidMl:p?null:num(item.custom_fluid_ml),stock:item.quantity,priority:item.priority}
+ })
+}
+export function fuelProductSnapshot(p){
+ if(!validProduct(p))return null
+ return {id:p.id,name:p.name,unit:p.unit,kind:p.kind,carbsG:p.carbsG,sodiumMg:p.sodiumMg,caffeineMg:p.caffeineMg,fluidMl:p.fluidMl}
+}
+const exact=(value,expected)=>value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).length===expected.length&&expected.every(k=>Object.hasOwn(value,k))
+const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(x)
+export function validActualFuelRequest(body){
+ return Boolean(exact(body,['action','confirm','expectedRevision','entries'])&&body.action==='replace'&&body.confirm===true&&
+  (body.expectedRevision===null||uuid(body.expectedRevision))&&Array.isArray(body.entries)&&
+  body.entries.every(e=>exact(e,['id','product','quantity','tolerance','note'])&&exact(e.product,['id','name','unit','kind',...keys]))&&
+  summarizeActualFuel(body.entries).status!=='invalid')
+}
+/** JSONB object key order is not stable. Compare canonical values, never
+ * blindly replace a saved review or trust only a success flag. */
+export function actualFuelFingerprint(entries){
+ if(summarizeActualFuel(entries).status==='invalid')return null
+ return JSON.stringify(entries.map(e=>[e.id,e.product.id,e.product.name,e.product.unit,e.product.kind,
+  ...keys.map(k=>e.product[k]),e.quantity,e.tolerance,e.note]))
+}
+export function actualFuelTargetDelta(entries,targetCarbsG){
+ const summary=summarizeActualFuel(entries)
+ if(summary.status!=='recorded'||!summary.totals.carbsG.complete||!finite(targetCarbsG,0,100000))return null
+ return round(summary.totals.carbsG.known-targetCarbsG)
+}
