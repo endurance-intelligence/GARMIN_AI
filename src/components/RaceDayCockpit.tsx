@@ -334,9 +334,9 @@ export function RaceDayCockpit({active,goal,goalId='primary',input,saved,viewerI
   </details>
   <div className="rdc-footer">
    <div><strong><Icon name="shield-check"/> Offline auf diesem Gerät</strong>
-    <p>Die Zwischenzeiten werden nur in diesem Browser gespeichert, nicht in Garmin
-     und noch nicht zwischen Geräten synchronisiert. Vor einem Geräte- oder Browserwechsel
-     das Protokoll kopieren. Bei gelöschten Browserdaten können Einträge verloren gehen.</p></div>
+    <p>Die Zwischenzeiten werden zuerst auf diesem Gerät und anschließend privat in der Cloud gespeichert, nicht in Garmin.
+     Vor einem Gerätewechsel den bestätigten Cloud-Abgleich prüfen. Noch nicht synchronisierte Einträge
+     können beim Löschen der Browserdaten verloren gehen. Das Protokoll lässt sich zusätzlich kopieren.</p></div>
    <div className="rdc-footer-actions">
     <button type="button" onClick={()=>void copy()}><Icon name="copy"/> Rennprotokoll kopieren</button>
     <button type="button" onClick={()=>setBackupOpen(x=>!x)}>
