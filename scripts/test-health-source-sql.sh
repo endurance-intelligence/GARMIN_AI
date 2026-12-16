@@ -725,3 +725,67 @@ end $$;
 reset role;
 SQL
 echo "Isolated P15 race-passage SQL: ACL, legacy defaults, metadata, optimistic update and owner isolation passed."
+
+
+# P15.2: additive extensions to synthetic owner-only inventory and settings.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+create table public.garmin_gel_inventory(
+ id uuid primary key, user_id uuid not null, catalog_id text, custom_brand text,
+ custom_name text, custom_carbs_g numeric, quantity integer not null default 0,
+ constraint custom_or_catalog check ((catalog_id is not null and custom_brand is null and custom_name is null)
+ or (catalog_id is null and char_length(btrim(custom_brand))>=1 and char_length(btrim(custom_name))>=2 and custom_carbs_g is not null)));
+create table public.garmin_gel_plan_settings(user_id uuid not null,race_date date not null,race_name text not null,
+ updated_at timestamptz not null default now(),primary key(user_id,race_date,race_name));
+alter table public.garmin_gel_inventory enable row level security;
+alter table public.garmin_gel_plan_settings enable row level security;
+grant select,insert,update on public.garmin_gel_inventory,public.garmin_gel_plan_settings to authenticated;
+create policy p152_owned_inventory on public.garmin_gel_inventory for all to authenticated
+ using (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid)
+ with check (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid);
+create policy p152_owned_settings on public.garmin_gel_plan_settings for all to authenticated
+ using (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid)
+ with check (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid);
+insert into public.garmin_gel_inventory(id,user_id,custom_brand,custom_name,custom_carbs_g,quantity)
+ values('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001','Fixture','Legacy gel',20,3);
+insert into public.garmin_gel_plan_settings(user_id,race_date,race_name)
+ values('00000000-0000-4000-8000-000000000001','2026-01-01','Fixture');
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p15_fuel_portions.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if has_function_privilege('anon','public.garmin_valid_passage_portions(jsonb)','execute')
+ or not has_function_privilege('authenticated','public.garmin_valid_passage_portions(jsonb)','execute')
+ or has_table_privilege('anon','public.garmin_gel_inventory','select')
+ then raise exception 'P15.2 ACL'; end if;
+ if exists(select 1 from public.garmin_gel_inventory where custom_kind<>'gel' or custom_fluid_ml is not null)
+ or exists(select 1 from public.garmin_gel_plan_settings where passage_portions<>'[]'::jsonb)
+ then raise exception 'P15.2 legacy defaults'; end if;
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+do $$
+declare p jsonb:='{"id":"fixture","passageId":"point","productId":"00000000-0000-4000-8000-000000000022","quantity":0.5,"confirmed":true,"reserveConfirmed":false}';
+begin
+ insert into public.garmin_gel_inventory(id,user_id,custom_brand,custom_name,custom_kind,custom_serving_label,custom_fluid_ml,quantity)
+ values('00000000-0000-4000-8000-000000000023','00000000-0000-4000-8000-000000000001','Fixture','Unknown drink','drink','500 ml',500,2);
+ if not public.garmin_valid_passage_portions(jsonb_build_array(p))
+ or public.garmin_valid_passage_portions(jsonb_build_array(p,p))
+ or public.garmin_valid_passage_portions(jsonb_build_array(p||'{"quantity":0}'::jsonb))
+ or public.garmin_valid_passage_portions(jsonb_build_array(p||'{"confirmed":"true"}'::jsonb))
+ then raise exception 'P15.2 invalid portion'; end if;
+ update public.garmin_gel_plan_settings set passage_portions=jsonb_build_array(p);
+ if (select passage_portions from public.garmin_gel_plan_settings)<>jsonb_build_array(p)
+ or (select quantity from public.garmin_gel_inventory where id='00000000-0000-4000-8000-000000000022')<>3
+ or (select custom_carbs_g from public.garmin_gel_inventory where id='00000000-0000-4000-8000-000000000023') is not null
+ then raise exception 'P15.2 readback, unknown value or stock modified'; end if;
+ update public.garmin_gel_plan_settings set passage_portions='[]';
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
+do $$
+begin
+ if exists(select 1 from public.garmin_gel_inventory) or exists(select 1 from public.garmin_gel_plan_settings) then raise exception 'P15.2 owner isolation'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P15.2 inventory and portions: legacy, ACL, unknown values, plan readback and stock isolation passed."
