@@ -14,6 +14,7 @@ import {completedWeeklyOption} from '../lib/weeklyOptionCompletion'
 import {buildSessionContext} from '../lib/sessionContext.mjs'
 import type {TerrainWindow} from '../lib/sessionContext.mjs'
 import {roleLabel} from '../lib/workoutStructure.mjs'
+import {FuelActualReview} from './FuelActualReview'
 import {FitPauseReview} from './FitPauseReview'
 import {compareIntervalTargets,intervalNextAction} from '../lib/intervalTargetComparison.mjs'
 import type {IntervalTargetComparison} from '../lib/intervalTargetComparison.mjs'
@@ -170,6 +171,7 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
   {assignmentPanel}
   <PlanActualReview match={planActual} loading={planLoading} error={planError} compact/>
   {(isIntervals||assignmentForActivity(assignments,activity))&&<IntervalTargetReview comparison={intervalComparison}/>}
+  <FuelActualReview key={'fuel:'+session.user.id+':'+activity.id} session={session} activityId={activity.id}/>
   <FitPauseReview key={session.user.id+':'+activity.id} session={session} activityId={activity.id}/>
  </section>
  <SessionHeadlineMetrics activity={activity} comparison={intervalComparison} isIntervals={isIntervals}/>
