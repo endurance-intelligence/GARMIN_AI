@@ -113,6 +113,19 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
    const result=await response.json().catch(()=>({})) as {
     saved?:boolean;context?:CoachContextPayload['context'];runs?:CoachContextPayload['runs'];flexibleWeeks?:CoachContextPayload['flexibleWeeks'];error?:string
    }
+   if(response.status===409&&action.action==='set_flexible_week'){
+    // Preserve the unsaved draft, but fetch the authoritative revision so
+    // "Entwurf verwerfen" can actually load the new version without reopening.
+    const read=await fetch(garminSupabaseUrl+'/functions/v1/garmin-coach-context',{
+     method:'GET',cache:'no-store',headers:{authorization:'Bearer '+session.access_token,apikey:garminPublishableKey}
+    })
+    const fresh=await read.json().catch(()=>({})) as CoachContextPayload
+    if(!read.ok||!fresh.context||!Array.isArray(fresh.runs)||!Array.isArray(fresh.flexibleWeeks))
+     throw Error('Wochenvorgabe wurde geändert; aktueller Stand konnte nicht geladen werden. Bitte erneut öffnen und vergleichen.')
+    setSnapshot(prev=>prev?{...prev,life:{...prev.life,context:fresh.context,runs:fresh.runs,flexibleWeeks:fresh.flexibleWeeks}}:prev)
+    setError('Wochenvorgabe wurde inzwischen geändert. Dein Entwurf wurde nicht gespeichert.')
+    return
+   }
    if(!response.ok||result.saved!==true||!result.context||!Array.isArray(result.runs)||action.action==='set_flexible_week'&&!Array.isArray(result.flexibleWeeks))
     throw Error(result.error||'Coach-Kontext konnte nicht gespeichert werden.')
    setSnapshot(prev=>prev?{...prev,life:{...prev.life,context:result.context!,runs:result.runs!,...(result.flexibleWeeks?{flexibleWeeks:result.flexibleWeeks}:{})}}:prev)
