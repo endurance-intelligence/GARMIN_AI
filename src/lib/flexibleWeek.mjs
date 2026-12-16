@@ -1,0 +1,106 @@
+/** Temporary availability refines open proposals only; never alters actuals,
+ * saved plans, group appointments, health guards or the long-term roadmap. */
+const exact=(v,ks)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===ks.length&&ks.every(k=>Object.hasOwn(v,k))
+const validDate=d=>typeof d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(d)&&Number.isFinite(Date.parse(d+'T12:00:00Z'))&&new Date(d+'T12:00:00Z').toISOString().slice(0,10)===d
+const add=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10)
+const monday=d=>validDate(d)?add(d,-((new Date(d+'T12:00:00Z').getUTCDay()+6)%7)):null
+const validClock=s=>typeof s==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(s)
+const mins=s=>Number(s.slice(0,2))*60+Number(s.slice(3,5))
+const finite=n=>typeof n==='number'&&Number.isFinite(n)
+export function validFlexibleWeek(w){
+ return Boolean(exact(w,['weekStart','targetKm','days'])&&validDate(w.weekStart)&&monday(w.weekStart)===w.weekStart&&
+  (w.targetKm===null||finite(w.targetKm)&&w.targetKm>=0&&w.targetKm<=250&&Math.round(w.targetKm*10)===w.targetKm*10)&&
+  Array.isArray(w.days)&&w.days.length<=7&&new Set(w.days.map(d=>d?.date)).size===w.days.length&&
+  w.days.every(d=>exact(d,['date','start','end','maxMinutes'])&&validDate(d.date)&&d.date>=w.weekStart&&d.date<=add(w.weekStart,6)&&
+   (d.start===null&&d.end===null||validClock(d.start)&&validClock(d.end)&&mins(d.end)>mins(d.start))&&
+   (d.maxMinutes===null||Number.isInteger(d.maxMinutes)&&d.maxMinutes>=10&&d.maxMinutes<=600)&&
+   (d.maxMinutes!==null||d.start!==null)))
+}
+export function flexibleMinutes(d){
+ if(!d)return null
+ const window=d.start!==null?mins(d.end)-mins(d.start):Infinity
+ const cap=d.maxMinutes??Infinity
+ const n=Math.min(window,cap)
+ return Number.isFinite(n)?n:null
+}
+export function flexibleWeekFor(weeks,date){
+ if(!validDate(date)||!Array.isArray(weeks))return null
+ const matches=weeks.filter(w=>validFlexibleWeek(w)&&w.weekStart===monday(date))
+ return matches.length===1?matches[0]:null
+}
+const fixedKinds=new Set(['existing','race','option','chosen'])
+const untouchedKinds=new Set(['completed','blocked','illness','recovery'])
+const easyKinds=new Set(['easy','long','return_easy','mobility','rowing','cycling','gym'])
+const remaining=(d,window)=>{
+ if(!window?.start)return null
+ const start=d.selectedGroup?.startTime?.slice(0,5)
+ if(!validClock(start))return null
+ return mins(start)>=mins(window.start)&&mins(start)<mins(window.end)
+}
+const limited=(d,cap,reason)=>({...d,availabilityMaxMinutes:cap,reason:d.reason+' '+reason})
+/** Uses the same budget function as the existing Coach. A wish never raises
+ * the safe proposal. Lesser wishes shorten only editable, easy proposals;
+ * no fixed or already approved workout is changed or silently discarded. */
+export function applyFlexibleWeeks(days,{today,weeks,budgetFor}){
+ const result=days.slice(),conflicts=[],changes=[]
+ const modify=(i,next,reason)=>{const old=result[i];result[i]=next;if(old.minutes!==next.minutes)changes.push({date:old.date,from:old.minutes,to:next.minutes,reason})}
+ for(let i=0;i<result.length;i++){
+  const d=result[i],w=flexibleWeekFor(weeks,d.date)
+  if(!w||d.date<today)continue
+  const window=w.days.find(x=>x.date===d.date),cap=flexibleMinutes(window)
+  if(cap===null)continue
+  const label=window.start?window.start+'–'+window.end+' Uhr, höchstens '+cap+' Min.':'Höchstens '+cap+' Min.'
+  const note='Verfügbarkeit: '+label+'.'
+  if(d.kind==='blocked'){result[i]=limited(d,cap,note+' Dein ganztägiger Sperrzeitraum hat Vorrang.');continue}
+  if(fixedKinds.has(d.kind)||d.selectedGroup||d.decision){
+   const fits=remaining(d,window)
+   const reason=fits===false?'Fixtermin liegt außerhalb des Zeitfensters.':finite(d.minutes)&&d.minutes>cap?'Fixtermin dauert länger als verfügbar.':'Dauer oder Uhrzeit des bestehenden/festen Termins nicht vollständig geprüft.'
+   conflicts.push({date:d.date,reason});result[i]=limited(d,cap,note+' '+reason+' Nicht automatisch verändert.');continue
+  }
+  if(untouchedKinds.has(d.kind)){result[i]=limited(d,cap,note);continue}
+  if(!finite(d.minutes)){result[i]=limited(d,cap,note+' Dauer nicht belegt; Termin prüfen.');continue}
+  if(d.minutes<=cap){result[i]=limited(d,cap,note);continue}
+  const min=d.kind==='long'?35:d.kind==='easy'||d.kind==='return_easy'?20:10
+  const next= Math.floor(cap/5)*5
+  if(easyKinds.has(d.kind)&&next>=min){
+   const title=d.title.replace(/\d+\s*Min\.?/,next+' Min.')
+   modify(i,{...limited(d,cap,note+' Nur der offene Vorschlag wird gekürzt.'),minutes:next,title},'Tagesverfügbarkeit')
+  }else{
+   const reason='Die Einheit passt nicht sicher in die verfügbare Zeit; kein automatischer Ersatz oder Nachholen.'
+   conflicts.push({date:d.date,reason})
+   modify(i,{...limited(d,cap,note+' '+reason),kind:'recovery',sport:'rest',title:'Zeitfenster reicht nicht für diese Einheit',minutes:null,approvable:false,qualityIntent:undefined,qualityArchive:undefined,qualityBlocked:true},reason)
+  }
+ }
+ const summaries=[]
+ const starts=[...new Set(result.filter(d=>d.date>=today).map(d=>monday(d.date)))]
+ for(const start of starts){
+  const w=flexibleWeekFor(weeks,start)
+  if(!w)continue
+  let budget=budgetFor(result,start)
+  // Reduce only known easy open distance and only when a fully known current
+  // forecast exceeds the optional lower wish. The wish is not a target mandate.
+  if(w.targetKm!==null&&budget?.unknown===0&&budget.forecastKm!==null&&budget.paceSeconds>0&&budget.target){
+   const candidates=result.map((d,i)=>({d,i})).filter(({d})=>d.date>=today&&monday(d.date)===start&&d.kind==='easy'&&d.approvable&&!d.decision&&!d.selectedGroup&&finite(d.minutes)&&d.minutes>20).sort((a,b)=>b.d.minutes-a.d.minutes||a.d.date.localeCompare(b.d.date))
+   for(const {i} of candidates){
+    if(budget.forecastKm<=w.targetKm)break
+    const d=result[i],reduction=Math.ceil((budget.forecastKm-w.targetKm)*budget.paceSeconds/60/5)*5
+    const next=Math.max(20,d.minutes-reduction)
+    if(next>=d.minutes)continue
+    modify(i,{...d,minutes:next,title:d.title.replace(/\d+\s*Min\.?/,next+' Min.'),reason:d.reason+' Optionaler niedrigerer Wochenwunsch: offener lockerer Lauf gekürzt.'},'Temporärer Wochenwunsch')
+    budget=budgetFor(result,start)
+   }
+  }
+  const known=budget?.forecastKm??null
+  const complete=known!==null&&budget?.unknown===0
+  let note='Zeitfenster gelten nur für diese ISO-Woche; Erholung und bestätigte Termine bleiben vorrangig.'
+  if(w.targetKm!==null){
+   if(!complete)note+=' Die Kilometerprognose ist unvollständig; Erreichbarkeit bleibt offen.'
+   else if(known<w.targetKm)note+=' Bekannte Prognose unter dem Wunsch. Keine zusätzlichen Kilometer erzwingen.'
+   else if(known>w.targetKm)note+=' Bekannte Prognose über dem Wunsch; bestätigte und notwendige Einheiten nicht automatisch löschen.'
+   else note+=' Bekannte Prognose entspricht dem Wunsch, nicht als Garantie.'
+   if(!budget?.target)note+=' Gesundheits-/Zielphase oder unvollständige Daten haben Vorrang.'
+  }
+  summaries.push({weekStart:start,targetKm:w.targetKm,forecastKm:known,complete,conflicts:conflicts.filter(c=>monday(c.date)===start),note})
+ }
+ return {days:result,changes,summaries}
+}
