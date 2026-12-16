@@ -789,3 +789,59 @@ end $$;
 reset role;
 SQL
 echo "Isolated P15.2 inventory and portions: legacy, ACL, unknown values, plan readback and stock isolation passed."
+
+
+# P15.2 actual-intake review is private, revision-based and independent of plan and stock.
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p15_actual_fuel_review.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if not (select relrowsecurity from pg_class where oid='public.garmin_fuel_actual_review'::regclass)
+ or has_table_privilege('anon','public.garmin_fuel_actual_review','select')
+ or has_table_privilege('authenticated','public.garmin_fuel_actual_review','select')
+ or has_table_privilege('authenticated','public.garmin_fuel_actual_review','insert')
+ or has_function_privilege('anon','public.garmin_valid_actual_fuel(jsonb)','execute')
+ or has_function_privilege('authenticated','public.garmin_valid_actual_fuel(jsonb)','execute')
+ or not has_table_privilege('service_role','public.garmin_fuel_actual_review','select')
+ or not has_table_privilege('service_role','public.garmin_fuel_actual_review','update')
+ then raise exception 'P15 actual review ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare p jsonb:='{"id":"fixture","product":{"id":"g1","name":"Fixture drink","unit":"500 ml","kind":"drink","carbsG":40,"sodiumMg":null,"caffeineMg":0,"fluidMl":500},"quantity":0.5,"tolerance":"good","note":"Fixture"}';
+ a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002';
+ v uuid; v2 uuid; n integer;
+begin
+ if not public.garmin_valid_actual_fuel(jsonb_build_array(p))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(p,p))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(p||'{"quantity":0}'::jsonb))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(p||'{"quantity":0.0001}'::jsonb))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(p||'{"tolerance":"invalid"}'::jsonb))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(p||'{"product":null}'::jsonb))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(jsonb_set(p,'{product,sodiumMg}','"unknown"'::jsonb)))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(jsonb_set(p,'{product,carbsG}','251'::jsonb)))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(jsonb_set(p,'{product,stock}','5'::jsonb)))
+ then raise exception 'P15 actual review validation'; end if;
+ insert into public.garmin_fuel_actual_review(user_id,activity_id,entries) values(a,'12345',jsonb_build_array(p)) returning revision into v;
+ insert into public.garmin_fuel_actual_review(user_id,activity_id,entries) values(b,'12345','[]');
+ if (select entries from public.garmin_fuel_actual_review where user_id=a and activity_id='12345')<>jsonb_build_array(p)
+ or exists(select 1 from public.garmin_fuel_actual_review where user_id=b and entries<>'[]')
+ then raise exception 'P15 actual review readback/owner scope'; end if;
+ update public.garmin_fuel_actual_review set entries='[]',revision=gen_random_uuid()
+  where user_id=a and activity_id='12345' and revision=v returning revision into v2;
+ if v2=v or v2 is null then raise exception 'P15 actual revision'; end if;
+ update public.garmin_fuel_actual_review set entries=jsonb_build_array(p)
+  where user_id=a and activity_id='12345' and revision=v;
+ get diagnostics n = row_count;
+ if n<>0 or exists(select 1 from public.garmin_fuel_actual_review where entries<>'[]')
+ then raise exception 'P15 actual stale revision resurrected review'; end if;
+end $$;
+reset role;
+do $$
+begin
+ if (select quantity from public.garmin_gel_inventory where id='00000000-0000-4000-8000-000000000022')<>3
+ or exists(select 1 from public.garmin_gel_plan_settings where passage_portions<>'[]')
+ then raise exception 'P15 actual review changed inventory or plan'; end if;
+end $$;
+SQL
+echo "Isolated P15.2 actual review: strict validation, private ACL, owner scope, revision, clear and independent stock/plan passed."
