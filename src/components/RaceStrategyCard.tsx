@@ -333,7 +333,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
       {feels&&<p className="rsp-weather">🌡️ Rennwetter: gefühlt <strong>{feels[0]}–{feels[1]} °C</strong>.
        Kleidung und Trinkmenge an Wetter, Durst und Verträglichkeit anpassen.</p>}
     {section!=='fuel'&&calculation&&executionInput&&<RaceExecutionCard saved={saved} weightKg={weightKg} input={executionInput}/>}
-    {section!=='strategy'&&(!offlineMode?<GelInventoryPlanner active={active} goal={goal}
+    {(section!=='strategy'||(cockpitOpen&&cockpitActive))&&(!offlineMode?<GelInventoryPlanner active={active} goal={goal}
       durationMinutes={useEventPlan?eventPlan?.durationMinutes??null:calculation?.totalMinutes??null} carbsGPerHour={get(draft.carbs)??eventPlan?.suggestedCarbsPerHour??null}
       checkpoints={useEventPlan?eventPlan?.checkpoints:planCheckpoints}
       courseMode={useEventPlan?'laps':draft.courseMode} strategySaved={strategyReady}
