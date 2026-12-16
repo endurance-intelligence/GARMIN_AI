@@ -1,5 +1,6 @@
 import {useEffect,useState} from 'react'
 import type {Session} from '@supabase/supabase-js'
+import {RaceCockpitAfterAction} from './RaceCockpitAfterAction'
 import {FuelActualReview} from './FuelActualReview'
 import type {CoachGoal} from '../lib/coachGoal'
 import {berlinDateToday} from '../lib/coachGoal'
@@ -12,8 +13,8 @@ import '../styles/race-after-action.css'
 
 const clock=(mins:number)=>Math.floor(mins/60)+'h '+String(mins%60).padStart(2,'0')+'m'
 type RaceBoard={activities:Record<string,unknown>[]}
-export function RaceAfterActionCard({goal,plannedMinutes,plannedCarbsG=null,onCoach}:{
- goal:CoachGoal;plannedMinutes:number|null;plannedCarbsG?:number|null;onCoach:()=>void
+export function RaceAfterActionCard({goal,plannedMinutes,plannedCarbsG=null,targetGoalId='primary',onCoach}:{
+ goal:CoachGoal;plannedMinutes:number|null;plannedCarbsG?:number|null;targetGoalId?:string;onCoach:()=>void
 }){
  const [reviewSession,setReviewSession]=useState<Session|null>(null)
  const [outcome,setOutcome]=useState<RaceOutcome|null>(null)
@@ -173,6 +174,7 @@ export function RaceAfterActionCard({goal,plannedMinutes,plannedCarbsG=null,onCo
    <p className="raa-note">{outcome.caveat}</p>
    {matched&&outcome.activityId&&reviewSession&&<FuelActualReview key={'fuel:'+reviewSession.user.id+':'+outcome.activityId} session={reviewSession} activityId={outcome.activityId} plannedCarbsG={partial?null:plannedCarbsG}/>}
   </>}
+  {reviewSession&&<RaceCockpitAfterAction key={reviewSession.user.id+':'+goal.race_date+':'+goal.race_name} session={reviewSession} goalId={targetGoalId} raceDate={goal.race_date} raceName={goal.race_name}/>}
   <button type="button" className="raa-coach" onClick={onCoach}>
    <Icon name="activity"/> Erholungs-Barometer im Coach öffnen <Icon name="arrow-up-right"/>
   </button>
