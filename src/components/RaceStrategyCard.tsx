@@ -314,8 +314,8 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
    {error&&<p className="rsp-error" role="alert">{error}</p>}
    {notice&&<p className="rsp-success" role="status">{notice}</p>}
    {goal&&<>
-    {isPastRace&&<RaceAfterActionCard goal={goal}
-     plannedMinutes={calculation?.totalMinutes??null} onCoach={onCoach}/>}
+    {isPastRace&&<RaceAfterActionCard key={(viewerId??'')+':'+goal.race_date+':'+goal.race_name} goal={goal}
+     plannedMinutes={calculation?.totalMinutes??null} plannedCarbsG={strategyReady&&saved&&calculation&&get(draft.carbs)!==null?Math.round(calculation.totalMinutes*(get(draft.carbs)??0)/60*10)/10:null} onCoach={onCoach}/>}
     {offlineMode&&<p className="rsp-weather">Lokale Sicherung geladen. Gel-Vorrat und Wetter können veraltet sein.
      Für einen vollständigen Neustart ohne Internet ist keine App-Offline-Installation eingerichtet.</p>}
     {!section&&executionInput&&parsedPassages.ok&&viewerId&&<RaceDayCockpit active={active} goal={goal}
