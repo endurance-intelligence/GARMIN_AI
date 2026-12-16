@@ -11,7 +11,9 @@ import {RaceRunnerFocus} from './RaceRunnerFocus'
 import {RaceDayPreflight} from './RaceDayPreflight'
 import {updateFuelMark} from '../lib/raceFuelLog.mjs'
 import type {FuelMarks,FuelMarkStatus} from '../lib/raceFuelLog.mjs'
-import {assessRunnerAdvance,assessRunnerCorrection,validateRunnerSnapshot} from '../lib/raceRunnerSafety.mjs'
+import {assessRunnerAdvance,assessRunnerCorrection} from '../lib/raceRunnerSafety.mjs'
+import {cockpitPlanSignature} from '../lib/raceCockpitSync.mjs'
+import {useRaceCockpitCloud} from '../lib/useRaceCockpitCloud'
 import '../styles/race-day-cockpit.css'
 
 type Input={distanceKm:number;courseMode:string;loopKm:number|null;
@@ -23,93 +25,50 @@ const fmt=(n:number)=>n.toLocaleString('de-DE',{maximumFractionDigits:1})
 const signed=(n:number)=>n===0?'genau im Plan':Math.abs(n)+' Min. '+(n>0?'Vorsprung':'Rückstand')
 const fuelName=(e:GelPlanEvent)=>e.brand+' · '+e.name
 
-/** Athlete-entered offline record: this browser only. No synthetic GPS, no cloud sync. */
-export function RaceDayCockpit({active,goal,input,saved,viewerId,fuelSchedule,aidSchedule,feelsLike}:{
- active:boolean;goal:CoachGoal;input:Input;saved:boolean;viewerId:string;
+/** Athlete-entered record with verified local and revisioned cloud persistence. No synthetic GPS. */
+export function RaceDayCockpit({active,goal,goalId='primary',input,saved,viewerId,fuelSchedule,aidSchedule,feelsLike}:{
+ active:boolean;goal:CoachGoal;goalId?:string;input:Input;saved:boolean;viewerId:string;
  fuelSchedule:GelPlanEvent[]|null;aidSchedule:AidPlanEvent[]|null;
  feelsLike:[number,number]|null
 }){
- const [marks,setMarks]=useState<RaceMarks>({})
- const [fuelMarks,setFuelMarks]=useState<FuelMarks>({})
- const [runnerCompleted,setRunnerCompleted]=useState(0)
- const [runnerTapAt,setRunnerTapAt]=useState<number|null>(null)
+ const base=useMemo(()=>buildRaceDayCockpit({input,marks:{},startTime:null}),[input])
+ const signature=cockpitPlanSignature(base.plan.checkpoints)
+ const cloud=useRaceCockpitCloud({active,viewerId,goalId,raceDate:goal.race_date,raceName:goal.race_name,signature,
+  total:base.plan.checkpoints.length,defaultStart:goal.race_start_time?.slice(0,5)||''})
+ const snapshot=cloud.envelope?.snapshot
+ const marks:RaceMarks=snapshot?.marks??{}
+ const fuelMarks:FuelMarks=snapshot?.fuelMarks??{}
+ const runnerCompleted=snapshot?.runnerCompleted??0
+ const runnerTapAt=snapshot?.runnerTapAt??null
  const lastTapRef=useRef<number|null>(null)
- const [storageReady,setStorageReady]=useState(false)
- const [needsRepair,setNeedsRepair]=useState(false)
+ const {key,loaded,storageReady,needsRepair}=cloud
+ const startTime=snapshot?.startTime??goal.race_start_time?.slice(0,5)??''
  const [runnerNotice,setRunnerNotice]=useState('')
  const [runnerError,setRunnerError]=useState('')
  const [correctCount,setCorrectCount]=useState('0')
- const [startTime,setStartTime]=useState(goal.race_start_time?.slice(0,5)||'')
- const [startInput,setStartInput]=useState(goal.race_start_time?.slice(0,5)||'')
+ const [startInput,setStartInput]=useState(startTime)
  const [editIndex,setEditIndex]=useState(1)
  const [editKind,setEditKind]=useState<'arrival'|'departure'>('arrival')
  const [editValue,setEditValue]=useState('')
- const [loaded,setLoaded]=useState(false)
  const [status,setStatus]=useState('')
  const [error,setError]=useState('')
  const [backupOpen,setBackupOpen]=useState(false)
- const key='garmin-ai:race-day:v1:'+encodeURIComponent(viewerId)+'|'+
-  encodeURIComponent(goal.race_date)+'|'+encodeURIComponent(goal.race_name)
- const model=useMemo(()=>buildRaceDayCockpit({
-  input,marks,startTime:clockOK(startTime)?startTime:null
- }),[input,marks,startTime])
- useEffect(()=>{
-  if(!active||!viewerId)return
-  setLoaded(false);setStorageReady(false);setNeedsRepair(false)
-  setError('');setStatus('');setRunnerNotice('');setRunnerError('')
-  try{
-   const probe=key+':probe'
-   localStorage.setItem(probe,'ok')
-   if(localStorage.getItem(probe)!=='ok')throw Error('Rennspeicher nicht verfügbar.')
-   localStorage.removeItem(probe)
-   setStorageReady(true)
-   const raw=localStorage.getItem(key)
-   const stored=raw?JSON.parse(raw):null
-   const from=validateRunnerSnapshot(stored,{
-    raceDate:goal.race_date,raceName:goal.race_name,total:model.plan.checkpoints.length
-   })
-   if(!from.ok){
-    setNeedsRepair(true);setRunnerError(from.reason||'Lokaler Rennstand beschädigt.')
-    return // Originalen Eintrag erhalten. Nur explizites Zurücksetzen darf ihn entfernen.
-   }
-   const value=from.startTime&&clockOK(from.startTime)?
-    from.startTime:goal.race_start_time?.slice(0,5)||''
-   setMarks(from.marks||{})
-   setFuelMarks(from.fuelMarks||{})
-   setRunnerCompleted(from.completed??0)
-   setRunnerTapAt(from.lastTapAt??null)
-   lastTapRef.current=from.lastTapAt??null
-   setStartTime(value);setStartInput(value)
-   setLoaded(true)
-  }catch{
-   setStorageReady(false);setLoaded(false);setNeedsRepair(true)
-   setRunnerError('Der lokale Speicher ist nicht lesbar. Keine Runden erfassen, bis der Browser-Speicher funktioniert.')
-  }
- },[active,key,viewerId,goal.race_date,goal.race_name,goal.race_start_time])
+ const model=useMemo(()=>buildRaceDayCockpit({input,marks,startTime:clockOK(startTime)?startTime:null}),[input,marks,startTime])
+ useEffect(()=>{setStartInput(startTime);lastTapRef.current=runnerTapAt},[startTime,runnerTapAt,key])
  const persist=(next:RaceMarks,nextStart=startTime,nextCompleted=runnerCompleted,
   nextTapAt=runnerTapAt,nextFuelMarks=fuelMarks)=>{
-  if(!loaded||!viewerId||!storageReady){
+  if(!loaded||!viewerId||!storageReady||!signature){
    setRunnerError('Runde NICHT übernommen: Speicher nicht bereit.')
    setError('Bitte zuerst anmelden und Rennspeicher prüfen.')
    return false
   }
-  try{
-   const values=sanitizeRaceMarks(next,model.plan.checkpoints)
-   const text=JSON.stringify({version:1,raceDate:goal.race_date,
-    raceName:goal.race_name,startTime:nextStart,marks:values,
-    runnerCompleted:nextCompleted,runnerTapAt:nextTapAt,
-    fuelMarks:nextFuelMarks})
-   localStorage.setItem(key,text)
-   if(localStorage.getItem(key)!==text)throw Error('Rennspeicher konnte nicht überprüft werden.')
-   setMarks(values);setStartTime(nextStart);setRunnerCompleted(nextCompleted)
-   setFuelMarks(nextFuelMarks)
-   setRunnerTapAt(nextTapAt);setRunnerError('');setError('')
-   return true
-  }catch{
-   setRunnerError('Runde NICHT gespeichert! Lokalen Browser-Speicher prüfen.')
-   setError('Auf diesem Gerät konnte nicht gespeichert werden. Bitte Browser-Speicher prüfen.')
-   return false
-  }
+  const values=sanitizeRaceMarks(next,model.plan.checkpoints)
+  const success=cloud.persist({version:1,raceDate:goal.race_date,raceName:goal.race_name,
+   planSignature:signature,total:model.plan.checkpoints.length,startTime:nextStart,marks:values,runnerCompleted:nextCompleted,runnerTapAt:nextTapAt,fuelMarks:nextFuelMarks})
+  if(success){setRunnerError('');setError('');return true}
+  setRunnerError('Runde NICHT gespeichert! Lokalen Rennspeicher prüfen.')
+  setError('Auf diesem Gerät konnte nicht gespeichert werden. Bitte Browser-Speicher prüfen.')
+  return false
  }
  const capture=(index:number,kind:'arrival'|'departure',manual=false)=>{
   if(model.status!=='ready')return
@@ -133,23 +92,9 @@ export function RaceDayCockpit({active,goal,input,saved,viewerId,fuelSchedule,ai
    persist(update.marks))setStatus('Letzte Zwischenzeit zurückgenommen.')
  }
  const reset=()=>{
-  if(!window.confirm('Alle erfassten Runden und Crew-Zeiten für dieses Event auf diesem Gerät löschen?'))return
-  if(needsRepair){
-   try{
-    localStorage.removeItem(key)
-    setMarks({});setFuelMarks({});setRunnerCompleted(0);setRunnerTapAt(null);lastTapRef.current=null
-    setLoaded(true);setNeedsRepair(false);setStorageReady(true)
-    setRunnerError('');setRunnerNotice('Rennlog bewusst zurückgesetzt.')
-    setBackupOpen(false)
-   }catch{setRunnerError('Rennspeicher konnte nicht zurückgesetzt werden.')}
-   return
-  }
-  if(persist({},startTime,0,null,{})){
-   lastTapRef.current=null
-   setStatus('Renn-Zwischenzeiten auf diesem Gerät zurückgesetzt.')
-   setRunnerNotice('Rennlog bewusst zurückgesetzt.')
-   setBackupOpen(false)
-  }
+  if(!window.confirm('Alle erfassten Runden, Crew-Zeiten und Verpflegungsmarken für dieses Event bewusst zurücksetzen? Der Reset wird mit dem Server abgeglichen.'))return
+  const success=needsRepair||!loaded?cloud.resetLocal():persist({},startTime,0,null,{})
+  if(success){lastTapRef.current=null;setStatus('Renn-Zwischenzeiten lokal zurückgesetzt.');setRunnerNotice('Rennlog bewusst zurückgesetzt.');setBackupOpen(false)}
  }
  const saveStart=()=>{
   const raw=startInput.trim()
@@ -228,6 +173,16 @@ export function RaceDayCockpit({active,goal,input,saved,viewerId,fuelSchedule,ai
  const manualPoint=rows.find(r=>r.index===editIndex)
  const planBuffer=plan.target?.remaining??null
  return <>
+  <section className="rdc-cloud" aria-label="Rennstand Synchronisierung">
+   <strong>{cloud.status==='synced'?'Cloud-Abgleich bestätigt':cloud.status==='offline'?'Offline · lokaler Rennstand':cloud.status==='conflict'?'Rennstand-Konflikt':cloud.status==='pending'?'Synchronisierung ausstehend':cloud.status==='loading'?'Rennstand wird geladen':'Rennstand nicht bereit'}</strong>
+   <p role="status">{cloud.message}</p>
+   {cloud.remote&&cloud.status==='conflict'&&<p>Dieses Gerät: {runnerCompleted} bestätigte Runden · Cloud: {cloud.remote.snapshot?.runnerCompleted??0}. Kein automatisches Zusammenführen.</p>}
+   <div className="rdc-cloud-actions"><button type="button" onClick={cloud.syncNow}>Rennstand abgleichen</button>
+   {cloud.status==='conflict'&&cloud.remote?.snapshot?.planSignature===signature&&<button type="button" onClick={cloud.acceptRemote}>Cloud-Stand übernehmen</button>}
+   {cloud.status==='conflict'&&cloud.remote&&cloud.envelope&&<button type="button" onClick={cloud.keepLocal}>Diesen lokalen Stand übernehmen</button>}
+   {cloud.status==='conflict'&&!loaded&&<button type="button" onClick={reset}>Rennstand bewusst zurücksetzen</button>}
+   {cloud.legacy&&<button type="button" onClick={cloud.importLegacy}>Alten lokalen Rennstand übernehmen</button>}</div>
+  </section>
   <RaceRunnerFocus active={active} goal={goal} checkpoints={model.plan.checkpoints}
    completed={Math.max(model.recorded,runnerCompleted)} fuelSchedule={fuelSchedule}
    aidSchedule={aidSchedule} fuelMarks={fuelMarks}
