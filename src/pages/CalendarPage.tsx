@@ -616,6 +616,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
    <div hidden={calendarView==='month'}><CalendarWeekBoard active={active} start={start} selected={selected}
     today={today} onSelect={selectCalendarDay}
     onActivities={setWeekActivities} plans={plans} planHistoryFrom={planHistoryFrom} trackLinks={trackLinks} completionSnapshot={completionSnapshot} coachDays={coachPlan?.days||[]} raceGoals={raceGoals} refreshKey={refresh} quickAction={date=>quickCoachAction(coachPlan,date,today)} quickDecision={date=>quickDecisionAvailable(coachPlan,date,today)} onQuickAccept={(day,choice)=>void quickAccept(day,choice)} quickBusy={acting!==null||coachLoading||!!coachError||busy}/></div>
+   <button type="button" className="hc-coach-accept" disabled={coachLoading||!!coachError||!coachSnapshot} onClick={()=>onOpenCoach(today)}><Icon name="calendar-days"/> Coach-Einstellungen · Wochenverfügbarkeit</button>
    <FlexibleWeekSummary summary={coachPlan?.flexibleWeeks?.find(s=>s.weekStart===start)}/>
    <div className="hc-day-content" ref={dayDetail}>
     <div className="hc-day-heading">
