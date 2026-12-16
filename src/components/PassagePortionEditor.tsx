@@ -16,11 +16,11 @@ export function PassagePortionEditor({passages,products,portions,plan,disabled,o
    const row=plan.rows.find(p=>p.id===entry.id)
    return <div key={entry.id} className="gip-portion-row">
     <div className="gip-custom">
-     <label>Versorgungspunkt<select disabled={disabled} value={entry.passageId} onChange={e=>update(entry.id,'passageId',e.target.value)}>
+     <label>Versorgungspunkt<select aria-label="Versorgungspunkt" disabled={disabled} value={entry.passageId} onChange={e=>update(entry.id,'passageId',e.target.value)}>
       {!passages.some(p=>p.id===entry.passageId)&&<option value={entry.passageId}>Punkt fehlt – neu zuordnen</option>}
       {passages.map(p=><option key={p.id} value={p.id}>km {fmt(p.distanceKm)} · {p.name} {p.direction}</option>)}
      </select></label>
-     <label>Produkt<select disabled={disabled} value={entry.productId} onChange={e=>update(entry.id,'productId',e.target.value)}>
+     <label>Produkt<select aria-label="Produkt" disabled={disabled} value={entry.productId} onChange={e=>update(entry.id,'productId',e.target.value)}>
       {!product&&<option value={entry.productId}>Produkt fehlt – neu zuordnen</option>}
       {products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.unit}</option>)}
      </select></label>
