@@ -1,5 +1,4 @@
-import {validFlexibleWeek,flexibleSessionFits} from '../../../src/lib/flexibleWeek.mjs'
-import {coachAddDays,coachMonday} from '../../../src/lib/coachSevenDay.mjs'
+import {validFlexibleWeek,flexibleSessionFits,flexibleWeekAddDays as coachAddDays,flexibleWeekMonday as coachMonday} from '../../../src/lib/flexibleWeek.mjs'
 const uuid=(v:unknown):v is string=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)
 const validDate=(v:unknown):v is string=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T12:00:00Z'))&&new Date(v+'T12:00:00Z').toISOString().slice(0,10)===v
 const fields='week_start,settings,revision'
@@ -11,6 +10,7 @@ const record=(r:any)=>{
 const fingerprint=(w:any)=>w===null?'null':JSON.stringify([w.weekStart,w.targetKm,[...w.days].sort((a,b)=>a.date.localeCompare(b.date)).map(d=>[d.date,d.start,d.end,d.maxMinutes])])
 export async function readFlexibleWeeks(db:any,userId:string,today:string){
  const first=coachMonday(today)
+ if(!first)throw Error('Invalid current date')
  const {data,error}=await db.from('garmin_coach_flexible_weeks').select(fields).eq('user_id',userId)
   .gte('week_start',first).lte('week_start',coachMonday(coachAddDays(today,365))).order('week_start').limit(55)
  if(error||!Array.isArray(data)||data.length>=55)throw Error('Flexible availability unavailable')
@@ -18,8 +18,9 @@ export async function readFlexibleWeeks(db:any,userId:string,today:string){
 }
 export async function flexibleWeekWrite(db:any,userId:string,today:string,input:any){
  const first=coachMonday(today)
+ if(!first)throw Error('Invalid current date')
  if(!input||Object.keys(input).length!==5||input.action!=='set_flexible_week'||input.confirm!==true||!validDate(input.weekStart)||
-  input.weekStart<first||input.weekStart>coachMonday(coachAddDays(today,365))||coachMonday(input.weekStart)!==input.weekStart||
+  input.weekStart<first||input.weekStart>coachMonday(coachAddDays(today,365))!||coachMonday(input.weekStart)!==input.weekStart||
   !(input.expectedRevision===null||uuid(input.expectedRevision))||!(input.week===null||validFlexibleWeek(input.week)&&input.week.weekStart===input.weekStart))
   return {status:422,error:'Ungültige Wochenverfügbarkeit oder Bestätigung fehlt.'}
  // Restrict changes to present/future dates; past entries already recorded in
