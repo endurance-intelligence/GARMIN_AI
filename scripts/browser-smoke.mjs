@@ -96,7 +96,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#d9e3e7"/><path d="M0 128H256M128 0V256" stroke="#fff" stroke-width="6"/></svg>'})
   }
   if(u.origin!==supabase.origin)return route.abort()
-  const headers={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'authorization,apikey,content-type,x-client-info,x-supabase-api-version','content-type':'application/json'}
+  const headers={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,PATCH,OPTIONS','access-control-allow-headers':'authorization,apikey,content-type,x-client-info,x-supabase-api-version,prefer,accept,range,range-unit','content-type':'application/json'}
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers})
   const send=(status,body)=>route.fulfill({status,headers,body:JSON.stringify(body)})
   if(u.pathname==='/functions/v1/garmin-app-access')return send(mode==='owner'||mode==='onboarding'?200:403,{authorized:mode==='owner'||mode==='onboarding'})
@@ -180,6 +180,30 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     assert.ok(body.coordinates.length>=3)
     flow.sideTrack={race_date:body.raceDate,route_url:body.routeUrl,coordinates:body.coordinates,distance_m:2500,ascent_m:50,descent_m:50,saved_at:flow.snapshot.today+'T12:05:00Z'}
     return send(200,{saved:true,route:flow.sideTrack})
+   }
+   if(flow.designFixture&&flow.routeStrategyRows&&name==='garmin_race_strategy'){
+    const key=(name,date)=>date+'|'+name
+    if(req.method()==='GET'){
+     assert.equal(u.searchParams.get('user_id'),'eq.'+uid)
+     const row=flow.routeStrategyRows[key(u.searchParams.get('race_name')?.slice(3),u.searchParams.get('race_date')?.slice(3))]
+     return send(200,row?[row]:[])
+    }
+    assert.ok(['POST','PATCH'].includes(req.method()))
+    const row=req.postDataJSON()
+    assert.equal(row.user_id,uid)
+    assert.equal(row.race_name,flow.sideGoal?.race_name)
+    assert.equal(row.race_date,flow.sideGoal?.race_date)
+    const k=key(row.race_name,row.race_date),before=flow.routeStrategyRows[k]
+    if(req.method()==='PATCH'){
+     assert.equal(u.searchParams.get('user_id'),'eq.'+uid)
+     assert.equal(u.searchParams.get('race_name'),'eq.'+row.race_name)
+     assert.equal(u.searchParams.get('race_date'),'eq.'+row.race_date)
+     if(!before||u.searchParams.get('updated_at')!=='eq.'+before.updated_at)return send(200,null)
+    }else assert.equal(before,undefined,'insert must not replace an existing strategy')
+    assert.ok(Array.isArray(row.route_passages))
+    flow.routeStrategyRows[k]={...row}
+    flow.routeStrategyWrites=(flow.routeStrategyWrites||0)+1
+    return send(200,flow.routeStrategyRows[k])
    }
    if(flow.designFixture&&req.method()==='GET'){
     const goal={...flow.snapshot.goal.goal,target_hours:8,race_location:'Fixture City',race_start_time:'09:00',coach_note:'Synthetische Designprüfung',updated_at:flow.snapshot.today+'T10:00:00Z'}
@@ -1595,6 +1619,66 @@ try{
    await modal.waitFor({state:'hidden'})
    assert.ok(await button.evaluate(el=>document.activeElement===el),'modal returns focus')
   }
+  // P15.1: private plan, two visits to one station, readback, concurrent revision, deletion.
+  designFlow.routeStrategyRows={}
+  const strategyButton=workspace.getByRole('button',{name:'Wettkampfstrategie',exact:true})
+  const openPassages=async()=>{
+   await strategyButton.click()
+   const modal=design.page.getByRole('dialog',{name:'Wettkampfstrategie',exact:true})
+   await modal.waitFor()
+   const details=modal.locator('.rsp-details')
+   if(!await details.evaluate(el=>el.open))await details.locator(':scope > summary').click()
+   const edit=details.locator('.rsp-edit').filter({has:design.page.getByRole('region',{name:'Individuelle Versorgungspunkte',exact:true})})
+   if(!await edit.evaluate(el=>el.open))await edit.locator(':scope > summary').click()
+   const passages=modal.getByRole('region',{name:'Individuelle Versorgungspunkte',exact:true})
+   await passages.getByRole('button',{name:'Versorgungspunkt hinzufügen'}).waitFor()
+   await design.page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Versorgungspunkt hinzufügen')&&!b.disabled&&b.getBoundingClientRect().width>0))
+   return {modal,passages}
+  }
+  const closeStrategy=async modal=>{await modal.getByRole('button',{name:'Detailansicht schließen'}).click();await modal.waitFor({state:'hidden'})}
+  let {modal:p15Modal,passages:p15Editor}=await openPassages()
+  await p15Modal.getByLabel('Streckenart',{exact:true}).selectOption('point_to_point')
+  await p15Modal.getByLabel('Geplantes Lauftempo (min/km)',{exact:true}).fill('06:00')
+  for(const [km,direction] of [['2.5','Hinweg'],['7.5','Rückweg']]){
+   await p15Editor.getByRole('button',{name:'Versorgungspunkt hinzufügen'}).click()
+   const row=p15Editor.locator('details').last()
+   await row.getByLabel('Name',{exact:true}).fill('Fixture station')
+   await row.getByLabel('km gesamt',{exact:true}).fill(km)
+   await row.getByLabel('Pause (Min.)',{exact:true}).fill('3')
+   await row.getByLabel('Passage / Richtung',{exact:true}).fill(direction)
+  }
+  await goalVisual(p15Editor.locator('details').first().getByLabel('Name',{exact:true}),'p151-passage-editor')
+  await p15Modal.getByRole('button',{name:'Rennplan speichern',exact:true}).click()
+  await p15Modal.getByText('Dein Rennplan ist gespeichert.',{exact:false}).waitFor()
+  const strategyKey=designFlow.sideGoal.race_date+'|'+designFlow.sideGoal.race_name
+  assert.equal(designFlow.routeStrategyRows[strategyKey].route_passages.length,2)
+  assert.notEqual(designFlow.routeStrategyRows[strategyKey].route_passages[0].id,designFlow.routeStrategyRows[strategyKey].route_passages[1].id)
+  await goalVisual(p15Modal.getByRole('region',{name:'Versorgungspassagen im Rennplan',exact:true}),'p151-saved-passages')
+  await closeStrategy(p15Modal)
+  await design.page.reload()
+  await workspace.getByRole('heading',{name:'Synthetic side event'}).waitFor()
+  ;({modal:p15Modal,passages:p15Editor}=await openPassages())
+  await p15Editor.getByLabel('Name',{exact:true}).last().waitFor()
+  assert.equal(await p15Editor.getByLabel('Name',{exact:true}).last().inputValue(),'Fixture station')
+  await p15Editor.locator('details').first().getByLabel('Pause (Min.)',{exact:true}).fill('4')
+  await p15Editor.locator('details').last().getByRole('button',{name:'Punkt entfernen'}).click()
+  await p15Modal.getByRole('button',{name:'Rennplan speichern',exact:true}).click()
+  await p15Modal.getByText('Dein Rennplan ist gespeichert.',{exact:false}).waitFor()
+  assert.equal(designFlow.routeStrategyRows[strategyKey].route_passages.length,1)
+  assert.equal(designFlow.routeStrategyRows[strategyKey].route_passages[0].pauseMinutes,4)
+  designFlow.routeStrategyRows[strategyKey].updated_at='2026-01-01T00:00:00Z'
+  await p15Editor.getByLabel('Pause (Min.)',{exact:true}).fill('9')
+  await p15Modal.getByRole('button',{name:'Rennplan speichern',exact:true}).click()
+  await p15Modal.getByText(/Rennplan wurde inzwischen geändert/).waitFor()
+  assert.equal(designFlow.routeStrategyRows[strategyKey].route_passages[0].pauseMinutes,4)
+  await closeStrategy(p15Modal)
+  ;({modal:p15Modal,passages:p15Editor}=await openPassages())
+  await p15Editor.getByRole('button',{name:'Punkt entfernen'}).click()
+  await p15Modal.getByRole('button',{name:'Rennplan speichern',exact:true}).click()
+  await p15Modal.getByText('Dein Rennplan ist gespeichert.',{exact:false}).waitFor()
+  assert.deepEqual(designFlow.routeStrategyRows[strategyKey].route_passages,[])
+  assert.equal(designFlow.routeStrategyWrites,3)
+  await closeStrategy(p15Modal)
   designFlow.primaryRouteFixture=true
   await selector.selectOption('primary')
   await workspace.getByRole('heading',{name:'Synthetic race',exact:true}).waitFor()
