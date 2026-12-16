@@ -39,7 +39,7 @@ const remaining=(d,window)=>{
  if(at<mins(window.start)||at>=mins(window.end))return false
  return finite(d.minutes)?at+d.minutes<=mins(window.end):null
 }
-const limited=(d,cap,reason)=>({...d,availabilityMaxMinutes:cap,reason:d.reason+' '+reason})
+const limited=(d,cap,reason,window)=>({...d,availabilityMaxMinutes:cap,availabilityStart:window.start,availabilityEnd:window.end,reason:d.reason+' '+reason})
 /** Uses the same budget function as the existing Coach. A wish never raises
  * the safe proposal. Lesser wishes shorten only editable, easy proposals;
  * no fixed or already approved workout is changed or silently discarded. */
@@ -53,30 +53,30 @@ export function applyFlexibleWeeks(days,{today,weeks,budgetFor}){
   if(cap===null)continue
   const label=window.start?window.start+'–'+window.end+' Uhr, höchstens '+cap+' Min.':'Höchstens '+cap+' Min.'
   const note='Verfügbarkeit: '+label+'.'
-  if(d.kind==='blocked'){result[i]=limited(d,cap,note+' Dein ganztägiger Sperrzeitraum hat Vorrang.');continue}
+  if(d.kind==='blocked'){result[i]=limited(d,cap,note+' Dein ganztägiger Sperrzeitraum hat Vorrang.',window);continue}
   if(fixedKinds.has(d.kind)||d.selectedGroup||d.decision){
    const fits=remaining(d,window)
    const reason=fits===false?'Fixtermin passt nicht in das Zeitfenster.':finite(d.minutes)&&d.minutes>cap?'Fixtermin dauert länger als verfügbar.':finite(d.minutes)&&(!window.start||fits===true)?null:'Dauer oder Uhrzeit des bestehenden/festen Termins nicht vollständig geprüft.'
    if(reason)conflicts.push({date:d.date,reason})
-   result[i]=limited(d,cap,note+(reason?' '+reason+' Nicht automatisch verändert.':''));continue
+   result[i]=limited(d,cap,note+(reason?' '+reason+' Nicht automatisch verändert.':''),window);continue
   }
-  if(untouchedKinds.has(d.kind)){result[i]=limited(d,cap,note);continue}
+  if(untouchedKinds.has(d.kind)){result[i]=limited(d,cap,note,window);continue}
   if(!finite(d.minutes)){
    const reason='Dauer nicht belegt; keine neue Einheit zur Freigabe.'
-   if(d.approvable){conflicts.push({date:d.date,reason});result[i]={...limited(d,cap,note+' '+reason),approvable:false,qualityBlocked:true}}
-   else result[i]=limited(d,cap,note+' Dauer nicht belegt; Termin prüfen.')
+   if(d.approvable){conflicts.push({date:d.date,reason});result[i]={...limited(d,cap,note+' '+reason,window),approvable:false,qualityBlocked:true}}
+   else result[i]=limited(d,cap,note+' Dauer nicht belegt; Termin prüfen.',window)
    continue
   }
-  if(d.minutes<=cap){result[i]=limited(d,cap,note);continue}
+  if(d.minutes<=cap){result[i]=limited(d,cap,note,window);continue}
   const min=d.kind==='long'?35:d.kind==='easy'||d.kind==='return_easy'?20:10
   const next= Math.floor(cap/5)*5
   if(easyKinds.has(d.kind)&&next>=min){
    const title=d.title.replace(/\d+\s*Min\.?/,next+' Min.')
-   modify(i,{...limited(d,cap,note+' Nur der offene Vorschlag wird gekürzt.'),minutes:next,title},'Tagesverfügbarkeit')
+   modify(i,{...limited(d,cap,note+' Nur der offene Vorschlag wird gekürzt.',window),minutes:next,title},'Tagesverfügbarkeit')
   }else{
    const reason='Die Einheit passt nicht sicher in die verfügbare Zeit; kein automatischer Ersatz oder Nachholen.'
    conflicts.push({date:d.date,reason})
-   modify(i,{...limited(d,cap,note+' '+reason),kind:'recovery',sport:'rest',title:'Zeitfenster reicht nicht für diese Einheit',minutes:null,approvable:false,qualityIntent:undefined,qualityArchive:undefined,qualityBlocked:true},reason)
+   modify(i,{...limited(d,cap,note+' '+reason,window),kind:'recovery',sport:'rest',title:'Zeitfenster reicht nicht für diese Einheit',minutes:null,approvable:false,qualityIntent:undefined,qualityArchive:undefined,qualityBlocked:true},reason)
   }
  }
  const summaries=[]
@@ -111,4 +111,17 @@ export function applyFlexibleWeeks(days,{today,weeks,budgetFor}){
   summaries.push({weekStart:start,targetKm:w.targetKm,forecastKm:known,complete,conflicts:conflicts.filter(c=>monday(c.date)===start),note})
  }
  return {days:result,changes,summaries}
+}
+
+/** A structured new session must fit both the date-specific duration and,
+ * if it has one, the explicit time window. Unknown duration is not a pass. */
+export function flexibleSessionFits(window,minutes,startTime=null){
+ if(!window)return true
+ const cap=flexibleMinutes(window)
+ if(cap===null||!finite(minutes)||minutes<=0||minutes>cap)return false
+ if(window.start===null)return true
+ // A calendar event without a scheduled start can be placed manually inside
+ // the window. Structured scheduled starts must be inside including its end.
+ if(startTime===null)return true
+ return validClock(startTime)&&mins(startTime)>=mins(window.start)&&mins(startTime)+minutes<=mins(window.end)
 }
