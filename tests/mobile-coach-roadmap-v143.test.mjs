@@ -28,7 +28,7 @@ test('day cards retain selected attendance and actual decision controls, today s
  assert.match(s,/day.selectedGroup.advice==='skip'\?'Coach rät ab'/)
  // The confirmation now selects exactly one branch instead of always accepting the original.
  assert.match(s,/onClick=\{\(\)=>\{if\(variant==='alternative'\)\{if\(alternative\)void acceptAlternative\(day,alternative\)\}else void accept\(day\)\}\}/)
- assert.match(s,/disabled=\{saving!==null\|\|\(variant==='alternative'&&!alternative\)\}/)
+ assert.match(s,/disabled=\{saving!==null\|\|\(variant==='alternative'&&!alternative\)\|\|\(variant==='original'&&day.sport==='running'&&[^}]+&&!flexibleScheduledStarts\(day\)\.includes\(startTime\)\)\}/)
  assert.match(s,/plan.days.find\(x=>x.date===day.date\)!==day/)
  assert.match(d,/onReview\(day.date\)/)
  assert.match(d,/onDecline\(day.date\)/)
