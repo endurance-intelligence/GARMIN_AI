@@ -131,3 +131,5 @@ export function flexibleSessionFits(window,minutes,startTime=null){
  if(startTime===null)return true
  return validClock(startTime)&&mins(startTime)>=mins(window.start)&&mins(startTime)+minutes<=mins(window.end)
 }
+
+export {monday as flexibleWeekMonday,add as flexibleWeekAddDays}
