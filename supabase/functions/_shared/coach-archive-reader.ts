@@ -15,6 +15,7 @@ const activityFields='activity_id,activity_name,start_time_local,sport_type,dist
 import {orderedFitLaps} from '../../../src/lib/orderedFitSteps.mjs'
 const planFields='id,training_date,title,session_type,sport,garmin_workout_id,notes,state,revision,approved_at,confirmed_at,garmin_remote_id,intervals_event_id,intervals_published_revision,intervals_sync_status,intervals_export_version,archive_workout_id,archive_group,archive_snapshot,created_at,updated_at'
 const goalFields='race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,preparation_mode,updated_at,maintenance_weekly_km'
+import {readFlexibleWeeks} from './flexible-week-api.ts'
 const contextFields='user_id,illness_state,illness_started_on,illness_expected_end_on,illness_kind,return_started_on,blocked_periods,run_reviews,day_decisions,race_recovery_checks,race_activity_links,post_workout_feedback,updated_at'
 async function rows(q:PromiseLike<{data:any;error:any}>,name:string,cap?:number){
  const {data,error}=await q
@@ -45,7 +46,7 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  const historyStarts=Array.from({length:4},(_,i)=>coachAddDays(first,-7*(i+1)))
  // Only first and last immutable version per completed week; bounded independently of revision count.
  const archivedWeeks=async()=>{const versions=await Promise.all(historyStarts.flatMap(start=>[true,false].map(ascending=>rows(db.from('garmin_weekly_plan_history').select('id,week_start,created_at,snapshot').eq('user_id',userId).eq('week_start',start).order('created_at',{ascending}).order('id',{ascending}).limit(1),'archived week'))));return [...new Map(versions.flat().map(r=>[r.id,r])).values()]}
- const [metrics,training,options,choices,entries,goal,context,others,equipment,rhythm,workoutArchive,weekRevisions,athleteRow,longRecovery,gapReport,...boards]=await Promise.all([
+ const [metrics,training,options,choices,entries,goal,context,others,equipment,rhythm,workoutArchive,weekRevisions,athleteRow,longRecovery,gapReport,flexibleWeeks,...boards]=await Promise.all([
   rows(db.from('garmin_daily_metrics').select(metricFields+',raw_metrics').gte('metric_date',utcDay(29)).order('metric_date',{ascending:true}).limit(31),'health'),
   readTraining(db,userId),
   rows(db.from('garmin_weekly_training_options').select('code,weekday,start_time,timezone,title,sport,location_label,location_lat,location_lon,context_note,enabled,optional').eq('enabled',true).order('weekday').order('start_time').limit(250),'weekly options',250),
@@ -61,6 +62,7 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
   one(db.from('garmin_athlete_profile').select('profile').eq('user_id',userId).maybeSingle(),'athlete planning profile'),
   rows(db.from('garmin_daily_metrics').select(metricFields+',raw_metrics').gte('metric_date',coachAddDays(today,-89)).lte('metric_date',today).order('metric_date',{ascending:true}).limit(91),'long recovery',91),
   one(db.from('garmin_health_gap_reports').select('metric_date,reason,reported_at').eq('user_id',userId).eq('metric_date',today).maybeSingle(),'morning gap reason'),
+  readFlexibleWeeks(db,userId,today),
   ...weeks.map(w=>week(db,userId,w))
  ])
  // Never archive defaults before the user's legacy settings have been migrated.
@@ -117,5 +119,5 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  })).then(a=>a.filter(Boolean)).catch(()=>[])
  const purposeEvidence=[...easyPurposeEvidence,...structuredEvidence]
  if(training.truncated)throw Error('Incomplete training evidence')
- return {health:{metrics:metrics.map(publicRecoveryRow),training,gapReport,longRecoveryMetrics:longRecovery.map(publicRecoveryRow)},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,sessionAssignments,athleteProfile},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
+ return {health:{metrics:metrics.map(publicRecoveryRow),training,gapReport,longRecoveryMetrics:longRecovery.map(publicRecoveryRow)},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,sessionAssignments,athleteProfile,flexibleWeeks},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
 }
