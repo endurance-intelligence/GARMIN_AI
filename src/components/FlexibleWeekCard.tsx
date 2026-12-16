@@ -13,32 +13,34 @@ const blankDays=(start:string,week:FlexibleWeek|null)=>Array.from({length:7},(_,
  const date=coachAddDays(start,i),d=week?.days.find(x=>x.date===date)
  return {date,start:d?.start||'',end:d?.end||'',max:d?.maxMinutes==null?'':String(d.maxMinutes)}
 })
-function WeekEditor({today,start,record,busy,onAction}:{today:string;start:string;record:FlexibleWeekRecord|undefined;busy:boolean;onAction:(a:FlexibleWeekAction)=>Promise<void>}){
+const weekKey=(week:FlexibleWeek|null)=>week===null?'null':JSON.stringify([week.weekStart,week.targetKm,[...week.days].sort((a,b)=>a.date.localeCompare(b.date)).map(d=>[d.date,d.start,d.end,d.maxMinutes])])
+function WeekEditor({today,start,record,busy,onAction,onDirty}:{today:string;start:string;record:FlexibleWeekRecord|undefined;busy:boolean;onAction:(a:FlexibleWeekAction)=>Promise<void>;onDirty:(dirty:boolean)=>void}){
  const [rows,setRows]=useState<EditableDay[]>(()=>blankDays(start,record?.week??null))
  const [target,setTarget]=useState(record?.week?.targetKm==null?'':String(record.week.targetKm))
  const [revision,setRevision]=useState(record?.revision??null)
- const [submitted,setSubmitted]=useState(false)
+ const [submitted,setSubmitted]=useState<string|null>(null)
  const [dirty,setDirty]=useState(false)
  const reset=()=>{
   setRows(blankDays(start,record?.week??null));setTarget(record?.week?.targetKm==null?'':String(record.week.targetKm));setRevision(record?.revision??null)
-  setDirty(false);setSubmitted(false)
+  setDirty(false);setSubmitted(null)
  }
  const changed=(record?.revision??null)!==revision
  useEffect(()=>{
-  if(changed&&submitted){reset()}
+  if(changed&&submitted!==null&&weekKey(record?.week??null)===submitted){reset()}
   else if(changed&&!dirty){reset()}
  },[record?.revision,submitted,dirty])
+ useEffect(()=>onDirty(dirty),[dirty,onDirty])
  const week:FlexibleWeek=useMemo(()=>({weekStart:start,targetKm:target.trim()===''?null:Number(target.replace(',','.')),days:rows.filter(r=>r.start||r.end||r.max.trim()).map(r=>({date:r.date,start:r.start||null,end:r.end||null,maxMinutes:r.max.trim()===''?null:Number(r.max)}))}),[rows,target,start])
  const valid=validFlexibleWeek(week)
  const empty=week.targetKm===null&&!week.days.length
  const send=async(value:FlexibleWeek|null)=>{
-  setSubmitted(true)
+  setSubmitted(weekKey(value))
   await onAction({action:'set_flexible_week',weekStart:start,expectedRevision:revision,week:value,confirm:true})
  }
- const update=(date:string,k:'start'|'end'|'max',v:string)=>{setDirty(true);setSubmitted(false);setRows(old=>old.map(r=>r.date===date?{...r,[k]:v}:r))}
+ const update=(date:string,k:'start'|'end'|'max',v:string)=>{setDirty(true);setSubmitted(null);setRows(old=>old.map(r=>r.date===date?{...r,[k]:v}:r))}
  return <>
   <label className="fw-target">Optionaler Laufumfangswunsch (km/Woche)
-   <input type="number" step="0.1" min="0" max="250" inputMode="decimal" placeholder="Nicht festgelegt" value={target} disabled={busy} onChange={e=>{setTarget(e.target.value);setDirty(true);setSubmitted(false)}}/>
+   <input type="number" step="0.1" min="0" max="250" inputMode="decimal" placeholder="Nicht festgelegt" value={target} disabled={busy} onChange={e=>{setTarget(e.target.value);setDirty(true);setSubmitted(null)}}/>
   </label>
   <div className="fw-days">
    {rows.map(r=>{
@@ -53,7 +55,7 @@ function WeekEditor({today,start,record,busy,onAction}:{today:string;start:strin
     </details>
    })}
   </div>
-  {changed&&dirty&&!submitted&&<p role="alert">Die Wochenvorgabe wurde zwischenzeitlich geändert. Lade bewusst den aktuellen Stand, bevor du erneut bearbeitest.</p>}
+  {changed&&dirty&&(submitted===null||weekKey(record?.week??null)!==submitted)&&<p role="alert">Die Wochenvorgabe wurde zwischenzeitlich geändert. Lade bewusst den aktuellen Stand, bevor du erneut bearbeitest.</p>}
   {dirty&&!valid&&<p role="alert">Bitte ein vollständiges Zeitfenster am selben Tag oder mindestens 10 Minuten eintragen; Wochenwunsch 0 bis 250 km.</p>}
   <div className="fw-actions">
    <button type="button" disabled={busy||changed||!valid||empty||!dirty} onClick={()=>void send(week)}>Wochenvorgabe speichern</button>
@@ -78,7 +80,7 @@ export function FlexibleWeekCard({today,records,busy,onAction,initialWeek}:{toda
     {starts.map(s=><option key={s} value={s}>{label(s)} – {label(coachAddDays(s,6))} {s.slice(0,4)}{records.some(r=>r.week&&r.weekStart===s)?' · gespeichert':''}</option>)}
    </select>
   </label>
-  <div onChange={()=>setChanged(true)}><WeekEditor key={start} today={today} record={record} start={start} busy={busy} onAction={onAction}/></div>
+  <WeekEditor key={start} today={today} record={record} start={start} busy={busy} onAction={onAction} onDirty={setChanged}/>
  </details>
 }
 export function FlexibleWeekSummary({summary}:{summary:FlexibleSummary|undefined}){
