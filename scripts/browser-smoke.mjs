@@ -1628,7 +1628,7 @@ try{
    await modal.waitFor()
    const details=modal.locator('.rsp-details')
    if(!await details.evaluate(el=>el.open))await details.locator(':scope > summary').click()
-   const edit=details.locator('.rsp-edit').filter({has:design.page.getByRole('region',{name:'Individuelle Versorgungspunkte',exact:true})})
+   const edit=details.locator(':scope > div > details.rsp-edit')
    if(!await edit.evaluate(el=>el.open))await edit.locator(':scope > summary').click()
    const passages=modal.getByRole('region',{name:'Individuelle Versorgungspunkte',exact:true})
    await passages.getByRole('button',{name:'Versorgungspunkt hinzufügen'}).waitFor()
