@@ -230,7 +230,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
   try{
    const {data:{session}}=await garminSupabase.auth.getSession()
    if(!session||session.user.id!==loadedOwner.current)throw Error('Bitte Rennplan nach erneutem Anmelden neu laden.')
-   if(!parsedPassages.ok)throw Error(parsedPassages.reason)
+   if(parsedPassages.ok===false)throw Error(parsedPassages.reason)
    if(!offsetValid)throw Error('Bitte UTC-Offset als +01:00, +02:00 usw. eingeben oder leer lassen.')
    const payload={
     user_id:session.user.id,race_date:goal.race_date,race_name:goal.race_name,
