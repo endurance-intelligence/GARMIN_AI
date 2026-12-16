@@ -6,7 +6,8 @@ import {buildRaceFuelRoadmap} from '../lib/raceFuelRoadmap.mjs'
 import {buildRaceCrewBackup} from '../lib/raceCrewBackup.mjs'
 import {eventMenuForRace} from '../lib/raceEventMenu.mjs'
 import type {AidPlanEvent} from '../lib/raceAidPlan.mjs'
-import type {RaceCheckpoint} from '../lib/raceExecution.mjs'
+import type {RaceCheckpoint,RacePassagePlan} from '../lib/raceExecution.mjs'
+import type {DetailedRacePassage} from '../lib/racePassageDetails.mjs'
 import type {GelStock,GelPlanEvent} from '../lib/gelTiming.mjs'
 import type {CoachGoal} from '../lib/coachGoal'
 import {Icon} from './Icon'
@@ -38,9 +39,11 @@ function display(p:Product){return p.name+' · '+p.flavor+' · '+
  (p.carbs_g===null?'KH noch nicht verifiziert':fmt(Number(p.carbs_g))+' g KH')+
  (Number(p.caffeine_mg)>0?' · '+p.caffeine_mg+' mg Koffein':'')}
 export function GelInventoryPlanner({active,goal,durationMinutes,carbsGPerHour,
- checkpoints,onScheduleChange,onAidScheduleChange}:{
+ checkpoints,onScheduleChange,onAidScheduleChange,courseMode='laps',strategySaved=true,
+ passages=[],passagePlan=null,raceStart=null}:{
  active:boolean;goal:CoachGoal;durationMinutes:number|null;carbsGPerHour:number|null;
- checkpoints?:RaceCheckpoint[];
+ checkpoints?:RaceCheckpoint[];courseMode?:string;strategySaved?:boolean;
+ passages?:DetailedRacePassage[];passagePlan?:RacePassagePlan|null;raceStart?:string|null;
  onScheduleChange?:(events:GelPlanEvent[]|null)=>void;
  onAidScheduleChange?:(events:AidPlanEvent[]|null)=>void
 }){
@@ -121,7 +124,8 @@ export function GelInventoryPlanner({active,goal,durationMinutes,carbsGPerHour,
    caffeineMg:num(p?.caffeine_mg??item.custom_caffeine_mg),
    quantity:item.quantity,priority:item.priority,isBulk:Boolean(p?.is_bulk)}
  }),[inventory,byId])
- const eventMenu=eventMenuForRace({raceName:goal.race_name,raceDate:goal.race_date})
+ const isLap=courseMode==='laps'
+ const eventMenu=isLap?eventMenuForRace({raceName:goal.race_name,raceDate:goal.race_date}):null
  const checkpointKey=JSON.stringify((checkpoints||[]).map(c=>[c.index,c.arrivalMinutes,c.departureMinutes,c.pauseMinutes,c.longBreakMinutes,c.finish,c.passageId]))
  const aidPlan=useMemo(()=>buildAidPlan({checkpoints,settings,startTime:goal.race_start_time}),
   [checkpointKey,settings,goal.race_start_time])
@@ -160,10 +164,10 @@ export function GelInventoryPlanner({active,goal,durationMinutes,carbsGPerHour,
   roadmap:roundRoadmap,eventMenu,
   gelScheduleReady:racePlan.status==='ready',
   aidScheduleReady:aidPlan.status==='ready',
-  planSaved:backupSaved
+  planSaved:backupSaved,courseMode,strategySaved,passages,passagePlan,raceStart
  }),[goal.race_name,goal.race_date,goal.race_start_time,roundRoadmap,eventMenu,
-   racePlan.status,aidPlan.status,backupSaved])
- const canExportCrew=backupSaved&&crewBackup.status!=='missing'
+   racePlan.status,aidPlan.status,backupSaved,courseMode,strategySaved,passages,passagePlan,raceStart])
+ const canExportCrew=backupSaved&&crewBackup.status!=='missing'&&strategySaved
  const crewFilename='race-crew-'+goal.race_date.replace(/[^0-9-]/g,'')+'.txt'
  async function copyCrewBackup(){
   if(!canExportCrew)return
@@ -526,9 +530,10 @@ export function GelInventoryPlanner({active,goal,durationMinutes,carbsGPerHour,
      {roundRoadmap.status==='ready'&&
       <details className="gip-crew-backup">
        <summary><Icon name="clipboard-list"/> Crew-Spickzettel für den Renntag sichern</summary>
-       <p>Alle Runden mit Soll-Uhrzeiten, Gels, Essen, Trinkplan,
-        langen Pausen und geplantem Koffein. Nur Sollwerte, kein Live-Tracking.
+       <p>{isLap?'Runden':'Streckenablauf'} und individuelle Versorgungspassagen mit Soll-Uhrzeiten, Gels, Essen, Trinkplan,
+        Pausen und geplantem Koffein. Nur Sollwerte, kein Live-Tracking.
         Als Textdatei oder in deinen Notizen auch ohne Internet lesbar.</p>
+       {!strategySaved&&<p className="gip-note">Zuerst die aktuelle Rennstrategie speichern. Ungespeicherte Versorgungspassagen werden nicht exportiert.</p>}
        {(!hasSavedPrefs||settingsDirty||loading||loadedKey!==key)&&
         <p className="gip-note">Zuerst den Verpflegungsplan für diesen Wettkampf
          speichern. Eine ungespeicherte Vorschau wird nicht als Rennbackup ausgegeben.</p>}
@@ -553,19 +558,19 @@ export function GelInventoryPlanner({active,goal,durationMinutes,carbsGPerHour,
         die Datei erneut erzeugen. Ein exportierter Text aktualisiert sich nicht automatisch.</p>
       </details>}
      {roundRoadmap.status==='ready'&&<details className="gip-round-plan">
-      <summary>{roundRoadmap.rounds.length} Runden · Essensfahrplan, Pausen und Koffein ansehen
+      <summary>{isLap?roundRoadmap.rounds.length+' Runden':'Gesamte Strecke'} · Essensfahrplan, Pausen und Koffein ansehen
        <small>{roundRoadmap.totals?.longStops||0} längere Stopps · nur Planung</small>
       </summary>
       <p className="gip-guidance">Früh: kleine, verträgliche Snacks. Bei längeren Pausen:
        ruhig etwas Festes essen, sofern angeboten und erprobt. Später:
        gut verdauliche Portionen statt Experimente.
        Koffein erscheint ausschließlich, wenn ein freigegebenes Koffein-Gel
-       für die jeweilige Runde tatsächlich eingeplant wurde.</p>
+       für den jeweiligen Abschnitt tatsächlich eingeplant wurde.</p>
       {settingsDirty&&<p className="gip-note">Vorschau mit ungespeicherten Einstellungen.
        Im Runner Mode bleibt bis zum Speichern die bisherige Planung aktiv.</p>}
       <div className="gip-round-list">{roundRoadmap.rounds.map(r=>
        <div className={'gip-round-row'+(r.breakType==='long'?' is-long':'')} key={'fuel-round-'+r.round}>
-        <div className="gip-round-number"><strong>{r.round}</strong>
+        <div className="gip-round-number"><strong>{isLap?r.round:'Ziel'}</strong>
          <small>{r.phaseName}</small></div>
         <div className="gip-round-body">
          <div className="gip-round-meta"><span>{r.pauseName}{r.finish?'': ' · '+r.pauseMinutes+' Min.'}</span>
@@ -580,7 +585,7 @@ export function GelInventoryPlanner({active,goal,durationMinutes,carbsGPerHour,
            'Essen zusätzlich berücksichtigt: '+r.alternative:
            (r.menuAvailable?'Aus dem Veranstalterangebot (Stopp/Portion offen): ':
             'Essenidee (kein automatischer Ersatz): ')+r.alternative:
-          r.foodConfirmed?'Essensportion für diese Runde geplant.':
+          r.foodConfirmed?'Essensportion für diesen Abschnitt geplant.':
           r.menuAvailable?'Veranstalterangebot · Stopp und Portion noch offen.':
           'Essen nur falls vorhanden und gut verträglich.'}</small>}
          <small>{r.coachHint}</small>
@@ -594,15 +599,14 @@ export function GelInventoryPlanner({active,goal,durationMinutes,carbsGPerHour,
          {r.openCarbsG!==null&&<small className="gip-round-open">
           {r.openCarbsG>0?
            fmt(r.openCarbsG)+' g rechnerisch offen':
-           'Runden-Richtwert rechnerisch abgedeckt'}
+           'Abschnitts-Richtwert rechnerisch abgedeckt'}
          </small>}
          <small>Nur Planung · kein Ist-Verbrauch</small>
         </div>
        </div>)}</div>
       <p className="gip-disclaimer">{roundRoadmap.note}
        Die Bilanz verteilt deine eingetragenen eigenen Getränke anhand der
-       geplanten Runden- und Pausenzeit auf jede Runde. Schwankungen zwischen
-       den Runden sind normal; keine Portion gilt als tatsächlich getrunken
+       geplanten Bewegungs- und Pausenzeit auf die Abschnitte. Schwankungen sind normal; keine Portion gilt als tatsächlich getrunken
        oder gegessen.</p>
      </details>}
      {aidPlan.status==='ready'&&aidPlan.events.length>0&&<details className="gip-all">
