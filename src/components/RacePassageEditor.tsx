@@ -12,7 +12,7 @@ export function RacePassageEditor({drafts,distanceKm,execution,disabled,onChange
  return <section className="rsp-section rsp-passages" aria-label="Individuelle Versorgungspunkte">
   <h3><Icon name="flag"/> Individuelle Versorgungspunkte</h3>
   <p className="rsp-context">Kilometer entlang deiner gesamten Rennstrecke. Auf Hin- und Rückweg denselben Ort getrennt erfassen. An einer Rundengrenze ersetzt der individuelle Stopp die Standardpause; dazwischen kommt er hinzu.</p>
-  {drafts.length>0&&<label className="rsp-wide">Zeitzone am Rennstart (UTC-Offset, optional)<input disabled={disabled} value={offset} maxLength={6} placeholder="z. B. +01:00 oder +02:00" onChange={e=>onOffsetChange(e.target.value)}/><small>Nur nötig für den Abgleich hinterlegter Öffnungszeiten. Keine Zeitzone wird angenommen.</small></label>}
+  {drafts.length>0&&<label className="rsp-wide">Zeitzone am Rennstart (UTC-Offset, optional)<input disabled={disabled} value={offset} maxLength={6} placeholder="+01:00" onChange={e=>onOffsetChange(e.target.value)}/><small>Nur nötig für den Abgleich hinterlegter Öffnungszeiten. Keine Zeitzone wird angenommen.</small></label>}
   {!drafts.length&&<p className="rsp-context">Noch keine individuellen Versorgungspunkte hinterlegt.</p>}
   {drafts.map((row,index)=>{
    const p=byId.get(row.id)

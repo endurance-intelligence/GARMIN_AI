@@ -12,6 +12,7 @@ export function PassagePortionEditor({passages,products,portions,plan,disabled,o
   <p>Wähle vorhandene Produkte und bestätige die geplante Menge. Unbekannte Nährwerte bleiben offen. Es gibt keine automatische Bestandsabbuchung.</p>
   {portions.map(entry=>{
    const product=products.find(p=>p.id===entry.productId)
+   const passage=passages.find(p=>p.id===entry.passageId)
    const issue=plan.issues?.find(i=>i.id===entry.id)
    const row=plan.rows.find(p=>p.id===entry.id)
    return <div key={entry.id} className="gip-portion-row">
@@ -19,11 +20,11 @@ export function PassagePortionEditor({passages,products,portions,plan,disabled,o
      <label>Versorgungspunkt<select aria-label="Versorgungspunkt" disabled={disabled} value={entry.passageId} onChange={e=>update(entry.id,'passageId',e.target.value)}>
       {!passages.some(p=>p.id===entry.passageId)&&<option value={entry.passageId}>Punkt fehlt – neu zuordnen</option>}
       {passages.map(p=><option key={p.id} value={p.id}>km {fmt(p.distanceKm)} · {p.name} {p.direction}</option>)}
-     </select></label>
+     </select>{passage&&<small className="gip-selected-detail">km {fmt(passage.distanceKm)} · {passage.name} {passage.direction}</small>}</label>
      <label>Produkt<select aria-label="Produkt" disabled={disabled} value={entry.productId} onChange={e=>update(entry.id,'productId',e.target.value)}>
       {!product&&<option value={entry.productId}>Produkt fehlt – neu zuordnen</option>}
       {products.map(p=><option key={p.id} value={p.id}>{p.name} · {p.unit}</option>)}
-     </select></label>
+     </select>{product&&<small className="gip-selected-detail">{product.name} · {product.unit}</small>}</label>
      <label>Anzahl Portionen<input type="number" min=".001" max="500" step=".001" disabled={disabled} value={entry.quantity} onChange={e=>update(entry.id,'quantity',Number(e.target.value))}/></label>
     </div>
     {product?.priority===3&&<label className="gip-portion-check"><input type="checkbox" checked={entry.reserveConfirmed} disabled={disabled} onChange={e=>update(entry.id,'reserveConfirmed',e.target.checked)}/> Notfallreserve ausdrücklich für diesen Stopp einplanen</label>}

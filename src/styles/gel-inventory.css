@@ -197,3 +197,7 @@
 .gip-portion-row .gip-crew-actions{padding:8px 0 0}
 .gip-portion-row .gip-carb-balance{grid-template-columns:repeat(2,minmax(0,1fr))}
 .gip-portion-row .gip-carb-balance>div:last-of-type{grid-column:auto}
+
+/* Native selects truncate long names on small phones. Show selected identifiers in full below them. */
+.gip-selected-detail{display:none}
+@media(max-width:520px){.gip-portion-row{margin-inline:8px;padding:8px}.gip-portion-row .gip-selected-detail{display:block;color:var(--ds-text-muted,#b7c8db);font-size:12px;line-height:1.45;overflow-wrap:anywhere;white-space:normal;margin-top:3px}}

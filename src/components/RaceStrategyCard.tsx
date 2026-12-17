@@ -355,7 +355,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
       <label>Streckenart<select aria-label="Streckenart" value={draft.courseMode} disabled={busy}
        onChange={e=>update('courseMode',e.target.value as Mode)}>
        <option value="laps">Rundenrennen</option>
-       <option value="point_to_point">Punkt-zu-Punkt-Rennen</option>
+       <option value="point_to_point">Punkt zu Punkt</option>
        <option value="other">Andere Strecke</option>
       </select></label>
       {draft.courseMode==='laps'?<>
