@@ -267,13 +267,20 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    }
    if(flow.syncFixture&&name==='garmin-sync-center'&&req.method()==='GET')return send(200,flow.syncFixture)
    if(name==='garmin-race-goals'&&req.method()==='GET')return send(200,{primary:flow.snapshot.goal?.goal??null,others:flow.snapshot.racePortfolio?.others??[]})
+   if(name==='garmin-coach-context'&&req.method()==='GET'){
+    flow.contextReads=(flow.contextReads||0)+1
+    return send(200,{context:flow.snapshot.life.context,runs:flow.snapshot.life.runs,flexibleWeeks:flow.snapshot.life.flexibleWeeks??[],ownerOnly:true,garminWritesActive:false})
+   }
    if(name==='garmin-coach-context'&&req.method()==='POST'&&body?.action==='set_flexible_week'){
     assert.equal(body.confirm,true)
     assert.equal(coachMonday(body.weekStart),body.weekStart)
     assert.ok(body.week===null||validFlexibleWeek(body.week))
     const records=flow.snapshot.life.flexibleWeeks||(flow.snapshot.life.flexibleWeeks=[])
     const previous=records.find(r=>r.weekStart===body.weekStart)
-    if((previous?.revision??null)!==body.expectedRevision)return send(409,{error:'Wochenvorgabe wurde inzwischen geändert. Bitte neu laden.'})
+    if((previous?.revision??null)!==body.expectedRevision){
+     flow.flexConflicts=(flow.flexConflicts||0)+1
+     return send(409,{error:'Wochenvorgabe wurde inzwischen geändert. Bitte neu laden.'})
+    }
     const record={weekStart:body.weekStart,week:body.week,revision:crypto.randomUUID()}
     flow.snapshot.life.flexibleWeeks=[...records.filter(r=>r.weekStart!==body.weekStart),record]
     flow.writes.push('flexible-week')
@@ -1121,10 +1128,13 @@ try{
  // retain the user's unconfirmed draft, then let them explicitly start from it.
  const remoteWeek={...confirmedWeek,revision:crypto.randomUUID(),week:{...confirmedWeek.week,targetKm:40}}
  flexFlow.snapshot.life.flexibleWeeks=[remoteWeek]
+ const contextReadsBeforeConflict=flexFlow.contextReads||0
  const flexTarget=freshFlex.card.getByLabel('Optionaler Laufumfangswunsch (km/Woche)')
  await flexTarget.fill('36')
  await freshFlex.card.getByRole('button',{name:'Wochenvorgabe speichern',exact:true}).click()
  await freshFlex.card.getByText(/Die Wochenvorgabe wurde zwischenzeitlich geändert/).waitFor()
+ assert.equal(flexFlow.flexConflicts,1,'authoritative revision rejects stale write')
+ assert.equal(flexFlow.contextReads,contextReadsBeforeConflict+1,'conflict reads actual current revision exactly once')
  assert.equal(await flexTarget.inputValue(),'36','unconfirmed draft retained on conflict')
  assert.equal(flexFlow.snapshot.life.flexibleWeeks[0].week.targetKm,40,'other device was not overwritten')
  assert.deepEqual(flexFlow.writes,['flexible-week'])
@@ -1451,7 +1461,9 @@ try{
  mondaySnapshot.options={options:[{code:'synthetic-football',weekday:1,start_time:'19:00:00',timezone:'Europe/Berlin',title:'Fixture Fußball',sport:'football',location_label:'Fixture',location_lat:50,location_lon:8,enabled:true,optional:true}],choices:[]}
  const mondayFlow={snapshot:mondaySnapshot,plan:null,writes:[]}
  const mondayCoach=await context('owner',390,844,mondayFlow)
- await mondayCoach.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
+ // Verified fresh owner workspace opens Coach by default. The Monday dialog
+ // is already modal, so assert the selected page without clicking behind it.
+ await mondayCoach.page.locator('.footmobile button[aria-current="page"]').getByText('Coach',{exact:true}).waitFor()
  const mondayDialog=mondayCoach.page.getByRole('dialog',{name:'Dein Wochenstart'})
  await mondayDialog.getByText('Fixture Fußball',{exact:true}).waitFor()
  await mondayDialog.getByRole('button',{name:'Wochenplanung schließen'}).click()
