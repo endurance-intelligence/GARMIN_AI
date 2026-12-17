@@ -76,7 +76,7 @@ export function FlexibleWeekCard({today,records,busy,onAction,initialWeek}:{toda
   <summary className="clc-card-title"><Icon name="calendar-days"/> <strong>Flexible Trainingswoche</strong></summary>
   <p>Wähle die Woche und begrenze einzelne Tage auf verfügbare Zeitfenster oder Dauer. Ganztägige Sperren bleiben unter Urlaub &amp; nicht verfügbare Tage. Der Coach zeigt eine machbare Vorschau; bereits gespeicherte Termine werden nicht geändert.</p>
   <label className="fw-target">ISO-Woche
-   <select value={start} disabled={busy} onChange={e=>{if(changed&&!window.confirm('Woche wechseln? Nicht gespeicherte Eingaben werden verworfen.'))return;setStart(e.target.value);setChanged(false)}}>
+   <select aria-label="ISO-Woche" value={start} disabled={busy} onChange={e=>{if(changed&&!window.confirm('Woche wechseln? Nicht gespeicherte Eingaben werden verworfen.'))return;setStart(e.target.value);setChanged(false)}}>
     {starts.map(s=><option key={s} value={s}>{label(s)} – {label(coachAddDays(s,6))} {s.slice(0,4)}{records.some(r=>r.week&&r.weekStart===s)?' · gespeichert':''}</option>)}
    </select>
   </label>
