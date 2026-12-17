@@ -103,7 +103,10 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
   if(u.pathname==='/functions/v1/garmin-app-access')return send(mode==='owner'||mode==='onboarding'?200:403,{authorized:mode==='owner'||mode==='onboarding'})
   if(u.pathname==='/auth/v1/user'&&req.method()==='GET')return send(200,user)
   if(u.pathname==='/auth/v1/logout'&&req.method()==='POST')return route.fulfill({status:204,headers})
-  if(equipmentFixture!==undefined&&u.pathname==='/functions/v1/garmin-equipment-profile'&&req.method()==='GET')return send(200,{profile:equipmentFixture})
+  if(equipmentFixture!==undefined&&u.pathname==='/functions/v1/garmin-equipment-profile'&&req.method()==='GET'){
+   if(flow?.failEquipmentReload)return send(503,{error:'Synthetic equipment refresh unavailable'})
+   return send(200,{profile:equipmentFixture})
+  }
   if(mode==='onboarding'&&u.pathname==='/functions/v1/garmin-athlete-profile'){
    if(req.method()==='GET')return send(200,{profile:null,garminKeyConfigured:false})
    const b=req.postDataJSON()
@@ -789,15 +792,59 @@ try{
    await page.getByRole('button',{name:'Stabi & Mobility',exact:true}).click()
    const focus=page.getByRole('group',{name:'Trainingsschwerpunkt auswählen'})
    await focus.getByRole('button',{name:/Kettlebell/}).click()
-   await page.getByRole('button',{name:'15 Min.',exact:true}).click()
-   await page.getByRole('button',{name:'15-Minuten-Einheit starten',exact:true}).click()
-   for(let guard=0;guard<80;guard++){
+   const minutes=width===390?30:15
+   await page.getByRole('button',{name:minutes+' Min.',exact:true}).click()
+   await page.getByRole('button',{name:minutes+'-Minuten-Einheit starten',exact:true}).waitFor()
+   const strengthPreview=page.locator('.ms-plan-preview .ms-plan-section').nth(1).locator('.ms-plan-exercises button span')
+   const expectedStrength=await strengthPreview.allTextContents()
+   assert.equal(expectedStrength.length,minutes===30?8:4,'weighted preview contains all planned movement slots')
+   assert.equal(expectedStrength[0],'Goblet Squat')
+   await page.getByRole('button',{name:minutes+'-Minuten-Einheit starten',exact:true}).click()
+   if(minutes===30){
+    // Reproduce a live profile refresh failure after starting a weighted preview.
+    flow.failEquipmentReload=true
+    const failed=page.waitForResponse(response=>response.url().includes('/functions/v1/garmin-equipment-profile')&&response.status()===503)
+    await page.evaluate(()=>window.dispatchEvent(new Event('garmin-ai-equipment-changed')))
+    await failed
+    await page.locator('.ms-equipment-state').getByText('Ausrüstung fehlt',{exact:true}).waitFor({state:'attached'})
+    assert.deepEqual(await strengthPreview.allTextContents(),expectedStrength,'running preview cannot change on profile refresh failure')
+   }
+   const observed=new Map()
+   const dialog=page.locator('.ss-player')
+   for(let guard=0;guard<160;guard++){
     if(await page.getByText('EINHEIT GESCHAFFT',{exact:true}).count())break
-    const next=page.locator('.ss-player-actions').getByRole('button',{name:'Nächster Abschnitt',exact:true})
+    if(await dialog.locator('.ss-kicker').textContent()==='WORKOUT PLAYER / KRAFT & STABILITÄT'&&
+      (await dialog.getAttribute('class')).includes('ms-phase-work')){
+     const match=(await dialog.locator('p').first().innerText()).match(/Schritt (\d+) von (\d+)/)
+     assert.ok(match,'weighted player shows exact step')
+     assert.equal(Number(match[2]),minutes)
+     const step=Number(match[1]),name=await dialog.locator('h2').innerText()
+     if(!observed.has(step)){
+      observed.set(step,name)
+      assert.ok(await dialog.locator('.ms-player-load').count(),'weighted exercise displays confirmed load guide')
+      const comic=dialog.locator('.ss-player-art img')
+      assert.equal(await comic.count(),1,'weighted exercise has the actual premium guide')
+      assert.ok((await comic.getAttribute('alt')).includes('Original-Übungscomic für '+name),'comic matches current weighted exercise')
+      if(minutes===30&&observed.size===1&&visualDir){
+       const initial=page.viewportSize()
+       try{
+        for(const size of [{width:320,height:844},{width:390,height:844},{width:820,height:1000},{width:1440,height:1000}]){
+         await page.setViewportSize(size)
+         await comic.evaluate(img=>img.decode())
+         assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'weighted player fits '+size.width)
+         await page.screenshot({path:join(visualDir,secondary?'secondary':'primary','hotfix-kettlebell-player-'+size.width+'.png'),animations:'disabled'})
+        }
+       }finally{await page.setViewportSize(initial)}
+      }
+     }
+    }
+    const next=dialog.locator('.ss-player-actions').getByRole('button',{name:'Nächster Abschnitt',exact:true})
     if(await next.count())await next.click()
     else await page.waitForTimeout(20)
    }
    await page.getByText('Ist-Daten speichern',{exact:true}).waitFor()
+   assert.deepEqual([...observed.values()],Array.from({length:3},()=>expectedStrength).flat(),'all three weighted rounds exactly match the started preview')
+   assert.equal(flow.writes.length,0,'no write before explicit user completion')
    const rows=page.locator('.ms-completion-row')
    assert.ok(await rows.count()>0,'weighted Player shows actual rows')
    for(const row of await rows.all()){
@@ -810,9 +857,12 @@ try{
    await page.getByText('Gespeichert. Kalender und Coach verwenden diese Ist-Daten.',{exact:false}).waitFor()
    assert.deepEqual(flow.writes,['cross-player-completion'])
    assert.equal(flow.lastCrossTrainingBody.rpe,6)
+   assert.equal(flow.lastCrossTrainingBody.durationMinutes,minutes)
+   assert.equal(flow.lastCrossTrainingBody.exercisePerformance.length,new Set(expectedStrength).size,'completion preserves all actually planned weighted exercise identities')
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P12.5 completion fits '+width)
    assert.deepEqual(view.errors,[],'P12.5 completion has no browser errors at '+width)
    await page.getByRole('button',{name:'Fertig',exact:true}).click()
+   if(minutes===30)await page.getByRole('heading',{name:'Kettlebell-Mix noch gesperrt'}).waitFor()
    await nav.getByRole('button',{name:'Kalender',exact:true}).click()
    const card=page.locator('.hwb-card.is-manual').filter({hasText:'Kettlebell'})
    await card.waitFor()

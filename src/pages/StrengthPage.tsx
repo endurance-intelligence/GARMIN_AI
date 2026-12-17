@@ -3,8 +3,8 @@ import {Icon} from '../components/Icon'
 import {ExerciseComic} from '../components/ExerciseComic'
 import {EI_EXERCISES,KETTLEBELL_EXERCISES,kettlebellDoseLabel} from '../lib/eiExercises'
 import type {EIExercise} from '../lib/eiExercises'
-import {MOVEMENT_DURATIONS,MOVEMENT_PREP_SECONDS,advanceMovementPlayer,buildSmartMovementPlan,MOVEMENT_FOCUSES,movementPlayerCue,movementSideSwitchMoment,movementPlayerPhase,startMovementPlayer,tickMovementPlayer} from '../lib/movementSession'
-import type {MovementPlayer,MovementStep,MovementFocus,MovementDuration} from '../lib/movementSession'
+import {MOVEMENT_DURATIONS,MOVEMENT_PREP_SECONDS,advancePlannedMovementSession,buildSmartMovementPlan,MOVEMENT_FOCUSES,movementPlayerCue,movementSideSwitchMoment,movementPlayerPhase,startPlannedMovementSession,tickPlannedMovementSession} from '../lib/movementSession'
+import type {StartedMovementSession,MovementStep,MovementFocus,MovementDuration} from '../lib/movementSession'
 import {berlinDate,crossKind,daysSince,loadCrossTraining,saveCrossTraining} from '../lib/crossTrainingClient'
 import type {CrossResponse,ExercisePerformance} from '../lib/crossTrainingClient'
 import {completionPerformanceSummary,isKettlebellCompletionExercise} from '../lib/movementCompletion.mjs'
@@ -83,7 +83,8 @@ export function StrengthPage({active}:{active:boolean}){
  const [search,setSearch]=useState('')
  const [libraryOpen,setLibraryOpen]=useState(false)
  const [detail,setDetail]=useState<EIExercise|null>(null)
- const [player,setPlayer]=useState<MovementPlayer|null>(null)
+ const [session,setSession]=useState<StartedMovementSession|null>(null)
+ const player=session?.player??null
  const [soundOn,setSoundOn]=useState(true)
  const [audioState,setAudioState]=useState<'idle'|'ready'|'blocked'>('idle')
  const [wakeStatus,setWakeStatus]=useState<'off'|'active'|'pending'|'unavailable'|'unsupported'>('off')
@@ -111,9 +112,10 @@ export function StrengthPage({active}:{active:boolean}){
    kettlebellExperience:equipment.kettlebellExperience,kettlebellSwingConfirmed:equipment.kettlebellSwingConfirmed}:null,
   recentExerciseIds
  }),[date,rotation,trainingFocus,durationMinutes,includeKettlebell,equipment,recentExerciseIds])
- // A non-weighted fallback keeps passive library/player calculations safe while
- // a requested weighted plan remains explicitly unavailable.
- const plan=selectedPlan||buildSmartMovementPlan({day:date,rotation:0,focus:'combined',durationMinutes,includeKettlebell:false,recentExerciseIds})!
+ // A running session owns the exact preview chosen at Start. The fallback is
+ // only for passive calculations when no startable preview exists.
+ const visiblePlan=session?.plan??selectedPlan
+ const plan=visiblePlan??buildSmartMovementPlan({day:date,rotation:0,focus:'combined',durationMinutes,includeKettlebell:false,recentExerciseIds})!
  const focusLabel=trainingFocus==='combined'?(combinedKettlebell?'Stabi + Mobility + Kettlebell':'Stabi + Mobility'):selectedFocus.name
  const plannedKettlebellExercises=useMemo(()=>{
   const seen=new Set<string>()
@@ -150,9 +152,9 @@ export function StrengthPage({active}:{active:boolean}){
  },[active])
  useEffect(()=>{
   if(!active||!player?.running||player.done)return
-  const interval=setInterval(()=>setPlayer(p=>p?tickMovementPlayer(p,plan):p),1000)
+  const interval=setInterval(()=>setSession(s=>s?tickPlannedMovementSession(s):s),1000)
   return ()=>clearInterval(interval)
- },[active,player?.running,player?.done,plan])
+ },[active,player?.running,player?.done])
  // The wake lock is requested only for a foreground, actively running workout.
  // Safari/OS can still revoke it (low battery, locked device, background tab).
  useEffect(()=>{
@@ -183,7 +185,7 @@ export function StrengthPage({active}:{active:boolean}){
   function onVisibility(){
    if(document.visibilityState==='hidden'){
     // Browser background throttling would otherwise silently skip the next beep.
-    setPlayer(p=>p?.running?{...p,running:false}:p)
+    setSession(s=>s?.player.running?{...s,player:{...s.player,running:false}}:s)
     release();setWakeStatus('off')
    }else void acquire()
   }
@@ -209,7 +211,7 @@ export function StrengthPage({active}:{active:boolean}){
  useEffect(()=>{
   if(!active||!player?.running||player.done||!soundOn)setWorkoutAudioSession(false)
  },[active,player?.running,player?.done,soundOn])
- useEffect(()=>{if(!active)setPlayer(p=>p?{...p,running:false}:p)},[active])
+ useEffect(()=>{if(!active)setSession(s=>s?.player.running?{...s,player:{...s.player,running:false}}:s)},[active])
  /** This must be invoked synchronously by a real user tap (iOS autoplay policy). */
  function unlockAudio(testTone=false){
   try{
@@ -233,7 +235,7 @@ export function StrengthPage({active}:{active:boolean}){
  }
  function mixAgain(){
   if(player||!selectedPlan)return
-  setRotation(x=>x+1);setPlayer(null)
+  setRotation(x=>x+1)
  }
  function begin(){
   if(player||!selectedPlan)return
@@ -241,7 +243,7 @@ export function StrengthPage({active}:{active:boolean}){
   completionRequestRef.current=crypto.randomUUID()
   setCompletionRpe(null);setCompletionActuals({});setCompletionState('idle');setCompletionError('')
   if(soundOn)unlockAudio()
-  setPlayer(startMovementPlayer())
+  setSession(startPlannedMovementSession(selectedPlan))
   setError('')
  }
  function completionPerformance():ExercisePerformance[]|null{
@@ -249,7 +251,7 @@ export function StrengthPage({active}:{active:boolean}){
   for(const exercise of plannedKettlebellExercises){
    const actual=completionActuals[exercise.id]
    const weight=Number(actual?.weightKg),volume=Number(actual?.volume)
-   if(!actual||!equipment?.kettlebellWeightsKg.includes(weight)||!Number.isSafeInteger(volume)||volume<1)return null
+   if(!actual||!plan.kettlebellWeightsKg.includes(weight)||!Number.isSafeInteger(volume)||volume<1)return null
    const timed=exercise.kettlebellDose?.unit==='seconds'
    if((timed&&volume>600)||(!timed&&volume>200))return null
    rows.push({exerciseId:exercise.id,weightKg:weight,reps:timed?null:volume,seconds:timed?volume:null})
@@ -269,7 +271,7 @@ export function StrengthPage({active}:{active:boolean}){
   try{
    await saveCrossTraining({
     clientRequestId:completionRequestRef.current,
-    kind:trainingFocus==='mobility'?'mobility':'strength',
+    kind:plan.focus==='mobility'?'mobility':'strength',
     date,durationMinutes:plan.minutes,distanceMeters:null,rpe:completionRpe,
     exerciseIds:[...new Set(plan.exerciseIds)],note:'Player · '+focusLabel,
     recordingSource:'movement_player',exercisePerformance:performance||[]
@@ -343,7 +345,7 @@ export function StrengthPage({active}:{active:boolean}){
     </div>}
    </div>
   </section>
-  {!selectedPlan?<section className="ss-session ms-session" aria-label="Kettlebell Übungsbibliothek">
+  {!visiblePlan?<section className="ss-session ms-session" aria-label="Kettlebell Übungsbibliothek">
    <div className="ss-section-title"><div><span>KRAFT & LAUFSTABILITÄT</span><h2>{equipmentLoading?'Ausrüstung wird geprüft …':'Kettlebell-Mix noch gesperrt'}</h2><p>{equipmentError||'Ein gewichteter Mix wird erst erstellt, wenn verfügbare Gewichte, Anzahl und Erfahrung im Ausrüstungsprofil bestätigt sind. Die Bibliothek bleibt zum Nachschlagen verfügbar.'}</p></div></div>
   </section>:<section className="ss-session ms-session">
    <div className="ss-section-title">
@@ -415,7 +417,7 @@ export function StrengthPage({active}:{active:boolean}){
       <div className="ss-exercise-art"><ExerciseComic id={exercise.id} name={exercise.name} compact/></div>
       <div className="ss-exercise-buttons">
        <button type="button" onClick={()=>setDetail(exercise)}>Anleitung öffnen</button>
-       {selectedPlan&&plan.exerciseIds.includes(exercise.id)&&
+       {visiblePlan&&plan.exerciseIds.includes(exercise.id)&&
         <span className="ms-in-session">✓ Im heutigen Mix</span>}
       </div>
      </article>)}</div>
@@ -500,7 +502,7 @@ export function StrengthPage({active}:{active:boolean}){
        <label>Gewicht
         <select aria-label={'Tatsächliches Gewicht '+exercise.name} value={actual.weightKg}
          disabled={completionState!=='idle'} onChange={e=>setCompletionActuals(all=>({...all,[exercise.id]:{...actual,weightKg:e.target.value}}))}>
-         <option value="">– kg</option>{(equipment?.kettlebellWeightsKg||[]).map(kg=><option key={kg} value={kg}>{kg} kg</option>)}
+         <option value="">– kg</option>{plan.kettlebellWeightsKg.map(kg=><option key={kg} value={kg}>{kg} kg</option>)}
         </select></label>
        <label>{timed?'Zeit':'Wiederholungen'+(exercise.kettlebellDose?.per==='side'?' / Seite':exercise.kettlebellDose?.per==='direction'?' / Richtung':'')}
         <input aria-label={(timed?'Tatsächliche Zeit ':'Tatsächliche Wiederholungen ')+exercise.name} type="number" inputMode="numeric"
@@ -525,12 +527,12 @@ export function StrengthPage({active}:{active:boolean}){
       <span key={i}>✓ {cue}</span>)}
     </div>}
     <div className="ss-player-actions">
-     {!player.done&&<button type="button" onClick={()=>{if(!player.running&&soundOn)unlockAudio();setPlayer(p=>p?{...p,running:!p.running}:p)}}>
+     {!player.done&&<button type="button" onClick={()=>{if(!player.running&&soundOn)unlockAudio();setSession(s=>s?{...s,player:{...s.player,running:!s.player.running}}:s)}}>
       {player.running?'Training anhalten':'Fortsetzen'}</button>}
-     {!player.done&&<button type="button" onClick={()=>setPlayer(p=>p?advanceMovementPlayer(p,plan):p)}>Nächster Abschnitt</button>}
+     {!player.done&&<button type="button" onClick={()=>setSession(s=>s?advancePlannedMovementSession(s):s)}>Nächster Abschnitt</button>}
      {player.done&&completionState!=='saved'&&<button type="button" disabled={completionState==='saving'} onClick={()=>void saveCompletedPlayerSession()}>
       {completionState==='saving'?'Wird gespeichert …':'Einheit & Ist-Daten speichern'}</button>}
-     <button type="button" onClick={()=>setPlayer(null)}>{player.done&&completionState!=='saved'?'Ohne Speichern schließen':player.done?'Fertig':'Schließen'}</button>
+     <button type="button" onClick={()=>setSession(null)}>{player.done&&completionState!=='saved'?'Ohne Speichern schließen':player.done?'Fertig':'Schließen'}</button>
     </div>
     <p>Eigene Comic-Illustrationen · Technik vor Tempo. {trainingFocus==='mobility'?'55 Sekunden Mobilisation und 5 Sekunden Wechsel (letzter Schritt 60 Sekunden).':'40 Sekunden Arbeit / 20 Sekunden Wechsel im Kraftteil (15 Sekunden Erholung + 5 Sekunden Vorbereitung).'} Einseitige Übungen: zur Halbzeit fünf Sekunden Seitenwechselpause; Gesamtdauer bleibt exakt {plan.minutes} Minuten.
      Keine automatische Übertragung an Garmin.</p>

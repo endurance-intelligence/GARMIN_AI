@@ -338,3 +338,20 @@ export function buildSmartMovementPlan(config:SmartMovementConfig):SmartMovement
  verifySmartPlan(plan,config.durationMinutes)
  return plan
 }
+
+
+/** The selected preview is the session's single source of truth once started.
+ * Background profile/history refreshes may update future previews, never the running
+ * exercise sequence, timing, confirmed start weights or completion identity.
+ */
+export type StartedMovementSession={plan:SmartMovementPlan;player:MovementPlayer}
+export function startPlannedMovementSession(plan:SmartMovementPlan):StartedMovementSession{
+ return {plan,player:startMovementPlayer()}
+}
+export function tickPlannedMovementSession(session:StartedMovementSession):StartedMovementSession{
+ const player=tickMovementPlayer(session.player,session.plan)
+ return player===session.player?session:{...session,player}
+}
+export function advancePlannedMovementSession(session:StartedMovementSession):StartedMovementSession{
+ return {...session,player:advanceMovementPlayer(session.player,session.plan)}
+}
