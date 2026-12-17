@@ -77,7 +77,8 @@ test('all thumbnails, detailed instruction and active/rest session use the right
  assert.match(studio,/shownExercise\.quickStart\|\|shownExercise\.instruction/)
  assert.match(studio,/shownExercise\.cues/)
  assert.doesNotMatch(studio,/youtube\.com\/results/)
- assert.match(studio,/onClick=\{\(\)=>setPlayer\(p=>p\?advanceMovementPlayer\(p,plan\):p\)\}/)
+ assert.match(studio,/onClick=\{\(\)=>setSession\(s=>s\?advancePlannedMovementSession\(s\):s\)\}/)
+ assert.ok(studio.includes('const visiblePlan=session?.plan??selectedPlan'),'active/rest comic always reads the started plan')
 })
 
 test('static local SVG and WebP URLs respect Pages base path and accessibility',()=>{
