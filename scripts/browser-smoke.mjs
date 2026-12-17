@@ -366,6 +366,17 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    }
    if(flow.sessionFixture&&name==='garmin-coach-review'&&req.method()==='GET')return send(200,{source:'fixture',week:{},reviews:[flow.sessionFixture.review]})
 
+   // Calendar → Workouts navigation reads private library metadata. The
+   // existing ORC list API uses POST for a read-only action; keep all other
+   // POST actions subject to the unexpected-write assertion below.
+   if(flow.navigationLibraryProbe&&name==='garmin-workout-archive'){
+    if(req.method()==='GET')return send(200,{entries:[],hasMore:false,nextPage:null,visionConfigured:false,garminWritesActive:false})
+    if(req.method()==='POST'&&body?.action==='orc_sources'){
+     assert.deepEqual(body,{action:'orc_sources'})
+     flow.navigationLibraryReads=(flow.navigationLibraryReads||0)+1
+     return send(200,{sources:[]})
+    }
+   }
    if(flow.photoFixture&&name==='garmin-workout-archive'){
     const photo=flow.photoFixture
     if(req.method()==='GET')return photo.refreshFails?send(503,{error:'Synthetic refresh failure'}):send(200,{entries:photo.saved?[photo.saved]:[],hasMore:false,nextPage:null,visionConfigured:true})
@@ -1583,7 +1594,7 @@ try{
  const recommendation=buildSevenDayCoach(snapshot)
  const candidate=recommendation.days.find(d=>d.date<=coachAddDays(start,6)&&d.sport==='running'&&quickCoachAction(recommendation,d.date,today)==='draft')
  assert.ok(candidate,'fixture must offer a real draftable running recommendation')
- const flow={snapshot,plan:null,writes:[]}
+ const flow={snapshot,plan:null,writes:[],navigationLibraryProbe:true}
  const {ctx:flowCtx,page:flowPage,errors:flowErrors}=await context('owner',390,844,flow)
  await flowPage.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  const dayLabel=candidate.date.slice(8,10)+'.'+candidate.date.slice(5,7)+'.'
@@ -1605,7 +1616,9 @@ try{
  const focusDay=monthPanel.getByRole('button',{name:new RegExp('^'+focusLabel)})
  await focusDay.click()
  await flowPage.waitForFunction(label=>document.querySelector('.cmb-day[aria-pressed=true]')?.getAttribute('aria-label')?.startsWith(label),focusLabel)
+ const libraryRead=flowPage.waitForResponse(response=>response.url().endsWith('/functions/v1/garmin-workout-archive')&&response.request().method()==='POST'&&response.request().postDataJSON()?.action==='orc_sources')
  await flowPage.getByRole('button',{name:'Workout planen',exact:true}).click()
+ assert.equal((await libraryRead).status(),200,'read-only library metadata actually loaded')
  const libraryDate=flowPage.getByLabel('Training für Kalendertag',{exact:true})
  await libraryDate.waitFor()
  assert.equal(await libraryDate.inputValue(),focusDate,'calendar opens workouts for the exact date')
@@ -1619,6 +1632,7 @@ try{
  await monthPanel.waitFor()
  await monthPanel.getByRole('button',{name:'Heute',exact:true}).click()
  await flowPage.getByRole('button',{name:'Woche',exact:true}).click()
+ assert.ok(flow.navigationLibraryReads>=1,'calendar navigation performed only the expected ORC metadata read')
  assert.deepEqual(flow.writes,[],'month navigation never saves or publishes a workout')
  const accept=flowPage.getByRole('group',{name:'Entscheidung '+dayLabel,exact:true}).getByRole('button',{name:/^Annehmen/})
  await accept.waitFor()
