@@ -9,6 +9,7 @@ import type {CoachContextPayload} from '../components/CoachLifeContext'
 import type {GoalRouteEvidence} from './goalTrainingFocus.mjs'
 import {loadTrainingRhythm} from './trainingHistoryApi'
 export type CoachSnapshot={
+ recentFuelEvidence?:{activityId:string;date:string;tolerances:('good'|'watch'|'bad')[]}|null;
  health:Record<string,unknown>;boards:Record<string,unknown>[];
  options:Record<string,unknown>;plans:{entries:Array<Record<string,unknown>>;historyFrom?:string};
  goal:Record<string,unknown>;life:CoachContextPayload;goalRoute?:GoalRouteEvidence|null;

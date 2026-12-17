@@ -462,7 +462,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     assert.ok(body.snapshot.weekStart)
     return send(200,{revision:{id:body.requestId,week_start:body.snapshot.weekStart,created_at:flow.snapshot.today+'T11:00:00Z',snapshot:body.snapshot}})
    }
-   if(name==='garmin-coach-archive'&&req.method()==='GET'){flow.snapshotReads=(flow.snapshotReads||0)+1;return send(200,{...flow.snapshot,life:{...flow.snapshot.life,flexibleWeeks:flow.snapshot.life.flexibleWeeks??[]},plans:{entries:flow.plan?[flow.plan]:[]}})}
+   if(name==='garmin-coach-archive'&&req.method()==='GET'){flow.snapshotReads=(flow.snapshotReads||0)+1;const fuel=flow.actualFuelFixture,activity=flow.sessionFixture?.activity;const tolerances=['good','watch','bad'].filter(t=>fuel?.entries.some(e=>e.tolerance===t));const recentFuelEvidence=activity&&tolerances.length?{activityId:activity.id,date:activity.date.slice(0,10),tolerances}:null;return send(200,{...flow.snapshot,recentFuelEvidence,life:{...flow.snapshot.life,flexibleWeeks:flow.snapshot.life.flexibleWeeks??[]},plans:{entries:flow.plan?[flow.plan]:[]}})}
    if(name==='garmin-cross-training'&&req.method()==='GET'&&flow.crossTraining)return send(200,flow.crossTraining)
    if(name==='garmin-cross-training'&&req.method()==='POST'&&flow.crossTraining){
     flow.writes.push('cross-player-completion');flow.lastCrossTrainingBody=body
@@ -1340,6 +1340,20 @@ try{
   if(visualDir)await pp135.screenshot({path:join(visualDir,secondary?'secondary':'primary','p152-actual-fuel-'+width+'.png'),fullPage:false,animations:'disabled'})
  }
  await pp135.setViewportSize({width:390,height:844})
+ const coachFuelView=await context('owner',390,844,partialFlow)
+ const coachFuel=coachFuelView.page.getByRole('region',{name:'Dokumentierte Verpflegungserfahrung'})
+ await coachFuel.getByText(/Gut vertragen/).waitFor()
+ await coachFuel.getByText(/Keine automatische Änderung deiner Trainingsempfehlung/).waitFor()
+ for(const width of [320,390,820,1440]){
+  await coachFuelView.page.setViewportSize({width,height:844});await coachFuel.scrollIntoViewIfNeeded()
+  assert.ok(await coachFuelView.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Coach fuel experience fits '+width)
+  if(visualDir)await coachFuelView.page.screenshot({path:join(visualDir,secondary?'secondary':'primary','p152-coach-fuel-'+width+'.png'),animations:'disabled'})
+ }
+ await coachFuelView.page.setViewportSize({width:390,height:844})
+ await coachFuel.getByRole('button',{name:'Aufzeichnung ansehen'}).click()
+ await coachFuelView.page.locator('.far-root summary').waitFor()
+ await coachFuelView.page.goBack()
+ await coachFuel.getByText(/Gut vertragen/).waitFor()
  await pp135.reload()
  await actualFuel.locator('summary').click()
  await actualFuel.getByText('Gespeicherte Aufnahme · selbst berichtet').waitFor()
@@ -1356,6 +1370,12 @@ try{
  await actualFuel.getByRole('button',{name:'Verpflegungsangaben löschen'}).click()
  await actualFuel.getByText('Verpflegungsangaben entfernt und bestätigt.').waitFor()
  assert.deepEqual(partialFlow.actualFuelFixture.entries,[])
+ await coachFuelView.page.reload()
+ await coachFuelView.page.getByRole('heading',{name:'Dein Coach',exact:true}).waitFor()
+ await coachFuelView.page.getByRole('button',{name:'Coach fragen'}).waitFor({state:'visible'})
+ await coachFuelView.page.waitForFunction(()=>!document.querySelector('.co-header .co-ask-action')?.disabled)
+ assert.equal(await coachFuel.count(),0,'cleared evidence is no longer shown by Coach')
+ assert.deepEqual(coachFuelView.errors,[]);await coachFuelView.ctx.close()
  assert.equal(partialFlow.actualFuelFixture.writes,2)
  assert.equal(partialFlow.actualFuelFixture.inventory[0].quantity,4)
  assert.deepEqual(partialFlow.plan,partialPlan,'no changes to immutable target')

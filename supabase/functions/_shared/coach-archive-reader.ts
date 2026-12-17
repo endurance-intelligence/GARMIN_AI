@@ -16,6 +16,7 @@ import {orderedFitLaps} from '../../../src/lib/orderedFitSteps.mjs'
 const planFields='id,training_date,title,session_type,sport,garmin_workout_id,notes,state,revision,approved_at,confirmed_at,garmin_remote_id,intervals_event_id,intervals_published_revision,intervals_sync_status,intervals_export_version,archive_workout_id,archive_group,archive_snapshot,created_at,updated_at'
 const goalFields='race_name,race_date,distance_km,target_hours,race_location,race_start_time,coach_note,preparation_mode,updated_at,maintenance_weekly_km'
 import {readFlexibleWeeks} from './flexible-week-api.ts'
+import {readCoachFuelEvidence} from './fuel-actual-review-api.ts'
 const contextFields='user_id,illness_state,illness_started_on,illness_expected_end_on,illness_kind,return_started_on,blocked_periods,run_reviews,day_decisions,race_recovery_checks,race_activity_links,post_workout_feedback,updated_at'
 async function rows(q:PromiseLike<{data:any;error:any}>,name:string,cap?:number){
  const {data,error}=await q
@@ -119,5 +120,6 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  })).then(a=>a.filter(Boolean)).catch(()=>[])
  const purposeEvidence=[...easyPurposeEvidence,...structuredEvidence]
  if(training.truncated)throw Error('Incomplete training evidence')
- return {health:{metrics:metrics.map(publicRecoveryRow),training,gapReport,longRecoveryMetrics:longRecovery.map(publicRecoveryRow)},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,sessionAssignments,athleteProfile,flexibleWeeks},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
+ const recentFuelEvidence=await readCoachFuelEvidence(db,userId,today,boards.flatMap(board=>board.activities))
+ return {recentFuelEvidence,health:{metrics:metrics.map(publicRecoveryRow),training,gapReport,longRecoveryMetrics:longRecovery.map(publicRecoveryRow)},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,sessionAssignments,athleteProfile,flexibleWeeks},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
 }

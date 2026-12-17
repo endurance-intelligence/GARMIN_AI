@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {actualFuelFingerprint,actualFuelTargetDelta,fuelProductSnapshot,inventoryFuelProducts,summarizeActualFuel,validActualFuelRequest} from '../src/lib/racePortions.mjs'
-import {fuelActualReviewApi} from '../supabase/functions/_shared/fuel-actual-review-api.ts'
+import {fuelActualReviewApi,readCoachFuelEvidence} from '../supabase/functions/_shared/fuel-actual-review-api.ts'
 
 const owned=[{id:'p1',catalog_id:null,custom_brand:'Fixture',custom_name:'Drink',custom_kind:'drink',custom_serving_label:'500 ml',custom_carbs_g:40,custom_sodium_mg:null,custom_caffeine_mg:0,custom_fluid_ml:500,quantity:4,priority:1}]
 const product=fuelProductSnapshot(inventoryFuelProducts(owned,[])[0])
@@ -39,7 +39,7 @@ function fakeDb(){
  const db={tables,failCAS:false,from(name){
   const filters=[];let operation='read',value,columns,limit=Infinity
   const get=()=>{
-   const all=tables[name],match=x=>filters.every(([k,v])=>x[k]===v)
+   const all=tables[name],match=x=>filters.every(([k,v])=>Array.isArray(v)?v.includes(x[k]):x[k]===v)
    let found=all.filter(match)
    if(operation==='update'){
     if(db.failCAS)return {data:[],error:null}
@@ -52,7 +52,7 @@ function fakeDb(){
    const data=found.slice(0,limit).map(x=>columns&&columns!=='*'?Object.fromEntries(columns.split(',').map(k=>[k,x[k]])):structuredClone(x))
    return {data,error:null}
   }
-  const q={select(c){columns=c;return q},eq(k,v){filters.push([k,v]);return q},limit(n){limit=n;return q},
+  const q={select(c){columns=c;return q},eq(k,v){filters.push([k,v]);return q},in(k,v){filters.push([k,v]);return q},limit(n){limit=n;return q},
    update(v){operation='update';value=v;return q},insert(v){operation='insert';value=v;return q},
    maybeSingle(){const r=get();return Promise.resolve({data:r.data?.[0]??null,error:r.error})},then(resolve,reject){return Promise.resolve(get()).then(resolve,reject)}}
   return q
@@ -88,4 +88,22 @@ test('owner session actual review: create, exact readback, original activity sco
  assert.equal((await call(db,ownerA,'12345',request([row()],revision))).status,409)
  assert.equal((await call(db)).data.entries.length,0)
  assert.equal((await call(db,ownerA,'99999')).status,404)
+})
+
+test('Coach reads only bounded, rated, owner-scoped actual evidence, never notes or inferred recommendations',async()=>{
+ const db=fakeDb(),activity=(id,date,sport_type='running')=>({activity_id:id,start_time_local:date+'T12:00:00',sport_type})
+ db.tables.garmin_fuel_actual_review.push(
+  {user_id:ownerB,activity_id:'12345',entries:[row({tolerance:'bad'})]},
+  {user_id:ownerA,activity_id:'12345',entries:[row({tolerance:'unknown'})]},
+  {user_id:ownerA,activity_id:'12346',entries:[row({tolerance:'watch'}),row({id:'intake2',tolerance:'good'})]},
+  {user_id:ownerA,activity_id:'12347',entries:[row({tolerance:'bad'})]},
+  {user_id:ownerA,activity_id:'12348',entries:[row({tolerance:'bad'})]},
+  {user_id:ownerA,activity_id:'12349',entries:[]})
+ const activities=[activity('12345','2026-11-17'),activity('12346','2026-11-16'),activity('12347','2026-10-10'),activity('12348','2026-11-18'),activity('12349','2026-11-17'),activity('12346','2026-11-16')]
+ const before=structuredClone(db.tables)
+ assert.deepEqual(await readCoachFuelEvidence(db,ownerA,'2026-11-17',activities),{activityId:'12346',date:'2026-11-16',tolerances:['good','watch']})
+ assert.deepEqual(await readCoachFuelEvidence(db,ownerB,'2026-11-17',activities),{activityId:'12345',date:'2026-11-17',tolerances:['bad']})
+ assert.deepEqual(db.tables,before,'read-only evidence does not mutate records')
+ assert.equal(await readCoachFuelEvidence(db,ownerA,'2026-11-17',[activity('12346','2026-11-16','cycling')]),null)
+ assert.equal(await readCoachFuelEvidence({from(){throw Error('missing optional table')}},ownerA,'2026-11-17',activities),null)
 })

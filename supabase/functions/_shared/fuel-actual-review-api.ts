@@ -1,4 +1,4 @@
-import {actualFuelFingerprint,validActualFuelRequest} from '../../../src/lib/racePortions.mjs'
+import {actualFuelFingerprint,validActualFuelRequest,summarizeActualFuel} from '../../../src/lib/racePortions.mjs'
 const reply=(status:number,body:unknown,headers:Record<string,string>)=>new Response(JSON.stringify(body),{status,headers})
 const checked=(result:any)=>{if(result.error)throw Error('private fuel review read failed');return result.data}
 const running=['running','track_running','trail_running','treadmill_running','ultra_run']
@@ -31,4 +31,31 @@ export async function fuelActualReviewApi(req:Request,db:any,userId:string,id:st
  const verified=await load()
  if(verified?.revision!==value.revision||actualFuelFingerprint(verified.entries)!==actualFuelFingerprint(body.entries))return reply(409,{error:'Gespeicherte Angabe wurde nicht eindeutig bestätigt. Bitte neu laden.'},headers)
  return reply(200,{...read(verified),saved:true},headers)
+}
+
+/** Only recent, explicitly saved and rated original recordings. Never pass notes,
+ *  food amounts or a derived readiness signal into training-plan calculations. */
+export async function readCoachFuelEvidence(db:any,userId:string,today:string,activities:any[]){
+ const time=Date.parse(today+'T00:00:00Z');if(!Number.isFinite(time))return null
+ const cutoff=new Date(time-27*86400000).toISOString().slice(0,10)
+ const candidates=new Map<string,string>()
+ for(const a of activities){
+  const id=String(a?.activity_id??''),date=String(a?.start_time_local??'').slice(0,10)
+  if(!/^[0-9]{5,20}$/.test(id)||!running.includes(a?.sport_type)||!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<cutoff||date>today)continue
+  candidates.set(id,date)
+ }
+ const ids=[...candidates.keys()].sort((a,b)=>candidates.get(b)!.localeCompare(candidates.get(a)!)||b.localeCompare(a)).slice(0,100)
+ if(!ids.length)return null
+ try{
+  const {data,error}=await db.from('garmin_fuel_actual_review').select('activity_id,entries').eq('user_id',userId).in('activity_id',ids).limit(ids.length)
+  if(error||!Array.isArray(data))return null
+  for(const id of ids){
+   const row=data.find((r:any)=>String(r.activity_id)===id)
+   if(!row||!validActualFuelRequest({action:'replace',confirm:true,expectedRevision:null,entries:row.entries}))continue
+   const evidence=summarizeActualFuel(row.entries).toleranceEvidence??[]
+   const tolerances=['good','watch','bad'].filter(t=>evidence.some(e=>e.tolerance===t))
+   if(tolerances.length)return {activityId:id,date:candidates.get(id)!,tolerances}
+  }
+  return null
+ }catch{return null} // optional evidence never blocks the existing Coach
 }
