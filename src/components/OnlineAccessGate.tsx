@@ -1,9 +1,13 @@
-import {useCallback,useEffect,useRef,useState} from 'react'
+import {createContext,useCallback,useEffect,useRef,useState} from 'react'
 import type {ReactNode} from 'react'
 import type {Session} from '@supabase/supabase-js'
 import {garminSupabase,garminSupabaseReady,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {GarminAuthSettings} from './GarminAuthSettings'
 import {SecondaryOnboarding} from './SecondaryOnboarding'
+import {verifiedWorkspaceScope,invalidateWorkspaceScope} from '../lib/workspaceRoute.mjs'
+
+export const VerifiedWorkspaceScope=createContext<string|null>(null)
+const navStorage={getItem:(key:string)=>sessionStorage.getItem(key),setItem:(key:string,value:string)=>sessionStorage.setItem(key,value),removeItem:(key:string)=>sessionStorage.removeItem(key)}
 import '../styles/online-access.css'
 
 type Status='checking'|'signed-out'|'authorized'|'denied'|'unavailable'|'unconfigured'
@@ -18,6 +22,8 @@ export function OnlineAccessGate({children}:{children:ReactNode}){
   const [revision,setRevision]=useState(0)
   // Keep already authorized pages mounted while the SAME user's token is refreshed.
   const authorizedUserId=useRef<string|null>(null)
+  const navigationScope=useRef<string|null>(null)
+  const devScope=useRef<string|null>(null)
   const lastVerifiedToken=useRef<string|null>(null)
   const verify=useCallback(async(session:Session|null):Promise<Status>=>{
     if(!session)return 'signed-out'
@@ -56,6 +62,8 @@ export function OnlineAccessGate({children}:{children:ReactNode}){
         generation++
         inFlight=null
         authorizedUserId.current=null
+        navigationScope.current=null
+        invalidateWorkspaceScope(navStorage,window.history)
         lastVerifiedToken.current=null
         setStatus('signed-out')
         return
@@ -67,6 +75,10 @@ export function OnlineAccessGate({children}:{children:ReactNode}){
       inFlight={userId,token:session.access_token}
       const sameApprovedUser=authorizedUserId.current===userId
       if(!sameApprovedUser){
+        if(authorizedUserId.current&&authorizedUserId.current!==userId){
+          navigationScope.current=null
+          invalidateWorkspaceScope(navStorage,window.history)
+        }
         // First login or account switch: never reveal content before owner verification.
         authorizedUserId.current=null
         lastVerifiedToken.current=null
@@ -76,6 +88,12 @@ export function OnlineAccessGate({children}:{children:ReactNode}){
       // On success, React children remain mounted and all drafts survive.
       void verify(session).then(next=>{
         if(!mounted||generation!==current)return
+        if(next==='authorized'){
+          navigationScope.current=navigationScope.current&&sameApprovedUser?navigationScope.current:verifiedWorkspaceScope(navStorage,garminSupabaseUrl,userId,()=>crypto.randomUUID())
+        }else if(next==='denied'||next==='signed-out'){
+          navigationScope.current=null
+          invalidateWorkspaceScope(navStorage,window.history)
+        }
         authorizedUserId.current=next==='authorized'?userId:null
         lastVerifiedToken.current=next==='authorized'?session.access_token:null
         setStatus(next)
@@ -98,12 +116,15 @@ export function OnlineAccessGate({children}:{children:ReactNode}){
     }
   },[verify,revision])
 
-  if(!import.meta.env.PROD)return <>{children}</>
+  if(!import.meta.env.PROD){
+    devScope.current??=verifiedWorkspaceScope(navStorage,garminSupabaseUrl||'development','development',()=>crypto.randomUUID())
+    return <VerifiedWorkspaceScope.Provider value={devScope.current}>{children}</VerifiedWorkspaceScope.Provider>
+  }
   if(!garminSupabaseReady)return <div className="online-gate" role="alert">
     <strong>GARMIN_AI ist noch nicht eingerichtet.</strong>
     <p>Die öffentliche Supabase-Verbindung fehlt in diesem Hosting-Build. Es werden keine privaten Daten angezeigt.</p>
   </div>
-  if(status==='authorized')return authorizedUserId.current?<SecondaryOnboarding key={authorizedUserId.current} userId={authorizedUserId.current} optional={import.meta.env.VITE_GARMIN_INSTANCE!=='secondary'}>{children}</SecondaryOnboarding>:<>{children}</>
+  if(status==='authorized'&&authorizedUserId.current&&navigationScope.current)return <SecondaryOnboarding key={authorizedUserId.current} userId={authorizedUserId.current} optional={import.meta.env.VITE_GARMIN_INSTANCE!=='secondary'}><VerifiedWorkspaceScope.Provider key={navigationScope.current} value={navigationScope.current}>{children}</VerifiedWorkspaceScope.Provider></SecondaryOnboarding>
   return <div className="online-gate-layout">
     <main className="online-gate" aria-label="Privater GARMIN_AI-Zugang">
       <span className="online-gate-eyebrow">GARMIN_AI · PRIVATE WORKSPACE</span>

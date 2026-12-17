@@ -9,7 +9,7 @@ export function quickCoachAction(plan,date,today){
  if(d.kind==='recovery')return 'rest'
  if(d.kind==='intervals'&&d.approvable)return 'choose'
  if(!d.approvable||!['easy','long','return_easy','mobility','gym','rowing','cycling','walking'].includes(d.kind))return null
- return trainingAlternativeForDate(plan,date)?'choose':'draft'
+ return d.availabilityStart||trainingAlternativeForDate(plan,date)?'choose':'draft'
 }
 
 /** Decided recommendations remain visible and reversible. Existing workouts,

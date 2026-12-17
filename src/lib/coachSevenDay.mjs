@@ -1,3 +1,4 @@
+import {applyFlexibleWeeks} from './flexibleWeek.mjs'
 import {preparationProfile,preparationForDay,routineParticipation,recommendPreparation} from './goalPreparation.mjs'
 import {resolveTrackPlanLink} from './trackPlanLink.mjs'
 import {planningAthleteProfile,athleteAllowsSport,athleteRunDays,athleteSessionCap,athleteQualityAllowed,applyAthleteLimits,applyAthleteCrossPreferences} from './athleteProfile.mjs'
@@ -696,14 +697,19 @@ export function buildSevenDayCoach(input){
  const effectiveQualityDay=clubWeek?(actualStandaloneDate||qualityDays.find(d=>d.date>=today&&d.clubQualitySlot&&d.qualityIntent&&!d.qualityBlocked)?.date||null):qualitySuppressed?null:candidateDate
  const methodMessage=clubWeek?(actualStandaloneDate?'Beide ORC-Track-Termine entfallen: Ersatzqualität zur Freigabe.':clubWeek.bothSkipped?'Beide ORC-Track-Termine entfallen. Aktuell kein sicherer Ersatzslot belegt.':'ORC Track Dienstag und Samstag als reguläre Qualitätsreize berücksichtigen; keine zusätzlichen Intervalle bei offenen oder bestätigten Terminen.'):qualitySuppressed?'Kein weiterer harter Reiz: vorhandene Qualitätseinheit oder Wochenphase hat Vorrang.':actualStandaloneDate?'Kontrollierte Einzelintervalle statt eines lockeren Laufs; Freigabe erforderlich.':polarized.message
  flags.push('Trainingsmethode: polarisiert (überwiegend locker; harte Reize gezielt, keine starre Quote). '+methodMessage)
- const rhythmDays=qualityDays.map(day=>{
+ const rhythmDaysBeforeAvailability=qualityDays.map(day=>{
   if(day.date<today||day.clubQualitySlot)return day
   const saved=plans.filter(p=>p.training_date===day.date)
   const intent=day.kind==='existing'&&saved.length===1?savedQualityIntent(saved[0]):qualityIntent(day,{qualityDay:polarized.qualityDay,protectedPhase:day.qualitySlotBlocked||supplementInput.protectedPhase||globalCrossProtection||polarized.status==='protected'||(!clubWeek&&polarized.status==='recover')})
   return intent?{...day,qualityIntent:intent,qualityBlocked:day.kind==='existing'&&(supplementInput.protectedPhase||globalCrossProtection||polarized.status==='protected'||polarized.status==='recover')}:day
  })
+ const flexible=applyFlexibleWeeks(rhythmDaysBeforeAvailability,{today,weeks:(Array.isArray(input.life?.flexibleWeeks)?input.life.flexibleWeeks:[]).flatMap(r=>r?.week?[r.week]:[]),budgetFor})
+ const rhythmDays=flexible.days
+ const availabilityQualityBlocked=effectiveQualityDay&&rhythmDays.some(d=>d.date===effectiveQualityDay&&d.availabilityMaxMinutes!=null&&(d.kind==='recovery'||d.qualityBlocked&&!d.decision))
+ const allowedByAvailability=a=>{const d=rhythmDays.find(x=>x.date===a.date);return !d||d.availabilityMaxMinutes==null||a.minutes<=d.availabilityMaxMinutes}
+ for(const s of flexible.summaries)flags.push('Flexible Woche '+s.weekStart+': '+s.note)
  const weeklyBudgets=[...new Set([coachMonday(today),...rhythmDays.map(d=>coachMonday(d.date))])].map(start=>{const b=budgetFor(rhythmDays,start),w=clubWeeks.find(x=>x.start===start);if(!b||!w)return b;const active=d=>d>=today&&d>=w.start&&d<=w.end&&!w.actualDates.includes(d);const planned=new Set([...plans.filter(p=>active(p.training_date)&&savedQualityIntent(p)==='planned').map(p=>p.training_date),...rhythmDays.filter(d=>active(d.date)&&d.qualityIntent==='planned').map(d=>d.date)]);const candidates=new Set([...plans.filter(p=>active(p.training_date)&&savedQualityIntent(p)==='candidate').map(p=>p.training_date),...rhythmDays.filter(d=>active(d.date)&&d.qualityIntent==='candidate'&&!d.qualityBlocked).map(d=>d.date)]);return {...b,qualityActual:w.actual,qualityPlanned:planned.size,qualityCandidates:candidates.size,trackSlots:w.slots}})
- const unfilteredAlternatives=buildDailyTrainingAlternatives({...supplementInput,days:rhythmDays,athleteProfile:athlete}).filter(a=>!athlete||athleteAllowsSport(athlete,a.kind)&&a.minutes<=athlete.sessionMinutes)
+ const unfilteredAlternatives=buildDailyTrainingAlternatives({...supplementInput,days:rhythmDays,athleteProfile:athlete}).filter(a=>(!athlete||athleteAllowsSport(athlete,a.kind)&&a.minutes<=athlete.sessionMinutes)&&allowedByAvailability(a))
  const alternatives=unfilteredAlternatives.flatMap(a=>{
   const original=rhythmDays.find(d=>d.date===a.date)
   // Non-running replacements do not remove any forecast running kilometers.
@@ -712,16 +718,16 @@ export function buildSevenDayCoach(input){
   return impact.allowed?[{...a,reason:a.reason+' '+impact.reason}]:[]
  })
  const proposedSupplement=buildGoalSupplement({...supplementInput,days:rhythmDays})
- const rawSupplement=athlete&&proposedSupplement.suggestion&&(!athleteAllowsSport(athlete,proposedSupplement.suggestion.kind)||proposedSupplement.suggestion.minutes>athlete.sessionMinutes)?{...proposedSupplement,suggestion:null,reason:'Persönlicher Trainingsrahmen hat Vorrang.'}:proposedSupplement
+ const rawSupplement=proposedSupplement.suggestion&&(!allowedByAvailability(proposedSupplement.suggestion)||athlete&&(!athleteAllowsSport(athlete,proposedSupplement.suggestion.kind)||proposedSupplement.suggestion.minutes>athlete.sessionMinutes))?{...proposedSupplement,suggestion:null,reason:'Persönlicher Trainingsrahmen hat Vorrang.'}:proposedSupplement
  const supplement=rawSupplement.suggestion?.mode==='alternative'&&!alternatives.some(a=>a.date===rawSupplement.suggestion.date)?{...rawSupplement,suggestion:null,reason:'Laufspezifischer Wochenumfang hat Vorrang.'}:rawSupplement
  const currentBudget=weeklyBudgets.find(w=>w?.current)
  if(currentBudget?.target)flags.push('Laufumfang dieser ISO-Woche: Richtwert '+currentBudget.target.low+'–'+currentBudget.target.high+' km; '+(currentBudget.forecastKm===null?'Prognose noch offen.':currentBudget.forecastKm+' km aus bekannten Messungen und Vorschlägen. Keine fehlenden Kilometer nachholen.'))
  if(athlete)flags.push('Dein Trainingsrahmen: bis zu '+athlete.daysPerWeek+' Trainingstage pro Woche, '+athlete.sessionMinutes+' Minuten je Einheit; persönliche Sportarten und Wunschtage. Bestehende Zusagen bleiben erhalten.')
  if(allocation.changes.length)flags.push('Wochenplanung: '+allocation.changes.map(c=>c.date+' '+c.from+' → '+c.to+' Min.').join('; ')+' · nur offene Vorschläge.')
- return {today,days:rhythmDays,signals,flags,recoveryEvidence:{version:1,date:today,latestDay:healthRisk.latest?.metric_date||null,missingMorning:healthRisk.missingMorning,limited:observationLimited,objective:healthRisk.evidence},goalProfile,supplement,alternatives,weeklyBudgets,weeklyAllocation:allocation.changes,archivedLearning:{...archivedLearning,appliedDate:learned.appliedDate},
-  trainingMethod:{id:'polarized',qualityDay:effectiveQualityDay,
-   status:clubWeek?(actualStandaloneDate?'optional-hard':supplementInput.protectedPhase||globalCrossProtection?'protected':effectiveQualityDay?'optional-hard':'easy-first'):qualitySuppressed?'protected':actualStandaloneDate?'optional-hard':polarized.status,plannedEasy:polarized.easyCount,
-   message:methodMessage},
+ return {today,days:rhythmDays,signals,flags,recoveryEvidence:{version:1,date:today,latestDay:healthRisk.latest?.metric_date||null,missingMorning:healthRisk.missingMorning,limited:observationLimited,objective:healthRisk.evidence},goalProfile,supplement,alternatives,weeklyBudgets,flexibleWeeks:flexible.summaries,weeklyAllocation:allocation.changes,archivedLearning:{...archivedLearning,appliedDate:learned.appliedDate},
+  trainingMethod:{id:'polarized',qualityDay:availabilityQualityBlocked?null:effectiveQualityDay,
+   status:availabilityQualityBlocked?'protected':clubWeek?(actualStandaloneDate?'optional-hard':supplementInput.protectedPhase||globalCrossProtection?'protected':effectiveQualityDay?'optional-hard':'easy-first'):qualitySuppressed?'protected':actualStandaloneDate?'optional-hard':polarized.status,plannedEasy:polarized.easyCount,
+   message:availabilityQualityBlocked?'Zeitfenster reicht nicht für den Qualitätsvorschlag. Kein zusätzlicher Ersatzreiz.':methodMessage},
   attention:returnProtected||ill||returning||postIllness||!!input.symptoms||hardCross||caution||feedbackCaution||trendReducing||trendShortening||allowWeekAdjustment||
   adapted.impact.effect==='shortened'||fourWeekReview.qualityCaution||typeCaution||observationLimited,
   attentionText:ill||input.symptoms?'Krank-Modus aktiv: Trainingsvorschläge sind gesperrt, bis du deine Genesung meldest.':

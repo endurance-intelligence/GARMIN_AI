@@ -640,3 +640,309 @@ end $$;
 reset role;
 SQL
 echo "Isolated cloud rejection state passed."
+
+
+# P15.1: only synthetic owner/date/name rows. Retain the former RLS policies and
+# exercise the additive migration exactly as it will be applied.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+create table public.garmin_race_strategy(
+ user_id uuid not null, race_date date not null, race_name text not null,
+ fuel_notes text not null default '', updated_at timestamptz not null default now(),
+ primary key (user_id,race_date,race_name));
+alter table public.garmin_race_strategy enable row level security;
+revoke all on public.garmin_race_strategy from public,anon;
+grant select,insert,update on public.garmin_race_strategy to authenticated;
+create policy route_owner_select on public.garmin_race_strategy for select to authenticated
+ using (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid);
+create policy route_owner_insert on public.garmin_race_strategy for insert to authenticated
+ with check (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid);
+create policy route_owner_update on public.garmin_race_strategy for update to authenticated
+ using (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid)
+ with check (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid);
+insert into public.garmin_race_strategy(user_id,race_date,race_name,updated_at)
+ values('00000000-0000-4000-8000-000000000001','2026-01-01','Fixture','2026-01-01T00:00:00Z'),
+       ('00000000-0000-4000-8000-000000000002','2026-01-01','Fixture','2026-01-01T00:00:00Z');
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p15_race_passages.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if has_function_privilege('anon','public.garmin_valid_route_passages(jsonb)','execute')
+ or not has_function_privilege('authenticated','public.garmin_valid_route_passages(jsonb)','execute')
+ or has_table_privilege('anon','public.garmin_race_strategy','select')
+ then raise exception 'P15 route ACL'; end if;
+ if not (select relrowsecurity from pg_class where oid='public.garmin_race_strategy'::regclass)
+ or (select count(*) from pg_policies where schemaname='public' and tablename='garmin_race_strategy')<>3
+ then raise exception 'P15 RLS changed'; end if;
+ if exists(select 1 from public.garmin_race_strategy where route_passages<>'[]'::jsonb or route_start_offset<>'')
+ then raise exception 'P15 legacy defaults'; end if;
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+do $$
+declare p jsonb:='{"id":"out","name":"Fixture station","distanceKm":5,"pauseMinutes":3,"direction":"out","source":"Fixture","availability":"confirmed","opensAt":"2026-01-01T23:00+01:00","closesAt":"2026-01-02T03:00+01:00","water":"water","food":"","logistics":""}';
+ q jsonb; n integer;
+begin
+ q:=p||'{"id":"back","distanceKm":15,"direction":"back"}'::jsonb;
+ if not public.garmin_valid_route_passages(jsonb_build_array(p,q))
+ or public.garmin_valid_route_passages(jsonb_build_array(p,p))
+ or public.garmin_valid_route_passages(jsonb_build_array(p,q||'{"distanceKm":5}'::jsonb))
+ or public.garmin_valid_route_passages(jsonb_build_array(p||'{"opensAt":"2026-02-31T23:00+01:00"}'::jsonb))
+ or public.garmin_valid_route_passages(jsonb_build_array(p||'{"source":""}'::jsonb))
+ or public.garmin_valid_route_passages(jsonb_build_array(p||'{"pauseMinutes":-1}'::jsonb))
+ then raise exception 'P15 passage validation'; end if;
+ if (select count(*) from public.garmin_race_strategy)<>1 then raise exception 'P15 owner read'; end if;
+ update public.garmin_race_strategy set route_passages=jsonb_build_array(p,q),route_start_offset='+01:00',
+  updated_at='2026-01-01T00:00:01Z' where race_name='Fixture' and updated_at='2026-01-01T00:00:00Z';
+ get diagnostics n = row_count;
+ if n<>1 then raise exception 'P15 first CAS'; end if;
+ update public.garmin_race_strategy set route_passages='[]' where race_name='Fixture' and updated_at='2026-01-01T00:00:00Z';
+ get diagnostics n = row_count;
+ if n<>0 then raise exception 'P15 stale CAS overwrote plan'; end if;
+ update public.garmin_race_strategy set fuel_notes='legacy write';
+ if (select route_passages from public.garmin_race_strategy) is distinct from jsonb_build_array(p,q)
+ then raise exception 'P15 legacy writer erased passages'; end if;
+ begin
+  update public.garmin_race_strategy set route_start_offset='+14:30';
+  raise exception 'P15 invalid offset accepted';
+ exception when check_violation then null; end;
+ begin
+  update public.garmin_race_strategy set route_passages=jsonb_build_array(p,p);
+  raise exception 'P15 duplicate passage accepted';
+ exception when check_violation then null; end;
+ update public.garmin_race_strategy set route_passages='[]',route_start_offset='',
+  updated_at='2026-01-01T00:00:02Z' where updated_at='2026-01-01T00:00:01Z';
+ if (select route_passages from public.garmin_race_strategy)<>'[]'::jsonb then raise exception 'P15 delete readback'; end if;
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
+do $$
+begin
+ if (select count(*) from public.garmin_race_strategy)<>1 or
+ exists(select 1 from public.garmin_race_strategy where user_id='00000000-0000-4000-8000-000000000001')
+ or exists(select 1 from public.garmin_race_strategy where route_passages<>'[]'::jsonb or fuel_notes<>'')
+ then raise exception 'P15 cross-owner contamination'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P15 race-passage SQL: ACL, legacy defaults, metadata, optimistic update and owner isolation passed."
+
+
+# P15.2: additive extensions to synthetic owner-only inventory and settings.
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+create table public.garmin_gel_inventory(
+ id uuid primary key, user_id uuid not null, catalog_id text, custom_brand text,
+ custom_name text, custom_carbs_g numeric, quantity integer not null default 0,
+ constraint custom_or_catalog check ((catalog_id is not null and custom_brand is null and custom_name is null)
+ or (catalog_id is null and char_length(btrim(custom_brand))>=1 and char_length(btrim(custom_name))>=2 and custom_carbs_g is not null)));
+create table public.garmin_gel_plan_settings(user_id uuid not null,race_date date not null,race_name text not null,
+ updated_at timestamptz not null default now(),primary key(user_id,race_date,race_name));
+alter table public.garmin_gel_inventory enable row level security;
+alter table public.garmin_gel_plan_settings enable row level security;
+grant select,insert,update on public.garmin_gel_inventory,public.garmin_gel_plan_settings to authenticated;
+create policy p152_owned_inventory on public.garmin_gel_inventory for all to authenticated
+ using (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid)
+ with check (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid);
+create policy p152_owned_settings on public.garmin_gel_plan_settings for all to authenticated
+ using (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid)
+ with check (user_id=nullif(current_setting('request.jwt.claim.sub',true),'')::uuid);
+insert into public.garmin_gel_inventory(id,user_id,custom_brand,custom_name,custom_carbs_g,quantity)
+ values('00000000-0000-4000-8000-000000000022','00000000-0000-4000-8000-000000000001','Fixture','Legacy gel',20,3);
+insert into public.garmin_gel_plan_settings(user_id,race_date,race_name)
+ values('00000000-0000-4000-8000-000000000001','2026-01-01','Fixture');
+SQL
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p15_fuel_portions.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if has_function_privilege('anon','public.garmin_valid_passage_portions(jsonb)','execute')
+ or not has_function_privilege('authenticated','public.garmin_valid_passage_portions(jsonb)','execute')
+ or has_table_privilege('anon','public.garmin_gel_inventory','select')
+ then raise exception 'P15.2 ACL'; end if;
+ if exists(select 1 from public.garmin_gel_inventory where custom_kind<>'gel' or custom_fluid_ml is not null)
+ or exists(select 1 from public.garmin_gel_plan_settings where passage_portions<>'[]'::jsonb)
+ then raise exception 'P15.2 legacy defaults'; end if;
+end $$;
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000001',false);
+do $$
+declare p jsonb:='{"id":"fixture","passageId":"point","productId":"00000000-0000-4000-8000-000000000022","quantity":0.5,"confirmed":true,"reserveConfirmed":false}';
+begin
+ insert into public.garmin_gel_inventory(id,user_id,custom_brand,custom_name,custom_kind,custom_serving_label,custom_fluid_ml,quantity)
+ values('00000000-0000-4000-8000-000000000023','00000000-0000-4000-8000-000000000001','Fixture','Unknown drink','drink','500 ml',500,2);
+ if not public.garmin_valid_passage_portions(jsonb_build_array(p))
+ or public.garmin_valid_passage_portions(jsonb_build_array(p,p))
+ or public.garmin_valid_passage_portions(jsonb_build_array(p||'{"quantity":0}'::jsonb))
+ or public.garmin_valid_passage_portions(jsonb_build_array(p||'{"confirmed":"true"}'::jsonb))
+ then raise exception 'P15.2 invalid portion'; end if;
+ update public.garmin_gel_plan_settings set passage_portions=jsonb_build_array(p);
+ if (select passage_portions from public.garmin_gel_plan_settings)<>jsonb_build_array(p)
+ or (select quantity from public.garmin_gel_inventory where id='00000000-0000-4000-8000-000000000022')<>3
+ or (select custom_carbs_g from public.garmin_gel_inventory where id='00000000-0000-4000-8000-000000000023') is not null
+ then raise exception 'P15.2 readback, unknown value or stock modified'; end if;
+ update public.garmin_gel_plan_settings set passage_portions='[]';
+end $$;
+select set_config('request.jwt.claim.sub','00000000-0000-4000-8000-000000000002',false);
+do $$
+begin
+ if exists(select 1 from public.garmin_gel_inventory) or exists(select 1 from public.garmin_gel_plan_settings) then raise exception 'P15.2 owner isolation'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P15.2 inventory and portions: legacy, ACL, unknown values, plan readback and stock isolation passed."
+
+
+# P15.2 actual-intake review is private, revision-based and independent of plan and stock.
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p15_actual_fuel_review.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if not (select relrowsecurity from pg_class where oid='public.garmin_fuel_actual_review'::regclass)
+ or has_table_privilege('anon','public.garmin_fuel_actual_review','select')
+ or has_table_privilege('authenticated','public.garmin_fuel_actual_review','select')
+ or has_table_privilege('authenticated','public.garmin_fuel_actual_review','insert')
+ or has_function_privilege('anon','public.garmin_valid_actual_fuel(jsonb)','execute')
+ or has_function_privilege('authenticated','public.garmin_valid_actual_fuel(jsonb)','execute')
+ or not has_table_privilege('service_role','public.garmin_fuel_actual_review','select')
+ or not has_table_privilege('service_role','public.garmin_fuel_actual_review','update')
+ then raise exception 'P15 actual review ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare p jsonb:='{"id":"fixture","product":{"id":"g1","name":"Fixture drink","unit":"500 ml","kind":"drink","carbsG":40,"sodiumMg":null,"caffeineMg":0,"fluidMl":500},"quantity":0.5,"tolerance":"good","note":"Fixture"}';
+ a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002';
+ v uuid; v2 uuid; n integer;
+begin
+ if not public.garmin_valid_actual_fuel(jsonb_build_array(p))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(p,p))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(p||'{"quantity":0}'::jsonb))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(p||'{"quantity":0.0001}'::jsonb))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(p||'{"tolerance":"invalid"}'::jsonb))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(p||'{"product":null}'::jsonb))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(jsonb_set(p,'{product,sodiumMg}','"unknown"'::jsonb)))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(jsonb_set(p,'{product,carbsG}','251'::jsonb)))
+ or public.garmin_valid_actual_fuel(jsonb_build_array(jsonb_set(p,'{product,stock}','5'::jsonb)))
+ then raise exception 'P15 actual review validation'; end if;
+ insert into public.garmin_fuel_actual_review(user_id,activity_id,entries) values(a,'12345',jsonb_build_array(p)) returning revision into v;
+ insert into public.garmin_fuel_actual_review(user_id,activity_id,entries) values(b,'12345','[]');
+ if (select entries from public.garmin_fuel_actual_review where user_id=a and activity_id='12345')<>jsonb_build_array(p)
+ or exists(select 1 from public.garmin_fuel_actual_review where user_id=b and entries<>'[]')
+ then raise exception 'P15 actual review readback/owner scope'; end if;
+ update public.garmin_fuel_actual_review set entries='[]',revision=gen_random_uuid()
+  where user_id=a and activity_id='12345' and revision=v returning revision into v2;
+ if v2=v or v2 is null then raise exception 'P15 actual revision'; end if;
+ update public.garmin_fuel_actual_review set entries=jsonb_build_array(p)
+  where user_id=a and activity_id='12345' and revision=v;
+ get diagnostics n = row_count;
+ if n<>0 or exists(select 1 from public.garmin_fuel_actual_review where entries<>'[]')
+ then raise exception 'P15 actual stale revision resurrected review'; end if;
+end $$;
+reset role;
+do $$
+begin
+ if (select quantity from public.garmin_gel_inventory where id='00000000-0000-4000-8000-000000000022')<>3
+ or exists(select 1 from public.garmin_gel_plan_settings where passage_portions<>'[]')
+ then raise exception 'P15 actual review changed inventory or plan'; end if;
+end $$;
+SQL
+echo "Isolated P15.2 actual review: strict validation, private ACL, owner scope, revision, clear and independent stock/plan passed."
+
+# P15.3: private cockpit snapshots, revision and conflict-preserving reset.
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p15_race_cockpit.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if not (select relrowsecurity from pg_class where oid='public.garmin_race_cockpit'::regclass)
+ or has_table_privilege('anon','public.garmin_race_cockpit','select')
+ or has_table_privilege('authenticated','public.garmin_race_cockpit','select')
+ or has_table_privilege('authenticated','public.garmin_race_cockpit','update')
+ or has_function_privilege('authenticated','public.garmin_valid_cockpit_snapshot(jsonb)','execute')
+ or not has_table_privilege('service_role','public.garmin_race_cockpit','update')
+ then raise exception 'P15 cockpit ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare s jsonb:='{"version":1,"raceDate":"2026-01-01","raceName":"Fixture race","planSignature":"[[1,5,\"out\",false],[2,10,null,true]]","total":2,"startTime":"06:00","marks":{"1":{"arrivalMinutes":20,"departureMinutes":22}},"runnerCompleted":1,"runnerTapAt":1000,"fuelMarks":{"1":"different"}}';
+ reset_state jsonb;
+ a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002';
+ v uuid; v2 uuid; n integer;
+begin
+ reset_state:=s||'{"marks":{},"runnerCompleted":0,"runnerTapAt":null,"fuelMarks":{}}';
+ if not public.garmin_valid_cockpit_snapshot(s)
+ or not public.garmin_valid_cockpit_snapshot(reset_state)
+ or public.garmin_valid_cockpit_snapshot(s||'{"marks":{"2":{"arrivalMinutes":10}}}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"marks":{"1":{"arrivalMinutes":20},"2":{"arrivalMinutes":10}}}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"marks":{"1":{"arrivalMinutes":20},"2":{"arrivalMinutes":30,"departureMinutes":35}}}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"runnerCompleted":0}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"startTime":"26:30"}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"raceDate":"2026-02-31"}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"unknown":true}')
+ or public.garmin_valid_cockpit_snapshot(s||'{"planSignature":"[[1,10,null,false],[2,5,null,true]]"}')
+ then raise exception 'P15 cockpit validation'; end if;
+ insert into public.garmin_race_cockpit(user_id,race_date,race_name,goal_id,snapshot)
+ values(a,'2026-01-01','Fixture race','primary',s) returning revision into v;
+ insert into public.garmin_race_cockpit(user_id,race_date,race_name,goal_id,snapshot)
+ values(b,'2026-01-01','Fixture race','primary',reset_state);
+ insert into public.garmin_race_cockpit(user_id,race_date,race_name,goal_id,snapshot)
+ values(a,'2026-01-01','Other race','primary',reset_state||'{"raceName":"Other race"}');
+ if (select snapshot from public.garmin_race_cockpit where user_id=a and race_name='Fixture race')<>s
+ or (select snapshot from public.garmin_race_cockpit where user_id=b and race_name='Fixture race')<>reset_state
+ then raise exception 'P15 cockpit owner/event scope'; end if;
+ update public.garmin_race_cockpit set snapshot=reset_state,revision=gen_random_uuid()
+ where user_id=a and race_date='2026-01-01' and race_name='Fixture race' and revision=v returning revision into v2;
+ if v2=v or v2 is null then raise exception 'P15 cockpit reset revision'; end if;
+ update public.garmin_race_cockpit set snapshot=s where user_id=a and race_date='2026-01-01' and race_name='Fixture race' and revision=v;
+ get diagnostics n = row_count;
+ if n<>0 or (select snapshot from public.garmin_race_cockpit where user_id=a and race_name='Fixture race')<>reset_state
+ then raise exception 'P15 cockpit stale revision restored old state'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P15.3 cockpit: strict chronology, private ACL, owner/event isolation, confirmed reset and stale revision rejection passed."
+
+# P15.4 availability is private and independent of existing context, actuals and plans.
+psql -X -v ON_ERROR_STOP=1 -f "$ROOT/supabase/sql/p15_flexible_weeks.sql" >/dev/null
+psql -X -v ON_ERROR_STOP=1 <<'SQL'
+do $$
+begin
+ if not (select relrowsecurity from pg_class where oid='public.garmin_coach_flexible_weeks'::regclass)
+ or has_table_privilege('anon','public.garmin_coach_flexible_weeks','select')
+ or has_table_privilege('authenticated','public.garmin_coach_flexible_weeks','update')
+ or has_table_privilege('authenticated','public.garmin_coach_flexible_weeks','select')
+ or has_function_privilege('authenticated','public.garmin_valid_flexible_week(jsonb,date)','execute')
+ or not has_table_privilege('service_role','public.garmin_coach_flexible_weeks','update')
+ then raise exception 'P15 flexible availability ACL'; end if;
+end $$;
+set role service_role;
+do $$
+declare s jsonb:='{"weekStart":"2026-01-05","targetKm":42.1,"days":[{"date":"2026-01-08","start":"17:00","end":"17:35","maxMinutes":40}]}';
+ a uuid:='00000000-0000-4000-8000-000000000001'; b uuid:='00000000-0000-4000-8000-000000000002';
+ v uuid; v2 uuid; n integer;
+begin
+ if not public.garmin_valid_flexible_week(s,'2026-01-05')
+ or public.garmin_valid_flexible_week(s,'2026-01-06')
+ or public.garmin_valid_flexible_week(s||'{"unknown":true}','2026-01-05')
+ or public.garmin_valid_flexible_week(s||'{"targetKm":42.123}','2026-01-05')
+ or public.garmin_valid_flexible_week(jsonb_set(s,'{days,0,end}','"16:00"'),'2026-01-05')
+ or public.garmin_valid_flexible_week(jsonb_set(s,'{days,0,date}','"2026-01-12"'),'2026-01-05')
+ or public.garmin_valid_flexible_week(jsonb_set(s,'{days,0,maxMinutes}','9'),'2026-01-05')
+ or public.garmin_valid_flexible_week(jsonb_set(s,'{days}',(s->'days')||(s->'days')),'2026-01-05')
+ then raise exception 'P15 flexible preference validation'; end if;
+ insert into public.garmin_coach_flexible_weeks(user_id,week_start,settings)
+ values(a,'2026-01-05',s) returning revision into v;
+ insert into public.garmin_coach_flexible_weeks(user_id,week_start,settings)
+ values(b,'2026-01-05',s||'{"targetKm":null}');
+ if (select settings from public.garmin_coach_flexible_weeks where user_id=a and week_start='2026-01-05')<>s
+ or (select settings from public.garmin_coach_flexible_weeks where user_id=b and week_start='2026-01-05')<>(s||'{"targetKm":null}')
+ then raise exception 'P15 flexible owner scope'; end if;
+ update public.garmin_coach_flexible_weeks set settings=null,revision=gen_random_uuid()
+ where user_id=a and week_start='2026-01-05' and revision=v returning revision into v2;
+ if v2=v or v2 is null then raise exception 'P15 flexible reset revision'; end if;
+ update public.garmin_coach_flexible_weeks set settings=s where user_id=a and week_start='2026-01-05' and revision=v;
+ get diagnostics n = row_count;
+ if n<>0 or exists(select 1 from public.garmin_coach_flexible_weeks where user_id=a and settings is not null)
+ or not exists(select 1 from public.garmin_coach_flexible_weeks where user_id=b and settings is not null)
+ then raise exception 'P15 flexible stale revision or owner mix'; end if;
+end $$;
+reset role;
+SQL
+echo "Isolated P15.4: strict week/window validation, service-only ACL, independent owner rows and conflict-safe reset passed."

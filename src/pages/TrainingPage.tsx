@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react'
+import type {TrainingView,HistoryFocus} from '../lib/workspaceRoute.mjs'
 import {TrainingHistory} from '../components/TrainingHistory'
 import {LiveSessionAnalyst} from '../components/LiveSessionAnalyst'
 import {TrainingDevelopment} from '../components/TrainingDevelopment'
@@ -8,28 +8,11 @@ import '../styles/training-workspace.css'
 const views=[
  {id:'session',title:'Einzelanalyse',description:'Lauf & Coach-Fazit'},
  {id:'development',title:'Entwicklung',description:'Fortschritt & Trends'},
- {id:'history',title:'Historie',description:'Wochen & Monate'}
+ {id:'history',title:'Historie',description:'Wochen, Monate & Jahre'}
 ] as const
-type View=typeof views[number]['id']
-
 /** One visible analysis scope and one active reader at a time. */
-export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar}:{active:boolean;onGo:(page:Page)=>void;onOpenSession:(id:string)=>void;onOpenCalendar:()=>void;
+export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar,view,onView,onSelection,historyFocus,navigationToken,onHistory}:{active:boolean;onGo:(page:Page)=>void;onOpenSession:(id:string)=>void;onOpenCalendar:(date?:string)=>void;view:TrainingView;onView:(view:TrainingView)=>void;onSelection:(id:string,mode:'push'|'replace')=>void;historyFocus?:HistoryFocus;navigationToken:number;onHistory:(focus:HistoryFocus,mode?:'push'|'replace')=>void;
  focus?:{activityId:string;token:number}|null}){
- const [view,setView]=useState<View>('session')
- const [historyFocus,setHistoryFocus]=useState(0)
- useEffect(()=>{
-  if(focus?.token!==undefined)setView('session')
- },[focus?.token])
- useEffect(()=>{
-  const history=()=>{setHistoryFocus(n=>n+1);setView('history')}
-  const development=()=>setView('development')
-  window.addEventListener('garmin-ai-open-training-history',history)
-  window.addEventListener('garmin-ai-open-training-development',development)
-  return ()=>{
-   window.removeEventListener('garmin-ai-open-training-history',history)
-   window.removeEventListener('garmin-ai-open-training-development',development)
-  }
- },[])
  return <section className={active?'page active':'page'}>
   <div className="page-intro introduction-v3">
    <div><div className="eyebrow">SESSION INTELLIGENCE / ECHTE GARMIN-DATEN</div>
@@ -38,13 +21,13 @@ export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar}:{a
    </div>
   </div>
   <nav className="training-view-nav" aria-label="Trainingsanalyse auswählen">
-   {views.map(item=><button type="button" key={item.id} aria-pressed={view===item.id} onClick={()=>setView(item.id)}>
+   {views.map(item=><button type="button" key={item.id} aria-pressed={view===item.id} onClick={()=>onView(item.id)}>
     <strong>{item.title}</strong><small>{item.description}</small>
    </button>)}
   </nav>
-  <TrainingHistory active={active&&view==='history'} focusToken={historyFocus} onCalendar={onOpenCalendar}/>
+  <TrainingHistory active={active&&view==='history'} location={historyFocus} navigationToken={navigationToken} onLocation={onHistory} onCalendar={onOpenCalendar} onOpenSession={onOpenSession}/>
   <TrainingDevelopment active={active&&view==='development'} onGoals={()=>onGo('goals')} onRacePrep={()=>onGo('race')} onOpenSession={onOpenSession} onOpenCalendar={onOpenCalendar} onStrength={()=>onGo('strength')}/>
-  <LiveSessionAnalyst active={active&&view==='session'} focus={focus}/>
+  <LiveSessionAnalyst active={active&&view==='session'} focus={focus} onSelection={onSelection}/>
   <p className="page-disclaimer">Nur verfügbare Garmin- und Intervals.icu-Daten. Keine künstlichen Trainingsnoten,
    keine vorgetäuschten Analyseergebnisse und keine automatischen Änderungen am Trainingsplan.</p>
  </section>

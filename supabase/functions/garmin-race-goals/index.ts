@@ -2,6 +2,7 @@
  * Atomically switch main through database function. No workout/Garmin writes.
  */
 import {createClient} from 'npm:@supabase/supabase-js@2'
+import {raceCockpitApi} from '../_shared/race-cockpit-api.ts'
 import {validGoalLogo,MAX_LOGO_LENGTH} from '../_shared/goal-logo.mjs'
 const project='https://eurgupsebxypjqvyizci.supabase.co'
 const owner=(Deno.env.get('GARMIN_HEALTH_OWNER_EMAIL')||'').trim().toLowerCase()
@@ -70,6 +71,10 @@ Deno.serve(async req=>{
   try{const parsed=JSON.parse(body)
    if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error('Invalid')
    input=parsed}catch{return reply(422,{error:'Ungültige Eingabe'},h)}
+  if(input.action==='cockpit_read'||input.action==='cockpit_save'){
+   if(new TextEncoder().encode(body).length>160000)return reply(413,{error:'Rennstand zu groß'},h)
+   return await raceCockpitApi(db,user.id,input,h)
+  }
   if(input.logoData!==undefined&&!validGoalLogo(input.logoData))return reply(422,{error:'Bitte ein gültiges WebP-Logo auswählen.'},h)
   if(body.length-(typeof input.logoData==='string'?input.logoData.length:0)>3000)return reply(413,{error:'Request too large'},h)
   if(input.confirm!==true)return reply(422,{error:'Bitte Änderung ausdrücklich bestätigen.'},h)

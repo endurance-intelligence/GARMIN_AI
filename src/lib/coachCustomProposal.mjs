@@ -9,6 +9,7 @@ export function assessCustomProposal({day,plan,kind,minutes,goal}){
     !Number.isInteger(minutes)||minutes<10||minutes>120)
   return {level:'invalid',title:'Eingabe prüfen',message:'Bitte eine gültige Aktivität mit 10 bis 120 Minuten wählen.',
    canSave:false,requiresAcknowledgment:false}
+ if(Number.isFinite(day.availabilityMaxMinutes)&&minutes>day.availabilityMaxMinutes)return {level:'blocked',title:'Zeitfenster reicht nicht aus',message:'Deine bestätigte Wochenverfügbarkeit erlaubt höchstens '+day.availabilityMaxMinutes+' Minuten an diesem Tag. Bitte Dauer reduzieren oder die Wochenvorgabe bewusst ändern.',canSave:false,requiresAcknowledgment:false}
  const blocked=['illness','blocked','race','existing','completed'].includes(day.kind)
  if(blocked||day.decision){
   return {level:'blocked',title:'An diesem Tag keine neue Einheit eintragen',

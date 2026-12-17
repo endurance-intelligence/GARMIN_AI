@@ -2,6 +2,7 @@
  * No symptoms, diagnoses or clinical data are inferred from Garmin activity.
  * No actions here create, approve or publish a training workout.
  */
+import {flexibleWeekWrite,readFlexibleWeeks} from '../_shared/flexible-week-api.ts'
 import {createClient} from 'npm:@supabase/supabase-js@2'
 import {readArchiveCoachInput} from '../_shared/coach-archive-reader.ts'
 import {buildSevenDayCoach,coachMonday} from '../../../src/lib/coachSevenDay.mjs'
@@ -95,7 +96,7 @@ Deno.serve(async req=>{
   }
   if(req.method==='GET'){
    const runs=await readRuns()
-   return respond(200,{context:row,runs,ownerOnly:true,garminWritesActive:false},h)
+   return respond(200,{context:row,runs,flexibleWeeks:await readFlexibleWeeks(db,user.id,today),ownerOnly:true,garminWritesActive:false},h)
   }
   const raw=await req.text()
   if(raw.length>3000)return respond(413,{error:'Anfrage zu groß'},h)
@@ -103,6 +104,14 @@ Deno.serve(async req=>{
   try{input=JSON.parse(raw)}catch{return respond(422,{error:'Ungültiges JSON'},h)}
   if(!input||typeof input!=='object'||Array.isArray(input))
    return respond(422,{error:'Ungültige Anfrage'},h)
+  if(input.action==='set_flexible_week'){
+   const result=await flexibleWeekWrite(db,user.id,today,input)
+   if(result.status!==200)return respond(result.status,{error:result.error},h)
+   const flexibleWeeks=await readFlexibleWeeks(db,user.id,today)
+   const confirmed=flexibleWeeks.find(r=>r.weekStart===input.weekStart)
+   if(confirmed?.revision!==result.record?.revision)return respond(409,{error:'Wochenvorgabe nach Speichern verändert. Bitte aktualisieren.'},h)
+   return respond(200,{saved:true,context:row,runs:await readRuns(),flexibleWeeks,garminChanged:false,intervalsChanged:false},h)
+  }
   if(input.action==='set_health_gap_reason'){
    const date=input.date,reason=input.reason
    // Only the current Berlin morning, only fixed reason codes, explicit user action.

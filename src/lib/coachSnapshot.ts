@@ -4,10 +4,12 @@
 import type {Session} from '@supabase/supabase-js'
 import {garminSupabaseUrl,garminPublishableKey} from './garminSupabase'
 import {coachMonday} from './coachSevenDay.mjs'
+import {validFlexibleWeek} from './flexibleWeek.mjs'
 import type {CoachContextPayload} from '../components/CoachLifeContext'
 import type {GoalRouteEvidence} from './goalTrainingFocus.mjs'
 import {loadTrainingRhythm} from './trainingHistoryApi'
 export type CoachSnapshot={
+ recentFuelEvidence?:{activityId:string;date:string;tolerances:('good'|'watch'|'bad')[]}|null;
  health:Record<string,unknown>;boards:Record<string,unknown>[];
  options:Record<string,unknown>;plans:{entries:Array<Record<string,unknown>>;historyFrom?:string};
  goal:Record<string,unknown>;life:CoachContextPayload;goalRoute?:GoalRouteEvidence|null;
@@ -27,6 +29,8 @@ export async function loadCoachSnapshot(session:Session,today:string,signal?:Abo
  const data=await response.json()
  if(data.today!==today||!data.life?.context||!Array.isArray(data.life.context.blocked_periods)||
   !Array.isArray(data.life.context.run_reviews)||!Array.isArray(data.life.runs)||!data.life.trainingRhythm||
+  !Array.isArray(data.life.flexibleWeeks)||data.life.flexibleWeeks.some((r:any)=>!r||typeof r.weekStart!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.weekStart)||typeof r.revision!=='string'||(r.week!==null&&(!validFlexibleWeek(r.week)||r.week.weekStart!==r.weekStart)))||
+  new Set(data.life.flexibleWeeks.map((r:any)=>r.weekStart)).size!==data.life.flexibleWeeks.length||
   !Array.isArray(data.options?.options)||!Array.isArray(data.options?.choices)||
   !Array.isArray(data.plans?.entries)||!Array.isArray(data.boards)||
   !data.boards.some((b:Record<string,unknown>)=>b.start===visible)||

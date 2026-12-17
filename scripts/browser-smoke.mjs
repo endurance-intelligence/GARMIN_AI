@@ -10,6 +10,7 @@ import {buildCoachStructuredSnapshot,coachWorkoutAllowed} from '../supabase/func
 import {buildSevenDayCoach,coachAddDays,coachMonday} from '../src/lib/coachSevenDay.mjs'
 import {recoveryAdviceForSnapshot} from '../src/lib/coachRecoveryAdvice.mjs'
 import {quickCoachAction} from '../src/lib/calendarQuickAccept.mjs'
+import {validFlexibleWeek} from '../src/lib/flexibleWeek.mjs'
 import {buildIntervalsEvent,buildIntervalsWorkout,validateStoredIntervalsWorkout} from '../supabase/functions/_shared/intervals-workout.mjs'
 import {assessPlanActual} from '../src/lib/planActual.mjs'
 import {relativeActivityRoute,geographicActivityRoute} from '../supabase/functions/garmin-intervals-insights/intervalsInsights.mjs'
@@ -96,11 +97,12 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#d9e3e7"/><path d="M0 128H256M128 0V256" stroke="#fff" stroke-width="6"/></svg>'})
   }
   if(u.origin!==supabase.origin)return route.abort()
-  const headers={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'authorization,apikey,content-type,x-client-info,x-supabase-api-version','content-type':'application/json'}
+  const headers={'access-control-allow-origin':origin,'access-control-allow-methods':'GET,POST,PATCH,OPTIONS','access-control-allow-headers':'authorization,apikey,content-type,x-client-info,x-supabase-api-version,prefer,accept,range,range-unit','content-type':'application/json'}
   if(req.method()==='OPTIONS')return route.fulfill({status:204,headers})
   const send=(status,body)=>route.fulfill({status,headers,body:JSON.stringify(body)})
   if(u.pathname==='/functions/v1/garmin-app-access')return send(mode==='owner'||mode==='onboarding'?200:403,{authorized:mode==='owner'||mode==='onboarding'})
   if(u.pathname==='/auth/v1/user'&&req.method()==='GET')return send(200,user)
+  if(u.pathname==='/auth/v1/logout'&&req.method()==='POST')return route.fulfill({status:204,headers})
   if(equipmentFixture!==undefined&&u.pathname==='/functions/v1/garmin-equipment-profile'&&req.method()==='GET')return send(200,{profile:equipmentFixture})
   if(mode==='onboarding'&&u.pathname==='/functions/v1/garmin-athlete-profile'){
    if(req.method()==='GET')return send(200,{profile:null,garminKeyConfigured:false})
@@ -140,6 +142,21 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
      flow.writes.push('cycle-delete');flow.cycle=empty
     }else throw Error('unexpected cycle action')
     return send(200,{...flow.cycle,saved:true})
+   }
+   if(flow.designFixture&&flow.cockpitFixture&&name==='garmin-race-goals'&&req.method()==='POST'&&['cockpit_read','cockpit_save'].includes(body?.action)){
+    const f=flow.cockpitFixture
+    assert.equal(body.targetGoalId,flow.sideGoal?.id)
+    assert.equal(body.raceDate,flow.sideGoal?.race_date)
+    assert.equal(body.raceName,flow.sideGoal?.race_name)
+    const result=()=>({raceDate:body.raceDate,raceName:body.raceName,revision:f.revision,snapshot:f.snapshot})
+    if(body.action==='cockpit_read')return send(200,result())
+    assert.equal(body.confirm,true)
+    if(f.failNextWrite){f.failNextWrite=false;return send(503,{error:'Synthetischer Rennstand-Speicherfehler'})}
+    if(body.expectedRevision!==f.revision)return send(409,{error:'Rennstand auf einem anderen Gerät geändert.'})
+    assert.equal(body.snapshot.raceDate,body.raceDate)
+    assert.equal(body.snapshot.raceName,body.raceName)
+    f.snapshot=structuredClone(body.snapshot);f.revision=crypto.randomUUID();f.writes++
+    return send(200,{...result(),saved:true})
    }
    if(flow.designFixture&&name==='garmin-race-goals'&&req.method()==='POST'){
     assert.equal(body.confirm,true);assert.equal(body.id,flow.sideGoal?.id)
@@ -181,6 +198,51 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     flow.sideTrack={race_date:body.raceDate,route_url:body.routeUrl,coordinates:body.coordinates,distance_m:2500,ascent_m:50,descent_m:50,saved_at:flow.snapshot.today+'T12:05:00Z'}
     return send(200,{saved:true,route:flow.sideTrack})
    }
+   if(flow.designFixture&&flow.fuelFixture&&name==='garmin_gel_inventory'){
+    assert.equal(req.method(),'GET','portion plan must not write stock')
+    assert.equal(u.searchParams.get('user_id'),'eq.'+uid)
+    return send(200,flow.fuelFixture.inventory)
+   }
+   if(flow.designFixture&&flow.fuelFixture&&name==='garmin_gel_plan_settings'){
+    const f=flow.fuelFixture
+    if(req.method()==='GET'){
+     assert.equal(u.searchParams.get('user_id'),'eq.'+uid)
+     const matches=f.prefs&&u.searchParams.get('race_name')==='eq.'+f.prefs.race_name&&u.searchParams.get('race_date')==='eq.'+f.prefs.race_date
+     return send(200,matches?[f.prefs]:[])
+    }
+    const row=req.postDataJSON()
+    assert.equal(row.user_id,uid);assert.equal(row.race_name,flow.sideGoal?.race_name);assert.equal(row.race_date,flow.sideGoal?.race_date)
+    if(req.method()==='PATCH'){
+     if(u.searchParams.get('updated_at')!=='eq.'+f.prefs?.updated_at)return send(200,null)
+    }else{assert.equal(req.method(),'POST');assert.equal(f.prefs,undefined)}
+    assert.ok(Array.isArray(row.passage_portions))
+    f.prefs={...row};f.writes=(f.writes||0)+1
+    return send(200,f.prefs)
+   }
+   if(flow.designFixture&&flow.routeStrategyRows&&name==='garmin_race_strategy'){
+    const key=(name,date)=>date+'|'+name
+    if(req.method()==='GET'){
+     assert.equal(u.searchParams.get('user_id'),'eq.'+uid)
+     const row=flow.routeStrategyRows[key(u.searchParams.get('race_name')?.slice(3),u.searchParams.get('race_date')?.slice(3))]
+     return send(200,row?[row]:[])
+    }
+    assert.ok(['POST','PATCH'].includes(req.method()))
+    const row=req.postDataJSON()
+    assert.equal(row.user_id,uid)
+    assert.equal(row.race_name,flow.sideGoal?.race_name)
+    assert.equal(row.race_date,flow.sideGoal?.race_date)
+    const k=key(row.race_name,row.race_date),before=flow.routeStrategyRows[k]
+    if(req.method()==='PATCH'){
+     assert.equal(u.searchParams.get('user_id'),'eq.'+uid)
+     assert.equal(u.searchParams.get('race_name'),'eq.'+row.race_name)
+     assert.equal(u.searchParams.get('race_date'),'eq.'+row.race_date)
+     if(!before||u.searchParams.get('updated_at')!=='eq.'+before.updated_at)return send(200,null)
+    }else assert.equal(before,undefined,'insert must not replace an existing strategy')
+    assert.ok(Array.isArray(row.route_passages))
+    flow.routeStrategyRows[k]={...row}
+    flow.routeStrategyWrites=(flow.routeStrategyWrites||0)+1
+    return send(200,flow.routeStrategyRows[k])
+   }
    if(flow.designFixture&&req.method()==='GET'){
     const goal={...flow.snapshot.goal.goal,target_hours:8,race_location:'Fixture City',race_start_time:'09:00',coach_note:'Synthetische Designprüfung',updated_at:flow.snapshot.today+'T10:00:00Z'}
     if(name==='garmin-coach-goal')return send(200,{goal})
@@ -205,6 +267,25 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    }
    if(flow.syncFixture&&name==='garmin-sync-center'&&req.method()==='GET')return send(200,flow.syncFixture)
    if(name==='garmin-race-goals'&&req.method()==='GET')return send(200,{primary:flow.snapshot.goal?.goal??null,others:flow.snapshot.racePortfolio?.others??[]})
+   if(name==='garmin-coach-context'&&req.method()==='GET'){
+    flow.contextReads=(flow.contextReads||0)+1
+    return send(200,{context:flow.snapshot.life.context,runs:flow.snapshot.life.runs,flexibleWeeks:flow.snapshot.life.flexibleWeeks??[],ownerOnly:true,garminWritesActive:false})
+   }
+   if(name==='garmin-coach-context'&&req.method()==='POST'&&body?.action==='set_flexible_week'){
+    assert.equal(body.confirm,true)
+    assert.equal(coachMonday(body.weekStart),body.weekStart)
+    assert.ok(body.week===null||validFlexibleWeek(body.week))
+    const records=flow.snapshot.life.flexibleWeeks||(flow.snapshot.life.flexibleWeeks=[])
+    const previous=records.find(r=>r.weekStart===body.weekStart)
+    if((previous?.revision??null)!==body.expectedRevision){
+     flow.flexConflicts=(flow.flexConflicts||0)+1
+     return send(409,{error:'Wochenvorgabe wurde inzwischen geändert. Bitte neu laden.'})
+    }
+    const record={weekStart:body.weekStart,week:body.week,revision:crypto.randomUUID()}
+    flow.snapshot.life.flexibleWeeks=[...records.filter(r=>r.weekStart!==body.weekStart),record]
+    flow.writes.push('flexible-week')
+    return send(200,{saved:true,context:flow.snapshot.life.context,runs:flow.snapshot.life.runs,flexibleWeeks:flow.snapshot.life.flexibleWeeks})
+   }
    if(name==='garmin-coach-context'&&req.method()==='POST'&&body?.action==='set_health_gap_reason'){
     assert.equal(body.confirm,true);assert.equal(body.date,flow.snapshot.today)
     assert.ok([null,'not_worn','sync_pending','other'].includes(body.reason))
@@ -214,6 +295,23 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     return send(200,{saved:true,gapReport:flow.snapshot.health.gapReport,garminChanged:false,intervalsChanged:false})
    }
    if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
+   if(flow.actualFuelFixture&&name==='garmin_gel_inventory'){
+    assert.equal(req.method(),'GET','actual review never changes stock')
+    assert.equal(u.searchParams.get('user_id'),'eq.'+uid)
+    return send(200,flow.actualFuelFixture.inventory)
+   }
+   if(flow.actualFuelFixture&&name==='garmin_gel_catalog')return send(200,[])
+   if(flow.actualFuelFixture&&name==='read-garmin-session'&&u.searchParams.get('fuel_review')==='1'){
+    const f=flow.actualFuelFixture
+    assert.equal(u.searchParams.get('id'),flow.sessionFixture.activity.id)
+    const result=()=>({activityId:flow.sessionFixture.activity.id,revision:f.revision,entries:f.entries,recordingCount:2,actualOnly:true})
+    if(req.method()==='GET')return send(200,result())
+    assert.equal(req.method(),'POST');assert.equal(body.action,'replace');assert.equal(body.confirm,true)
+    if(body.expectedRevision!==f.revision)return send(409,{error:'Verpflegungsangabe inzwischen geändert. Bitte neu laden.'})
+    assert.ok(Array.isArray(body.entries))
+    f.entries=body.entries;f.revision=crypto.randomUUID();f.writes++
+    return send(200,{...result(),saved:true})
+   }
    if(flow.logicalFixture&&name==='read-garmin-session'&&u.searchParams.get('logical')==='1'){
     const f=flow.logicalFixture
     assert.ok(f.activities.some(a=>a.id===u.searchParams.get('id')))
@@ -268,6 +366,17 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
    }
    if(flow.sessionFixture&&name==='garmin-coach-review'&&req.method()==='GET')return send(200,{source:'fixture',week:{},reviews:[flow.sessionFixture.review]})
 
+   // Calendar → Workouts navigation reads private library metadata. The
+   // existing ORC list API uses POST for a read-only action; keep all other
+   // POST actions subject to the unexpected-write assertion below.
+   if(flow.navigationLibraryProbe&&name==='garmin-workout-archive'){
+    if(req.method()==='GET')return send(200,{entries:[],hasMore:false,nextPage:null,visionConfigured:false,garminWritesActive:false})
+    if(req.method()==='POST'&&body?.action==='orc_sources'){
+     assert.deepEqual(body,{action:'orc_sources'})
+     flow.navigationLibraryReads=(flow.navigationLibraryReads||0)+1
+     return send(200,{sources:[]})
+    }
+   }
    if(flow.photoFixture&&name==='garmin-workout-archive'){
     const photo=flow.photoFixture
     if(req.method()==='GET')return photo.refreshFails?send(503,{error:'Synthetic refresh failure'}):send(200,{entries:photo.saved?[photo.saved]:[],hasMore:false,nextPage:null,visionConfigured:true})
@@ -344,7 +453,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
      return send(200,{saved:true,created:true,id:flow.plan.id,archiveChanged:false})
     }
    }
-   if(name==='garmin-training-history'&&req.method()==='GET'&&u.searchParams.has('month')){const month=u.searchParams.get('month');if(flow.monthUnavailable)return send(503,{error:'Fixture history unavailable'});return send(200,{month,today:flow.snapshot.today,activities:flow.snapshot.boards.flatMap(b=>b.activities||[]),manual:flow.snapshot.boards.flatMap(b=>b.manual||[]),revisions:[]})}
+   if(name==='garmin-training-history'&&req.method()==='GET'&&u.searchParams.has('month')){const month=u.searchParams.get('month');if(flow.monthUnavailable)return send(503,{error:'Fixture history unavailable'});if(flow.archiveFixture){if(flow.archiveFixture.fail===month)return send(503,{error:'Synthetic missing month'});return send(200,{month,today:flow.snapshot.today,activities:flow.archiveFixture.rows[month]||[],manual:[],revisions:[]})}return send(200,{month,today:flow.snapshot.today,activities:flow.snapshot.boards.flatMap(b=>b.activities||[]),manual:flow.snapshot.boards.flatMap(b=>b.manual||[]),revisions:[]})}
    if(name==='garmin-training-history'&&req.method()==='GET')return send(200,{rhythm:flow.snapshot.life.trainingRhythm})
    if(name==='garmin-training-history'&&req.method()==='POST'&&body?.snapshot&&body?.requestId){
     // Automatic immutable evidence archiving is not a training-plan mutation.
@@ -353,7 +462,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     assert.ok(body.snapshot.weekStart)
     return send(200,{revision:{id:body.requestId,week_start:body.snapshot.weekStart,created_at:flow.snapshot.today+'T11:00:00Z',snapshot:body.snapshot}})
    }
-   if(name==='garmin-coach-archive'&&req.method()==='GET'){flow.snapshotReads=(flow.snapshotReads||0)+1;return send(200,{...flow.snapshot,plans:{entries:flow.plan?[flow.plan]:[]}})}
+   if(name==='garmin-coach-archive'&&req.method()==='GET'){flow.snapshotReads=(flow.snapshotReads||0)+1;const fuel=flow.actualFuelFixture,activity=flow.sessionFixture?.activity;const tolerances=['good','watch','bad'].filter(t=>fuel?.entries.some(e=>e.tolerance===t));const recentFuelEvidence=activity&&tolerances.length?{activityId:activity.id,date:activity.date.slice(0,10),tolerances}:null;return send(200,{...flow.snapshot,recentFuelEvidence,life:{...flow.snapshot.life,flexibleWeeks:flow.snapshot.life.flexibleWeeks??[]},plans:{entries:flow.plan?[flow.plan]:[]}})}
    if(name==='garmin-cross-training'&&req.method()==='GET'&&flow.crossTraining)return send(200,flow.crossTraining)
    if(name==='garmin-cross-training'&&req.method()==='POST'&&flow.crossTraining){
     flow.writes.push('cross-player-completion');flow.lastCrossTrainingBody=body
@@ -513,9 +622,25 @@ try{
   await picker.selectOption('fixture-b')
   await page.locator('.lsa-head').getByRole('button',{name:'Aktualisieren'}).click()
   await page.waitForFunction(()=>document.querySelector('.lsa-picker select')?.value==='fixture-b')
-  await page.getByRole('button',{name:'Historie Wochen & Monate'}).click()
+  await page.getByRole('button',{name:'Historie Wochen, Monate & Jahre'}).click()
   await page.getByRole('heading',{name:'Meine Trainingshistorie'}).waitFor()
   assert.equal(await page.locator('.lsa-picker').count(),0)
+  if(width===390){
+   const initialUrl=page.url()
+   await page.goBack()
+   await picker.waitFor()
+   await page.waitForFunction(()=>document.querySelector('.lsa-picker select')?.value==='fixture-b')
+   await page.goForward()
+   await page.getByRole('heading',{name:'Meine Trainingshistorie'}).waitFor()
+   await page.reload()
+   await page.getByRole('heading',{name:'Meine Trainingshistorie'}).waitFor()
+   assert.equal(page.url(),initialUrl,'owner-scoped browser history contains no private URL data')
+   await page.goBack()
+   await picker.waitFor()
+   await page.waitForFunction(()=>document.querySelector('.lsa-picker select')?.value==='fixture-b')
+   await page.goForward()
+   await page.getByRole('heading',{name:'Meine Trainingshistorie'}).waitFor()
+  }
   await page.getByRole('button',{name:'Entwicklung Fortschritt & Trends'}).click()
   await page.getByRole('heading',{name:'Meine Entwicklung'}).waitFor()
   assert.equal(await page.locator('#training-history').count(),0)
@@ -593,6 +718,27 @@ try{
   if(secondary){
    assert.equal(await page.evaluate(()=>sessionStorage.getItem('garmin-ai:last-page:v1')),'race','primary navigation is untouched')
    assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),prefix+'garmin-ai:last-page:v1'),'more','secondary navigation stays in its own namespace')
+  }
+  if(width===390){
+   const before=await page.evaluate(()=>window.history.state.garminAiNavigation.scope)
+   await page.evaluate(()=>{
+    const foreign={...window.history.state,garminAiNavigation:{...window.history.state.garminAiNavigation,scope:crypto.randomUUID(),route:{page:'training',view:'session',activityId:'foreign-fixture'}}}
+    window.history.pushState(foreign,'');window.dispatchEvent(new PopStateEvent('popstate',{state:foreign}))
+   })
+   await nav.getByRole('button',{name:'Coach',exact:true}).waitFor()
+   await page.waitForFunction(()=>document.querySelector('.footmobile [aria-current=page]')?.textContent?.trim()==='Coach')
+   assert.equal(await page.locator('.lsa-picker').count(),0,'foreign history cannot mount an activity')
+   assert.equal(await page.evaluate(()=>window.history.state.garminAiNavigation.scope),before,'invalid history reset to the verified owner scope')
+   await nav.getByRole('button',{name:'Mehr',exact:true}).click()
+   await page.getByRole('button',{name:/Einstellungen/}).click()
+   await page.getByRole('button',{name:'Abmelden',exact:true}).click()
+   await page.getByRole('button',{name:'Login-Link senden'}).waitFor()
+   assert.equal(await page.locator('.app').count(),0,'logout unmounts the verified workspace')
+   assert.equal(await page.evaluate(()=>Object.hasOwn(window.history.state||{},'garminAiNavigation')),false,'current owner history is invalidated on logout')
+   assert.equal(await page.evaluate(key=>sessionStorage.getItem(key),prefix+'garmin-ai:navigation-scope:v1'),null)
+   await page.goBack()
+   assert.equal(await page.locator('.app').count(),0,'old browser history cannot reveal a signed-out workspace')
+   if(secondary)assert.equal(await page.evaluate(()=>sessionStorage.getItem('garmin-ai:last-page:v1')),'race','secondary logout does not erase primary page state')
   }
   assert.deepEqual(errors,[],'no uncaught browser errors at '+width)
   await ctx.close()
@@ -946,6 +1092,84 @@ try{
  assert.equal(await weekDialog.count(),0)
  assert.deepEqual(morning.errors,[])
  await morning.ctx.close()
+ // P15.4: through the real calendar Coach dialog; stateful owner transport,
+ // explicit revisioned save, cross-device readback, remove without plan mutation.
+ const flexFlow={snapshot:structuredClone(snapshot),plan:null,writes:[]}
+ flexFlow.snapshot.life.flexibleWeeks=[]
+ const flexView=await context('owner',390,844,flexFlow)
+ const flexPage=flexView.page
+ async function openFlexible(page){
+  await page.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
+  await page.getByRole('button',{name:'Coach-Einstellungen · Wochenverfügbarkeit',exact:true}).click()
+  const modal=page.getByRole('dialog',{name:'Coach-Tagesentscheidung'})
+  await modal.locator('#c7-life-settings > summary').click()
+  await modal.locator('.fw-card > summary').click()
+  return {modal,card:modal.locator('.fw-card')}
+ }
+ const flex=await openFlexible(flexPage)
+ await flex.card.getByLabel('Optionaler Laufumfangswunsch (km/Woche)').fill('35')
+ const slot=flex.card.locator('.fw-day').nth(2)
+ await slot.locator('summary').click()
+ await slot.getByLabel('Von',{exact:false}).fill('09:00')
+ await slot.getByLabel('Bis',{exact:false}).fill('09:45')
+ await slot.getByLabel('Max. Minuten',{exact:false}).fill('30')
+ for(const width of [320,390,820,1440]){
+  await flexPage.setViewportSize({width,height:844})
+  await slot.scrollIntoViewIfNeeded()
+  assert.ok(await slot.isVisible(),'flexible day editor visible '+width)
+  assert.ok(await flexPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'flexible week fits '+width)
+  if(visualDir)await flexPage.screenshot({path:join(visualDir,secondary?'secondary':'primary','p154-flex-week-'+width+'.png'),animations:'disabled'})
+ }
+ await flexPage.setViewportSize({width:390,height:844})
+ await flex.card.getByRole('button',{name:'Wochenvorgabe speichern',exact:true}).click()
+ await flex.card.getByText('Wochenvorgabe gespeichert.',{exact:true}).waitFor()
+ const confirmedWeek=flexFlow.snapshot.life.flexibleWeeks[0]
+ assert.equal(confirmedWeek.week.targetKm,35)
+ assert.deepEqual(confirmedWeek.week.days,[{date:coachAddDays(start,2),start:'09:00',end:'09:45',maxMinutes:30}])
+ assert.deepEqual(flexFlow.writes,['flexible-week'])
+ assert.equal(flexFlow.plan,null)
+ await flex.modal.getByRole('button',{name:'Schließen',exact:true}).click()
+ await flexPage.getByRole('region',{name:'Vorschau flexible Trainingswoche'}).waitFor()
+ const flexFresh=await context('owner',390,844,flexFlow)
+ const freshFlex=await openFlexible(flexFresh.page)
+ assert.equal(await freshFlex.card.getByLabel('Optionaler Laufumfangswunsch (km/Woche)').inputValue(),'35')
+ await freshFlex.card.locator('.fw-day').nth(2).locator('summary').click()
+ assert.equal(await freshFlex.card.locator('.fw-day').nth(2).getByLabel('Max. Minuten',{exact:false}).inputValue(),'30')
+ // A concurrent edit must not be overwritten. Reread the authoritative revision,
+ // retain the user's unconfirmed draft, then let them explicitly start from it.
+ const remoteWeek={...confirmedWeek,revision:crypto.randomUUID(),week:{...confirmedWeek.week,targetKm:40}}
+ flexFlow.snapshot.life.flexibleWeeks=[remoteWeek]
+ const contextReadsBeforeConflict=flexFlow.contextReads||0
+ const flexTarget=freshFlex.card.getByLabel('Optionaler Laufumfangswunsch (km/Woche)')
+ await flexTarget.fill('36')
+ await freshFlex.card.getByRole('button',{name:'Wochenvorgabe speichern',exact:true}).click()
+ await freshFlex.card.getByText(/Die Wochenvorgabe wurde zwischenzeitlich geändert/).waitFor()
+ assert.equal(flexFlow.flexConflicts,1,'authoritative revision rejects stale write')
+ assert.equal(flexFlow.contextReads,contextReadsBeforeConflict+1,'conflict reads actual current revision exactly once')
+ assert.equal(await flexTarget.inputValue(),'36','unconfirmed draft retained on conflict')
+ assert.equal(flexFlow.snapshot.life.flexibleWeeks[0].week.targetKm,40,'other device was not overwritten')
+ assert.deepEqual(flexFlow.writes,['flexible-week'])
+ await freshFlex.card.getByRole('button',{name:'Entwurf verwerfen und aktuellen Stand laden'}).click()
+ assert.equal(await flexTarget.inputValue(),'40','explicit reset uses updated authoritative revision')
+ await flexTarget.fill('37')
+ await freshFlex.card.getByRole('button',{name:'Wochenvorgabe speichern',exact:true}).click()
+ await freshFlex.card.getByText('Wochenvorgabe gespeichert.',{exact:true}).waitFor()
+ assert.equal(flexFlow.snapshot.life.flexibleWeeks[0].week.targetKm,37)
+ assert.notEqual(flexFlow.snapshot.life.flexibleWeeks[0].revision,remoteWeek.revision)
+ const flexWeekSelect=freshFlex.card.getByLabel('ISO-Woche',{exact:true})
+ await flexWeekSelect.selectOption(coachAddDays(start,7))
+ assert.equal(await flexTarget.inputValue(),'','weekly preference does not carry into next week')
+ await flexWeekSelect.selectOption(start)
+ assert.equal(await flexTarget.inputValue(),'37')
+ flexFresh.page.once('dialog',d=>d.accept())
+ await freshFlex.card.getByRole('button',{name:'Wochenvorgabe entfernen',exact:true}).click()
+ await freshFlex.card.getByText('Keine temporäre Wochenvorgabe gespeichert.',{exact:true}).waitFor()
+ assert.equal(flexFlow.snapshot.life.flexibleWeeks[0].week,null)
+ assert.notEqual(flexFlow.snapshot.life.flexibleWeeks[0].revision,confirmedWeek.revision)
+ assert.deepEqual(flexFlow.writes,['flexible-week','flexible-week','flexible-week'])
+ assert.equal(flexFlow.plan,null)
+ assert.deepEqual(flexView.errors,[]);assert.deepEqual(flexFresh.errors,[])
+ await flexView.ctx.close();await flexFresh.ctx.close()
  const fitDay=coachAddDays(today,-1)
  const fitParts=[['warmup',1000,360,360],['active',400,120,120],['recovery',400,130,130],['active',200,70,70],['recovery',200,90,90],['rest',0,40,90],['recovery',200,120,120],['active',1000,300,300],['cooldown',1000,420,420]]
  let fitClock=Date.parse(fitDay+'T18:00:00Z')
@@ -960,6 +1184,10 @@ try{
   runFit(400,300),pauseFit(400,'Float-Bereich 5:20–5:25 min/km; gewählt 5:23 min/km (+ 23 s/km). Exportbereich.',{paceSecondsPerKm:323}),runFit(200,null,'Bergauf, Zielzeit 60 s'),pauseFit(200,'Locker bergab zum Start'),pauseFit(null,'Trinkpause',{durationSeconds:60}),pauseFit(200,'Satzpause'),runFit(1000,300,'Schwelle')]}}}
  const fitFlow={snapshot,plan:fitPlan,writes:[],sessionFixture:{activity:fitActivity,detail:{activity:fitActivity,details:{status:'complete',hrSampleCount:0,lapCount:9,samples:[],fetchedAt:null}},review:{activityId:fitActivity.id,type:'intervals',quality:'fit-intervals',orderedLaps,intervals:[],positive:'Fixture',attention:'Fixture',goal:'Fixture'}}}
  const fitBrowser=await context('owner',390,844,fitFlow)
+ const fitNav=fitBrowser.page.locator('.footmobile')
+ await fitNav.getByRole('button',{name:'Coach',exact:true}).waitFor()
+ assert.equal(await fitNav.getByRole('button',{name:'Coach',exact:true}).getAttribute('aria-current'),'page','legacy unscoped page hint must not restore a new owner workspace')
+ await fitNav.getByRole('button',{name:'Analyse',exact:true}).click()
  const advanced=fitBrowser.page.locator('.lsa-intensity-toggle')
  await advanced.waitFor()
  assert.equal(await advanced.getAttribute('aria-expanded'),'false','advanced analysis is opt-in')
@@ -1038,6 +1266,7 @@ try{
  partialPlan.archive_snapshot.group.steps[4].pauseRole='drink'
  const partialFlow={...fitFlow,plan:partialPlan,writes:[],sessionFixture:{activity:partialActivity,detail:{...fitFlow.sessionFixture.detail,activity:partialActivity},review:{...fitFlow.sessionFixture.review,orderedLaps:partialLaps}}}
  const partialBrowser=await context('owner',390,844,partialFlow),pp135=partialBrowser.page
+ await pp135.locator('.footmobile').getByRole('button',{name:'Analyse',exact:true}).click()
  const partialPanel=pp135.locator('.lsa-ordered-steps').filter({hasText:'Teilzuordnung'})
  await partialPanel.locator('summary').click()
  assert.equal(await partialPanel.locator('.lsa-target-row').count(),partialLaps.length)
@@ -1086,6 +1315,69 @@ try{
  await pauseReview.getByText('Persönliche Pausenangabe entfernt.',{exact:true}).waitFor()
  assert.deepEqual(partialFlow.writes,['pause-save','pause-save','pause-remove'])
  assert.equal(partialFlow.pauseFixture.rows[0].note,null)
+ // P15.2: shared private actual intake, independent of plan and original data.
+ partialFlow.actualFuelFixture={revision:null,entries:[],writes:0,inventory:[
+  {id:'00000000-0000-4000-8000-000000000051',user_id:uid,catalog_id:null,custom_brand:'Fixture',custom_name:'Drink',custom_kind:'drink',custom_serving_label:'500 ml',custom_carbs_g:40,custom_caffeine_mg:0,custom_sodium_mg:null,custom_fluid_ml:500,quantity:4,priority:1,flavor_note:''}
+ ]}
+ const actualFuel=pp135.locator('.far-root')
+ await actualFuel.locator('summary').click()
+ const actualAdd=actualFuel.getByRole('button',{name:'Aufnahme hinzufügen'})
+ await actualAdd.click()
+ await actualFuel.getByLabel('Tatsächliche Portionen',{exact:true}).fill('0.5')
+ await actualFuel.getByLabel('Verträglichkeit',{exact:true}).selectOption('good')
+ assert.equal(partialFlow.actualFuelFixture.writes,0,'draft is not actual saved intake')
+ await actualFuel.getByRole('button',{name:'Tatsächliche Verpflegung speichern'}).click()
+ await actualFuel.getByText('Tatsächliche Verpflegung gespeichert und bestätigt.').waitFor()
+ assert.equal(partialFlow.actualFuelFixture.entries[0].quantity,0.5)
+ assert.equal(partialFlow.actualFuelFixture.entries[0].product.sodiumMg,null)
+ assert.equal(partialFlow.actualFuelFixture.inventory[0].quantity,4)
+ await actualFuel.getByText('Gespeicherte Aufnahme · selbst berichtet').waitFor()
+ await actualFuel.getByText(/Dieses Training besteht aus 2 verbundenen Originalaufzeichnungen/).waitFor()
+ for(const width of [320,390,820,1440]){
+  await pp135.setViewportSize({width,height:844})
+  await actualFuel.locator('.far-saved').scrollIntoViewIfNeeded()
+  assert.ok(await pp135.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'actual fuel fits '+width)
+  if(visualDir)await pp135.screenshot({path:join(visualDir,secondary?'secondary':'primary','p152-actual-fuel-'+width+'.png'),fullPage:false,animations:'disabled'})
+ }
+ await pp135.setViewportSize({width:390,height:844})
+ const coachFuelView=await context('owner',390,844,partialFlow)
+ const coachFuel=coachFuelView.page.getByRole('region',{name:'Dokumentierte Verpflegungserfahrung'})
+ await coachFuel.getByText(/Gut vertragen/).waitFor()
+ await coachFuel.getByText(/Keine automatische Änderung deiner Trainingsempfehlung/).waitFor()
+ for(const width of [320,390,820,1440]){
+  await coachFuelView.page.setViewportSize({width,height:844});await coachFuel.scrollIntoViewIfNeeded()
+  assert.ok(await coachFuelView.page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Coach fuel experience fits '+width)
+  if(visualDir)await coachFuelView.page.screenshot({path:join(visualDir,secondary?'secondary':'primary','p152-coach-fuel-'+width+'.png'),animations:'disabled'})
+ }
+ await coachFuelView.page.setViewportSize({width:390,height:844})
+ await coachFuel.getByRole('button',{name:'Aufzeichnung ansehen'}).click()
+ await coachFuelView.page.locator('.far-root summary').waitFor()
+ await coachFuelView.page.goBack()
+ await coachFuel.getByText(/Gut vertragen/).waitFor()
+ await pp135.reload()
+ await actualFuel.locator('summary').click()
+ await actualFuel.getByText('Gespeicherte Aufnahme · selbst berichtet').waitFor()
+ assert.equal(await actualFuel.getByLabel('Tatsächliche Portionen',{exact:true}).inputValue(),'0.5')
+ assert.equal(await actualFuel.getByLabel('Verträglichkeit',{exact:true}).inputValue(),'good')
+ partialFlow.actualFuelFixture.revision=crypto.randomUUID()
+ await actualFuel.getByRole('button',{name:'Aufnahme entfernen'}).click()
+ await actualFuel.getByRole('button',{name:'Verpflegungsangaben löschen'}).click()
+ await actualFuel.getByText(/Verpflegungsangabe inzwischen geändert/).waitFor()
+ assert.equal(partialFlow.actualFuelFixture.entries.length,1)
+ await actualFuel.getByRole('button',{name:'Entwurf verwerfen und neu laden'}).click()
+ await actualFuel.getByLabel('Tatsächliche Portionen',{exact:true}).waitFor()
+ await actualFuel.getByRole('button',{name:'Aufnahme entfernen'}).click()
+ await actualFuel.getByRole('button',{name:'Verpflegungsangaben löschen'}).click()
+ await actualFuel.getByText('Verpflegungsangaben entfernt und bestätigt.').waitFor()
+ assert.deepEqual(partialFlow.actualFuelFixture.entries,[])
+ await coachFuelView.page.reload()
+ await coachFuelView.page.getByRole('heading',{name:'Dein Coach',exact:true}).waitFor()
+ await coachFuelView.page.getByRole('button',{name:'Coach fragen'}).waitFor({state:'visible'})
+ await coachFuelView.page.waitForFunction(()=>!document.querySelector('.co-header .co-ask-action')?.disabled)
+ assert.equal(await coachFuel.count(),0,'cleared evidence is no longer shown by Coach')
+ assert.deepEqual(coachFuelView.errors,[]);await coachFuelView.ctx.close()
+ assert.equal(partialFlow.actualFuelFixture.writes,2)
+ assert.equal(partialFlow.actualFuelFixture.inventory[0].quantity,4)
  assert.deepEqual(partialFlow.plan,partialPlan,'no changes to immutable target')
  assert.deepEqual(partialFlow.sessionFixture.review.orderedLaps,partialLaps,'no changes to original FIT fixture')
  assert.deepEqual(partialBrowser.errors,[])
@@ -1102,6 +1394,7 @@ try{
    planAlignment:{status:'partial',reason:'Uneindeutige Abschnitte bleiben offen.',title:'Fixture Soll',matched:2,plannedSteps:3,rows:[{activityId:fitActivity.id,originalLap:1,step:1,plannedRole:'warmup',timerStoppedS:0},{activityId:splitId,originalLap:1,step:2,plannedRole:'effort',timerStoppedS:0}]}}}
  const logicalFlow={snapshot,plan:fitPlan,writes:[],sessionFixture:fitFlow.sessionFixture,logicalFixture}
  const logicalBrowser=await context('owner',390,844,logicalFlow),lp=logicalBrowser.page
+ await lp.locator('.footmobile').getByRole('button',{name:'Analyse',exact:true}).click()
  const panel=lp.locator('.lsa-logical-training')
  const openPanel=async()=>{await panel.locator(':scope > summary').waitFor();if(await panel.getAttribute('open')===null)await panel.locator(':scope > summary').click();await panel.getByText('Aufzeichnungen dieses Trainingstags',{exact:true}).waitFor()}
  const captureLogical=async(name)=>{
@@ -1199,7 +1492,9 @@ try{
  mondaySnapshot.options={options:[{code:'synthetic-football',weekday:1,start_time:'19:00:00',timezone:'Europe/Berlin',title:'Fixture Fußball',sport:'football',location_label:'Fixture',location_lat:50,location_lon:8,enabled:true,optional:true}],choices:[]}
  const mondayFlow={snapshot:mondaySnapshot,plan:null,writes:[]}
  const mondayCoach=await context('owner',390,844,mondayFlow)
- await mondayCoach.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
+ // Verified fresh owner workspace opens Coach by default. The Monday dialog
+ // is already modal, so assert the selected page without clicking behind it.
+ await mondayCoach.page.locator('.footmobile button[aria-current="page"]').getByText('Coach',{exact:true}).waitFor()
  const mondayDialog=mondayCoach.page.getByRole('dialog',{name:'Dein Wochenstart'})
  await mondayDialog.getByText('Fixture Fußball',{exact:true}).waitFor()
  await mondayDialog.getByRole('button',{name:'Wochenplanung schließen'}).click()
@@ -1319,7 +1614,7 @@ try{
  const recommendation=buildSevenDayCoach(snapshot)
  const candidate=recommendation.days.find(d=>d.date<=coachAddDays(start,6)&&d.sport==='running'&&quickCoachAction(recommendation,d.date,today)==='draft')
  assert.ok(candidate,'fixture must offer a real draftable running recommendation')
- const flow={snapshot,plan:null,writes:[]}
+ const flow={snapshot,plan:null,writes:[],navigationLibraryProbe:true}
  const {ctx:flowCtx,page:flowPage,errors:flowErrors}=await context('owner',390,844,flow)
  await flowPage.locator('.footmobile').getByRole('button',{name:'Kalender',exact:true}).click()
  const dayLabel=candidate.date.slice(8,10)+'.'+candidate.date.slice(5,7)+'.'
@@ -1336,7 +1631,28 @@ try{
  for(const width of [320,390,820,1440]){await flowPage.setViewportSize({width,height:844});assert.ok(await flowPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'month grid fits '+width)}
  await flowPage.setViewportSize({width:390,height:844})
  await visual(flowPage,'calendar-month')
+ const focusDate=coachAddDays(today,1)
+ const focusLabel=new Intl.DateTimeFormat('de-DE',{timeZone:'UTC',dateStyle:'full'}).format(new Date(focusDate+'T12:00:00Z'))
+ const focusDay=monthPanel.getByRole('button',{name:new RegExp('^'+focusLabel)})
+ await focusDay.click()
+ await flowPage.waitForFunction(label=>document.querySelector('.cmb-day[aria-pressed=true]')?.getAttribute('aria-label')?.startsWith(label),focusLabel)
+ const libraryRead=flowPage.waitForResponse(response=>response.url().endsWith('/functions/v1/garmin-workout-archive')&&response.request().method()==='POST'&&response.request().postDataJSON()?.action==='orc_sources')
+ await flowPage.getByRole('button',{name:'Workout planen',exact:true}).click()
+ assert.equal((await libraryRead).status(),200,'read-only library metadata actually loaded')
+ const libraryDate=flowPage.getByLabel('Training für Kalendertag',{exact:true})
+ await libraryDate.waitFor()
+ assert.equal(await libraryDate.inputValue(),focusDate,'calendar opens workouts for the exact date')
+ await flowPage.goBack()
+ await monthPanel.waitFor()
+ assert.equal(await focusDay.getAttribute('aria-pressed'),'true','back restores selected date and calendar month mode')
+ await flowPage.goForward()
+ await libraryDate.waitFor()
+ assert.equal(await libraryDate.inputValue(),focusDate,'forward restores the workout date')
+ await flowPage.goBack()
+ await monthPanel.waitFor()
+ await monthPanel.getByRole('button',{name:'Heute',exact:true}).click()
  await flowPage.getByRole('button',{name:'Woche',exact:true}).click()
+ assert.ok(flow.navigationLibraryReads>=1,'calendar navigation performed only the expected ORC metadata read')
  assert.deepEqual(flow.writes,[],'month navigation never saves or publishes a workout')
  const accept=flowPage.getByRole('group',{name:'Entscheidung '+dayLabel,exact:true}).getByRole('button',{name:/^Annehmen/})
  await accept.waitFor()
@@ -1566,6 +1882,13 @@ try{
   await workspace.getByRole('heading',{name:'Synthetic side event'}).waitFor()
   const selector=workspace.getByLabel('Veranstaltung auswählen')
   assert.equal(await selector.inputValue(),designFlow.sideGoal.id)
+  const raceUrl=design.page.url()
+  await design.page.goBack()
+  await timeline.waitFor({state:'visible'})
+  await design.page.goForward()
+  await workspace.getByRole('heading',{name:'Synthetic side event'}).waitFor()
+  assert.equal(await selector.inputValue(),designFlow.sideGoal.id,'browser forward keeps exact secondary race')
+  assert.equal(design.page.url(),raceUrl,'race focus never enters URL')
   await goalVisual(workspace,'b1-race-prep')
   const inlineWeather=workspace.locator('.rfc-root')
   const inlineRoute=workspace.locator('.rrv-root')
@@ -1595,6 +1918,194 @@ try{
    await modal.waitFor({state:'hidden'})
    assert.ok(await button.evaluate(el=>document.activeElement===el),'modal returns focus')
   }
+  // P15.1: private plan, two visits to one station, readback, concurrent revision, deletion.
+  designFlow.routeStrategyRows={}
+  const strategyButton=workspace.getByRole('button',{name:'Wettkampfstrategie',exact:true})
+  const openPassages=async()=>{
+   await strategyButton.click()
+   const modal=design.page.getByRole('dialog',{name:'Wettkampfstrategie',exact:true})
+   await modal.waitFor()
+   const details=modal.locator('.rsp-details')
+   if(!await details.evaluate(el=>el.open))await details.locator(':scope > summary').click()
+   const edit=details.locator(':scope > div > details.rsp-edit')
+   if(!await edit.evaluate(el=>el.open))await edit.locator(':scope > summary').click()
+   const passages=modal.getByRole('region',{name:'Individuelle Versorgungspunkte',exact:true})
+   await passages.getByRole('button',{name:'Versorgungspunkt hinzufügen'}).waitFor()
+   await design.page.waitForFunction(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.includes('Versorgungspunkt hinzufügen')&&!b.disabled&&b.getBoundingClientRect().width>0))
+   return {modal,passages}
+  }
+  const closeStrategy=async modal=>{await modal.getByRole('button',{name:'Detailansicht schließen'}).click();await modal.waitFor({state:'hidden'})}
+  let {modal:p15Modal,passages:p15Editor}=await openPassages()
+  await p15Modal.getByLabel('Streckenart',{exact:true}).selectOption('point_to_point')
+  await p15Modal.getByLabel('Geplantes Lauftempo (min/km)',{exact:true}).fill('06:00')
+  for(const [km,direction] of [['2.5','Hinweg'],['7.5','Rückweg']]){
+   await p15Editor.getByRole('button',{name:'Versorgungspunkt hinzufügen'}).click()
+   const row=p15Editor.locator('details').last()
+   await row.getByLabel('Name',{exact:true}).fill('Fixture station')
+   await row.getByLabel('km gesamt',{exact:true}).fill(km)
+   await row.getByLabel('Pause (Min.)',{exact:true}).fill('3')
+   await row.getByLabel('Passage / Richtung',{exact:true}).fill(direction)
+  }
+  await goalVisual(p15Editor.locator('details').first().getByLabel('Name',{exact:true}),'p151-passage-editor')
+  await p15Modal.getByRole('button',{name:'Rennplan speichern',exact:true}).click()
+  await p15Modal.getByText('Dein Rennplan ist gespeichert.',{exact:false}).waitFor()
+  const strategyKey=designFlow.sideGoal.race_date+'|'+designFlow.sideGoal.race_name
+  assert.equal(designFlow.routeStrategyRows[strategyKey].route_passages.length,2)
+  assert.notEqual(designFlow.routeStrategyRows[strategyKey].route_passages[0].id,designFlow.routeStrategyRows[strategyKey].route_passages[1].id)
+  await goalVisual(p15Modal.getByRole('region',{name:'Versorgungspassagen im Rennplan',exact:true}),'p151-saved-passages')
+  await closeStrategy(p15Modal)
+  // P15.2 manual portions use the existing inventory, preserve unknowns,
+  // remain explicitly planned and survive authenticated fixture reload.
+  designFlow.fuelFixture={inventory:[
+   {id:'00000000-0000-4000-8000-000000000041',user_id:uid,catalog_id:null,custom_brand:'Fixture',custom_name:'Gel',custom_kind:'gel',custom_serving_label:'Gel',custom_carbs_g:20,custom_caffeine_mg:0,custom_sodium_mg:30,custom_fluid_ml:0,quantity:3,priority:1,flavor_note:''},
+   {id:'00000000-0000-4000-8000-000000000042',user_id:uid,catalog_id:null,custom_brand:'Fixture',custom_name:'Drink',custom_kind:'drink',custom_serving_label:'500 ml',custom_carbs_g:40,custom_caffeine_mg:0,custom_sodium_mg:null,custom_fluid_ml:500,quantity:2,priority:1,flavor_note:''}
+  ]}
+  const fuelButton=workspace.getByRole('button',{name:'Verpflegung',exact:true})
+  const openPortions=async()=>{
+   await fuelButton.click()
+   const fuelModal=design.page.getByRole('dialog',{name:'Verpflegung',exact:true})
+   const portionEditor=fuelModal.locator('details.gip-crew-backup').filter({hasText:'Individuelle Portionen an Versorgungspunkten'})
+   await portionEditor.getByRole('button',{name:'Portion hinzufügen'}).waitFor()
+   return {fuelModal,portionEditor}
+  }
+  let {fuelModal,portionEditor}=await openPortions()
+  await portionEditor.getByRole('button',{name:'Portion hinzufügen'}).click()
+  await portionEditor.getByLabel('Produkt',{exact:true}).selectOption('00000000-0000-4000-8000-000000000042')
+  await portionEditor.getByLabel('Anzahl Portionen',{exact:true}).fill('0.5')
+  await portionEditor.getByLabel('Menge für diesen Punkt bestätigt',{exact:true}).check()
+  await portionEditor.getByText(/KH 20 g · Flüssigkeit 250 ml/).waitFor()
+  await goalVisual(portionEditor.getByLabel('Anzahl Portionen',{exact:true}),'p152-portion-editor')
+  await fuelModal.getByRole('button',{name:'Verpflegungsplan speichern',exact:true}).click()
+  await fuelModal.getByText('Verpflegungs- und Koffeinplanung für diesen Wettkampf gespeichert.').waitFor()
+  assert.equal(designFlow.fuelFixture.prefs.passage_portions[0].quantity,0.5)
+  assert.equal(designFlow.fuelFixture.inventory[1].quantity,2)
+  await fuelModal.getByRole('button',{name:'Detailansicht schließen'}).click()
+  await fuelModal.waitFor({state:'hidden'})
+  ;({fuelModal,portionEditor}=await openPortions())
+  assert.equal(await portionEditor.getByLabel('Anzahl Portionen',{exact:true}).inputValue(),'0.5')
+  await portionEditor.getByRole('button',{name:'Portion entfernen',exact:true}).click()
+  await fuelModal.getByRole('button',{name:'Verpflegungsplan speichern',exact:true}).click()
+  await fuelModal.getByText('Verpflegungs- und Koffeinplanung für diesen Wettkampf gespeichert.').waitFor()
+  assert.deepEqual(designFlow.fuelFixture.prefs.passage_portions,[])
+  assert.equal(designFlow.fuelFixture.writes,2)
+  await fuelModal.getByRole('button',{name:'Detailansicht schließen'}).click()
+  await fuelModal.waitFor({state:'hidden'})
+  await design.page.reload()
+  // P15.1 validates persisted strategy after a full reload and explicit navigation.
+  // Restoration of the selected destination/event itself is a separate P15.6 gate.
+  await designNav.getByRole('button',{name:'Goals',exact:true}).click()
+  await design.page.getByRole('button',{name:/Race Prep öffnen/}).click()
+  await selector.waitFor()
+  await selector.selectOption(designFlow.sideGoal.id)
+  await workspace.getByRole('heading',{name:'Synthetic side event'}).waitFor()
+  ;({modal:p15Modal,passages:p15Editor}=await openPassages())
+  await p15Editor.getByLabel('Name',{exact:true}).last().waitFor()
+  assert.equal(await p15Editor.getByLabel('Name',{exact:true}).last().inputValue(),'Fixture station')
+  await p15Editor.locator('details').first().getByLabel('Pause (Min.)',{exact:true}).fill('4')
+  await p15Editor.locator('details').last().getByRole('button',{name:'Punkt entfernen'}).click()
+  await p15Modal.getByRole('button',{name:'Rennplan speichern',exact:true}).click()
+  await p15Modal.getByText('Dein Rennplan ist gespeichert.',{exact:false}).waitFor()
+  assert.equal(designFlow.routeStrategyRows[strategyKey].route_passages.length,1)
+  assert.equal(designFlow.routeStrategyRows[strategyKey].route_passages[0].pauseMinutes,4)
+  designFlow.routeStrategyRows[strategyKey].updated_at='2026-01-01T00:00:00Z'
+  await p15Editor.getByLabel('Pause (Min.)',{exact:true}).fill('9')
+  await p15Modal.getByRole('button',{name:'Rennplan speichern',exact:true}).click()
+  await p15Modal.getByText(/Rennplan wurde inzwischen geändert/).waitFor()
+  assert.equal(designFlow.routeStrategyRows[strategyKey].route_passages[0].pauseMinutes,4)
+  await p15Modal.getByRole('button',{name:'Ungespeicherten Entwurf verwerfen und aktuellen Rennplan laden'}).click()
+  await design.page.waitForFunction(()=>[...document.querySelectorAll('.rsp-passages input')].some(e=>e.closest('label')?.textContent?.startsWith('Pause (Min.)')&&e.value==='4'&&!e.disabled))
+  assert.equal(await p15Editor.getByLabel('Pause (Min.)',{exact:true}).inputValue(),'4','explicit reload restores the newer revision')
+  await p15Editor.getByRole('button',{name:'Punkt entfernen'}).click()
+  await p15Modal.getByRole('button',{name:'Rennplan speichern',exact:true}).click()
+  await p15Modal.getByText('Dein Rennplan ist gespeichert.',{exact:false}).waitFor()
+  assert.deepEqual(designFlow.routeStrategyRows[strategyKey].route_passages,[])
+  assert.equal(designFlow.routeStrategyWrites,3)
+  await closeStrategy(p15Modal)
+  // P15.3: new device read, offline runner intake, reconnect and explicit conflict resolution.
+  designFlow.cockpitFixture={revision:null,snapshot:null,writes:0}
+  const openCockpit=async()=>{
+   await strategyButton.click()
+   const modal=design.page.getByRole('dialog',{name:'Wettkampfstrategie',exact:true})
+   const section=modal.locator('details.rsp-cockpit')
+   await section.locator(':scope > summary').waitFor()
+   if(!await section.evaluate(el=>el.open))await section.locator(':scope > summary').click()
+   const sync=section.getByRole('region',{name:'Rennstand Synchronisierung'})
+   await sync.getByText('Cloud-Abgleich bestätigt',{exact:true}).waitFor()
+   return {modal,section,sync,runner:section.getByRole('region',{name:'Runner Mode: nächste Runde und Versorgung'})}
+  }
+  let cockpit=await openCockpit()
+  await cockpit.runner.getByRole('button',{name:'Runde geschafft'}).click()
+  await cockpit.sync.getByText('Cloud-Abgleich bestätigt',{exact:true}).waitFor()
+  assert.equal(designFlow.cockpitFixture.snapshot.runnerCompleted,1)
+  await goalVisual(cockpit.runner,'p153-runner')
+  await design.ctx.setOffline(true)
+  await cockpit.runner.locator('details.rrf-fuel-check > summary').click()
+  await cockpit.runner.getByRole('button',{name:'Etwas anderes'}).click()
+  await cockpit.sync.getByText('Offline · lokaler Rennstand',{exact:true}).waitFor()
+  assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{})
+  await goalVisual(cockpit.sync,'p153-offline-sync')
+  await design.ctx.setOffline(false)
+  await cockpit.sync.getByText('Cloud-Abgleich bestätigt',{exact:true}).waitFor()
+  assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{'1':'different'})
+  await design.ctx.setOffline(true)
+  await cockpit.runner.getByRole('button',{name:'Ausgelassen'}).click()
+  await cockpit.sync.getByText('Offline · lokaler Rennstand',{exact:true}).waitFor()
+  designFlow.cockpitFixture.revision=crypto.randomUUID()
+  designFlow.cockpitFixture.snapshot={...designFlow.cockpitFixture.snapshot,fuelMarks:{'1':'planned'}}
+  await design.ctx.setOffline(false)
+  await cockpit.sync.getByText('Rennstand-Konflikt',{exact:true}).waitFor()
+  assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{'1':'planned'})
+  await goalVisual(cockpit.sync,'p153-sync-conflict')
+  design.page.once('dialog',d=>d.accept())
+  await cockpit.sync.getByRole('button',{name:'Cloud-Stand übernehmen'}).click()
+  await cockpit.sync.getByText('Cloud-Abgleich bestätigt',{exact:true}).waitFor()
+  assert.equal(await cockpit.runner.getByRole('button',{name:'Wie geplant',exact:true}).getAttribute('aria-pressed'),'true')
+  await closeStrategy(cockpit.modal)
+  // Remove only the local copy, like an authenticated fresh device. Server state must restore.
+  await design.page.evaluate(()=>{for(const key of Object.keys(localStorage))if(key.startsWith('garmin-ai:race-day:v2:'))localStorage.removeItem(key)})
+  cockpit=await openCockpit()
+  await cockpit.runner.getByText('Geschafft!',{exact:true}).waitFor()
+  await cockpit.runner.locator('details.rrf-fuel-check > summary').click()
+  assert.equal(await cockpit.runner.getByRole('button',{name:'Wie geplant',exact:true}).getAttribute('aria-pressed'),'true')
+  designFlow.cockpitFixture.failNextWrite=true
+  await cockpit.runner.getByRole('button',{name:'Ausgelassen'}).click()
+  await cockpit.sync.getByText(/Cloud-Abgleich nicht bestätigt/).waitFor()
+  assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{'1':'planned'},'failed cloud write preserves server state')
+  await cockpit.sync.getByRole('button',{name:'Rennstand abgleichen'}).click()
+  await cockpit.sync.getByText('Cloud-Abgleich bestätigt',{exact:true}).waitFor()
+  assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{'1':'skipped'},'explicit retry synchronizes retained local state')
+  const completedProtocol=structuredClone(designFlow.cockpitFixture.snapshot)
+  const crew=cockpit.section.locator('details.rrf-crew')
+  await crew.locator(':scope > summary').click()
+  await goalVisual(crew.getByLabel('Startuhrzeit',{exact:true}),'p153-crew')
+  const oldRevision=designFlow.cockpitFixture.revision
+  design.page.once('dialog',d=>d.accept())
+  await crew.getByRole('button',{name:'Rennlog zurücksetzen'}).click()
+  await cockpit.sync.getByText('Cloud-Abgleich bestätigt',{exact:true}).waitFor()
+  assert.notEqual(designFlow.cockpitFixture.revision,oldRevision)
+  assert.equal(designFlow.cockpitFixture.snapshot.runnerCompleted,0)
+  assert.deepEqual(designFlow.cockpitFixture.snapshot.fuelMarks,{})
+  await closeStrategy(cockpit.modal)
+  // Isolated completed race: the existing Race AfterAction reads the confirmed
+  // manual marks separately from planned intake and Garmin observations.
+  const reviewGoal={...designFlow.sideGoal,race_date:coachAddDays(today,-1),race_name:'Synthetic completed event'}
+  const reviewFlow={snapshot:structuredClone(designFlow.snapshot),plan:null,writes:[],designFixture:true,sideGoal:reviewGoal,cockpitFixture:{revision:crypto.randomUUID(),snapshot:{...completedProtocol,raceDate:reviewGoal.race_date,raceName:reviewGoal.race_name},writes:0}}
+  const reviewBrowser=await context('owner',390,844,reviewFlow)
+  await reviewBrowser.page.locator('.footmobile').getByRole('button',{name:'Goals',exact:true}).click()
+  const pastTimeline=reviewBrowser.page.locator('.goal-timeline')
+  await pastTimeline.getByText(/Vergangene Ziele/).click()
+  await pastTimeline.getByRole('button',{name:/Synthetic completed event/}).click()
+  const reviewWorkspace=reviewBrowser.page.locator('.race-b1')
+  await reviewWorkspace.getByRole('heading',{name:'Synthetic completed event',exact:true}).waitFor()
+  await reviewWorkspace.getByRole('button',{name:'Wettkampfstrategie',exact:true}).click()
+  const retrospective=reviewBrowser.page.getByRole('region',{name:'Manuell bestätigtes Rennprotokoll'})
+  await retrospective.getByText(/1 von 1 Abschnitten bestätigt/).waitFor()
+  await retrospective.getByText(/1 ausgelassen/).waitFor()
+  await retrospective.getByText(/Mengen bleiben unbekannt/).waitFor()
+  assert.equal(reviewFlow.cockpitFixture.writes,0,'race retrospective is read-only')
+  assert.deepEqual(reviewFlow.writes,[])
+  assert.deepEqual(reviewBrowser.errors,[])
+  await reviewBrowser.ctx.close()
   designFlow.primaryRouteFixture=true
   await selector.selectOption('primary')
   await workspace.getByRole('heading',{name:'Synthetic race',exact:true}).waitFor()
@@ -1698,9 +2209,54 @@ try{
  }
  await design.page.setViewportSize({width:390,height:844})
  await visual(design.page,'design-development')
- await design.page.getByRole('button',{name:'Historie Wochen & Monate'}).click()
+ await design.page.getByRole('button',{name:'Historie Wochen, Monate & Jahre'}).click()
  await design.page.getByRole('heading',{name:'Meine Trainingshistorie'}).waitFor()
  await designSurface('.page.active .th-history','design-history')
+ designFlow.archiveFixture={fail:'2026-02',rows:{
+  '2026-01':[{activity_id:'12340001',start_time_local:'2026-01-08T10:00:00',sport_type:'running',activity_name:'Fixture Winterlauf',distance_m:8000,duration_s:3000}],
+  '2026-11':[{activity_id:'12340002',start_time_local:'2026-11-10T10:00:00',sport_type:'running',activity_name:'Fixture Herbstlauf',distance_m:12000,duration_s:4800}]
+ }}
+ await design.page.getByRole('button',{name:'Jahr',exact:true}).click()
+ const overview=design.page.getByRole('region',{name:'Trainingsarchiv Zeitraum'})
+ await overview.getByRole('button',{name:'November 2026 öffnen',exact:true}).waitFor()
+ assert.match(await overview.locator('.th-metrics').first().innerText(),/20\s*km/)
+ assert.match(await overview.getByRole('button',{name:'Februar 2026 öffnen',exact:true}).innerText(),/Monatsdaten nicht verfügbar/)
+ for(const width of [320,390,820,1440]){
+  await design.page.setViewportSize({width,height:844})
+  await overview.locator('.ta-months').scrollIntoViewIfNeeded()
+  if(visualDir){
+   const dir=join(visualDir,secondary?'secondary':'primary')
+   await design.page.screenshot({path:join(dir,'p155-year-'+width+'.png'),animations:'disabled'})
+   await overview.locator('.ta-chart').scrollIntoViewIfNeeded()
+   await design.page.screenshot({path:join(dir,'p155-year-chart-'+width+'.png'),animations:'disabled'})
+  }
+  const dimensions=await design.page.evaluate(()=>({document:document.documentElement.scrollWidth,viewport:window.innerWidth}))
+  assert.ok(dimensions.document<=dimensions.viewport+2,'year archive fits '+width+' ('+JSON.stringify(dimensions)+')')
+ }
+ await design.page.setViewportSize({width:390,height:844})
+ await overview.getByLabel('Mit Vorjahr vergleichen').check()
+ await overview.getByText('Kein belastbarer Vergleich wegen leerer, fehlender oder unvollständiger Monatswerte.',{exact:true}).waitFor()
+ await overview.getByLabel('Mit Vorjahr vergleichen').uncheck()
+ await design.page.getByRole('button',{name:'Block',exact:true}).click()
+ await overview.getByLabel('Von',{exact:true}).fill('2026-11-09')
+ await overview.getByLabel('Bis',{exact:true}).fill('2026-11-15')
+ await overview.getByRole('button',{name:'Zeitraum anzeigen',exact:true}).click()
+ await overview.locator('.ta-highlights').getByRole('button',{name:'09.11.2026 – 15.11.2026',exact:true}).waitFor()
+ for(const width of [320,390,820,1440]){
+  await design.page.setViewportSize({width,height:844})
+  await overview.locator('.ta-controls').scrollIntoViewIfNeeded()
+  assert.ok(await design.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'block archive fits '+width)
+  if(visualDir)await design.page.screenshot({path:join(visualDir,secondary?'secondary':'primary','p155-block-'+width+'.png'),animations:'disabled'})
+ }
+ await design.page.setViewportSize({width:390,height:844})
+ await overview.locator('.ta-highlights').getByRole('button',{name:'09.11.2026 – 15.11.2026',exact:true}).click()
+ await design.page.locator('.th-week[open]').getByRole('button',{name:/Fixture Herbstlauf/}).waitFor()
+ await design.page.goBack()
+ await overview.getByLabel('Von',{exact:true}).waitFor()
+ assert.equal(await overview.getByLabel('Von',{exact:true}).inputValue(),'2026-11-09','back restores exact block start')
+ assert.equal(await overview.getByLabel('Bis',{exact:true}).inputValue(),'2026-11-15','back restores exact block end')
+ await design.page.goForward()
+ await design.page.locator('.th-week[open]').getByRole('button',{name:/Fixture Herbstlauf/}).waitFor()
  assert.deepEqual(designFlow.writes,[],'design navigation is read only')
  assert.deepEqual(design.errors,[])
  await design.ctx.close()

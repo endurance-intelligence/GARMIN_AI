@@ -65,3 +65,14 @@
 .rsp-ready-notes article{min-width:0;border:1px solid rgba(155,186,223,.2);border-radius:11px;padding:12px;background:#16283f}
 .rsp-ready-notes strong{font-size:11px;color:#e7f1ff}.rsp-ready-notes p{margin:7px 0 0;font-size:10px;color:#b9cadf;line-height:1.55;overflow-wrap:anywhere}
 @media(max-width:800px){.rsp-ready-notes{grid-template-columns:1fr}}
+
+/* P15 route-passage editor reuses the race strategy and shared design tokens. */
+.rsp-passages .rsp-edit{background:var(--ds-inset);border-color:var(--ds-border);border-radius:var(--ds-radius-inset);min-width:0}
+.rsp-passages .rsp-edit>summary{min-height:var(--ds-touch);box-sizing:border-box;overflow-wrap:anywhere;line-height:1.4}
+.rsp-passages input,.rsp-passages select,.rsp-passages .rsp-actions button{min-height:var(--ds-touch)}
+.rsp-passages .rsp-actions{flex-wrap:wrap;justify-content:flex-start}
+.rsp-passages .rsp-actions button{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:center;border-radius:var(--ds-radius-button);background:var(--ds-accent);color:var(--ds-on-accent)}
+.rsp-passages .rsp-actions .rsp-passage-remove,.rsp-passages .rsp-actions .rsp-passage-secondary{background:var(--ds-panel);color:var(--ds-muted);border:1px solid var(--ds-border)}
+.rsp-passages .rsp-actions .rsp-passage-remove{color:var(--ds-error)}
+.rsp-passages .rsp-wide small{font-weight:500;line-height:1.45;color:var(--ds-muted)}
+.rsp-passages .rsp-context{margin-top:10px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}

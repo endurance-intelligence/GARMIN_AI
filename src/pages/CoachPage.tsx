@@ -41,6 +41,9 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
  const [weatherAnswer,setWeatherAnswer]=useState<{date:string;text:string}|null>(null)
   const currentBudget=dailyPlan?.weeklyBudgets?.find(w=>w.current)
   const archiveSnapshot=currentBudget&&dailyPlan&&sharedSnapshot?makePlanSnapshot({budget:currentBudget,days:dailyPlan.days,plans:sharedSnapshot.plans.entries,options:sharedSnapshot.options.options,choices:sharedSnapshot.options.choices,today:coachToday,goalName:dailyPlan.goalProfile?.name??null}):null
+  const fuelEvidence=sharedSnapshot?.recentFuelEvidence
+  const fuelLabels={good:'Gut vertragen',watch:'Auffällig',bad:'Nicht gut vertragen'} as const
+  const showFuelEvidence=!!fuelEvidence&&/^[0-9]{5,20}$/.test(fuelEvidence.activityId)&&/^\d{4}-\d{2}-\d{2}$/.test(fuelEvidence.date)&&Array.isArray(fuelEvidence.tolerances)&&fuelEvidence.tolerances.length>0&&fuelEvidence.tolerances.every(t=>Object.prototype.hasOwnProperty.call(fuelLabels,t))
   const dailyBrief=useMemo(()=>dailyPlan&&sharedSnapshot?
    buildCoachDailyBrief({today:coachToday,plan:dailyPlan,health:sharedSnapshot.health}):null,
    [dailyPlan,sharedSnapshot,coachToday])
@@ -167,6 +170,12 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   {completedRuns.map(([id,name])=><button type="button" className="secondary" key={id} onClick={()=>onOpenSession(id)}>{name} analysieren <Icon name="arrow-up-right"/></button>)}
  </section>}
 
+ {showFuelEvidence&&fuelEvidence&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup" aria-label="Dokumentierte Verpflegungserfahrung">
+  <h2>Verpflegungserfahrung</h2>
+  <p>{fuelEvidence.date.split('-').reverse().join('.')} · {fuelEvidence.tolerances.map(t=>fuelLabels[t]).join(' · ')}</p>
+  <p>Deine persönliche Rückmeldung zu einer konkreten Aufzeichnung. Keine automatische Änderung deiner Trainingsempfehlung oder Verpflegungsplanung.</p>
+  <button type="button" className="secondary" onClick={()=>onOpenSession(fuelEvidence.activityId)}>Aufzeichnung ansehen <Icon name="arrow-up-right"/></button>
+ </section>}
  <ManualCycleCard active={active&&!snapshotLoading&&!snapshotError} coach onHealth={()=>onGo('settings')}/>
  <HealthCoachContextCard active={active&&!snapshotLoading&&!snapshotError} today={coachToday} health={sharedSnapshot?.health.metrics} onHealth={()=>onGo('health')}/>
  <CoachRecoveryResponseCard active={active&&!snapshotLoading&&!snapshotError} today={coachToday} boards={sharedSnapshot?.boards} health={sharedSnapshot?.health} onHealth={()=>onGo('health')}/>

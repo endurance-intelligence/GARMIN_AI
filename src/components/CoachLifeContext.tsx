@@ -2,6 +2,9 @@ import {useState} from 'react'
 import {berlinDateToday} from '../lib/coachGoal'
 import {coachAddDays} from '../lib/coachSevenDay.mjs'
 import {Icon} from './Icon'
+import {FlexibleWeekCard} from './FlexibleWeekCard'
+import type {FlexibleWeekAction} from './FlexibleWeekCard'
+import type {FlexibleWeekRecord} from '../lib/flexibleWeek.mjs'
 import '../styles/coach-life-context.css'
 
 export type CoachBlock={id:string;start:string;end:string;reason:'vacation'|'unavailable'}
@@ -22,9 +25,9 @@ export type CoachRun={
  activity_id:string;activity_name:string|null;start_time_local:string|null;
  distance_m:number|null;duration_s:number|null;average_heart_rate:number|null;rpe_raw:number|null
 }
-export type CoachContextPayload={context:CoachContext;runs:CoachRun[];equipmentProfile?:import('../lib/equipmentProfile.mjs').EquipmentProfile|null;trainingRhythm?:import('../lib/trainingRhythm.mjs').TrainingRhythm;workoutArchive?:Array<Record<string,unknown>>;weekRevisions?:Array<Record<string,unknown>>;purposeEvidence?:unknown[];sessionAssignments?:import('../lib/sessionAssignment.mjs').SessionAssignment[];athleteProfile?:import('../lib/athleteProfile.mjs').PlanningAthleteProfile|null}
+export type CoachContextPayload={flexibleWeeks?:FlexibleWeekRecord[];context:CoachContext;runs:CoachRun[];equipmentProfile?:import('../lib/equipmentProfile.mjs').EquipmentProfile|null;trainingRhythm?:import('../lib/trainingRhythm.mjs').TrainingRhythm;workoutArchive?:Array<Record<string,unknown>>;weekRevisions?:Array<Record<string,unknown>>;purposeEvidence?:unknown[];sessionAssignments?:import('../lib/sessionAssignment.mjs').SessionAssignment[];athleteProfile?:import('../lib/athleteProfile.mjs').PlanningAthleteProfile|null}
 type Action={action:string;[key:string]:string|boolean|null}
-type Props={life:CoachContextPayload|null;busy:boolean;onAction:(action:Action)=>Promise<void>}
+type Props={life:CoachContextPayload|null;busy:boolean;onAction:(action:Action|FlexibleWeekAction)=>Promise<void>}
 const short=(day:string)=>day.slice(8,10)+'.'+day.slice(5,7)+'.'+day.slice(0,4)
 const valid=(n:number|null)=>typeof n==='number'&&Number.isFinite(n)
 const fmt=(n:number|null,digits=0)=>valid(n)?n!.toLocaleString('de-DE',{
@@ -147,6 +150,7 @@ export function CoachLifeContext({life,busy,onAction}:Props){
        onClick={()=>doAction({action:'remove_block',id:p.id})}>Entfernen</button></div>)}
    </div>}
   </div>
+  <FlexibleWeekCard today={today} records={life.flexibleWeeks} busy={busy} onAction={onAction}/>
   <p className="clc-disclaimer">Dieses Protokoll ist keine ärztliche Diagnose oder Freigabe.
    Bei schweren Symptomen, anhaltendem Fieber oder Herz-/Atembeschwerden ärztlich abklären.
    Dauer und Intensität beim Wiedereinstieg sind bewusst niedrig. Garmin- und Kalendereinträge

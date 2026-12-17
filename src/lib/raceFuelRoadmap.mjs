@@ -13,7 +13,7 @@ const one=x=>Math.round(x*10)/10
 
 export function buildRaceFuelRoadmap({
  checkpoints=[],gelEvents=null,aidEvents=null,eventMenu=null,
- targetCarbsGPerHour=null,ownDrinkCarbsGPerHour=0
+ targetCarbsGPerHour=null,ownDrinkCarbsGPerHour=0,manualPortions=[]
 }={}){
  if(!Array.isArray(checkpoints)||!checkpoints.length||
     checkpoints.length>100||checkpoints.some((r,i)=>
@@ -22,6 +22,14 @@ export function buildRaceFuelRoadmap({
      r.arrivalMinutes<0||r.departureMinutes<r.arrivalMinutes))
   return {status:'missing',rounds:[],planOnly:true}
 
+ const manualByIndex=new Map()
+ for(const portion of Array.isArray(manualPortions)?manualPortions:[]){
+  if(!portion||portion.planOnly!==true||!finite(portion.minute)||!portion.nutrients)continue
+  const explicit=checkpoints.findIndex(c=>c.passageId&&c.passageId===portion.passageId)
+  const index=explicit>=0?explicit:checkpoints.findIndex(c=>portion.minute<=c.departureMinutes)
+  if(index<0)continue
+  const list=manualByIndex.get(index)||[];list.push(portion);manualByIndex.set(index,list)
+ }
  const rounds=checkpoints.map((c,i)=>{
   const focus=buildRunnerFocus({checkpoints,completed:i,
    gelEvents,aidEvents,elapsedMinutes:null,eventMenu})
@@ -56,7 +64,11 @@ export function buildRaceFuelRoadmap({
   const gelCarbsG=meal?.plannedGelCarbsG||0
   const foodCarbsG=meal?.plannedFoodCarbsG||0
   const drinkCarbsG=meal?.plannedDrinkCarbsG||0
-  const knownCarbsG=one(gelCarbsG+foodCarbsG+drinkCarbsG)
+  const manual=manualByIndex.get(i)||[]
+  const manualCarbsG=one(manual.reduce((sum,p)=>sum+(finite(p.nutrients.carbsG)?p.nutrients.carbsG:0),0))
+  const manualCarbsComplete=manual.every(p=>finite(p.nutrients.carbsG))
+  const manualCaffeine=one(manual.reduce((sum,p)=>sum+(finite(p.nutrients.caffeineMg)?p.nutrients.caffeineMg:0),0))
+  const knownCarbsG=one(gelCarbsG+foodCarbsG+drinkCarbsG+manualCarbsG)
   // One lap spans previous checkpoint DEPARTURE to this checkpoint DEPARTURE.
   // The finishing lap ends on arrival. No time or distance is inferred from GPS.
   const previousDeparture=i===0?0:checkpoints[i-1].departureMinutes
@@ -74,11 +86,11 @@ export function buildRaceFuelRoadmap({
   const targetCarbsG=validTarget?one(targetCarbsGPerHour*lapMinutes/60):null
   // A partial/unsaved gel schedule must not pretend to be a complete budget.
   const budgetReady=targetCarbsG!==null&&Array.isArray(gelEvents)&&
-   Array.isArray(aidEvents)
+   Array.isArray(aidEvents)&&manualCarbsComplete
   const openCarbsG=budgetReady?
    one(Math.max(0,targetCarbsG-plannedTotalCarbsG)):null
   const sourceStatus=gelEvents===null&&aidEvents===null?'loading':
-    meal?.foodConfirmed||meal?.drinkConfirmed||meal?.gelScheduled?'partial':'unconfirmed'
+    meal?.foodConfirmed||meal?.drinkConfirmed||meal?.gelScheduled||manual.length?'partial':'unconfirmed'
   return {
    round:c.index,finish:Boolean(c.finish),phase,phaseName,
    breakType,pauseName,coachHint,arrivalMinutes:c.arrivalMinutes,
@@ -92,9 +104,9 @@ export function buildRaceFuelRoadmap({
     [meal.primary,...meal.additionalGelNames]:[],
    gelCount:meal?.plannedGelCount||0,
    gelCarbsG:one(gelCarbsG),foodCarbsG:one(foodCarbsG),
-   drinkCarbsG:one(drinkCarbsG),knownCarbsG,
+   drinkCarbsG:one(drinkCarbsG),knownCarbsG,manualCarbsG,manualCarbsComplete,
    lapMinutes,ownDrinkCarbsG,plannedTotalCarbsG,targetCarbsG,openCarbsG,
-   caffeineMg:gelCaffeine,drink:meal?.drink||null,
+   caffeineMg:gelCaffeine+manualCaffeine,drink:meal?.drink||null,
    sourceStatus,planOnly:true
   }
  })
@@ -107,6 +119,7 @@ export function buildRaceFuelRoadmap({
    gelCarbsG:one(rounds.reduce((sum,r)=>sum+r.gelCarbsG,0)),
    foodCarbsG:one(rounds.reduce((sum,r)=>sum+r.foodCarbsG,0)),
    drinkCarbsG:one(rounds.reduce((sum,r)=>sum+r.drinkCarbsG,0)),
+   manualCarbsG:one(rounds.reduce((sum,r)=>sum+r.manualCarbsG,0)),
    ownDrinkCarbsG:one(rounds.reduce((sum,r)=>sum+r.ownDrinkCarbsG,0)),
    plannedTotalCarbsG:one(rounds.reduce((sum,r)=>sum+r.plannedTotalCarbsG,0)),
    targetCarbsG:rounds.every(r=>r.targetCarbsG!==null)?

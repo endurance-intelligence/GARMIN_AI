@@ -16,7 +16,7 @@ export function useRacePortfolio(active:boolean,refreshKey=0,includeLogo=false){
   return ()=>window.removeEventListener('garmin-ai-coach-changed',changed)
  },[])
  useEffect(()=>{
-  if(!active)return
+  if(!active){setLoading(true);return}
   let live=true
   const controller=new AbortController()
   setLoading(true);setError('')
@@ -35,6 +35,6 @@ export function useRacePortfolio(active:boolean,refreshKey=0,includeLogo=false){
  },[active,revision,refreshKey,includeLogo])
  return {goals,loading,error,retry:()=>setRevision(n=>n+1)}
 }
-export function openRaceGoal(id:string){
- window.dispatchEvent(new CustomEvent('garmin-ai-race-select',{detail:id}))
+export function openRaceGoal(id:string,goalKey?:string){
+ window.dispatchEvent(new CustomEvent('garmin-ai-race-select',{detail:goalKey?{goalId:id,goalKey}:id}))
 }

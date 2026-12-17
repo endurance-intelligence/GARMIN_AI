@@ -1,7 +1,9 @@
 import {useCallback,useEffect,useMemo,useRef,useState} from 'react'
 import {Icon} from './Icon'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
-import {estimateRaceStrategy} from '../lib/raceStrategyMath.mjs'
+import {RacePassageEditor,RacePassageSummary} from './RacePassageEditor'
+import {parseRacePassageDrafts,racePassageDrafts} from '../lib/racePassageDetails.mjs'
+import type {RacePassageDraft} from '../lib/racePassageDetails.mjs'
 import {recommendRacePlan} from '../lib/raceAutoPlan.mjs'
 import type {Forecast} from '../lib/weatherIntelligence'
 import {RaceExecutionCard} from './RaceExecutionCard'
@@ -20,13 +22,13 @@ type Mode='laps'|'point_to_point'|'other'
 type Draft={
  courseMode:Mode;loopKm:string;movingMinutes:string;regularPause:string;
  longStopEvery:string;longStopMinutes:string;pace:string;
- carbs:string;fluid:string;sodium:string;fuelNotes:string;stopsNotes:string;gearNotes:string
+ carbs:string;fluid:string;sodium:string;fuelNotes:string;stopsNotes:string;gearNotes:string;passages:RacePassageDraft[];startOffset:string
 }
 const blank:Draft={courseMode:'laps',loopKm:'',movingMinutes:'',regularPause:'',
  longStopEvery:'',longStopMinutes:'',pace:'',carbs:'',fluid:'',sodium:'',
- fuelNotes:'',stopsNotes:'',gearNotes:''}
+ fuelNotes:'',stopsNotes:'',gearNotes:'',passages:[],startOffset:''}
 const str=(v:unknown)=>v===null||v===undefined?'':String(v)
-const asDraft=(row:Record<string,unknown>):Draft=>({
+const asDraft=(row:Record<string,unknown>,distanceKm:number):Draft=>({
  courseMode:['laps','point_to_point','other'].includes(String(row.course_mode))?
   row.course_mode as Mode:'laps',
  loopKm:str(row.loop_km),movingMinutes:str(row.moving_minutes_per_loop),
@@ -36,7 +38,7 @@ const asDraft=(row:Record<string,unknown>):Draft=>({
   String(row.target_pace_seconds%60).padStart(2,'0'):'',
  carbs:str(row.carbs_g_per_hour),fluid:str(row.fluid_ml_per_hour),
  sodium:str(row.sodium_mg_per_hour),fuelNotes:str(row.fuel_notes),
- stopsNotes:str(row.stops_notes),gearNotes:str(row.gear_notes)
+ stopsNotes:str(row.stops_notes),gearNotes:str(row.gear_notes),passages:racePassageDrafts(row.route_passages,distanceKm),startOffset:str(row.route_start_offset)
 })
 const asNumber=(text:string,min:number,max:number,integer=true)=>{
  const raw=text.trim()
@@ -62,7 +64,7 @@ function NumberField({label,value,onChange,min,max,step='1',placeholder}:{
   min={min} max={max} step={step} placeholder={placeholder||'Optional'}
   onChange={e=>onChange(e.target.value)}/></label>
 }
-export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,eventPlan}:{active:boolean;onCoach:()=>void;forecast?:Forecast|null;selectedGoal?:CoachGoal;section?:'fuel'|'strategy';eventPlan?:EventRacePlan}){
+export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,eventPlan,targetGoalId='primary',cockpitActive=true}:{active:boolean;onCoach:()=>void;forecast?:Forecast|null;selectedGoal?:CoachGoal;section?:'fuel'|'strategy';eventPlan?:EventRacePlan;targetGoalId?:string;cockpitActive?:boolean}){
  const [goal,setGoal]=useState<CoachGoal|null>(null)
  const [viewerId,setViewerId]=useState('')
  const [offlineMode,setOfflineMode]=useState(false)
@@ -75,7 +77,15 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
  const [loading,setLoading]=useState(false)
  const [error,setError]=useState('')
  const [notice,setNotice]=useState('')
+ const [reloadVersion,setReloadVersion]=useState(0)
+ const [cockpitOpen,setCockpitOpen]=useState(false)
  const loadedKey=useRef<string|null>(null)
+ const loadedRevision=useRef<string|null>(null)
+ const loadedOwner=useRef<string|null>(null)
+ const passagesChanged=useRef(false)
+ const strategyEdited=useRef(false)
+ const editRevision=useRef(0)
+ const passageSchema=useRef(false)
  const cacheKey=(id:string)=>'garmin-ai:race-prep:v1:'+encodeURIComponent(id)+(selectedGoal?':'+encodeURIComponent(garminSupabaseUrl+'|'+selectedGoal.race_date+'|'+selectedGoal.race_name):'')
  const onGelSchedule=useCallback((events:GelPlanEvent[]|null)=>{
   if(offlineMode)return
@@ -102,6 +112,8 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
   }catch{/* Browser cache is optional. */}
  },[viewerId,goal,offlineMode])
  const update=<K extends keyof Draft,>(name:K,value:Draft[K])=>{
+  strategyEdited.current=true;editRevision.current++
+  if(name==='passages'||name==='startOffset')passagesChanged.current=true
   setDraft(old=>({...old,[name]:value}));setSaved(false);setNotice('Änderung noch nicht gespeichert.')
  }
  useEffect(()=>{
@@ -133,14 +145,17 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
    if(!nextGoal){setSaved(false);loadedKey.current=null;return}
    const key=nextGoal.race_date+'|'+nextGoal.race_name
    // Preserve unsaved changes when switching tabs; a different event gets its own draft.
-   if(key===loadedKey.current)return
+   if(key===loadedKey.current&&sessionUserId===loadedOwner.current)return
+   loadedKey.current=null;loadedOwner.current=null;loadedRevision.current=null;passageSchema.current=false;passagesChanged.current=false;strategyEdited.current=false;editRevision.current++
    const {data,error:dbError}=await garminSupabase.from('garmin_race_strategy')
     .select('*').eq('user_id',session.user.id).eq('race_date',nextGoal.race_date)
     .eq('race_name',nextGoal.race_name).maybeSingle()
    if(dbError)throw Error('Rennstrategie derzeit nicht verfügbar: '+dbError.message)
    if(!live)return
    const suggested=selectedGoal?null:recommendRacePlan(nextGoal)
-   const resolved=data?asDraft(data as Record<string,unknown>):suggested??blank
+   const resolved=data?asDraft(data as Record<string,unknown>,Number(nextGoal.distance_km)):suggested?{...suggested,passages:[],startOffset:''}:blank
+   loadedRevision.current=typeof data?.updated_at==='string'?data.updated_at:null
+   loadedOwner.current=sessionUserId;passageSchema.current=Boolean(data&&Object.prototype.hasOwnProperty.call(data,'route_passages'))
    setDraft(resolved)
    setSaved(Boolean(data));setOfflineMode(false)
    try{
@@ -172,7 +187,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
      (selectedGoal&&(cachedGoal.race_date!==selectedGoal.race_date||cachedGoal.race_name!==selectedGoal.race_name))||
      !['laps','point_to_point','other'].includes(cachedDraft.courseMode))
      throw Error('No valid verified cache')
-    setGoal(cachedGoal);setDraft(cachedDraft);setSaved(Boolean(cache.saved))
+    setGoal(cachedGoal);setDraft({...cachedDraft,passages:cachedDraft.passages??[],startOffset:cachedDraft.startOffset??''});setSaved(Boolean(cache.saved))
     setFuelSchedule(Array.isArray(cache.fuelSchedule)?cache.fuelSchedule:null)
     setAidSchedule(Array.isArray(cache.aidSchedule)?cache.aidSchedule:null)
     setOfflineMode(true);setError('')
@@ -184,7 +199,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
   })
    .finally(()=>{if(live)setLoading(false)})
   return ()=>{live=false;controller.abort()}
- },[active,selectedGoal?.race_date,selectedGoal?.race_name,selectedGoal?.updated_at])
+ },[active,selectedGoal?.race_date,selectedGoal?.race_name,selectedGoal?.updated_at,reloadVersion])
  const get=(v:string)=>v.trim()===''?null:Number(v.replace(',','.'))
  const loop=get(draft.loopKm),moving=get(draft.movingMinutes),regular=get(draft.regularPause)
  const every=get(draft.longStopEvery),long=get(draft.longStopMinutes)
@@ -198,29 +213,33 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
  const feels=raceHours.length&&raceHours.every((h,i)=>h.epoch===raceHours[0].epoch+i*3600)?
   [Math.round(Math.min(...raceHours.map(h=>h.feelsLike))),
    Math.round(Math.max(...raceHours.map(h=>h.feelsLike)))]:null
- const calculation=goal?estimateRaceStrategy({
-  distanceKm:Number(goal.distance_km),courseMode:draft.courseMode,
-  loopKm:loop,movingMinutes:moving,regularPauseMinutes:regular,
-  longStopEvery:every,longStopMinutes:long,paceSeconds:pace
- }):null
+ const parsedPassages=useMemo(()=>parseRacePassageDrafts(draft.passages,Number(goal?.distance_km)),[draft.passages,goal?.distance_km])
+ const offsetValid=draft.startOffset===''||/^(?:Z|[+-](?:0\d|1[0-3]):[0-5]\d|[+-]14:00)$/.test(draft.startOffset)
+ const raceStart=goal?.race_start_time&&offsetValid&&draft.startOffset?goal.race_date+'T'+goal.race_start_time.slice(0,5)+draft.startOffset:null
  const executionInput=goal?{
   distanceKm:Number(goal.distance_km),courseMode:draft.courseMode,loopKm:loop,
   movingMinutes:moving,regularPauseMinutes:regular,longStopEvery:every,
   longStopMinutes:long,paceSeconds:pace,targetHours:goal.target_hours,
   carbsGPerHour:get(draft.carbs),fluidMlPerHour:get(draft.fluid),
-  sodiumMgPerHour:get(draft.sodium)
+  sodiumMgPerHour:get(draft.sodium),passages:parsedPassages.passages
  }:null
- const planCheckpoints=useMemo(()=>executionInput?
-   buildRaceExecution(executionInput).checkpoints:[],
+ const execution=useMemo(()=>executionInput&&parsedPassages.ok?buildRaceExecution(executionInput):null,
    [goal?.distance_km,goal?.target_hours,draft.courseMode,draft.loopKm,
     draft.movingMinutes,draft.regularPause,draft.longStopEvery,draft.longStopMinutes,
-    draft.pace,draft.carbs,draft.fluid,draft.sodium])
+    draft.pace,draft.carbs,draft.fluid,draft.sodium,parsedPassages])
+ const calculation=execution?.estimate??null
+ const planCheckpoints=execution?.checkpoints??[]
+ const useEventPlan=!saved&&!strategyEdited.current&&!draft.passages.length&&!passagesChanged.current&&Boolean(eventPlan?.checkpoints.length)
+ const strategyReady=!loading&&Boolean(goal)&&loadedOwner.current===viewerId&&loadedKey.current===goal?.race_date+'|'+goal?.race_name&&parsedPassages.ok&&!strategyEdited.current&&(saved||useEventPlan)
  async function save(){
   if(busy||loading||!goal||!garminSupabase||offlineMode||loadedKey.current!==goal.race_date+'|'+goal.race_name)return
+  const writeKey=goal.race_date+'|'+goal.race_name,writeRevision=editRevision.current
   setBusy(true);setError('');setNotice('')
   try{
    const {data:{session}}=await garminSupabase.auth.getSession()
-   if(!session)throw Error('Bitte erneut anmelden.')
+   if(!session||session.user.id!==loadedOwner.current)throw Error('Bitte Rennplan nach erneutem Anmelden neu laden.')
+   if(!parsedPassages.ok)throw Error('reason' in parsedPassages?parsedPassages.reason:'Versorgungspunkte ungültig.')
+   if(!offsetValid)throw Error('Bitte UTC-Offset als +01:00, +02:00 usw. eingeben oder leer lassen.')
    const payload={
     user_id:session.user.id,race_date:goal.race_date,race_name:goal.race_name,
     course_mode:draft.courseMode,
@@ -238,9 +257,35 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
    }
    if([payload.fuel_notes,payload.stops_notes,payload.gear_notes].some(v=>v.length>500))
     throw Error('Bitte höchstens 500 Zeichen pro Notiz verwenden.')
-   const {data,error:dbError}=await garminSupabase.from('garmin_race_strategy')
-    .upsert(payload,{onConflict:'user_id,race_date,race_name'}).select('race_date').single()
-   if(dbError||!data)throw Error(dbError?.message||'Speicherung nicht bestätigt.')
+   if(passagesChanged.current||passageSchema.current){
+    const row={...payload,route_passages:parsedPassages.passages,route_start_offset:draft.startOffset}
+    const table=garminSupabase.from('garmin_race_strategy')
+    const write=loadedRevision.current?table.update(row).eq('user_id',session.user.id)
+     .eq('race_date',goal.race_date).eq('race_name',goal.race_name).eq('updated_at',loadedRevision.current):table.insert(row)
+    const {data,error:dbError}=await write.select('race_date,race_name,route_passages,route_start_offset,updated_at').maybeSingle()
+    if(dbError||!data)throw Error(dbError?.message||'Rennplan wurde inzwischen geändert. Bitte neu laden.')
+    const {data:verified,error:readError}=await garminSupabase.from('garmin_race_strategy').select('race_date,race_name,route_passages,route_start_offset,updated_at')
+     .eq('user_id',session.user.id).eq('race_date',goal.race_date).eq('race_name',goal.race_name).maybeSingle()
+    const normalized=verified?parseRacePassageDrafts(racePassageDrafts(verified.route_passages,Number(goal.distance_km)),Number(goal.distance_km)):null
+    if(readError||!verified||verified.updated_at!==data.updated_at||verified.route_start_offset!==draft.startOffset||!normalized?.ok||JSON.stringify(normalized.passages)!==JSON.stringify(parsedPassages.passages))
+     throw Error('Speicherung nicht eindeutig bestätigt. Bitte vor einem neuen Versuch den Rennplan neu laden.')
+    if(loadedKey.current!==writeKey||loadedOwner.current!==session.user.id)return
+    loadedRevision.current=verified.updated_at;passageSchema.current=true
+    if(editRevision.current===writeRevision){
+     passagesChanged.current=false
+     setDraft(old=>({...old,passages:racePassageDrafts(verified.route_passages,Number(goal.distance_km))}))
+    }
+   }else{
+    const {data,error:dbError}=await garminSupabase.from('garmin_race_strategy')
+     .upsert(payload,{onConflict:'user_id,race_date,race_name'}).select('race_date,updated_at').single()
+    if(dbError||!data)throw Error(dbError?.message||'Speicherung nicht bestätigt.')
+    if(loadedKey.current!==writeKey||loadedOwner.current!==session.user.id)return
+    loadedRevision.current=typeof data.updated_at==='string'?data.updated_at:payload.updated_at
+   }
+   if(editRevision.current!==writeRevision){
+    setNotice('Vorheriger Stand gespeichert. Neuere Änderungen sind noch offen.');return
+   }
+   strategyEdited.current=false
    setSaved(true);setOfflineMode(false)
    try{
     const key=cacheKey(session.user.id)
@@ -268,29 +313,35 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
    <Icon name="chevron-down"/>
   </summary>
   <div className="rsp-body">
-   {error&&<p className="rsp-error" role="alert">{error}</p>}
+   {error&&<div className="rsp-section"><p className="rsp-error" role="alert">{error}</p>{goal&&<button className="rsp-reload" type="button" disabled={busy||loading} onClick={()=>{loadedKey.current=null;loadedRevision.current=null;loadedOwner.current=null;setReloadVersion(v=>v+1)}}>Ungespeicherten Entwurf verwerfen und aktuellen Rennplan laden</button>}</div>}
    {notice&&<p className="rsp-success" role="status">{notice}</p>}
    {goal&&<>
-    {isPastRace&&<RaceAfterActionCard goal={goal}
-     plannedMinutes={calculation?.totalMinutes??null} onCoach={onCoach}/>}
+    {isPastRace&&<RaceAfterActionCard goal={goal} key={(viewerId??'')+':'+goal.race_date+':'+goal.race_name}
+     plannedMinutes={calculation?.totalMinutes??null} targetGoalId={targetGoalId} plannedCarbsG={strategyReady&&saved&&calculation&&get(draft.carbs)!==null?Math.round(calculation.totalMinutes*(get(draft.carbs)??0)/60*10)/10:null} onCoach={onCoach}/>}
     {offlineMode&&<p className="rsp-weather">Lokale Sicherung geladen. Gel-Vorrat und Wetter können veraltet sein.
      Für einen vollständigen Neustart ohne Internet ist keine App-Offline-Installation eingerichtet.</p>}
-    {!section&&executionInput&&viewerId&&<RaceDayCockpit active={active} goal={goal}
-     input={executionInput} saved={saved} viewerId={viewerId}
-     fuelSchedule={fuelSchedule} aidSchedule={aidSchedule}
-     feelsLike={feels?[feels[0],feels[1]]:null}/>}
+    {!isPastRace&&section!=='fuel'&&executionInput&&parsedPassages.ok&&viewerId&&<details className="rsp-cockpit" open={cockpitOpen} onToggle={e=>setCockpitOpen(e.currentTarget.open)}>
+     <summary>Renncockpit und Renntag-Check</summary>
+     {cockpitOpen&&cockpitActive&&<RaceDayCockpit active={active} goal={goal} goalId={targetGoalId}
+      key={viewerId+':'+goal.race_date+':'+goal.race_name} input={executionInput} saved={saved} viewerId={viewerId}
+      fuelSchedule={fuelSchedule} aidSchedule={aidSchedule}
+      feelsLike={feels?[feels[0],feels[1]]:null}/>}
+    </details>}
     <details className="rsp-details" open={section==='fuel'?true:undefined}>
      <summary>Rennplan, Gel Buddy und weitere Einstellungen öffnen</summary>
      <div>
       {feels&&<p className="rsp-weather">🌡️ Rennwetter: gefühlt <strong>{feels[0]}–{feels[1]} °C</strong>.
        Kleidung und Trinkmenge an Wetter, Durst und Verträglichkeit anpassen.</p>}
     {section!=='fuel'&&calculation&&executionInput&&<RaceExecutionCard saved={saved} weightKg={weightKg} input={executionInput}/>}
-    {section!=='strategy'&&(!offlineMode?<GelInventoryPlanner active={active} goal={goal}
-      durationMinutes={eventPlan?.durationMinutes??calculation?.totalMinutes??null} carbsGPerHour={get(draft.carbs)??eventPlan?.suggestedCarbsPerHour??null}
-      checkpoints={eventPlan?.checkpoints.length?eventPlan.checkpoints:planCheckpoints}
-      onScheduleChange={onGelSchedule} onAidScheduleChange={onAidSchedule}/>:
+    {(section!=='strategy'||(cockpitOpen&&cockpitActive))&&(!offlineMode?<GelInventoryPlanner active={active} goal={goal}
+      durationMinutes={useEventPlan?eventPlan?.durationMinutes??null:calculation?.totalMinutes??null} carbsGPerHour={get(draft.carbs)??eventPlan?.suggestedCarbsPerHour??null}
+      checkpoints={useEventPlan?eventPlan?.checkpoints:planCheckpoints}
+      courseMode={useEventPlan?'laps':draft.courseMode} strategySaved={strategyReady}
+      passages={parsedPassages.passages} passagePlan={execution?.passagePlan??null} raceStart={raceStart}
+      onScheduleChange={!passagesChanged.current&&(!draft.passages.length||saved)?onGelSchedule:undefined} onAidScheduleChange={!passagesChanged.current&&(!draft.passages.length||saved)?onAidSchedule:undefined}/>:
      <p className="rsp-context">Gel Buddy nutzt offline den zuletzt gesicherten
       Einnahmeplan. Vorrat wird ohne Netz nicht verändert.</p>)}
+    {parsedPassages.ok&&<RacePassageSummary passages={parsedPassages.passages} execution={execution} raceStart={raceStart} saved={saved}/>}
     <div className="rsp-ready-notes" aria-label="Vorbereitete Versorgung und Ausrüstung">
      {section!=='strategy'&&draft.fuelNotes&&<article><strong>🥤 Verpflegung und KH</strong><p>{draft.fuelNotes}</p></article>}
      {section!=='fuel'&&draft.stopsNotes&&<article><strong>⏱️ Stopps und Wechsel</strong><p>{draft.stopsNotes}</p></article>}
@@ -301,10 +352,10 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
     {section!=='fuel'&&<div className="rsp-section">
      <h3><Icon name="clock"/> Renn- und Pausenstrategie</h3>
      <div className="rsp-grid">
-      <label>Streckenart<select value={draft.courseMode} disabled={busy}
+      <label>Streckenart<select aria-label="Streckenart" value={draft.courseMode} disabled={busy}
        onChange={e=>update('courseMode',e.target.value as Mode)}>
        <option value="laps">Rundenrennen</option>
-       <option value="point_to_point">Punkt-zu-Punkt-Rennen</option>
+       <option value="point_to_point">Punkt zu Punkt</option>
        <option value="other">Andere Strecke</option>
       </select></label>
       {draft.courseMode==='laps'?<>
@@ -336,6 +387,8 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
        placeholder="Wo und wann längere Stopps, Schuhwechsel oder Wechselkleidung?"
        onChange={e=>update('stopsNotes',e.target.value)}/></label>
     </div>}
+    {section!=='fuel'&&<RacePassageEditor drafts={draft.passages} distanceKm={Number(goal.distance_km)} execution={execution} disabled={busy||loading||offlineMode||loadedOwner.current!==viewerId||loadedKey.current!==goal.race_date+'|'+goal.race_name} onChange={rows=>update('passages',rows)} raceStart={raceStart} offset={draft.startOffset} onOffsetChange={v=>update('startOffset',v)}/>}
+    {!offsetValid&&<p className="rsp-error" role="alert">UTC-Offset ungültig. Bitte z. B. +01:00 eingeben oder Feld leeren.</p>}
     {section!=='strategy'&&<div className="rsp-section">
      <h3><Icon name="droplets"/> Verpflegung &amp; Trinken</h3>
      <div className="rsp-grid">
@@ -361,7 +414,7 @@ export function RaceStrategyCard({active,onCoach,forecast,selectedGoal,section,e
     </details>
     <div className="rsp-actions">
      <p>Deine Rennstrategie bleibt privat in GARMIN_AI. Keine automatische Trainingsfreigabe.</p>
-     <button type="button" disabled={busy||loading||offlineMode||loadedKey.current!==goal.race_date+'|'+goal.race_name} onClick={()=>void save()}>
+     <button type="button" disabled={busy||loading||offlineMode||!parsedPassages.ok||!offsetValid||loadedOwner.current!==viewerId||loadedKey.current!==goal.race_date+'|'+goal.race_name} onClick={()=>void save()}>
       <Icon name="check"/> {busy?'Speichere …':'Rennplan speichern'}
      </button>
      </div>

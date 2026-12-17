@@ -9,6 +9,7 @@ export type CoachDay={
  qualityBlocked?:boolean;
  clubQualitySlot?:boolean;
  qualityArchive?:{templateId:string;group:string;title:string;totalMeters:number;effortMeters:number;efforts:number;recoveryMeters:number;warmupMeters:number;cooldownMeters:number;steps:Array<{kind:string;distanceMeters:number;paceSecondsPerKm:number|null;endMode:string}>};
+ availabilityMaxMinutes?:number;availabilityStart?:string|null;availabilityEnd?:string|null;
  weeklyAdjustment?:{from:number;to:number};
  intensityIntent?:'low'|'low-option'|'hard-option'|'quality';
  complementaryLoad?:{date:string;profile:string;loadFamily:string;intensity:string;description:string;qualityCaution:boolean;blocksQuality:boolean}
@@ -19,6 +20,7 @@ export type SevenDayPlan={
  attention:boolean;attentionText:string;basedOnActual:boolean;source:string;raceDate:string|null;
  archivedLearning?:{status:string;title:string;summary:string;completeWeeks:number;targetWeeks:number;overloadWeeks:number;caution:boolean;appliedDate:string|null;weeks:{start:string;end:string;status:string;originalKm:number|null;plannedKm:number|null;actualKm:number|null;deltaKm:number|null;targetHigh:number|null;targetDeltaKm:number|null;rated:number;strained:number;overload:boolean}[]};
  weeklyAllocation?:{date:string;from:number;to:number;reason:string}[];
+ flexibleWeeks?:import('./flexibleWeek.mjs').FlexibleSummary[];
  weeklyBudgets?:import('./weeklyTraining.mjs').WeeklyBudget[];
  goalProfile?:import('./goalTrainingFocus.mjs').GoalProfile;
  supplement?:import('./goalTrainingFocus.mjs').GoalSupplement;
