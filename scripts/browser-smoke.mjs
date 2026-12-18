@@ -297,7 +297,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     flow.writes.push('gap-report')
     return send(200,{saved:true,gapReport:flow.snapshot.health.gapReport,garminChanged:false,intervalsChanged:false})
    }
-   if(name==='read-garmin-health'&&req.method()==='GET')return send(200,flow.snapshot.health)
+   if(name==='read-garmin-health'&&req.method()==='GET')return flow.p16HealthUnavailable?send(503,{error:'Synthetic health read unavailable'}):send(200,flow.snapshot.health)
    if(flow.actualFuelFixture&&name==='garmin_gel_inventory'){
     assert.equal(req.method(),'GET','actual review never changes stock')
     assert.equal(u.searchParams.get('user_id'),'eq.'+uid)
@@ -465,7 +465,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     assert.ok(body.snapshot.weekStart)
     return send(200,{revision:{id:body.requestId,week_start:body.snapshot.weekStart,created_at:flow.snapshot.today+'T11:00:00Z',snapshot:body.snapshot}})
    }
-   if(name==='garmin-coach-archive'&&req.method()==='GET'){flow.snapshotReads=(flow.snapshotReads||0)+1;const fuel=flow.actualFuelFixture,activity=flow.sessionFixture?.activity;const tolerances=['good','watch','bad'].filter(t=>fuel?.entries.some(e=>e.tolerance===t));const recentFuelEvidence=activity&&tolerances.length?{activityId:activity.id,date:activity.date.slice(0,10),tolerances}:null;return send(200,{...flow.snapshot,recentFuelEvidence,life:{...flow.snapshot.life,flexibleWeeks:flow.snapshot.life.flexibleWeeks??[]},plans:{entries:flow.plan?[flow.plan]:[]}})}
+   if(name==='garmin-coach-archive'&&req.method()==='GET'){if(flow.p16SnapshotUnavailable)return send(503,{error:'Synthetic shared snapshot unavailable'});flow.snapshotReads=(flow.snapshotReads||0)+1;const fuel=flow.actualFuelFixture,activity=flow.sessionFixture?.activity;const tolerances=['good','watch','bad'].filter(t=>fuel?.entries.some(e=>e.tolerance===t));const recentFuelEvidence=activity&&tolerances.length?{activityId:activity.id,date:activity.date.slice(0,10),tolerances}:null;return send(200,{...flow.snapshot,recentFuelEvidence,life:{...flow.snapshot.life,flexibleWeeks:flow.snapshot.life.flexibleWeeks??[]},plans:{entries:flow.plan?[flow.plan]:[]}})}
    if(name==='garmin-cross-training'&&req.method()==='GET'&&flow.crossTraining)return send(200,flow.crossTraining)
    if(name==='garmin-cross-training'&&req.method()==='POST'&&flow.crossTraining){
     flow.writes.push('cross-player-completion');flow.lastCrossTrainingBody=body
@@ -1495,6 +1495,107 @@ try{
  await captureLogical('undo')
  await logicalBrowser.ctx.close()
  console.log('P13.1 isolated browser workflow passed: explicit proposal, missing evidence, conflict, link, FIT/plan display, reload and undo.')
+ }
+
+ // P16: real Health page, owner-scoped synthetic measurements and actual sessions.
+ // Verify no implicit training/weight/cycle mutation, bounded personal evidence,
+ // period selection, navigation/reload, partial and unavailable sources.
+ {
+  const hs=structuredClone(snapshot),date=hs.today
+  const days=Array.from({length:90},(_,i)=>coachAddDays(date,i-89))
+  hs.health.longRecoveryMetrics=days.map(d=>({metric_date:d,hrv_ms:60,resting_heart_rate:48,sleep_seconds:28800,stress_avg:35,body_battery_max:80}))
+  for(const row of hs.health.longRecoveryMetrics.filter(r=>r.metric_date>=coachAddDays(date,-13)))Object.assign(row,{hrv_ms:49,resting_heart_rate:54,sleep_seconds:27000})
+  for(const row of hs.health.longRecoveryMetrics.filter(r=>r.metric_date>=coachAddDays(date,-7)&&r.metric_date<date))row.stress_avg=20
+  Object.assign(hs.health.longRecoveryMetrics.at(-1),{hrv_ms:45,resting_heart_rate:56,sleep_seconds:21600,stress_avg:100,body_battery_max:0,sleepDetail:{score:68}})
+  hs.health.metrics=hs.health.longRecoveryMetrics.slice(-30)
+  hs.health.training={runKm7:45,previousRunKm7:42,minutes7:300,previousMinutes7:275,historyStatus:'complete',truncated:false}
+  const boardMap=new Map()
+  for(let i=-28;i<=0;i++){const start=coachMonday(coachAddDays(date,i));boardMap.set(start,{start,activities:[],manual:[]})}
+  for(const [offsets,hour,rpe] of [[[-27,-20,-13,-6],'09',30],[[-25,-18,-11,-4],'19',90]])for(const n of offsets){
+   const d=coachAddDays(date,n)
+   boardMap.get(coachMonday(d)).activities.push({activity_id:'p16-fixture-'+n,activity_name:'Fixture Run',sport_type:'running',start_time_local:d+'T'+hour+':00:00',duration_s:1800,distance_m:5000,rpe_raw:rpe})
+  }
+  for(const n of [-24,-17,-10,-3]){
+   const d=coachAddDays(date,n)
+   boardMap.get(coachMonday(d)).manual.push({id:'p16-kb-'+n,session_date:d,kind:'strength',duration_minutes:30,rpe:5,exercise_ids:['goblet-squat']})
+  }
+  hs.boards=[...boardMap.values()]
+  const flow={snapshot:hs,plan:null,writes:[],healthProfile:{heightCm:172,birthYear:1984,adultConfirmed:true,weighReminder:'off'},
+   syncFixture:{sources:{activities:{state:'ok'},health:{state:'ok',latestDate:date},equipment:{state:'manual'},calendar:{state:'manual'},fit:{state:'idle',pending:0,counts:{}}},
+    weightEntries:days.slice(-28).map((d,i)=>({weigh_date:d,weight_kg:i<14?70:71.5,state:'confirmed',updated_at:d+'T08:00:00Z',confirmed_at:d+'T08:00:00Z'})),weightTransferAvailable:false}}
+  if(secondary)flow.cycle={enabled:true,date,starts:[coachAddDays(date,-10)],revision:'00000000-0000-4000-8000-000000000100',contextAvailable:true,
+   context:{status:'learning',lastStart:coachAddDays(date,-10),daysSince:10,intervalCount:0,typical:null,observations:[]}}
+  const view=await context('owner',390,844,flow),page=view.page
+  const nav=()=>page.locator(page.viewportSize().width>1366?'.sidebar .nav':'.footmobile')
+  const goHealth=async()=>{await nav().getByRole('button',{name:'Health',exact:true}).click();await page.getByRole('region',{name:'Gesundheitskompass'}).waitFor()}
+  await goHealth()
+  const compass=page.getByRole('region',{name:'Gesundheitskompass'})
+  await compass.getByText('Erholung im Blick behalten',{exact:true}).waitFor()
+  await compass.getByText('45 ms',{exact:true}).waitFor()
+  await compass.getByText('20 /100',{exact:true}).waitFor()
+  assert.match(await compass.innerText(),/5\/5 erwartete Tagesmesswerte/)
+  assert.match(await compass.innerText(),/Positive Beobachtungen/)
+  assert.match(await compass.innerText(),/Schlaf Raum geben/)
+  const development=page.getByRole('region',{name:'Gesundheitsentwicklung'})
+  const patterns=page.getByRole('region',{name:'Persönliche Muster'})
+  await development.getByRole('heading',{name:'Dein Wochenreport'}).waitFor()
+  await patterns.getByText('Kettlebell',{exact:true}).waitFor()
+  await patterns.getByText('Start ab 18 Uhr',{exact:true}).waitFor()
+  await patterns.getByText('Locker · RPE 1–4',{exact:true}).waitFor()
+  await patterns.getByText('Belastung und Erholung im Wochenvergleich',{exact:true}).waitFor()
+  const weightContext=page.locator('.hi-weight-context')
+  await weightContext.getByText('Deine Entwicklung im Zusammenhang',{exact:true}).waitFor()
+  assert.match(await weightContext.innerText(),/Gewichtsmedian ist gestiegen/)
+  if(secondary)await page.getByRole('region',{name:'Persönlicher Zykluskontext'}).getByText(/Der Coach lernt noch/).waitFor()
+  else assert.equal(await page.locator('.hi-cycle').count(),0,'no cycle data on primary')
+  if(visualDir){
+   const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true})
+   for(const width of [320,390,820,1440]){
+    await page.setViewportSize({width,height:width>=820?1000:844})
+    await development.getByRole('button',{name:'7 Tage',exact:true}).click()
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P16 Health fits '+width)
+    for(const [name,loc] of [['compass',compass],['weekly',development],['patterns',patterns]])await loc.screenshot({path:join(dir,'p16-health-'+name+'-'+width+'.png'),animations:'disabled'})
+    await development.getByRole('button',{name:'28 Tage',exact:true}).click()
+    await development.getByRole('heading',{name:'Dein 28-Tage-Report'}).waitFor()
+    if(width===390||width===1440)await development.screenshot({path:join(dir,'p16-health-month-'+width+'.png'),animations:'disabled'})
+    if(width===390||width===1440){
+     await weightContext.screenshot({path:join(dir,'p16-health-weight-context-'+width+'.png'),animations:'disabled'})
+     if(secondary)await page.locator('.hi-cycle').screenshot({path:join(dir,'p16-health-cycle-'+width+'.png'),animations:'disabled'})
+    }
+   }
+   await page.setViewportSize({width:390,height:844})
+  }
+  await compass.getByRole('button',{name:'Training im Coach prüfen'}).click()
+  await page.locator('.co-home.active').waitFor()
+  await goHealth()
+  await page.reload({waitUntil:'domcontentloaded'})
+  await goHealth()
+  await compass.getByText('45 ms',{exact:true}).waitFor()
+  assert.deepEqual(flow.writes,[],'P16 insights do not write schedules, health values or preferences')
+  // Replace today's observations with a real missing-data state and fail the
+  // shared snapshot; the read-only health fallback still shows facts, not load.
+  flow.snapshot.health.longRecoveryMetrics.at(-1).hrv_ms=null
+  flow.snapshot.health.longRecoveryMetrics.at(-1).sleep_seconds=null
+  flow.snapshot.health.metrics.at(-1).hrv_ms=null
+  flow.snapshot.health.metrics.at(-1).sleep_seconds=null
+  flow.snapshot.health.gapReport={metric_date:date,reason:'not_worn',reported_at:date+'T10:00:00Z'}
+  flow.p16SnapshotUnavailable=true
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click()
+  await compass.getByText(/3\/5 erwartete Tagesmesswerte/).waitFor()
+  await compass.getByText('Trainingsbelastung derzeit nicht vollständig verfügbar.').waitFor()
+  await page.locator('.health-dashboard').getByText(/Deine Angabe: Uhr geladen \/ nicht getragen/).waitFor()
+  if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');await compass.screenshot({path:join(dir,'p16-health-data-gap-390.png'),animations:'disabled'})}
+  flow.p16HealthUnavailable=true
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click()
+  await page.getByRole('alert').filter({hasText:'Gesundheitsdaten konnten nicht geladen werden.'}).waitFor()
+  assert.equal(await compass.count(),0,'failed reads cannot retain a current-looking health compass')
+  flow.p16SnapshotUnavailable=false;flow.p16HealthUnavailable=false
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click()
+  await compass.getByText(/3\/5 erwartete Tagesmesswerte/).waitFor()
+  assert.deepEqual(flow.writes,[])
+  assert.deepEqual(view.errors,[])
+  await view.ctx.close()
+  console.log('P16 isolated Health intelligence: compass, personal patterns, report periods, all widths, reload, fallback, missing measurements and no writes passed.')
  }
  const cycleSnapshot=structuredClone(snapshot)
  cycleSnapshot.health.metrics.at(-1).hrv_ms=null

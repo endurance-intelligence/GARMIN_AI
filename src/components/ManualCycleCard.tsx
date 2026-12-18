@@ -35,7 +35,8 @@ export function ManualCycleCard({active,coach=false,promptOnly=false,onHealth}:{
   setBusy(true);setNotice('')
   try{const d=await requestCycle(body);if(!d.saved)throw Error('Speicherung nicht bestätigt');setData(d);setDate(d.date);setConsent(false);setDeleting(false);window.dispatchEvent(new Event('garmin-ai-manual-cycle-changed'))}catch(e){setNotice(e instanceof Error?e.message:'Speicherung fehlgeschlagen.')}finally{setBusy(false)}
  }
- if(!active||!eligible||promptOnly&&(!data||data.enabled))return null
+ if(!active||!eligible||promptOnly&&!data)return null
+ if(promptOnly&&data?.enabled)return <section className="health-section hi-cycle" aria-label="Persönlicher Zykluskontext"><h2>Dein Zyklus im Gesundheitsverlauf</h2><CycleSummary data={data}/><button type="button" className="secondary" onClick={onHealth}>Zyklus in Einstellungen verwalten</button></section>
  if(coach)return data?.enabled&&data.context?<details className="co-saved-note" aria-label="Persönlicher Zykluskontext"><summary>Dein Zyklus · persönlicher Kontext</summary><CycleSummary data={data}/><button type="button" className="secondary" onClick={onHealth}>Zyklus in Einstellungen erfassen</button></details>:null
  return <article className="health-profile-card manual-cycle-card" aria-label="Manueller Zyklus">
   <h3>Dein Zyklus <small>freiwillig</small></h3>

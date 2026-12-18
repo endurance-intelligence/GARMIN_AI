@@ -4,6 +4,7 @@ import {weightHistory} from '../lib/healthOverview.mjs'
 import {adultBmi} from '../lib/healthPreferences.mjs'
 import type {HealthPreferences} from '../lib/healthPreferences.mjs'
 import {weightTrend} from '../lib/weightTrend.mjs'
+import {healthCoachContext} from '../lib/healthCoachContext.mjs'
 import type {Session} from '@supabase/supabase-js'
 import {garminSupabase,garminSupabaseReady,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {WeightWheelPicker} from './WeightWheelPicker'
@@ -83,8 +84,8 @@ function stateText(value?:string) {
   }
   return states[value||'']||'Status unbekannt'
 }
-export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth=false,healthPreferences=null}:{active:boolean;mode:'weight'|'status';
- onSaved?:(kg:number,intervalsStatus:'not_published'|'confirmed'|'needs_review',deliveryAttemptFailed:boolean)=>void;inlineWheel?:boolean;expandedHealth?:boolean;healthPreferences?:HealthPreferences|null}){
+export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth=false,healthPreferences=null,healthRows}:{active:boolean;mode:'weight'|'status';
+ onSaved?:(kg:number,intervalsStatus:'not_published'|'confirmed'|'needs_review',deliveryAttemptFailed:boolean)=>void;inlineWheel?:boolean;expandedHealth?:boolean;healthPreferences?:HealthPreferences|null;healthRows?:unknown}){
   const [session,setSession]=useState<Session|null>(null)
   const [data,setData]=useState<SyncPayload|null>(null)
   const [intervals,setIntervals]=useState<IntervalsStatus|null>(null)
@@ -104,6 +105,7 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
   const trendDate=expandedHealth?berlinDay():date
   const trend=useMemo(()=>weightTrend(data?.weightEntries||[],trendDate),[data?.weightEntries,trendDate])
 
+  const weightContext=expandedHealth&&data?healthCoachContext({today:trendDate,weights:data.weightEntries,health:healthRows,adultConfirmed:healthPreferences?.adultConfirmed===true}):null
   const bmi=expandedHealth&&trend?.latest?adultBmi(trend.latest[1],healthPreferences,trendDate):null
 
   useEffect(()=>{
@@ -417,6 +419,7 @@ export function SyncCenter({active,mode,onSaved,inlineWheel=false,expandedHealth
        <p>Tägliche Schwankungen hängen oft mit Flüssigkeit, Glykogen und Nahrungsaufnahme zusammen.
         Gewicht allein löst keine Trainingsentscheidung aus.</p>
       </details>
+      {weightContext&&<aside className="hi-tile hi-weight-context"><strong>{weightContext.title}</strong><p>{weightContext.text}</p><small>Zwei getrennte 14-Tage-Zeiträume · {weightContext.weightCounts[0]} / {weightContext.weightCounts[1]} Gewichtsmessungen. Keine automatische Planänderung.</small></aside>}
       {expandedHealth&&<details className="p10-weight-entry"><summary>＋ Gewicht eintragen</summary>{weightEntryForm}</details>}
       <p className="sync-weight-note">Privat in GARMIN_AI gespeichert. Keine automatische Garmin-Connect-Gewichtsübertragung.</p>
     </>:<>

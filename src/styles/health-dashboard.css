@@ -12,3 +12,62 @@
 @media(max-width:600px){.health-dashboard .health-section{margin:12px 0;padding:12px}.health-dashboard .health-metric-grid{grid-template-columns:minmax(0,1fr);gap:10px}}
 
 .health-dashboard .health-recovery-evidence>strong{display:block;font-size:1.15rem}.health-dashboard .health-recovery-evidence>details{margin:10px 0}.health-dashboard .health-recovery-evidence>button{margin-top:12px}
+
+/* P16 · shared design tokens; compact evidence, no second readiness score. */
+.health-dashboard .hi-compass{background:var(--ds-hero);border-color:var(--ds-border);color:var(--ds-ink)}
+.health-dashboard .hi-observe{border-color:var(--ds-warning)}
+.health-dashboard .hi-limited{border-color:var(--ds-muted)}
+.health-dashboard .hi-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.health-dashboard .hi-heading>div:first-child{min-width:0;flex:1 1 270px}
+.health-dashboard .hi-heading h2{margin:0;font-size:var(--ds-heading);line-height:1.2}
+.health-dashboard .hi-heading p,.health-dashboard .hi-period{color:var(--ds-muted);margin:7px 0 0;line-height:1.5}
+.health-dashboard .hi-state{border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);background:var(--ds-inset);padding:10px 12px;color:var(--ds-ink);font-size:.92rem;max-width:100%;overflow-wrap:anywhere}
+.health-dashboard .hi-observe .hi-state{color:var(--ds-warning);border-color:var(--ds-warning)}
+.health-dashboard .hi-coverage{color:var(--ds-muted);font-size:.86rem}
+.health-dashboard .hi-tile{min-width:0;padding:14px;background:var(--ds-inset);border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);overflow-wrap:anywhere}
+.health-dashboard .hi-tile h3,.health-dashboard .hi-actions h3,.health-dashboard .hi-report h3{margin:0 0 9px;font-size:1.05rem;line-height:1.3}
+.health-dashboard .hi-tile h3 svg{width:18px;height:18px;vertical-align:-3px;margin-right:5px}
+.health-dashboard .hi-tile p,.health-dashboard .hi-tips p{margin:7px 0 0;line-height:1.48}
+.health-dashboard .hi-tile small,.health-dashboard .hi-tile span,.health-dashboard .hi-duration small,.health-dashboard .hi-method,.health-dashboard .hi-development>small{color:var(--ds-muted);line-height:1.4}
+.health-dashboard .hi-tile small,.health-dashboard .hi-tile span{display:block;font-size:.81rem}
+.health-dashboard .hi-daily-grid,.health-dashboard .hi-trend-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:10px;margin:12px 0}
+.health-dashboard .hi-daily-grid .hi-tile,.health-dashboard .hi-trend-grid .hi-tile{display:grid;align-content:start;gap:6px}
+.health-dashboard .hi-daily-grid .hi-tile>strong,.health-dashboard .hi-trend-grid .hi-tile>strong{font-variant-numeric:tabular-nums;font-size:clamp(1.05rem,2.1vw,1.42rem);line-height:1.2}
+.health-dashboard .hi-tone-mild,.health-dashboard .hi-tone-notice{border-color:var(--ds-warning)}
+.health-dashboard .hi-tone-mild>span,.health-dashboard .hi-tone-notice>span{color:var(--ds-warning)}
+.health-dashboard .hi-tone-higher>span,.health-dashboard .hi-positive h3{color:var(--ds-actual)}
+.health-dashboard .hi-findings,.health-dashboard .hi-actions,.health-dashboard .hi-pattern-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.health-dashboard .hi-findings ul{margin:5px 0 8px;padding-left:1.15rem;font-size:.9rem;line-height:1.5}
+.health-dashboard .hi-findings li+li{margin-top:5px}
+.health-dashboard .hi-tips{display:grid;gap:9px}
+.health-dashboard .hi-tips>div{background:var(--ds-panel);padding:12px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset)}
+.health-dashboard .hi-training{display:flex;flex-direction:column;align-items:flex-start}
+.health-dashboard .hi-load-number{font-variant-numeric:tabular-nums;font-size:1.4rem}
+.health-dashboard .hi-load-number small{font-size:.8rem;display:inline}
+.health-dashboard .hi-training button,.health-dashboard .hi-cycle button{margin-top:12px;min-height:var(--ds-touch)}
+.health-dashboard .hi-switch{display:flex;gap:5px;flex:0 0 auto;max-width:100%;background:var(--ds-inset);border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);padding:4px}
+.health-dashboard .hi-switch button{min-height:var(--ds-touch);padding:6px 12px;border:1px solid transparent;border-radius:var(--ds-radius-button);background:transparent;color:var(--ds-muted);font-weight:600;cursor:pointer}
+.health-dashboard .hi-switch button[aria-pressed=true]{background:var(--ds-selection);border-color:var(--ds-focus);color:var(--ds-ink)}
+.health-dashboard .hi-switch button:focus-visible,.health-dashboard .hi-method summary:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
+.health-dashboard .hi-report{background:var(--ds-panel);border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);padding:14px}
+.health-dashboard .hi-report p{line-height:1.5;margin:0}
+.health-dashboard .hi-persistent{border-left:3px solid var(--ds-warning);padding:10px 12px;background:var(--ds-inset);border-radius:var(--ds-radius-inset)}
+.health-dashboard .hi-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:10px 0}
+.health-dashboard .hi-pair>div,.health-dashboard .hi-sport,.health-dashboard .hi-duration-grid>div{display:grid;align-content:start;gap:5px;border:1px solid var(--ds-border);background:var(--ds-panel);border-radius:var(--ds-radius-inset);padding:10px;min-width:0}
+.health-dashboard .hi-pair strong,.health-dashboard .hi-duration-grid strong{font-variant-numeric:tabular-nums;font-size:1.05rem}
+.health-dashboard .hi-sport-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:8px;margin:10px 0}
+.health-dashboard .hi-sports{margin:12px 0}
+.health-dashboard .hi-duration-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:8px 0}
+.health-dashboard .hi-duration h4{margin:12px 0 6px}
+.health-dashboard .hi-method summary,.health-dashboard .hi-findings summary{cursor:pointer;min-height:44px;display:list-item;padding:12px 0}
+.health-dashboard .hi-weight-context{margin:12px 0}
+@media(max-width:720px){
+ .health-dashboard .hi-findings,.health-dashboard .hi-actions,.health-dashboard .hi-pattern-grid{grid-template-columns:minmax(0,1fr)}
+ .health-dashboard .hi-daily-grid,.health-dashboard .hi-trend-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .health-dashboard .hi-tile{padding:10px}
+ .health-dashboard .hi-duration-grid{grid-template-columns:minmax(0,1fr)}
+ .health-dashboard .hi-heading>div:first-child{flex-basis:100%}
+ .health-dashboard .hi-switch{width:100%;flex-basis:auto;box-sizing:border-box}
+ .health-dashboard .hi-switch button{flex:1}
+}
+@media(max-width:350px){.health-dashboard .hi-pair{grid-template-columns:minmax(0,1fr)}}

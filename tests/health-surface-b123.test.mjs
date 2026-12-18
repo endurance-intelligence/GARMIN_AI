@@ -12,7 +12,13 @@ test('one owner for each editing surface',()=>{
  const cycle=read('src/components/ManualCycleCard.tsx')
  assert.match(cycle,/VITE_GARMIN_INSTANCE==='secondary'/)
  assert.match(cycle,/!active\|\|!eligible/)
- assert.match(cycle,/promptOnly&&\(!data\|\|data.enabled\)/)
+ assert.match(cycle,/promptOnly&&!data\)return null/)
+ const readOnly=cycle.match(/if\(promptOnly&&data\?\.enabled\)return ([^\n]+)/)?.[1]
+ assert.ok(readOnly,'enabled Health cycle context has an explicit early read-only return')
+ assert.match(readOnly,/<CycleSummary data=\{data\}\/>/)
+ assert.match(readOnly,/onClick=\{onHealth\}/)
+ assert.doesNotMatch(readOnly,/<(?:input|fieldset|form)\b|\bsave\(|\bsetDeleting\(|\brequestCycle\(/)
+ assert.match(health,/promptOnly onHealth=\{\(\)=>onGo\('settings'\)\}/)
 })
 test('design contract and weight icon are checked in',()=>{
  const doc=read('docs/DESIGN_SYSTEM.md')
