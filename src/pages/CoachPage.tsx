@@ -14,6 +14,7 @@ import {showArchivedLearning} from '../lib/learningVisibility.mjs'
 import {TrainingWeekArchive} from '../components/TrainingWeekArchive'
 import {makePlanSnapshot} from '../lib/trainingHistory.mjs'
 import {CoachHeaderWeather} from '../components/CoachHeaderWeather'
+import {WeeklyTrainingCard} from '../components/WeeklyTrainingCard'
 import {CoachWeeklyCheckin} from '../components/CoachWeeklyCheckin'
 import {CoachDailyBrief} from '../components/CoachDailyBrief'
 import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
@@ -160,6 +161,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   <div className="p10-tomorrow-list">{tomorrowEntries.map(entry=><div className="p10-tomorrow-item" key={entry.key}><div><strong>{entry.title}</strong><small>{entry.meta}</small></div><span className="p10-focus">{entry.focus}</span></div>)}</div>
  </section>}
 
+ {currentBudget&&dailyPlan&&!snapshotLoading&&!snapshotError&&<WeeklyTrainingCard budget={currentBudget} days={dailyPlan.days} onOpenDay={onOpenDecision} onGoals={()=>onGo('goals')}/>}
  {sharedSnapshot&&dailyPlan&&!snapshotError&&<CoachWeeklyCheckin active={active} today={coachToday} snapshot={sharedSnapshot} plan={dailyPlan} onCalendar={()=>onOpenCalendar()}/>}
  {(!snapshotLoading||sharedSnapshot||snapshotError)&&
   <CoachGlance active={active} onCalendar={()=>onOpenCalendar()} sharedSnapshot={snapshotError?null:sharedSnapshot} dailyPlan={snapshotLoading||snapshotError?null:dailyPlan} recoveryOnly metricsOnly compactToday={!!dailyBrief&&!snapshotLoading&&!snapshotError}>

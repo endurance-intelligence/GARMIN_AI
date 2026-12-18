@@ -1,3 +1,4 @@
+import {isolatedDailyCaution,confirmedLoop} from './coachPeriodization.mjs'
 import {applyFlexibleWeeks} from './flexibleWeek.mjs'
 import {preparationProfile,preparationForDay,routineParticipation,recommendPreparation} from './goalPreparation.mjs'
 import {resolveTrackPlanLink} from './trackPlanLink.mjs'
@@ -61,7 +62,7 @@ const checkSignal=(metrics,metric,min,max,latestDay)=>{
 export function buildSevenDayCoach(input){
  const today=input.today
  const athlete=planningAthleteProfile(input.life?.athleteProfile)
- const runDays=athleteRunDays(athlete,today,input.boards||[])
+ let runDays=athleteRunDays(athlete,today,input.boards||[])
  // Coach preview defaults to the next seven days. Calendar may explicitly
  // request another visible ISO week without changing today's health baseline.
  const windowStart=input.startDate||today
@@ -260,6 +261,11 @@ export function buildSevenDayCoach(input){
    qualityCaution:crossLoad.qualityCaution,blocksQuality:crossLoad.blocksQuality
   }}:base
  }
+ const roadmap=buildLongTermCoachPlan({today,goal:input.goal,health,life:input.life,racePortfolio:input.racePortfolio,history:fourWeekReview,options,boards:input.boards,plans:input.plans?.entries})
+ const capacity=roadmap.capacity
+ if(!athlete&&capacity?.stable&&capacity.runDays.length>=3)runDays=capacity.runDays
+ const isolated=capacity?.stable&&isolatedDailyCaution(healthRisk)&&!input.symptoms&&!sustainedRecovery&&!volumeRise
+ const longWeekday=capacity?.longDay&&runDays.includes(capacity.longDay)?capacity.longDay:7
  let comebackCandidateUsed=false
  let raceCandidateUsed=plans.some(p=>p.training_date>=today&&p.training_date<=coachAddDays(today,6)&&p.archive_snapshot?.coachKind==='return_easy')
  const items=days.map((day,i)=>{
@@ -497,6 +503,8 @@ export function buildSevenDayCoach(input){
   if(!dataReady)
    return make(day,'recovery','Keine belastbare Planung',null,
     'Garmin-Trainingsdaten fehlen oder sind unvollständig. Bitte zunächst synchronisieren.')
+  if(isolated&&!dayFeedbackCaution&&!feedbackCaution&&!trendReducing&&!trendShortening&&(untilRace===null||untilRace>10))
+   return runDays.includes(weekday(day))?make(day,'easy','Lockerer Lauf · 25 Min.',25,'Einzelnes Erholungssignal: gewohnter Lauftag als kurze lockere Option. Keine lange oder harte Einheit; bei Beschwerden auslassen. Trainingsblock bleibt bestehen.'):make(day,'recovery','Regulärer freier Tag',null,'Gewohnter Wochenrhythmus; aktuelle Erholungssignale beachten.')
   if(caution||dayFeedbackCaution)
    return i%2===0?make(day,'recovery','Erholung / lockere Bewegung',null,
     signals.length?signals.join(' · '):'Aktuelle Symptome oder Belastung erfordern Zurückhaltung.'):
@@ -510,7 +518,7 @@ export function buildSevenDayCoach(input){
      'Tapering: keine versäumten Kilometer nachholen.')
   }
   if(observationLimited){
-   return [2,4,7].includes(weekday(day))?
+   return (capacity?.stable?runDays:[2,4,7]).includes(weekday(day))?
     make(day,'easy','Lockerer Lauf · 25–40 Min.',35,
      'Datenlage eingeschränkt: nur ruhiger, gut kontrollierbarer Lauf; Sprechtest statt starrem Pace-Ziel.'):
     make(day,'recovery','Erholung / Mobility',null,'Keine hohe Intensität ohne belastbare Verlaufssignale.')
@@ -520,11 +528,17 @@ export function buildSevenDayCoach(input){
    return make(day,'easy','Optionaler Ersatzlauf · 30 Min. locker',30,
     option.title+' wurde abgesagt oder ausgelassen. Wenn du an diesem Tag tatsächlich Zeit hast, sind 30 Minuten locker eine mögliche Alternative. Keine verlorenen Kilometer nachholen, kein Ersatzintervall und kein zusätzlicher Termin ohne deine Freigabe.')
   }
-  if(runDays.includes(weekday(day))&&weekday(day)===7&&valid(nowKm)&&nowKm>=25)
+  const weekRoadmap=roadmap.weeks.find(w=>day>=w.start&&day<=w.end)
+  if(capacity?.stable&&capacity.longMinutes!==null&&runDays.includes(weekday(day))&&weekday(day)===longWeekday&&(weekRoadmap?.longRunMinutes>=45||!roadmap.hasGoal&&roadmap.weeks.length===0)&&!feedbackCaution&&!trendReducing&&!trendShortening&&!fourWeekReview.qualityCaution){
+   const minutes=Math.min(capacity.longMinutes,weekRoadmap?.longRunMinutes??150,150)
+   const loop=confirmedLoop(goal,input.life?.goalStrategy)
+   return make(day,'long',(loop!==null&&['specific','peak'].includes(weekRoadmap?.phase)?'Rundenrhythmus / Versorgung':Number(goal?.distance_km)>=42?'Zeit auf den Beinen':'Langer lockerer Lauf')+' · '+minutes+' Min.',minutes,'Aus belegten, vertragenen längeren Läufen; kein neuer Extremumfang. '+(weekRoadmap?.keyStimulus||'Lockere Ausdauer; nach Wohlbefinden entscheiden.'))
+  }
+  if((!capacity?.stable||capacity.longMinutes===null)&&runDays.includes(weekday(day))&&weekday(day)===7&&valid(nowKm)&&nowKm>=25)
    return make(day,'long','Langer lockerer Lauf · 60–75 Min.',65,
     'Ausdauerreiz bei stabilem Verlauf; nur wenn du dich gut fühlst, keine Nachholung versäumter Kilometer.')
   if(runDays.includes(weekday(day)))
-   return make(day,'easy','Lockerer Lauf · 35–50 Min.',40,
+   return make(day,'easy',capacity?.easyMinutes?'Lockerer Lauf · '+capacity.easyMinutes+' Min.':'Lockerer Lauf · 35–50 Min.',capacity?.easyMinutes||40,
     'Aerober Grundlagenreiz; Sprechtest und Herzfrequenz wichtiger als Pace.')
   if(weekday(day)===5&&!input.life?.trainingRhythm)return make(day,'mobility','Stabi / Mobility · 20 Min.',20,
    'Leichte Kräftigung und Beweglichkeit; keine zusätzliche harte Einheit.','strength')
@@ -664,7 +678,6 @@ export function buildSevenDayCoach(input){
  const goalProfile=buildGoalProfile({today,goal:input.goal,route:input.goalRoute})
  const supplementInput={today,profile:goalProfile,days:polarized.days,boards:input.boards,equipment:input.life?.equipmentProfile,
   protectedPhase:returnProtected||archivedLearning.caution||globalCrossProtection||ill||returning||postIllness||!!input.symptoms||caution||feedbackCaution||trendReducing||trendShortening||observationLimited||allowWeekAdjustment||adapted.impact.effect==='shortened'||fourWeekReview.qualityCaution||typeCaution||postRaceProtected||(prep.mode==='classic'&&raceOffset!==null&&raceOffset>=0&&raceOffset<=10)||upcomingPrep,qualityDay:polarized.qualityDay}
- const roadmap=buildLongTermCoachPlan({today,goal:input.goal,health,life:input.life,racePortfolio:input.racePortfolio,history:fourWeekReview,options,boards:input.boards,plans:input.plans?.entries})
  const raceDates=[raceDate,recoveryRaceDate,...history.map(g=>g.race_date),...others.filter(g=>g.race_date>=today).map(g=>g.race_date)].filter(Boolean)
  const budgetFor=(weekDays,date)=>buildWeeklyBudget({today,start:coachMonday(date),days:weekDays,boards:input.boards,plans,roadmap:roadmap.weeks,protectedPhase:supplementInput.protectedPhase||globalCrossProtection,raceDates,rhythm:input.life?.trainingRhythm})
  // A fresh positive self-report can reopen a conservative complementary

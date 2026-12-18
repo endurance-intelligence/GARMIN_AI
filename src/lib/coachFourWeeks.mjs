@@ -79,6 +79,18 @@ export function analyzeCoachFourWeeks({today,boards,plans,life}={}){
   const matched=covered?runs.map(a=>assessPlanActual(a,runs,approved))
    .filter(m=>m.status==='matched'&&m.plan):[]
   const unique=[...new Map(matched.map(m=>[m.plan.id,m])).values()]
+  // A deliberately hard and normally tolerated approved session is not by itself
+  // evidence that routine is unsustainable. Unknown, weak or very hard stays caution.
+  const plannedHard=new Set(unique.filter(m=>{
+   const p=m.plan,row=byId.get(p.activityId)
+   return ['intervals','interval','tempo','threshold'].includes(p.coachKind)&&normalizeGarminRpe(row?.rpe_raw)===8&&
+    normalizeGarminFeeling(row?.feeling_raw)>=50&&p.plannedMinutes!==null&&p.actualMinutes!==null&&
+    p.durationDeltaMinutes!==null&&p.durationDeltaMinutes<Math.max(15,Math.ceil(p.plannedMinutes*.3))
+  }).map(m=>m.plan.activityId))
+  const strain=logicalEvidenceCount(runRows,board.logicalGroups,a=>{
+   const rpe=normalizeGarminRpe(a.rpe_raw),feel=normalizeGarminFeeling(a.feeling_raw)
+   return (feel!==null&&feel<=25)||(rpe!==null&&rpe>=8&&!plannedHard.has(String(a.activity_id)))
+  })
   // Retrospective evidence only: group uniquely matched Coach plans by
   // intended workout type, not by inferred Garmin intensity.
   for(const match of unique){
@@ -104,7 +116,7 @@ export function analyzeCoachFourWeeks({today,boards,plans,life}={}){
    m.plan.durationDeltaMinutes>=Math.max(15,Math.ceil(m.plan.plannedMinutes*.3)))
   const choices=decisionRows.filter(x=>x&&x.date>=start&&x.date<=end)
   return {start,end,available:true,runs:projectLogicalActivityRows(runRows,board.logicalGroups).length,distanceKm:km,rated,
-   hard,weak,longestRunMinutes,approved:approved?.length??null,
+   hard,strain,weak,longestRunMinutes,approved:approved?.length??null,
    matched:covered?unique.length:null,overlong:covered?overlong.length:null,
    accepted:choices.filter(x=>x.choice==='accepted').length,
    declined:choices.filter(x=>x.choice==='declined').length,planCoverage:covered}
@@ -118,15 +130,15 @@ export function analyzeCoachFourWeeks({today,boards,plans,life}={}){
  const covered=available.filter(w=>w.planCoverage)
  const totalMatched=covered.length===available.length?
   covered.reduce((x,w)=>x+w.matched,0):null
- const toughWeeks=available.filter(w=>w.hard>=1)
- const recentTough=weeks.slice(0,2).some(w=>w.available&&w.hard>=1)
+ const toughWeeks=available.filter(w=>w.strain>=1)
+ const recentTough=weeks.slice(0,2).some(w=>w.available&&w.strain>=1)
  // A pattern needs 3 complete weeks, 4 genuine athlete ratings and
  // >=2 hard/weak sessions in at least two *different* weeks.
  const qualityCaution=available.length>=3&&totalRated>=4&&
   toughWeeks.length>=2&&recentTough
  const dataLimited=available.length<4||covered.length<available.length
  const explanation=qualityCaution?
-  'Mindestens zwei abgeschlossene Wochen enthalten eine von dir als sehr hart bewertete Einheit oder ein schwaches Gefühl. Das ist ein Belastungssignal, kein Fitness-Score.':
+  'Mindestens zwei abgeschlossene Wochen enthalten unerwartet hohe Anstrengung, eine sehr harte Einheit ohne ausreichend belegten geplanten Reiz oder ein schwaches Gefühl. Das ist ein Belastungssignal, kein Fitness-Score.':
   totalRated===0?'Für diese Wochen liegen keine Garmin-RPE- oder Gefühlsbewertungen vor.':
   'Die vorhandenen Garmin-Bewertungen zeigen kein hinreichend belegtes mehrwöchiges Warnmuster. Gute Werte sind keine Freigabe für mehr Intensität.'
  const suggestion=qualityCaution?
