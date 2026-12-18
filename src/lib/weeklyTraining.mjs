@@ -84,7 +84,7 @@ export function buildWeeklyBudget({today,start,days=[],boards=[],plans=[],roadma
  const distinctDays=kind=>new Set(actualEntries.filter(a=>a.kind===kind).map(a=>a.date)).size
  const phase=protectedPhase?(week?.phase==='recovery'||week?.phase==='race'||week?.phase==='taper'?week.phase:'paused'):week?.phase||'unknown'
  const labels={paused:'Erholung / Belastung prüfen',recovery:'Regeneration',race:'Rennwoche',taper:'Tapering',unknown:'Planungsbasis fehlt'}
- return {start,end,current,phase,phaseLabel:labels[phase]||(/Entlastungswoche/.test(week?.key||'')?'Entlastungswoche':week?.phaseLabel)||'Planungsbasis fehlt',target,actualKm,approvedKm,draftKm,suggestedKm,forecastKm:forecast,unknown,paceSeconds:pace,proposedParts,
+ return {start,end,current,phase,strategicPhaseLabel:week?.strategicPhaseLabel||week?.phaseLabel||null,phaseLabel:labels[phase]||(/Entlastungswoche/.test(week?.key||'')?'Entlastungswoche':week?.phaseLabel)||'Planungsbasis fehlt',target,actualKm,approvedKm,draftKm,suggestedKm,forecastKm:forecast,unknown,paceSeconds:pace,proposedParts,
   gapKm:target&&forecast!==null?round(Math.max(0,target.low-forecast)):null,
   longRunMinutes:target?week?.longRunMinutes??null:null,longestActualMinutes:source&&actual.every(a=>finite(a.duration_s)&&a.duration_s>=0)?Math.round(Math.max(0,...actual.map(a=>a.duration_s))/60):null,
   qualityOptions:target?week?.qualityOptions??0:0,

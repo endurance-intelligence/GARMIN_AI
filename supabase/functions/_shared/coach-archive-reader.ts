@@ -66,6 +66,10 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
   readFlexibleWeeks(db,userId,today),
   ...weeks.map(w=>week(db,userId,w))
  ])
+ // Older capacity evidence is optional; a failed old week is never an invented zero week.
+ const older=await Promise.all(Array.from({length:4},(_,i)=>coachAddDays(first,-7*(i+5))).filter(w=>!weeks.includes(w)).map(w=>week(db,userId,w).catch(()=>null)))
+ for(const b of older)if(b)boards.push(b)
+ const goalStrategy=goal?await one(db.from('garmin_race_strategy').select('race_date,race_name,course_mode,loop_km').eq('user_id',userId).eq('race_date',goal.race_date).eq('race_name',goal.race_name).maybeSingle(),'goal loop strategy').catch(()=>null):null
  // Never archive defaults before the user's legacy settings have been migrated.
  const trainingRhythm=normalizeRhythm(rhythm?.rhythm)
  if(!trainingRhythm)throw Error('Central training rhythm not initialized')
@@ -121,5 +125,5 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  const purposeEvidence=[...easyPurposeEvidence,...structuredEvidence]
  if(training.truncated)throw Error('Incomplete training evidence')
  const recentFuelEvidence=await readCoachFuelEvidence(db,userId,today,boards.flatMap(board=>board.activities))
- return {recentFuelEvidence,health:{metrics:metrics.map(publicRecoveryRow),training,gapReport,longRecoveryMetrics:longRecovery.map(publicRecoveryRow)},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,sessionAssignments,athleteProfile,flexibleWeeks},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
+ return {recentFuelEvidence,health:{metrics:metrics.map(publicRecoveryRow),training,gapReport,longRecoveryMetrics:longRecovery.map(publicRecoveryRow)},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,sessionAssignments,athleteProfile,flexibleWeeks,goalStrategy},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
 }

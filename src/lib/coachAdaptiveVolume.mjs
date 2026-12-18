@@ -118,7 +118,7 @@ export function applyAdaptiveVolume(days,assessment,{today}={}){
    !Number.isInteger(day.minutes)||day.minutes<(personal?15:45))return day
   const next=assessment.status==='progress'?Math.min(day.minutes+5,personal?assessment.personalMaxMinutes:75):
    Math.max(45,day.minutes-15)
-  if(next===day.minutes||personal&&next<day.minutes)return day
+  if(next===day.minutes||assessment.status==='progress'&&next<day.minutes)return day
   appliedDate=day.date
   effect=assessment.status==='progress'?'progress':'reduced'
   const desc=assessment.status==='progress'?'Vorsichtiger Aufbau':'Umfang bewusst kürzen'

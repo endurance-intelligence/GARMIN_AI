@@ -53,6 +53,8 @@ export function CoachLongTermPlan({today,snapshot}:{
     <div className="cltp-focus-top"><div><div className="cltp-focus-meta">WOCHE {String(week.index).padStart(2,'0')} <span>· {interval(week)}</span></div>
       <h3>{week.key}</h3></div><span className="cltp-focus-status"><Icon name={phaseIcon(week)}/>{weekLabel(week)}</span></div>
     <p className="cltp-focus-copy">{week.focus}</p>
+    {week.strategicPhaseLabel&&week.strategicPhase!==week.phase&&<p className="cltp-focus-copy">Strategischer Block: <strong>{week.strategicPhaseLabel}</strong> · Aktuelle Erholung hat Vorrang.</p>}
+    {week.keyStimulus&&<p className="cltp-focus-copy"><strong>Schlüsselreiz:</strong> {week.keyStimulus}</p>}
     <div className="cltp-focus-metrics">
      <div><small>LAUFUMFANG</small><strong>{week.targetKm!==null?week.targetKm.low+'–'+week.targetKm.high:'—'}{week.targetKm!==null&&<em> km</em>}</strong><span>{week.targetKm!==null?'Grobe Orientierung':week.isRaceWeek?'Keine normale Laufwoche':(week.phase==='recovery'||isDeload(week))?'Erholung hat Vorrang':'Noch keine feste Vorgabe'}</span></div>
      <div><small>LANGER LAUF</small><strong>{week.longRunMinutes!==null?week.longRunMinutes:'—'}{week.longRunMinutes!==null&&<em> min</em>}</strong><span>{week.longRunMinutes!==null?'Ungefähr':'Nicht vorgegeben'}</span></div>
@@ -69,7 +71,7 @@ export function CoachLongTermPlan({today,snapshot}:{
    <summary>Wie dein Coach plant <Icon name="chevron-down"/></summary>
    <div className="cltp-explanation-body">
     <p>{plan.message}</p>
-    {plan.baselineKm!==null&&<p>Ausgangspunkt: ungefähr <strong>{plan.baselineKm} km/Woche</strong> aus mindestens drei vollständig gemessenen abgeschlossenen Wochen ohne bekannte Rennwoche. Laufumfang grob, keine Trainingsfreigabe.</p>}
+    {plan.baselineKm!==null&&<p>Ausgangspunkt: ungefähr <strong>{plan.baselineKm} km/Woche</strong> aus {plan.capacity?plan.capacity.measuredWeeks+' gemessenen':'mindestens drei vollständig gemessenen'} abgeschlossenen Wochen ohne bekannte Rennwoche. Laufumfang grob, keine Trainingsfreigabe.</p>}
     {week&&<p>{week.polarization}</p>}
     {plan.notes.length>0&&<div className="cltp-notes">{plan.notes.map((note,i)=><p key={i}><Icon name="info"/> {note}</p>)}</div>}
     <p className="cltp-disclaimer">Nur Planungsrahmen. Keine automatischen Kalenderänderungen. Tagesform, tatsächliches Training und deine Freigabe bestimmen die nächsten Einheiten.</p>

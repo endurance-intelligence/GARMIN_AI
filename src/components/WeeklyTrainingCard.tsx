@@ -10,7 +10,7 @@ export function WeeklyTrainingCard({budget}:{budget:WeeklyBudget|null|undefined}
  const achieved=b.target&&b.actualKm!==null&&b.actualKm>=b.target.low
  const projected=b.target&&b.forecastKm!==null&&b.forecastKm>=b.target.low
  return <section className="wti-card" aria-label="Dein Laufumfang und Wochenziele">
-  <header className="wti-header"><div><small>WEEKLY TRAINING INTELLIGENCE · {date(b.start)} – {date(b.end)}</small><h3>Dein Wochenziel</h3><span>{b.phaseLabel}</span></div><span className="wti-icon"><Icon name="target"/></span></header>
+  <header className="wti-header"><div><small>WEEKLY TRAINING INTELLIGENCE · {date(b.start)} – {date(b.end)}</small><h3>Dein Wochenziel</h3><span>{b.phaseLabel}</span>{b.strategicPhaseLabel&&b.strategicPhaseLabel!==b.phaseLabel&&<span>Strategischer Block: {b.strategicPhaseLabel}</span>}</div><span className="wti-icon"><Icon name="target"/></span></header>
   <div className="wti-target"><div><small>LAUFKILOMETER · RICHTWERT</small><strong>{b.target?b.target.low+'–'+b.target.high:'Kein Kilometerziel'}{b.target&&<em> km</em>}</strong></div><span className={'wti-status '+(achieved?'is-positive':'')}>{!b.target?'Kein Umfangsdruck':achieved?'Unterer Richtwert erreicht':projected?'Im bekannten Plan erreichbar':'Laufumfang im Blick'}</span></div>
   {b.target&&b.actualKm!==null&&<div className="wti-meter" role="img" aria-label={'Absolviert '+fmt(b.actualKm)+' km, bekannte Wochenprognose '+fmt(b.forecastKm)+' km'+(b.target?', Richtwert '+b.target.low+' bis '+b.target.high+' km':'')}>
    {parts.map(p=><span key={p.cls} className={'wti-fill '+p.cls} style={{width:p.km/scale*100+'%'}}/>)}
