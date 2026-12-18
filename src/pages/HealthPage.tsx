@@ -42,7 +42,7 @@ export function HealthPage({active,onGo}:{active:boolean;onGo:(p:Page)=>void}){
  const metrics=healthOverview(metricRows,today),fmt=(n:number)=>n.toLocaleString('de-DE',{maximumFractionDigits:1})
  return <section className="page active health-dashboard">
   <div className="page-intro"><div><div className="eyebrow">HEALTH INTELLIGENCE</div><h1>Health</h1><p>Deine Erholung, Entwicklung und beobachteten Zusammenhänge – mit Hinweisen für deinen Alltag.</p></div><button className="secondary" type="button" onClick={()=>{refreshCoach();setRefresh(n=>n+1)}}>Aktualisieren</button></div>
-  {intelligence&&<HealthCompass model={intelligence} onCoach={()=>onGo('coach')}/>}
+  {intelligence&&<HealthCompass model={intelligence} onCoach={()=>onGo('home')}/>}
   {intelligence&&<HealthDevelopment model={intelligence}/>}
   {intelligence&&<HealthPatterns model={intelligence}/>}
   <div className="health-section health-measurements"><h2>Messwerte & Trends</h2><p>Intervals.icu · Garmin ergänzt nur fehlende Spezialwerte</p>
