@@ -11,7 +11,7 @@ export type LongTermWeek={
 export type LongTermPlan={
  raceName:string|null;raceDate:string|null;baselineKm:number|null;
  capacity?:{ready:boolean;stable:boolean;baselineKm:number|null;currentCapKm:number|null;measuredWeeks:number;recentWeeks:number;longMinutes:number|null;easyMinutes:number|null;runDays:number[];longDay:number|null}|null;
- weeks:LongTermWeek[];hasGoal:boolean;message:string;notes:string[];
+ dailyCaution?:boolean;weeks:LongTermWeek[];hasGoal:boolean;message:string;notes:string[];
  period:string;source:string;trainingMethod:'polarized'
 }
 export function buildLongTermCoachPlan(input:{

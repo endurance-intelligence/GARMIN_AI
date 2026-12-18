@@ -54,6 +54,7 @@ export function CoachLongTermPlan({today,snapshot}:{
       <h3>{week.key}</h3></div><span className="cltp-focus-status"><Icon name={phaseIcon(week)}/>{weekLabel(week)}</span></div>
     <p className="cltp-focus-copy">{week.focus}</p>
     {week.strategicPhaseLabel&&week.strategicPhase!==week.phase&&<p className="cltp-focus-copy">Strategischer Block: <strong>{week.strategicPhaseLabel}</strong> · Aktuelle Erholung hat Vorrang.</p>}
+    {week.isCurrent&&plan.dailyCaution&&<p className="cltp-day-caution"><Icon name="info"/> Heute kürzer und locker planen. Der Trainingsblock bleibt bestehen; lange und harte Einheiten derzeit nicht freigegeben.</p>}
     {week.keyStimulus&&<p className="cltp-focus-copy"><strong>Schlüsselreiz:</strong> {week.keyStimulus}</p>}
     <div className="cltp-focus-metrics">
      <div><small>LAUFUMFANG</small><strong>{week.targetKm!==null?week.targetKm.low+'–'+week.targetKm.high:'—'}{week.targetKm!==null&&<em> km</em>}</strong><span>{week.targetKm!==null?'Grobe Orientierung':week.isRaceWeek?'Keine normale Laufwoche':(week.phase==='recovery'||isDeload(week))?'Erholung hat Vorrang':'Noch keine feste Vorgabe'}</span></div>

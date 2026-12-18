@@ -70,7 +70,7 @@ export function goalStimulus(goal,strategy,phase,minutes){
  if(!goal||!['base','build','specific','peak'].includes(phase))return null
  const loop=confirmedLoop(goal,strategy)
  if(Number(goal.distance_km)>=42){
-  if(loop!==null&&['specific','peak'].includes(phase))return 'Rundenrhythmus ('+loop+' km): Lauf-/Gehstrategie, Pausen und Versorgung erproben'+(minutes?' · bis '+minutes+' Min. locker':'')+'. Zeitbasierte Einheit; keine feste Rundenzahl.'
+  if(loop!==null&&['specific','peak'].includes(phase))return 'Rundenrhythmus ('+loop.toLocaleString('de-DE',{maximumFractionDigits:2})+' km): Lauf-/Gehstrategie, Pausen und Versorgung erproben'+(minutes?' · bis '+minutes+' Min. locker':'')+'. Zeitbasierte Einheit; keine feste Rundenzahl.'
   return 'Zeit auf den Beinen, gleichmäßige lockere Belastung und Versorgung'+(minutes?' · bis '+minutes+' Min.':'')+'.'
  }
  return phase==='specific'?'Kontrollierter zielnaher Reiz innerhalb der belegten Laufbasis.':null

@@ -27,7 +27,7 @@ test('completed normal weeks produce measured reference and supported long durat
 test('strategy remains calendar-anchored and longer runs are based on evidence, not race distance',()=>{
  const f=fixture(),p=buildLongTermCoachPlan({...f,options:[]})
  assert.equal(p.baselineKm,44);assert.equal(p.capacity.longMinutes,120)
- assert.ok(p.weeks.some(w=>w.longRunMinutes>=100&&w.keyStimulus?.includes('6.7 km')))
+ assert.ok(p.weeks.some(w=>w.longRunMinutes>=100&&w.keyStimulus?.includes('6,7 km')))
  assert.equal(stableCycleSlot(p.weeks[1].start,p.raceDate),stableCycleSlot(coachAddDays(p.weeks[0].start,7),p.raceDate))
  assert.equal(confirmedLoop(f.goal.goal,{...f.life.goalStrategy,race_name:'anderes Rennen'}),null)
 })

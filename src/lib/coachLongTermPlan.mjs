@@ -138,12 +138,12 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
     key:earlyDeload?'Entlastung vorziehen':profileBlock?label+' · '+athlete.daysPerWeek+' Tage als Obergrenze':'Fit halten · '+km+' km/Woche als gewünschter Richtwert',targetKm:low===null?null:{low,high},longRunMinutes:reliable&&capacity.stable&&capacity.longMinutes!==null&&!earlyDeload?Math.min(capMinutes??150,deload?round5(capacity.longMinutes*.76):capacity.longMinutes):null,strategicPhase:'base',strategicPhaseLabel:label,
     kind:label,isCurrent:i===0,isRaceWeek:false,status:hold||earlyDeload?'caution':'draft'})
   }
-  return {raceName:null,raceDate:null,baselineKm:baseKm,capacity:useCapacity?capacity:null,weeks,hasGoal:false,
+  return {raceName:null,raceDate:null,baselineKm:baseKm,capacity:useCapacity?capacity:null,dailyCaution:isolated,weeks,hasGoal:false,
    message:profileBlock?label+' anhand deiner persönlichen Sportarten, Zeit und gemessenen Verträglichkeit. Keine erfundenen Schwellenwerte oder Pflichtkilometer.':'Fitness erhalten bei '+km+' km/Woche als Richtwert. Coach begrenzt den Planungsrahmen auf die belegte aktuelle Laufbasis und berücksichtigt Erholung.',
    notes,period:'4 Wochen',source:'Garmin + gewähltes Trainingsniveau',trainingMethod:POLARIZED_METHOD.id}
  }
  if(!raceDate||between(today,raceDate)<-14)return {
-  raceName:name||null,raceDate,baselineKm:baseKm,capacity:useCapacity?capacity:null,weeks:[],hasGoal:false,
+  raceName:name||null,raceDate,baselineKm:baseKm,capacity:useCapacity?capacity:null,dailyCaution:isolated,weeks:[],hasGoal:false,
   message:'Wähle ein neues Ziel oder lege fest, auf welchem Trainingsniveau du fit bleiben möchtest.',
   notes,period:'12 Wochen',source:'Garmin + Ziel + deine Rückmeldungen',
   trainingMethod:POLARIZED_METHOD.id}
@@ -250,7 +250,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
  if(raceOffset>=0&&raceOffset<=14)notes.push(
   'Nach dem Rennen hat Erholung Vorrang. Ein neuer Aufbau entsteht erst mit dem nächsten Ziel.')
  return {
-  raceName:name||null,raceDate,baselineKm:baseKm,capacity:useCapacity?capacity:null,weeks,hasGoal:true,
+  raceName:name||null,raceDate,baselineKm:baseKm,capacity:useCapacity?capacity:null,dailyCaution:isolated,weeks,hasGoal:true,
   message:trainingMode.mode==='race'?'Grober Fahrplan für dein Ziel. Die konkreten nächsten sieben Tage entscheidet der Coach mit dir.':
    'Der Wettkampf liegt zurück. Die aktuelle Vorschau dient nur der Regeneration. '+(trainingMode.mode==='maintenance'?'Danach gilt dein gewähltes Trainingsniveau.':'Wähle ein neues Ziel oder fit halten.'),
   notes:[...new Set(notes)],period:'Bis zu 12 Wochen',
