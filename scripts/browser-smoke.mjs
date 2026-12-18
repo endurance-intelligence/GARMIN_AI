@@ -1597,6 +1597,62 @@ try{
   await view.ctx.close()
   console.log('P16 isolated Health intelligence: compass, personal patterns, report periods, all widths, reload, fallback, missing measurements and no writes passed.')
  }
+
+ // P17: same strategy with normal measurements and isolated daily caution.
+ {
+  const ps=structuredClone(snapshot),date=ps.today,monday=coachMonday(date)
+  const race=coachAddDays(monday,45)
+  ps.goal={goal:{race_date:race,race_name:'Synthetic Loop Ultra',distance_km:100,preparation_mode:'classic'}}
+  ps.racePortfolio={primary:ps.goal.goal,others:[]}
+  ps.life={context:{illness_state:'well',return_started_on:null,blocked_periods:[],run_reviews:[]},runs:[],trainingRhythm:rhythm}
+  delete ps.goalRoute;delete ps.health.gapReport
+  ps.life.goalStrategy={race_date:race,race_name:ps.goal.goal.race_name,course_mode:'laps',loop_km:6.7}
+  ps.health.metrics=Array.from({length:30},(_,i)=>({metric_date:coachAddDays(date,i-29),hrv_ms:60,resting_heart_rate:48,sleep_seconds:28800}))
+  ps.health.longRecoveryMetrics=ps.health.metrics
+  ps.health.training={runKm7:44,previousRunKm7:44,historyStatus:'complete',truncated:false}
+  ps.boards=[{start:monday,activities:[],manual:[]},...Array.from({length:8},(_,i)=>{
+   const start=coachAddDays(monday,-7*(i+1))
+   return {start,manual:[],activities:[[1,8,50],[3,8,50],[5,8,50],[6,20,120]].map(([offset,km,min])=>({activity_id:'p17-'+i+'-'+offset,activity_name:'Synthetic run',start_time_local:coachAddDays(start,offset)+'T09:00:00',sport_type:'running',distance_m:km*1000,duration_s:min*60,rpe_raw:40,feeling_raw:75}))}
+  })]
+  ps.plans={entries:[],historyFrom:coachAddDays(date,-45)}
+  ps.options={options:[],choices:[]}
+  const before=buildSevenDayCoach(ps)
+  assert.ok(before.days.some(d=>d.kind==='long'&&d.minutes>=90),'P17 genuine longer run within established capacity')
+  ps.health.metrics.at(-1).hrv_ms=45
+  const after=buildSevenDayCoach(ps)
+  assert.ok(after.days.every(d=>!['long','intervals','tempo'].includes(d.kind)),'P17 isolated daily caution blocks long and quality')
+  const flow={snapshot:ps,plan:null,writes:[]},view=await context('owner',390,844,flow),page=view.page,nav=page.locator('.footmobile')
+  async function captureP17(name,region){
+   for(const width of [320,390,820,1440]){
+    await page.setViewportSize({width,height:900})
+    await page.evaluate(async()=>{await document.fonts.ready})
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P17 overflow '+name+' '+width)
+    if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await region.screenshot({path:join(dir,'p17-'+name+'-'+width+'.png'),animations:'disabled'})}
+   }
+   await page.setViewportSize({width:390,height:844})
+  }
+  await nav.getByRole('button',{name:'Goals',exact:true}).click()
+  const roadmap=page.getByRole('region',{name:'Dein langfristiger Trainingsfahrplan'})
+  await roadmap.waitFor()
+  await roadmap.getByText(/Schlüsselreiz:/).waitFor()
+  assert.match(await roadmap.innerText(),/Rundenrhythmus/)
+  await roadmap.getByText('Wie dein Coach plant',{exact:true}).click()
+  assert.match(await roadmap.innerText(),/8 gemessenen/)
+  await roadmap.getByText('Wie dein Coach plant',{exact:true}).click()
+  await captureP17('roadmap',roadmap)
+  await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  const budget=page.locator('.wti-header').first()
+  // Coach placement can be collapsed; the strategy is also independently
+  // validated in the shared pure weekly budget above.
+  if(await budget.count()&&await budget.isVisible())await captureP17('week',budget)
+  await page.reload({waitUntil:'domcontentloaded'})
+  await nav.getByRole('button',{name:'Goals',exact:true}).click()
+  await roadmap.getByText(/Schlüsselreiz:/).waitFor()
+  assert.deepEqual(flow.writes,[],'P17 navigation never writes workouts or health')
+  assert.deepEqual(view.errors,[])
+  await view.ctx.close()
+  console.log('P17 isolated browser workflow: strategy, longer supported session, daily caution, 4 widths and reload.')
+ }
  const cycleSnapshot=structuredClone(snapshot)
  cycleSnapshot.health.metrics.at(-1).hrv_ms=null
  cycleSnapshot.health.metrics.at(-1).synced_at=today+'T06:25:00Z'

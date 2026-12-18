@@ -135,7 +135,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
    weeks.push({index:i+1,start,end,phase:hold?'paused':'base',phaseLabel:hold?'Pause':label,
     trainingMethod:'polarized',deload,qualityOptions:qualityAllowed&&clubSlots&&reliable&&!deload?Math.min(clubSlots,athlete?1:clubSlots):0,polarization:'Überwiegend locker, reguläre ORC-Qualitätsreize nur bei ausreichender Erholung.',
     focus:hold?'Erholung hat Vorrang.':earlyDeload?adaptiveReason+' Locker bleiben; aktuelle Tagesempfehlungen haben Vorrang.':athlete?'Regelmäßige lockere Einheiten in deinen Sportarten, Stabilität und Erholung. Keine Kilometer nachholen.':'Regelmäßige lockere Läufe, Stabilität und Erholung. Keine Kilometer nachholen.',
-    key:earlyDeload?'Entlastung vorziehen':profileBlock?label+' · '+athlete.daysPerWeek+' Tage als Obergrenze':'Fit halten · '+km+' km/Woche als gewünschter Richtwert',targetKm:low===null?null:{low,high},longRunMinutes:null,
+    key:earlyDeload?'Entlastung vorziehen':profileBlock?label+' · '+athlete.daysPerWeek+' Tage als Obergrenze':'Fit halten · '+km+' km/Woche als gewünschter Richtwert',targetKm:low===null?null:{low,high},longRunMinutes:reliable&&capacity.stable&&capacity.longMinutes!==null&&!earlyDeload?Math.min(capMinutes??150,deload?round5(capacity.longMinutes*.76):capacity.longMinutes):null,strategicPhase:'base',strategicPhaseLabel:label,
     kind:label,isCurrent:i===0,isRaceWeek:false,status:hold||earlyDeload?'caution':'draft'})
   }
   return {raceName:null,raceDate:null,baselineKm:baseKm,capacity:useCapacity?capacity:null,weeks,hasGoal:false,

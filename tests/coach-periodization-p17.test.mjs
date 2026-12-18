@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {deriveCoachCapacity,stableCycleSlot,confirmedLoop,isolatedDailyCaution} from '../src/lib/coachPeriodization.mjs'
 import {buildLongTermCoachPlan} from '../src/lib/coachLongTermPlan.mjs'
 import {buildSevenDayCoach,coachAddDays,coachMonday} from '../src/lib/coachSevenDay.mjs'
+import {analyzeCoachFourWeeks} from '../src/lib/coachFourWeeks.mjs'
 import {applyAdaptiveVolume} from '../src/lib/coachAdaptiveVolume.mjs'
 const today='2026-10-12',monday=coachMonday(today)
 const date=n=>coachAddDays(today,n)
@@ -57,4 +58,17 @@ test('normal established routine actually offers a longer controlled time-on-fee
  const long=p.days.find(d=>d.kind==='long')
  assert.ok(long,JSON.stringify(p.days.map(d=>[d.date,d.kind,d.minutes])))
  assert.ok(long.minutes>=90&&long.minutes<=120)
+})
+
+test('planned hard effort with normal feeling is distinct from repeated unexpected strain',()=>{
+ const f=fixture()
+ for(const b of f.boards.slice(1,3)){
+  const a=b.activities[0];a.rpe_raw=80;a.feeling_raw=75
+  f.plans.entries.push({id:'plan-'+a.activity_id,training_date:a.start_time_local.slice(0,10),title:'Approved intervals',sport:'running',state:'confirmed',archive_snapshot:{sourceKind:'coach',coachKind:'intervals',startTime:'09:00',warmup:{durationSeconds:300},group:{steps:[{endMode:'time',durationSeconds:2400}]},cooldown:{durationSeconds:300}}})
+ }
+ let r=analyzeCoachFourWeeks({today,boards:f.boards,plans:f.plans,life:f.life})
+ assert.equal(r.weeks[0].hard,1);assert.equal(r.weeks[0].strain,0);assert.equal(r.qualityCaution,false)
+ for(const b of f.boards.slice(1,3))b.activities[0].feeling_raw=25
+ r=analyzeCoachFourWeeks({today,boards:f.boards,plans:f.plans,life:f.life})
+ assert.equal(r.qualityCaution,true)
 })

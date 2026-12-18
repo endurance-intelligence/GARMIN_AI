@@ -31,7 +31,7 @@ test('settings saves privately, refreshes coach and snapshot includes the owner 
  const reader=read('supabase/functions/_shared/coach-archive-reader.ts')
  assert.match(reader,/normalizeEquipmentProfile\(\{available:equipment.available/)
  assert.match(reader,/garmin_equipment_profile'\).select[^\n]+\.eq\('user_id',userId\)/)
- assert.match(reader,/life:\{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,sessionAssignments,athleteProfile,flexibleWeeks\}/)
+ assert.match(reader,/life:\{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,sessionAssignments,athleteProfile,flexibleWeeks,goalStrategy\}/)
  assert.match(reader,/garmin_session_assignments'\)\.select[^\n]+\.eq\('user_id',userId\)/)
  assert.match(read('src/lib/coachSevenDay.mjs'),/equipment:input.life\?\.equipmentProfile/)
  const api=read('supabase/functions/garmin-equipment-profile/index.ts')
@@ -68,3 +68,4 @@ test('P12.3 schema stays additive and browser roles keep no direct table grants'
  assert.doesNotMatch(sql,/grant\s+.+\s+to\s+(anon|authenticated)/i)
  assert.doesNotMatch(sql,/insert into|update\s+public\.garmin_equipment_profile|delete from/i)
 })
+

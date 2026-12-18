@@ -265,7 +265,7 @@ export function buildSevenDayCoach(input){
  const capacity=roadmap.capacity
  if(!athlete&&capacity?.stable&&capacity.runDays.length>=3)runDays=capacity.runDays
  const isolated=capacity?.stable&&isolatedDailyCaution(healthRisk)&&!input.symptoms&&!sustainedRecovery&&!volumeRise
- const longWeekday=!athlete&&capacity?.longDay&&runDays.includes(capacity.longDay)?capacity.longDay:7
+ const longWeekday=capacity?.longDay&&runDays.includes(capacity.longDay)?capacity.longDay:7
  let comebackCandidateUsed=false
  let raceCandidateUsed=plans.some(p=>p.training_date>=today&&p.training_date<=coachAddDays(today,6)&&p.archive_snapshot?.coachKind==='return_easy')
  const items=days.map((day,i)=>{
