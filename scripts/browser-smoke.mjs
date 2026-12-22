@@ -1757,6 +1757,7 @@ try{
     await page.evaluate(async()=>{await document.fonts.ready})
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P20 overflow '+name+' '+width)
     assert.ok(await region.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'P20 region overflow '+name+' '+width)
+    assert.ok(await region.evaluate(el=>Array.from(el.querySelectorAll('.ti-evidence > div, .ti-metrics > div, .ti-evidence small, .ti-metrics small, .ti-metrics p')).every(card=>card.scrollWidth<=card.clientWidth+1)),'P20 inset overflow '+name+' '+width)
     if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await region.screenshot({path:join(dir,'p20-'+name+'-'+width+'.png'),animations:'disabled'})}
    }
    await page.setViewportSize({width:390,height:844})
@@ -1799,6 +1800,7 @@ try{
    const reply=ask.locator('.ask-turn').last()
    await reply.getByText(title,{exact:true}).waitFor()
    assert.match(await reply.innerText(),evidence)
+   await captureP20('reply-'+(questions.findIndex(q=>q[0]===question)+1),reply)
   }
   await captureP20('ask',ask)
   await page.keyboard.press('Escape')
