@@ -103,7 +103,7 @@ test('race, calendar, completed and decided sessions are not rewritten',()=>{
  for(let i=0;i<protectedDays.length;i++)assert.deepEqual(r.days[i],protectedDays[i])
 })
 test('seven-day Coach uses polarized guidance without changing actual race taper',()=>{
- const plan=buildSevenDayCoach({...sample('2026-11-21'),today:'2026-11-17'})
+ const plan=buildSevenDayCoach({...sample('2026-11-21'),today:'2026-11-17',options:{options:[{code:'track',weekday:2,title:'ORC Track',sport:'running',enabled:true}],choices:[]}})
  assert.equal(plan.trainingMethod.id,'polarized')
  assert.equal(plan.trainingMethod.qualityDay,null)
  assert.equal(plan.trainingMethod.status,'protected')
@@ -150,3 +150,4 @@ test('Method remains source-linked without a duplicate Goals card',()=>{
  assert.match(read('src/lib/coachSevenDay.mjs'),/applyPolarizedGuidance\(personalDays,/)
  assert.doesNotMatch(read('src/lib/polarizedTraining.mjs'),/\.upsert\(|\.insert\(|publishWorkout\(|sendToGarmin\(/)
 })
+
