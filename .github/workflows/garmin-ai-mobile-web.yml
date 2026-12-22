@@ -18,7 +18,8 @@ jobs:
   verify:
     name: Test full production source
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # Keep every verification gate: allow slow runner package mirrors and both browser suites.
+    timeout-minutes: 40
     permissions:
       contents: read
       pages: write
