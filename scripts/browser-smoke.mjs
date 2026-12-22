@@ -1757,6 +1757,8 @@ try{
   const dateLabel=new Intl.DateTimeFormat('de-DE',{timeZone:'UTC',dateStyle:'full'}).format(new Date(conditional.date+'T12:00:00Z'))
   const cell=month.getByRole('button',{name:new RegExp('^'+dateLabel)})
   await cell.getByText(title,{exact:true}).waitFor()
+  await cell.getByText(amount,{exact:true}).waitFor()
+  assert.match(await month.locator('.cmb-legend').innerText(),/Nur nach Neubewertung, nicht freigegeben/)
   assert.ok((await cell.getAttribute('aria-label')).includes(amount+' · Nur nach Neubewertung'))
   await captureHarmony('month',month)
   await page.getByRole('button',{name:'Woche',exact:true}).click()

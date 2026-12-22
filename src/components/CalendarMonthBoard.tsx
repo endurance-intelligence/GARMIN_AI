@@ -38,12 +38,15 @@ export function CalendarMonthBoard({active,month,selected,today,plans,planHistor
    const actual=c.actual?.length??0,saved=c.saved.length
    const suggestion=c.suggestion?coachDayPresentation(c.suggestion):null
    const suggestionLabel=suggestion?[suggestion.title,suggestion.conditional?suggestion.amount+' · '+suggestion.detail:suggestion.taperRecovery?suggestion.detail:''].filter(Boolean).join(' · '):''
+   const primaryTitle=c.races[0]?.race_name||c.matchedTitle||c.actual?.[0]?.title||c.saved[0]?.title||suggestion?.title||c.groups[0]?.title||(c.rest?'Erholung / Regeneration':'')
+   const showConditional=suggestion?.conditional===true&&primaryTitle===suggestion.title&&!c.races.length&&!c.matchedTitle&&!c.actual?.length&&!c.saved.length
    return <button type="button" key={c.date} disabled={!selectable} className={'cmb-day'+(!c.inMonth?' is-outside':'')+(c.date===today?' is-today':'')} aria-pressed={c.date===selected} aria-label={label(c.date)+', '+(c.actual===null?'Aktivitäten unbekannt':actual+' absolviert')+', '+saved+' gespeichert'+(c.races.length?', '+c.races.map(g=>g.race_name).join(', '):'')+(suggestion?', '+suggestionLabel:'')+(c.rest?', Erholung / Regeneration':'')+(c.groups.length?', '+c.groups.map(g=>g.title).join(', '):'')} onClick={()=>onSelect(c.date)}>
     <strong>{Number(c.date.slice(8))}</strong><span className="cmb-counts">{c.actual===null&&c.date<=today?<span className="cmb-unknown" title="Garmin-Daten fehlen">?</span>:actual>0&&<span className="cmb-actual" title="Absolviert">✓ {actual}</span>}{saved>0&&<span className="cmb-plan" title="Gespeichert">○ {saved}</span>}{c.groups.length>0&&!c.suggestion?.selectedGroup&&<span className="cmb-coach" title={c.groups.map(g=>g.title).join(', ')}>◆</span>}{c.races.length>0&&<span className="cmb-race" title={c.races.map(g=>g.race_name).join(', ')}>⚑ {c.races.length}</span>}{c.suggestion&&<span className="cmb-coach" title={suggestionLabel}>{c.suggestion.kind==='race'?'⚑':c.suggestion.selectedGroup?'◆':'✦'}</span>}</span>
-    <small>{c.races[0]?.race_name||c.matchedTitle||c.actual?.[0]?.title||c.saved[0]?.title||suggestion?.title||c.groups[0]?.title||(c.rest?'Erholung / Regeneration':'')}</small>
+    <small className={showConditional?'cmb-conditional-title':undefined}>{primaryTitle}</small>
+    {showConditional&&suggestion&&<span className="cmb-conditional-meta"><span>{suggestion.amount}</span><span className="cmb-conditional-detail">{suggestion.detail}</span><span className="cmb-conditional-short" aria-hidden="true">vorl.</span></span>}
    </button>
   })}</div>
   {raceGoals.some(g=>g.race_date.startsWith(month+'-'))&&<div className="cmb-event-list" aria-label="Wettkämpfe in diesem Monat"><strong>Wettkampfziele</strong>{raceGoals.filter(g=>g.race_date.startsWith(month+'-')).map(g=><button type="button" key={g.id} onClick={()=>onSelect(g.race_date)}><span>⚑ {g.race_date.slice(8)}.{g.race_date.slice(5,7)}.</span><span><b>{g.race_name}</b><small>{raceGoalMeta(g)}</small></span></button>)}</div>}
-  <p className="cmb-legend">✓ absolviert · ○ gespeichert · ✦ Coach-Vorschlag der geladenen Woche · ⚑ Wettkampf · ◆ bestätigter Gruppentermin · ? Daten fehlen. Tag auswählen für Details und Wochenplanung.</p>
+  <p className="cmb-legend">✓ absolviert · ○ gespeichert · ✦ Coach-Vorschlag der geladenen Woche · ⚑ Wettkampf · ◆ bestätigter Gruppentermin · ? Daten fehlen. {cells.some(c=>c.suggestion&&coachDayPresentation(c.suggestion).conditional)&&' vorl. = Nur nach Neubewertung, nicht freigegeben. '}Tag auswählen für Details und Wochenplanung.</p>
  </section>
 }
