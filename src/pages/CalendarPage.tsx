@@ -36,6 +36,7 @@ import type {CoachSnapshot} from '../lib/coachSnapshot'
 import {buildSevenDayCoach} from '../lib/coachSevenDay.mjs'
 import {boundedCoachReason} from '../lib/coachMemory.mjs'
 import type {CoachDay} from '../lib/coachSevenDay.mjs'
+import {coachDayPresentation} from '../lib/coachDayPresentation.mjs'
 import {canMoveCalendarPlan,validCalendarMove} from '../lib/calendarMove.mjs'
 import '../styles/horizon-calendar.css'
 
@@ -181,6 +182,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
  const decisionReady=!!coachSnapshot&&!coachLoading&&!coachError&&snapshotStart===start&&!!coachPlan?.days.some(d=>d.date===decisionFocus?.date)
  const coachPreview=coachDay&&!selectedRaces.length&&(coachDay.selectedGroup||(!['existing','completed','chosen','option'].includes(coachDay.kind)&&
   !plans.some(p=>p.training_date===selected&&p.state!=='cancelled')))?coachDay:null
+ const coachPresentation=coachPreview?coachDayPresentation(coachPreview):null
  const days=Array.from({length:7},(_,i)=>moveDay(start,i))
  const entries=useMemo<CalendarEntry[]>(()=>plans.filter(p=>p.state!=='cancelled').map(p=>({
   key:'p-'+p.id,date:p.training_date,title:p.title,
@@ -667,6 +669,8 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
     {coachError&&<p className="hc-coach-unavailable" role="status">
      Coach-Empfehlungen derzeit nicht erreichbar. Keine Trainingsvorgaben geschätzt.
     </p>}
+    {coachPreview&&coachPresentation?.taperRecovery&&<div className="hc-entry hc-coach-preview" aria-label="Coach-Hinweis für diesen Tag"><div className="hc-entry-symbol"><Icon name="activity"/></div><div className="hc-entry-copy"><span className="hc-entry-state">{coachPresentation.conditional?'Coach · vorläufig':'Coach · Erholung'}</span><strong>{coachPresentation.title}</strong><small>{coachPresentation.conditional?coachPresentation.amount+' · ':''}{coachPresentation.detail}</small>{coachPresentation.guardTitle&&<small>Aktuell: {coachPresentation.guardTitle}</small>}<p>{coachPreview.reason}</p>{coachPresentation.conditional&&<small>Noch nicht freigegeben, kein Workout und keine Kilometerprognose.</small>}</div></div>}
+    {coachPreview?.weeklyAdjustment&&<div className="hc-rhythm-note"><strong>Coach · Geändert: <del>{coachPreview.weeklyAdjustment.from} Min.</del> → {coachPreview.weeklyAdjustment.to} Min.</strong>{coachPreview.reason}</div>}
     {!coachLoading&&!coachError&&<CoachUnitOverride plan={coachPlan} snapshot={coachSnapshot} date={selected} disabled={acting!==null||busy} compact/>}
     {!coachPreview&&coachDay?.qualityIntent&&<TrainingQualityMark intent={coachDay.qualityIntent} blocked={coachDay.qualityBlocked} today={selected===today}/>}
     {coachPreview?.approvable&&!coachPreview.decision&&canReviewSelected&&<button type="button" className="hc-coach-accept" onClick={()=>onOpenCoach(selected)}><Icon name="arrow-up-right"/> Vorschlag prüfen</button>}

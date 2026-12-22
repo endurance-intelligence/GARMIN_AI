@@ -15,6 +15,7 @@ import {TrainingWeekArchive} from '../components/TrainingWeekArchive'
 import {makePlanSnapshot} from '../lib/trainingHistory.mjs'
 import {CoachHeaderWeather} from '../components/CoachHeaderWeather'
 import {WeeklyTrainingCard} from '../components/WeeklyTrainingCard'
+import {coachDayPresentation} from '../lib/coachDayPresentation.mjs'
 import {CoachWeeklyCheckin} from '../components/CoachWeeklyCheckin'
 import {CoachDailyBrief} from '../components/CoachDailyBrief'
 import {AthleteCockpit} from '../components/AthleteCockpit'
@@ -88,9 +89,10 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
    }
    if(group&&!entries.some(p=>p.key==='group-'+group.code))entries.push({key:'group-'+group.code,title:group.title,focus:trainingFocusLabel(nextDay),meta:[group.startTime?group.startTime+' Uhr':'',group.location,'Zugesagt'].filter(Boolean).join(' · ')})
    if(nextDay.kind==='race')entries.unshift({key:'race',title:nextDay.title,focus:'Wettkampf',meta:''})
-   if(!entries.length)entries.push(nextDay.taperIntent?.conditional?
-    {key:'coach',title:nextDay.taperIntent.title,focus:'Nur nach Neubewertung',meta:nextDay.taperIntent.minutes+' Min. · vorläufig'}:
-    {key:'coach',title:nextDay.title,focus:trainingFocusLabel(nextDay),meta:[nextDay.minutes?nextDay.minutes+' Min.':'',nextDay.approvable?'Coach-Vorschlag':'Ausblick'].filter(Boolean).join(' · ')})
+   if(!entries.length){
+    const v=coachDayPresentation(nextDay)
+    entries.push({key:'coach',title:v.title,focus:v.taperRecovery?v.detail:trainingFocusLabel(nextDay),meta:v.conditional?v.amount+' · vorläufig':[nextDay.minutes?nextDay.minutes+' Min.':'',nextDay.approvable?'Coach-Vorschlag':'Ausblick'].filter(Boolean).join(' · ')})
+   }
    return entries
   },[nextDay,sharedSnapshot,tomorrow])
   const openProgressHistory=()=>{onGo('training');window.dispatchEvent(new Event('garmin-ai-open-training-development'))}

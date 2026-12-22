@@ -1,16 +1,12 @@
 import type {CoachDay} from '../lib/coachSevenDay.mjs'
 import type {WeeklyBudget} from '../lib/weeklyTraining.mjs'
 import {Icon} from './Icon'
+import {coachDayPresentation} from '../lib/coachDayPresentation.mjs'
 import '../styles/weekly-training.css'
 const fmt=(n:number|null)=>n===null?'–':n.toLocaleString('de-DE',{maximumFractionDigits:1})
 const date=(s:string)=>s.slice(8,10)+'.'+s.slice(5,7)+'.'
 const weekday=(s:string)=>new Intl.DateTimeFormat('de-DE',{weekday:'short',timeZone:'UTC'}).format(new Date(s+'T12:00:00Z'))
 const sportLabels:Record<string,string>={running:'Laufen',football:'Fußball',rowing:'Rudern',cycling:'Radfahren',strength:'Stabi / Kraft',hiking:'Wandern',other:'Training'}
-const preview=(d:CoachDay)=>{
- if(d.taperIntent?.conditional)return {title:d.taperIntent.title,detail:'Nur nach Neubewertung',amount:d.taperIntent.minutes+' Min.'}
- if(d.kind==='recovery'&&d.taperIntent)return {title:d.taperIntent.minutes===null?d.taperIntent.title:'Erholung prüfen',detail:'Tagesform hat Vorrang',amount:'—'}
- return {title:d.title,detail:d.kind==='completed'?'Absolviert':d.kind==='existing'?'Im Kalender':d.kind==='race'?'Wettkampf':d.decision==='declined'?'Abgelehnt':d.decision==='accepted'?'Bestätigt':d.selectedGroup?'Zusage · prüfen':d.approvable?'Coach-Vorschlag':'',amount:d.minutes!==null?d.minutes+' Min.':''}
-}
 export function WeeklyTrainingCard({budget,days,onOpenDay,onGoals}:{budget:WeeklyBudget|null|undefined;days?:CoachDay[];onOpenDay?:(date:string)=>void;onGoals?:()=>void}){
  if(!budget)return null
  const b=budget,taper=b.strategicPhaseLabel==='Tapering'||b.phase==='taper',reference=b.target||(taper?b.strategicTarget:null),scale=Math.max(1,b.target?.high??0,b.forecastKm??0)
@@ -20,6 +16,7 @@ export function WeeklyTrainingCard({budget,days,onOpenDay,onGoals}:{budget:Weekl
  const actualByDate=new Map((b.actualDays??[]).map(d=>[d.date,d]))
  const currentDays=(days??[]).filter(d=>d.date>=b.start&&d.date<=b.end)
  const adjusted=currentDays.filter(d=>d.weeklyAdjustment)
+ const conditionalCount=currentDays.filter(d=>coachDayPresentation(d).conditional).length
  const achieved=b.target&&b.actualKm!==null&&b.actualKm>=b.target.low
  const projected=b.target&&b.forecastKm!==null&&b.forecastKm>=b.target.low
  return <section className="wti-card" aria-label="Dein Laufumfang und Wochenziele">
@@ -32,15 +29,16 @@ export function WeeklyTrainingCard({budget,days,onOpenDay,onGoals}:{budget:Weekl
   </div>}
   {b.target&&<div className="wti-legend">{parts.map(p=><span key={p.cls}><i className={p.cls}/>{p.label}</span>)}</div>}
   <div className="wti-kpis"><div><small>Absolviert</small><strong>{fmt(b.actualKm)} <em>km</em></strong></div><div><small>Bekannte Prognose</small><strong>{fmt(b.forecastKm)} <em>km</em></strong></div>{b.target&&<div><small>Bis zum unteren Richtwert</small><strong>{fmt(b.gapKm)} <em>km</em></strong></div>}</div>
+  {conditionalCount>0&&<p className="wti-strategy" data-conditional-summary>{conditionalCount} {conditionalCount===1?'Laufoption':'Laufoptionen'} erst nach Neubewertung · nicht in der Kilometerprognose enthalten.</p>
   {!!(days?.length&&onOpenDay)&&<div className="wti-preview"><div className="wti-preview-head"><h4>Diese Woche · Mo–So</h4>{onGoals&&<button type="button" className="wti-goals-link" onClick={onGoals}>Trainingsfahrplan <Icon name="arrow-up-right"/></button>}</div>
    <div className="wti-preview-days" aria-label="Laufende Kalenderwoche">{dates.map(dateKey=>{
     const d=currentDays.find(x=>x.date===dateKey),actual=actualByDate.get(dateKey)
     if(today&&dateKey<today)return <div key={dateKey} className="wti-preview-day wti-past-day"><span className="wti-date"><strong>{weekday(dateKey)}</strong><small>{date(dateKey)}</small></span><span className="wti-session"><strong>{actual?actual.kinds.map(k=>sportLabels[k]??'Training').join(' + '):'Keine Aktivität aufgezeichnet'}</strong><small>{actual?'Erledigt':'Keine Ausfallwertung'}</small></span><span className="wti-amount">{actual?.km!=null?fmt(actual.km)+' km':''}{actual&&<span aria-label="Erledigt">✓</span>}</span></div>
     if(!d)return <div key={dateKey} className="wti-preview-day"><span className="wti-date"><strong>{weekday(dateKey)}</strong><small>{date(dateKey)}</small></span><span className="wti-session">Noch kein Vorschlag</span></div>
-    const v=preview(d),part=b.proposedParts.find(p=>p.date===d.date),a=d.weeklyAdjustment
-    return <button type="button" key={d.date} className={'wti-preview-day wti-day-'+d.kind+(d.taperIntent?.conditional?' is-conditional':'')+(d.date===today?' wti-current-day':'')+(a?' wti-adjusted-day':'')} onClick={()=>onOpenDay!(d.date)}><span className="wti-date"><strong>{weekday(d.date)}</strong><small>{date(d.date)}</small></span><span className="wti-session"><strong>{v.title}</strong>{v.detail&&<small>{v.detail}</small>}{a&&<small>Geändert · <del>{a.from} Min.</del> → {a.to} Min.</small>}</span><span className="wti-amount">{v.amount}{part?.km!=null?' · ca. '+fmt(part.km)+' km':''}<Icon name="chevron-right"/></span></button>
+    const v=coachDayPresentation(d),part=b.proposedParts.find(p=>p.date===d.date),a=d.weeklyAdjustment
+    return <button type="button" key={d.date} className={'wti-preview-day wti-day-'+d.kind+(v.conditional?' is-conditional':'')+(d.date===today?' wti-current-day':'')+(a?' wti-adjusted-day':'')} onClick={()=>onOpenDay!(d.date)}><span className="wti-date"><strong>{weekday(d.date)}</strong><small>{date(d.date)}</small></span><span className="wti-session"><strong>{v.title}</strong>{v.detail&&<small>{v.detail}</small>}{a&&<small>Geändert · <del>{a.from} Min.</del> → {a.to} Min.</small>}</span><span className="wti-amount">{v.amount}{part?.km!=null?' · ca. '+fmt(part.km)+' km':''}<Icon name="chevron-right"/></span></button>
    })}</div>
-   {!!days!.some(d=>d.date>b.end)&&<div className="wti-preview-days" aria-label="Ausblick nächste Woche"><h4>Ausblick nächste Woche</h4>{days!.filter(d=>d.date>b.end).map(d=>{const v=preview(d);return <button type="button" key={d.date} className={'wti-preview-day wti-day-'+d.kind+(d.taperIntent?.conditional?' is-conditional':'')} onClick={()=>onOpenDay!(d.date)}><span className="wti-date"><strong>{weekday(d.date)}</strong><small>{date(d.date)}</small></span><span className="wti-session"><strong>{v.title}</strong>{v.detail&&<small>{v.detail}</small>}</span><span className="wti-amount">{v.amount}<Icon name="chevron-right"/></span></button>})}</div>}
+   {!!days!.some(d=>d.date>b.end)&&<div className="wti-preview-days" aria-label="Ausblick nächste Woche"><h4>Ausblick nächste Woche</h4>{days!.filter(d=>d.date>b.end).map(d=>{const v=coachDayPresentation(d);return <button type="button" key={d.date} className={'wti-preview-day wti-day-'+d.kind+(v.conditional?' is-conditional':'')} onClick={()=>onOpenDay!(d.date)}><span className="wti-date"><strong>{weekday(d.date)}</strong><small>{date(d.date)}</small></span><span className="wti-session"><strong>{v.title}</strong>{v.detail&&<small>{v.detail}</small>}</span><span className="wti-amount">{v.amount}<Icon name="chevron-right"/></span></button>})}</div>}
    {adjusted.length>0?<div className="wti-strategy"><strong>Ich habe offene Vorschläge angepasst.</strong>{adjusted.map(d=><p key={d.date}>{date(d.date)} · {d.reason}</p>)}<p>Absolviert {fmt(b.actualKm)} km · bekannte Prognose {fmt(b.forecastKm)} km{b.target?' · Zielrahmen '+fmt(b.target.high)+' km':''}. Freigegebene Einheiten bleiben unverändert.</p></div>:<p className="wti-strategy">Keine zusätzliche Umfangskorrektur in der Wochenbudget-Stufe. Der aktuelle Trainingsplan und die Tagesform bleiben maßgeblich.</p>}
    {days!.some(d=>d.taperIntent?.conditional)&&<small>Vorläufige Taper-Struktur: lockere Einheiten erst nach neuer Erholungsprüfung. Nicht in der Kilometerprognose enthalten.</small>}
   </div>}

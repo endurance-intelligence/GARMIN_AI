@@ -3,6 +3,7 @@ import type {SevenDayPlan} from '../lib/coachSevenDay.mjs'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
 import {selectCoachDecision} from '../lib/coachDecision.mjs'
+import {coachDayPresentation} from '../lib/coachDayPresentation.mjs'
 import {replacementImpact} from '../lib/weeklyTraining.mjs'
 import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
 import {TrainingQualityMark} from './TrainingQualityMark'
@@ -62,6 +63,7 @@ export function CoachDecisionLive({plan,snapshot,reviewDate,saving,onReview,onCa
  const x=selectCoachDecision(plan,{options,choices,lastRun,review,intervals,selectedDate})
  if(!x)return null
  const {day}=x
+ const presentation=coachDayPresentation(day)
  const alternative=trainingAlternativeForDate(plan,day.date)
  const budget=plan.weeklyBudgets?.find(w=>day.date>=w.start&&day.date<=w.end)
  const impact=alternative&&day.kind==='easy'?replacementImpact(budget,day.date):null
@@ -79,16 +81,18 @@ export function CoachDecisionLive({plan,snapshot,reviewDate,saving,onReview,onCa
     <div className="cdl-choice-top">
      <span className="cdl-overline"><span className="cdl-led"/> VORSCHLAG / {dated(day.date).toUpperCase()}</span>
      <span className={'cdl-status cdl-status-'+x.state}>
-      {day.selectedGroup?'Teilnahme bestätigt':day.decision==='accepted'?'Von dir angenommen':day.decision==='declined'?'Von dir abgelehnt':
+      {presentation.conditional?'Nur nach Neubewertung':day.selectedGroup?'Teilnahme bestätigt':day.decision==='accepted'?'Von dir angenommen':day.decision==='declined'?'Von dir abgelehnt':
        x.actionable?'Prüfung offen':x.state==='calendar'?'Bereits eingetragen':'Kein Entwurf nötig'}
      </span>
     </div>
     <div className="cdl-choice-body">
      <div className="cdl-comic-heading"><CoachAvatar small mood={coachMood(plan,day.date)} health={['illness','recovery','return_easy'].includes(day.kind)} role={day.kind==='completed'?'motivation':'training'}/><div>
      <span className="cdl-plan-kicker"><Icon name="activity"/> DEIN PLAN FÜR DIESEN TAG</span>
-     {day.selectedGroup?<h4>{day.selectedGroup.title}</h4>:<h4>{day.title}</h4>}</div></div>
+     {day.selectedGroup?<h4>{day.selectedGroup.title}</h4>:<h4>{presentation.title}</h4>}</div></div>
      <TrainingQualityMark intent={day.qualityIntent} blocked={day.qualityBlocked} today={day.date===plan.today}/>
      <p className="cdl-decision-note">{x.summary}</p>
+     {presentation.taperRecovery&&<div className="cdl-context-line" data-taper-guard><span>{presentation.detail}</span>{presentation.conditional&&<strong>{presentation.amount} · vorläufig, nicht freigegeben</strong>}{presentation.guardTitle&&<small>Aktuell: {presentation.guardTitle}</small>}{presentation.conditional&&<small>Die untenstehende Entscheidung betrifft nur die aktuelle Erholung, nicht die vorläufige Laufeinheit.</small>}</div>}
+     {day.weeklyAdjustment&&<div className="cdl-context-line"><span>GEÄNDERT</span><strong><del>{day.weeklyAdjustment.from} Min.</del> → {day.weeklyAdjustment.to} Min.</strong><small>{day.reason}</small></div>}
      {day.rhythm?.filter(e=>e.status==='paused').map(e=><div key={e.kind} className="cdl-context-line"><span>WUNSCHTAG · PAUSIERT</span><strong>{e.title} · {e.minutes} Min.</strong><small>{e.reason}</small></div>)}
      {day.complementaryLoad&&<div className="cdl-context-line"><span>{day.complementaryLoad.loadFamily==='muscular'?'MUSKULÄRE VORBELASTUNG':'ERGÄNZENDE BELASTUNG'}</span><strong>{day.complementaryLoad.description}</strong><small>{day.complementaryLoad.blocksQuality?'Der unmittelbar betroffene Qualitätsreiz wird geschützt. Bestehende Kalendereinträge werden nicht automatisch verändert.':'Im Coach berücksichtigt; keine automatische Sperre oder künstliche Laufkilometer.'}</small></div>}
      {day.qualityArchive&&<div className="cdl-duration"><span>ARCHIV · {day.qualityArchive.group}</span><strong>{(day.qualityArchive.totalMeters/1000).toLocaleString('de-DE')} km</strong><small>{day.qualityArchive.efforts} Intervalle · {(day.qualityArchive.effortMeters/1000).toLocaleString('de-DE')} km Belastungsdistanz · geprüfte Vorlage</small></div>}
