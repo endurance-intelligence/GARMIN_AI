@@ -1726,6 +1726,11 @@ try{
    }
    await page.setViewportSize({width:390,height:844})
   }
+  const tomorrow=page.getByRole('region',{name:'Ausblick auf morgen'})
+  await tomorrow.getByText(title,{exact:true}).waitFor()
+  assert.ok((await tomorrow.innerText()).includes(amount+' · vorläufig'))
+  assert.match(await tomorrow.innerText(),/Nur nach Neubewertung/)
+  await captureHarmony('tomorrow',tomorrow)
   await agenda.getByText(title,{exact:true}).waitFor()
   assert.ok((await agenda.innerText()).includes(amount))
   await agenda.click()
@@ -1736,7 +1741,13 @@ try{
   assert.match(await modal.innerText(),/Nur nach Neubewertung/)
   assert.ok((await modal.innerText()).includes(amount))
   assert.equal(await modal.getByRole('button',{name:/Annehmen · Entwurf prüfen|Trainingsvariante auswählen/}).count(),0)
+  const decisionCard=modal.locator('.cdl-choice')
+  assert.ok((await decisionCard.innerText()).includes(amount+' · vorläufig, nicht freigegeben'))
+  assert.match(await decisionCard.innerText(),/Erholungstag annehmen/)
+  // The explicitly opened day should be visible before the long general race context.
+  assert.ok(await decisionCard.evaluate(el=>{const box=el.getBoundingClientRect(),dialog=el.closest('dialog').getBoundingClientRect();return box.top<dialog.bottom-150}),'conditional daily decision is below the visible dialog')
   await captureHarmony('decision',modal)
+  await captureHarmony('decision-card',decisionCard)
   await page.keyboard.press('Escape')
   await modal.waitFor({state:'hidden'})
   const week=page.getByRole('region',{name:'Wochenübersicht mit echten Garmin-Aktivitäten und Gesundheitsdaten'})

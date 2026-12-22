@@ -291,15 +291,9 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
  // Retain the editor and its confirmation/draft state until fresh evidence is mounted.
  if(!active&&!singleDay)return null
  if(singleDay&&focus&&!plan?.days.some(day=>day.date===focus.date))return <p role="status">Die Empfehlung für diesen Tag wird geprüft …</p>
- return <section className="c7-root" aria-label="Coach Intelligence mit sieben Tagen Trainingsvorschlägen">
-  <div className="c7-top">
-   <div><span className="c7-eyebrow"><Icon name="sparkles"/> DEIN TRAININGSPLAN</span>
-    <h2>{singleDay?'Deine Tagesentscheidung':'Deine nächsten 7 Tage'}</h2>
-    <p>{singleDay?'Prüfe die Empfehlung für diesen Kalendertag.':'Wähle einen Tag und entscheide gemeinsam mit deinem Coach.'}</p>
-   </div>
-   <button type="button" className="c7-refresh" disabled={loading||saving!==null}
-    onClick={()=>{setReload(x=>x+1);window.dispatchEvent(new Event('garmin-ai-coach-changed'));setReview(null);setSavedDay(null)}}><Icon name="refresh-cw"/> Aktualisieren</button>
-  </div>
+ const focusedDay=plan?.days.find(day=>day.date===selectedDay)
+ const conditionalDecisionFirst=singleDay&&!!focusedDay&&coachDayPresentation(focusedDay).conditional
+ const raceRecoveryContext=<>
   {plan?.autoRaceRecovery&&<CoachRaceRecoveryCard review={plan.autoRaceRecovery}
     onRacePrep={onRacePrep}/>}
   {snapshot&&plan?.autoRaceRecovery&&plan.autoRaceRecovery.daysSince!==null&&
@@ -309,6 +303,17 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
     <CoachPostRaceBarometer goal={plan.autoRaceRecovery?.raceDate?{goal:{race_date:plan.autoRaceRecovery.raceDate,race_name:plan.autoRaceRecovery.raceName}}:snapshot.goal} life={snapshot.life}
      busy={contextBusy||saving!==null} onSave={updateLife}/>
    </details>}
+ </>
+ return <section className="c7-root" aria-label="Coach Intelligence mit sieben Tagen Trainingsvorschlägen">
+  <div className="c7-top">
+   <div><span className="c7-eyebrow"><Icon name="sparkles"/> DEIN TRAININGSPLAN</span>
+    <h2>{singleDay?'Deine Tagesentscheidung':'Deine nächsten 7 Tage'}</h2>
+    <p>{singleDay?'Prüfe die Empfehlung für diesen Kalendertag.':'Wähle einen Tag und entscheide gemeinsam mit deinem Coach.'}</p>
+   </div>
+   <button type="button" className="c7-refresh" disabled={loading||saving!==null}
+    onClick={()=>{setReload(x=>x+1);window.dispatchEvent(new Event('garmin-ai-coach-changed'));setReview(null);setSavedDay(null)}}><Icon name="refresh-cw"/> Aktualisieren</button>
+  </div>
+  {!conditionalDecisionFirst&&raceRecoveryContext}
   {snapshot&&<details className="c7-settings" id="c7-life-settings">
     <summary>Coach-Einstellungen · Pausen, Beschwerden und Verfügbarkeit</summary>
     <CoachLifeContext life={snapshot.life} busy={contextBusy||saving!==null} onAction={updateLife}/>
@@ -362,6 +367,7 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
     }}
     onCalendar={onCalendar}
     onPlan={()=>singleDay?onCalendar(selectedDay):document.getElementById('c7-week-overview')?.scrollIntoView({behavior:'smooth',block:'start'})}/>
+   {conditionalDecisionFirst&&raceRecoveryContext}
    <div className="c7-week" role="list">
     {plan.days.filter(day=>day.date===selectedDay&&(review===day.date||customDate===day.date)).map(day=><article className={'c7-day c7-'+day.kind} id={'c7-day-'+day.date} key={day.date} role="listitem">
      <div className="c7-editor-head">
