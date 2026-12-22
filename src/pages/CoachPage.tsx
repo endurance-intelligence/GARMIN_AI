@@ -17,6 +17,9 @@ import {CoachHeaderWeather} from '../components/CoachHeaderWeather'
 import {WeeklyTrainingCard} from '../components/WeeklyTrainingCard'
 import {CoachWeeklyCheckin} from '../components/CoachWeeklyCheckin'
 import {CoachDailyBrief} from '../components/CoachDailyBrief'
+import {AthleteCockpit} from '../components/AthleteCockpit'
+import {athleteCockpit} from '../lib/athleteCockpit.mjs'
+import type {RaceLocation} from '../lib/workspaceRoute.mjs'
 import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
 import {AskCoachCard} from '../components/AskCoachCard'
 import {trainingFocusLabel,plannedTrainingFocus} from '../lib/trainingFocusLabel'
@@ -28,8 +31,8 @@ import '../styles/coach-glance.css'
 import '../styles/coach-roadmap.css'
 import type {Page} from '../navigation'
 
-export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSession}: {
- active:boolean;onGo:(page:Page)=>void;onOpenCalendar:(date?:string)=>void;onOpenDecision:(date:string)=>void;onOpenSession:(id:string)=>void
+export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSession,onOpenRace}: {
+ active:boolean;onGo:(page:Page)=>void;onOpenCalendar:(date?:string)=>void;onOpenDecision:(date:string)=>void;onOpenSession:(id:string)=>void;onOpenRace:(route:RaceLocation)=>void
 }) {
   const [weightOpen,setWeightOpen]=useState(false)
   const [askOpen,setAskOpen]=useState(false)
@@ -48,6 +51,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   const dailyBrief=useMemo(()=>dailyPlan&&sharedSnapshot?
    buildCoachDailyBrief({today:coachToday,plan:dailyPlan,health:sharedSnapshot.health}):null,
    [dailyPlan,sharedSnapshot,coachToday])
+  const cockpit=useMemo(()=>athleteCockpit(sharedSnapshot,coachToday),[sharedSnapshot,coachToday])
   const todayLoad=dailyPlan?.days.find(day=>day.date===coachToday)?.complementaryLoad||null
   const openCoachDecision=()=>onOpenDecision(coachToday)
   const openAskCoach=()=>setAskOpen(true)
@@ -84,20 +88,6 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
    if(!entries.length)entries.push({key:'coach',title:nextDay.title,focus:trainingFocusLabel(nextDay),meta:[nextDay.minutes?nextDay.minutes+' Min.':'',nextDay.approvable?'Coach-Vorschlag':'Ausblick'].filter(Boolean).join(' · ')})
    return entries
   },[nextDay,sharedSnapshot,tomorrow])
-  const completedRuns=useMemo(()=>{
-    const unique=new Map<string,string>()
-    for(const board of sharedSnapshot?.boards??[]){
-      if(!Array.isArray(board.activities))continue
-      for(const row of board.activities){
-        if(!row||typeof row!=='object'||String(row.start_time_local??'').slice(0,10)!==coachToday||
-           !/run|jog|trail|treadmill/i.test(String(row.sport_type??'')))continue
-        const raw=row.activity_id
-        const id=typeof raw==='string'||typeof raw==='number'?String(raw).trim():''
-        if(id)unique.set(id,String(row.activity_name||row.sport_type||'Lauf'))
-      }
-    }
-    return [...unique.entries()]
-  },[sharedSnapshot,coachToday])
   const openProgressHistory=()=>{onGo('training');window.dispatchEvent(new Event('garmin-ai-open-training-development'))}
   const closeRef=useRef<HTMLButtonElement|null>(null)
   useEffect(()=>{
@@ -143,9 +133,10 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   
  </p>}
 
- {dailyBrief&&!snapshotLoading&&!snapshotError&&<CoachDailyBrief brief={dailyBrief}
+ {dailyBrief&&!snapshotLoading&&!snapshotError&&cockpit&&<AthleteCockpit today={coachToday} view={cockpit} onRace={onOpenRace} onRaceOverview={()=>onGo('race')} onSession={onOpenSession} onHistory={()=>{onGo('training');window.dispatchEvent(new Event('garmin-ai-open-training-history'))}}>
+  <CoachDailyBrief brief={dailyBrief}
   mood={coachMood(dailyPlan,coachToday)} onDecision={openCoachDecision} supplement={trainingAlternativeForDate(dailyPlan,coachToday)||(dailyPlan?.supplement?.suggestion?.date===coachToday&&dailyPlan.supplement.suggestion.mode==='existing-slot'?dailyPlan.supplement.suggestion:null)}
-  weather={<CoachTodayWeather active={active} snapshot={sharedSnapshot!} plan={dailyPlan!} onReport={setWeatherAnswer}/>}/>}
+  weather={<CoachTodayWeather active={active} snapshot={sharedSnapshot!} plan={dailyPlan!} onReport={setWeatherAnswer}/>}/></AthleteCockpit>}
 
  {todayLoad&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup co-load-context" aria-label="Ergänzende Belastung heute">
   <span className="co-eyebrow">{todayLoad.loadFamily==='muscular'?'MUSKULÄRE VORBELASTUNG':'ERGÄNZENDE BELASTUNG'}</span>
@@ -161,17 +152,12 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   <div className="p10-tomorrow-list">{tomorrowEntries.map(entry=><div className="p10-tomorrow-item" key={entry.key}><div><strong>{entry.title}</strong><small>{entry.meta}</small></div><span className="p10-focus">{entry.focus}</span></div>)}</div>
  </section>}
 
- {currentBudget&&dailyPlan&&!snapshotLoading&&!snapshotError&&<WeeklyTrainingCard budget={currentBudget} days={dailyPlan.days} onOpenDay={onOpenDecision} onGoals={()=>onGo('goals')}/>}
- {sharedSnapshot&&dailyPlan&&!snapshotError&&<CoachWeeklyCheckin active={active} today={coachToday} snapshot={sharedSnapshot} plan={dailyPlan} onCalendar={()=>onOpenCalendar()}/>}
  {(!snapshotLoading||sharedSnapshot||snapshotError)&&
   <CoachGlance active={active} onCalendar={()=>onOpenCalendar()} sharedSnapshot={snapshotError?null:sharedSnapshot} dailyPlan={snapshotLoading||snapshotError?null:dailyPlan} recoveryOnly metricsOnly compactToday={!!dailyBrief&&!snapshotLoading&&!snapshotError}>
    <span/>
   </CoachGlance>}
- {dailyBrief&&!snapshotLoading&&!snapshotError&&completedRuns.length>0&&<section className="co-daily-followup" aria-label="Absolvierte Laufeinheiten">
-  <span className="co-eyebrow">TRAINING ERLEDIGT</span><h2>Lass uns deine Einheit analysieren.</h2>
-  {completedRuns.map(([id,name])=><button type="button" className="secondary" key={id} onClick={()=>onOpenSession(id)}>{name} analysieren <Icon name="arrow-up-right"/></button>)}
- </section>}
-
+ {currentBudget&&dailyPlan&&!snapshotLoading&&!snapshotError&&<WeeklyTrainingCard budget={currentBudget} days={dailyPlan.days} onOpenDay={onOpenDecision} onGoals={()=>onGo('goals')}/>}
+ {sharedSnapshot&&dailyPlan&&!snapshotError&&<CoachWeeklyCheckin active={active} today={coachToday} snapshot={sharedSnapshot} plan={dailyPlan} onCalendar={()=>onOpenCalendar()}/>}
  {showFuelEvidence&&fuelEvidence&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup" aria-label="Dokumentierte Verpflegungserfahrung">
   <h2>Verpflegungserfahrung</h2>
   <p>{fuelEvidence.date.split('-').reverse().join('.')} · {fuelEvidence.tolerances.map(t=>fuelLabels[t]).join(' · ')}</p>

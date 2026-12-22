@@ -120,6 +120,7 @@ function Workspace(){
  function openLibrary(date:string){if(workspaceDate(date))apply({page:'strength',tab:'running',date})}
  function openCoach(date?:string){if(date&&workspaceDate(date))apply({page:'calendar',date,view:'week',coach:true});else openCalendar()}
  function openSession(activityId:string){const route=normalizeWorkspaceRoute({page:'training',view:'session',activityId});if(route)apply(route)}
+ function openRace(location:RaceLocation){const route=normalizeWorkspaceRoute({page:'race',...location});if(route)apply(route)}
  function openRaceWeather(){apply({page:'race',goalId:'primary',weather:true})}
  function openCalendar(date?:string){if(date&&workspaceDate(date))apply({page:'calendar',date,view:'week'});else go('calendar')}
  function changeCalendar(location:CalendarLocation,mode:'push'|'replace'='push'){
@@ -165,7 +166,7 @@ function Workspace(){
     <main className="main"><div className="main-in">
       <header className="topbar"><div className="crumbs"><span>WORKSPACE</span><span className="slash">/</span><strong>{(page==='gear'?'Equipment':page==='settings'?'Einstellungen':page==='race'?'Race Prep':page==='strength'?'Workouts':page==='health'?'Health':navigation.find(n=>n.id===page)?.name)}</strong></div><div className="top-actions"><div className="mobile-brand" style={{display:'none'}}><div className="brand-logo"><Icon name="activity"/></div>GARMIN_AI</div><span className="date">GARMIN_AI / DEIN TRAINING</span><span className="pill"><span className="pulse"/> DATEN LIVE · FREIGABE DURCH DICH</span><AppVersion/></div></header>
       {['gear','settings'].includes(page)&&<button type="button" className="workspace-back" onClick={()=>back('more')}><Icon name="chevron-left"/> Zurück zu {fallbackLabel[entry.backPage||'more']}</button>}
-      <CoachPage active={page==='home'} onGo={go} onOpenCalendar={openCalendar} onOpenDecision={openCoach} onOpenSession={openSession}/>
+      <CoachPage active={page==='home'} onGo={go} onOpenCalendar={openCalendar} onOpenDecision={openCoach} onOpenSession={openSession} onOpenRace={openRace}/>
       <CalendarPage active={page==='calendar'} focus={calendarFocus} decisionFocus={coachFocus} onOpenCoach={openCoach} onOpenLibrary={openLibrary} onGo={go} onOpenSession={openSession} onLocation={changeCalendar} onDismissDecision={dismissCoach}/>
       <GoalsPage active={page==='goals'} onGo={go} onOpenRaceWeather={openRaceWeather}/>
       <TrainingPage active={page==='training'} onGo={go} focus={sessionFocus} onOpenSession={openSession} onOpenCalendar={openCalendar} view={training?.view||'session'} onView={changeTrainingView} onSelection={changeSession} historyFocus={training?.history} navigationToken={entry.token} onHistory={changeHistory}/>

@@ -367,7 +367,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     if(geographic)flow.geographicRequested=true
     return send(200,{connected:true,zones:null,activity:{matched:true,context:{activityDate:flow.sessionFixture.activity.date.slice(0,10),elevationGainM:18,weatherTemperatureC:3,weatherWindMps:2}},routePreview:relativeActivityRoute(streams),...(geographic?{geographicRoute:geographicActivityRoute(streams)}:{})})
    }
-   if(flow.sessionFixture&&name==='garmin-coach-review'&&req.method()==='GET')return send(200,{source:'fixture',week:{},reviews:[flow.sessionFixture.review]})
+   if(flow.sessionFixture&&name==='garmin-coach-review'&&req.method()==='GET')return send(200,{source:'fixture',week:{},reviews:flow.sessionFixture.review?[flow.sessionFixture.review]:[]})
 
    // Calendar → Workouts navigation reads private library metadata. The
    // existing ORC list API uses POST for a read-only action; keep all other
@@ -1658,6 +1658,57 @@ try{
   assert.deepEqual(view.errors,[])
   await view.ctx.close()
   console.log('P17 isolated browser workflow: strategy, longer supported session, daily caution, 4 widths and reload.')
+ }
+ // P18: the existing owner snapshot drives the real integrated Cockpit.
+ {
+  const cs=structuredClone(snapshot),date=cs.today,prior=coachAddDays(date,-1),raceDate=coachAddDays(date,2)
+  const next={id:'00000000-0000-4000-8000-000000000088',race_date:raceDate,race_name:'Synthetic next race',distance_km:10,preparation_mode:'participation'}
+  cs.racePortfolio={primary:cs.goal.goal,others:[next]}
+  const activity={id:'12345678908',date:prior+' 09:00:00',sport:'running',name:'Synthetic Cockpit run',distanceM:6400,durationS:2400,avgHr:130,detailStatus:'complete',hrSamples:0,laps:0}
+  const actual={activity_id:activity.id,activity_name:activity.name,start_time_local:activity.date,sport_type:activity.sport,distance_m:activity.distanceM,duration_s:activity.durationS}
+  cs.boards=[{start:coachMonday(date),activities:[],manual:[]},{start:coachMonday(prior),activities:[actual,actual],manual:[]}]
+  // A single board for each week, including a run recorded during this week.
+  if(cs.boards[0].start===cs.boards[1].start)cs.boards=[cs.boards[1]]
+  const flow={snapshot:cs,plan:null,writes:[],sessionFixture:{activity,detail:{activity,details:{status:'complete',hrSampleCount:0,lapCount:0,samples:[],fetchedAt:null}}}}
+  const view=await context('owner',390,844,flow),page=view.page,nav=page.locator('.footmobile')
+  const cockpit=page.locator('.page.active .athlete-cockpit')
+  await cockpit.waitFor()
+  const race=cockpit.getByRole('region',{name:'Nächster Wettkampf'})
+  const runs=cockpit.getByRole('region',{name:'Letzte Laufaufzeichnungen'})
+  await race.getByRole('heading',{name:next.race_name,exact:true}).waitFor()
+  assert.match(await race.innerText(),/2\s*Tage/)
+  assert.equal(await runs.locator('.athlete-run').count(),1)
+  await runs.getByText('6,4 km · 40 min',{exact:true}).waitFor()
+  for(const width of [320,390,820,1440]){
+   await page.setViewportSize({width,height:900})
+   await page.evaluate(async()=>{await document.fonts.ready})
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P18 Cockpit overflow '+width)
+   if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await cockpit.screenshot({path:join(dir,'p18-cockpit-'+width+'.png'),animations:'disabled'})}
+  }
+  await page.setViewportSize({width:390,height:844})
+  await race.getByRole('button',{name:'Race Prep',exact:true}).click()
+  await page.locator('.race-prep-page.active').waitFor()
+  assert.deepEqual(await page.evaluate(()=>history.state.garminAiNavigation.route),{page:'race',goalId:next.id,goalKey:JSON.stringify([next.race_date,next.race_name])})
+  await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  await cockpit.waitFor()
+  await runs.locator('.athlete-run').click()
+  await page.locator('.page.active .training-view-nav').waitFor()
+  assert.equal(await page.evaluate(()=>history.state.garminAiNavigation.route.activityId),activity.id)
+  await page.locator('.page.active [aria-label="Persönliches Coach-Fazit"]').waitFor()
+  assert.deepEqual(view.errors,[],'session analysis is rendered without errors')
+  await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  await cockpit.waitFor()
+  await page.reload({waitUntil:'domcontentloaded'})
+  await cockpit.waitFor()
+  await race.getByRole('heading',{name:next.race_name,exact:true}).waitFor()
+  // Explicit unavailable snapshot: no stale race or completed recording card.
+  flow.p16SnapshotUnavailable=true
+  await page.evaluate(()=>window.dispatchEvent(new Event('garmin-ai-coach-changed')))
+  await cockpit.waitFor({state:'hidden'})
+  assert.deepEqual(flow.writes,[],'P18 navigation makes no provider/plan/health write')
+  assert.deepEqual(view.errors,[])
+  await view.ctx.close()
+  console.log('P18 isolated Cockpit: next event identity, recorded run, both routes, reload, unavailable snapshot and four widths.')
  }
  const cycleSnapshot=structuredClone(snapshot)
  cycleSnapshot.health.metrics.at(-1).hrv_ms=null
