@@ -29,7 +29,7 @@ export function WeeklyTrainingCard({budget,days,onOpenDay,onGoals}:{budget:Weekl
   </div>}
   {b.target&&<div className="wti-legend">{parts.map(p=><span key={p.cls}><i className={p.cls}/>{p.label}</span>)}</div>}
   <div className="wti-kpis"><div><small>Absolviert</small><strong>{fmt(b.actualKm)} <em>km</em></strong></div><div><small>Bekannte Prognose</small><strong>{fmt(b.forecastKm)} <em>km</em></strong></div>{b.target&&<div><small>Bis zum unteren Richtwert</small><strong>{fmt(b.gapKm)} <em>km</em></strong></div>}</div>
-  {conditionalCount>0&&<p className="wti-strategy" data-conditional-summary>{conditionalCount} {conditionalCount===1?'Laufoption':'Laufoptionen'} erst nach Neubewertung · nicht in der Kilometerprognose enthalten.</p>
+  {conditionalCount>0&&<p className="wti-strategy" data-conditional-summary>{conditionalCount} {conditionalCount===1?'Laufoption':'Laufoptionen'} erst nach Neubewertung · nicht in der Kilometerprognose enthalten.</p>}
   {!!(days?.length&&onOpenDay)&&<div className="wti-preview"><div className="wti-preview-head"><h4>Diese Woche · Mo–So</h4>{onGoals&&<button type="button" className="wti-goals-link" onClick={onGoals}>Trainingsfahrplan <Icon name="arrow-up-right"/></button>}</div>
    <div className="wti-preview-days" aria-label="Laufende Kalenderwoche">{dates.map(dateKey=>{
     const d=currentDays.find(x=>x.date===dateKey),actual=actualByDate.get(dateKey)
