@@ -119,7 +119,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   <div className="co-header-left">
    <span className="co-eyebrow">GARMIN_AI / COACH</span>
    <h1>Dein Coach</h1>
-   <p>I fall. I rise. I show up. I improve.</p>
+   <time className="co-header-date" dateTime={coachToday}>{new Intl.DateTimeFormat("de-DE",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"}).format(new Date(coachToday+"T12:00:00Z"))}</time>
   </div>
   <div className="co-header-actions">
    <CoachHeaderWeather active={active}/>
@@ -159,12 +159,15 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   <div className="p10-tomorrow-list">{tomorrowEntries.map(entry=><div className="p10-tomorrow-item" key={entry.key}><div><strong>{entry.title}</strong><small>{entry.meta}</small></div><span className="p10-focus">{entry.focus}</span></div>)}</div>
  </section>}
 
+ {(!snapshotLoading&&!snapshotError&&(intelligence||currentBudget&&dailyPlan))&&<div className="co-performance-grid">
+  {currentBudget&&dailyPlan&&<WeeklyTrainingCard budget={currentBudget} days={dailyPlan.days} onOpenDay={onOpenDecision} onGoals={()=>onGo('goals')}/>}
+  {intelligence&&<TrainingIntelligenceCard view={intelligence}/>}
+ </div>}
  {(!snapshotLoading||sharedSnapshot||snapshotError)&&
   <CoachGlance active={active} onCalendar={()=>onOpenCalendar()} sharedSnapshot={snapshotError?null:sharedSnapshot} dailyPlan={snapshotLoading||snapshotError?null:dailyPlan} recoveryOnly metricsOnly compactToday={!!dailyBrief&&!snapshotLoading&&!snapshotError}>
    <span/>
   </CoachGlance>}
- {intelligence&&!snapshotLoading&&!snapshotError&&<TrainingIntelligenceCard view={intelligence}/>}
- {currentBudget&&dailyPlan&&!snapshotLoading&&!snapshotError&&<WeeklyTrainingCard budget={currentBudget} days={dailyPlan.days} onOpenDay={onOpenDecision} onGoals={()=>onGo('goals')}/>}
+
  {sharedSnapshot&&dailyPlan&&!snapshotError&&<CoachWeeklyCheckin active={active} today={coachToday} snapshot={sharedSnapshot} plan={dailyPlan} onCalendar={()=>onOpenCalendar()}/>}
  {showFuelEvidence&&fuelEvidence&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup" aria-label="Dokumentierte Verpflegungserfahrung">
   <h2>Verpflegungserfahrung</h2>

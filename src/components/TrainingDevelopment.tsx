@@ -18,6 +18,8 @@ import {WeeklyPlanActualCard} from './WeeklyPlanActualCard'
 import {buildSevenDayCoach,coachAddDays,coachMonday} from '../lib/coachSevenDay.mjs'
 import {CoachLongTermCard} from './CoachLongTermCard'
 import {IntervalsCoachContext} from './IntervalsCoachContext'
+import {TrainingIntelligenceCard} from './TrainingIntelligenceCard'
+import {snapshotTrainingIntelligence} from '../lib/trainingIntelligence.mjs'
 
 /** Deliberately on demand: opening a particular Garmin run never loads older weeks. */
 export function TrainingDevelopment({active,onGoals,onRacePrep,onOpenSession,onOpenCalendar,onStrength}:{
@@ -31,6 +33,7 @@ export function TrainingDevelopment({active,onGoals,onRacePrep,onOpenSession,onO
  const [loading,setLoading]=useState(false)
  const [refresh,setRefresh]=useState(0)
  const today=berlinDateToday()
+ const intelligence=snapshotTrainingIntelligence(snapshot,today)
  const plan=snapshot?buildSevenDayCoach({today,health:snapshot.health,boards:snapshot.boards,options:snapshot.options,plans:snapshot.plans,goal:snapshot.goal,life:snapshot.life,racePortfolio:snapshot.racePortfolio,goalRoute:snapshot.goalRoute}):null
  useEffect(()=>{
   if(!active||!garminSupabase){setSnapshot(null);return}
@@ -53,6 +56,7 @@ export function TrainingDevelopment({active,onGoals,onRacePrep,onOpenSession,onO
    {error&&<p role="alert" className="lsa-error">{error}</p>}
    {!garminSupabase&&<p className="lsa-note">Garmin-Verbindung nicht konfiguriert.</p>}
    {garminSupabase&&!loading&&<button type="button" className="secondary" onClick={()=>setRefresh(n=>n+1)}>Entwicklung aktualisieren</button>}
+   {snapshot&&!loading&&!error&&intelligence&&<TrainingIntelligenceCard view={intelligence}/>}
    <details className="ii-details" open={intervalsOpen} onToggle={event=>setIntervalsOpen(event.currentTarget.open)}>
     <summary>Intervals.icu · Belastungs- &amp; Leistungsentwicklung</summary>
     {intervalsOpen&&<IntervalsCoachContext key={today+':'+refresh} active={active} mode="week" weekStart={coachMonday(today)} presentation="development" refreshKey={refresh}/>}

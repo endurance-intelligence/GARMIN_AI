@@ -4,13 +4,14 @@ const fmt=(n:number)=>n.toLocaleString('de-DE',{maximumFractionDigits:1})
 const date=(s:string)=>s.slice(8,10)+'.'+s.slice(5,7)+'.'
 const pace=(seconds:number)=>Math.floor(Math.round(seconds)/60)+':'+String(Math.round(seconds)%60).padStart(2,'0')
 export function TrainingIntelligenceCard({view}:{view:TrainingIntelligence}){
- const max=Math.max(1,...view.weeks.map(w=>w.km??0)),p=view.performance.value
+ const scaleMax=Math.max(0,...view.weeks.map(w=>w.km??0)),max=Math.max(1,scaleMax),p=view.performance.value
  return <section className="ti-card" aria-label="Trainingsentwicklung">
   <header><small>TRAININGSENTWICKLUNG · 12 WOCHEN</small><h2>{view.finding?.title??'Noch kein eindeutiger Trainingsbefund.'}</h2><p>{view.finding?.detail??(view.knownWeeks<8?'Weniger als acht abgeschlossene Wochen belegt. Fehlende Daten werden nicht als null gewertet.':'Die belegten Werte ergeben kein eindeutiges Muster, das allein eine Planänderung begründet.')}</p></header>
   {view.finding&&<div className="ti-evidence">{view.finding.evidence.map(e=><div key={e.label}><strong>{e.value}</strong><small>{e.label}</small></div>)}</div>}
-  <div className="ti-chart" role="group" aria-label="Laufkilometer pro ISO-Woche">
-   {view.weeks.map((w,i)=>{const fall=view.fall&&i>=7&&i<11;const alert=w.jump?.flag||fall;return <div key={w.start} className={'ti-column'+(w.partial?' is-partial':'')+(alert?' is-alert':'')} aria-label={date(w.start)+' bis '+date(w.end)+': '+(w.km===null?'Keine vollständigen Daten':fmt(w.km)+' km')+(w.partial?' · unvollständig':'')+(w.jump?.flag?' · Umfangssprung':'')+(fall?' · Rückgangszeitraum':'')}>
-    <div className="ti-bar-track">{w.km===null?<span className="ti-gap">–</span>:<><span className="ti-bar" style={{height:Math.max(w.km/max*100,1)+'%'}}/>{alert&&<span className="ti-bar-value">{fmt(w.km)}</span>}</>}</div><small>{date(w.start)}{w.partial?'*':''}</small>
+  <div className={"ti-chart"+(scaleMax>0?" has-scale":"")} role="group" aria-label="Laufkilometer pro ISO-Woche">
+   {scaleMax>0&&<div className="ti-scale" aria-hidden="true"><span>{fmt(max)}</span><span>{fmt(max/2)}</span><span>0</span></div>}
+   {view.weeks.map((w,i)=>{const fall=view.fall&&i>=7&&i<11;const alert=w.jump?.flag||fall;const height=w.km===null?0:w.km/max*100;return <div key={w.start} className={'ti-column'+(w.partial?' is-partial':'')+(alert?' is-alert':'')} aria-label={date(w.start)+' bis '+date(w.end)+': '+(w.km===null?'Keine vollständigen Daten':fmt(w.km)+' km')+(w.partial?' · unvollständig':'')+(w.jump?.flag?' · Umfangssprung':'')+(fall?' · Rückgangszeitraum':'')}>
+    <div className="ti-bar-track">{w.km===null?<span className="ti-gap">–</span>:<><span className="ti-bar" style={{height:height+'%'}}/>{alert&&<span className="ti-bar-value" style={{bottom:height+'%'}}>{fmt(w.km)}</span>}</>}</div><small>{date(w.start)}{w.partial?'*':''}</small>
    </div>})}
   </div>
   <div className="ti-legend"><span>Km/Woche · Montag–Sonntag</span><span>* unvollständig</span><span>– fehlend</span></div>

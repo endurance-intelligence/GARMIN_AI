@@ -78,3 +78,173 @@
 .training-view-nav button[aria-pressed=true]{background:linear-gradient(125deg,var(--ds-selection),#283c67);border-color:var(--ds-focus);color:var(--ds-ink)}
 .training-view-nav button:focus-visible,.co-home .cdb-actions button:focus-visible,.hc-coach-accept:focus-visible,.hc-refresh:focus-visible,.hc-intervals-button:focus-visible,.cdl-root .cdl-actions button:focus-visible,.th-secondary:focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.page{animation:none}}
+
+
+/* P21 · Performance workspace. The Movement Studio remains the visual reference:
+   a prominent focal surface, large tabular values, clear accents and quiet
+   supporting rows. Reuse 3C semantic colors; never style a suggestion as actual.
+   CSS is deliberately scoped to these existing navigation/overview surfaces. */
+:root{
+ --ds-divider:color-mix(in srgb,var(--ds-border) 72%,transparent);
+ --ds-quiet:color-mix(in srgb,var(--ds-inset) 60%,#0b1019);
+ --ds-display:clamp(34px,4.7vw,56px);
+ --ds-number:clamp(28px,3.8vw,46px);
+}
+.app :is(.co-home,.health-dashboard,.goals-page,.performance-analysis) :is(.co-header,.page-intro),.app .page .hc-intro{padding-top:clamp(16px,2.4vw,27px)}
+.app :is(.co-home,.health-dashboard,.goals-page,.performance-analysis) :is(.co-header,.page-intro) h1,.app .page .hc-intro h1{
+ font-size:var(--ds-display);line-height:1.04;letter-spacing:-.055em;font-weight:840;margin:5px 0 8px
+}
+.app .co-home .co-header-date{display:block;color:var(--ds-muted);font-size:13px;font-weight:650;font-variant-numeric:tabular-nums}
+.app .co-home .co-header .co-eyebrow,.app .page .hc-eyebrow,.app .page .eyebrow{color:var(--ds-muted)}
+.app .co-home .co-header-actions{gap:6px;align-items:stretch}
+.app .co-home .co-header-actions button{min-height:var(--ds-touch)}
+.app .nav button[aria-current=page]{background:color-mix(in srgb,var(--ds-accent) 9%,var(--ds-quiet));border-color:transparent;border-left:3px solid var(--ds-accent);color:var(--ds-ink)}
+.app .nav button[aria-current=page] .ic{stroke:var(--ds-accent)}
+.footmobile button[aria-current=page]{background:color-mix(in srgb,var(--ds-accent) 9%,var(--ds-quiet));border-color:transparent;border-top:2px solid var(--ds-accent);color:var(--ds-accent);border-radius:8px}
+.footmobile button[aria-current=page] .ic{stroke:var(--ds-accent)}
+.footmobile button:not([aria-current=page]){color:var(--ds-muted)}
+/* Coach: a distinct today-first hero, followed by actionable week and evidence. */
+.app .co-home .athlete-cockpit{gap:12px}
+.app .co-home .athlete-cockpit-brief>.cdb-root{
+ padding:clamp(15px,2.7vw,28px);margin:0;border-radius:var(--ds-radius-card);
+ background:radial-gradient(ellipse at 92% 0,rgba(132,100,255,.19),transparent 58%),var(--ds-hero);
+ border:1px solid var(--ds-border)
+}
+.app .co-home .athlete-cockpit-brief>.cdb-cautious{background:var(--ds-hero);border-color:var(--ds-warning)}
+.app .co-home .cdb-cautious:before{background:var(--ds-warning)}
+.app .co-home .cdb-hero-main{margin:12px 0;gap:12px;align-items:start}
+.app .co-home .cdb-context{margin:0}
+.app .co-home .cdb-context h2{font-size:clamp(27px,3.5vw,39px);line-height:1.1;margin:7px 0 6px}
+.app .co-home .cdb-label{font-size:11px;color:var(--ds-muted)}
+.app .co-home .cdb-cautious .cdb-label{color:var(--ds-warning)}
+.app .co-home .cdb-guidance{font-size:14px;line-height:1.5;color:var(--ds-ink)}
+.app .co-home .cdb-hero-duration{font-variant-numeric:tabular-nums;gap:9px}
+.app .co-home .cdb-hero-duration strong{font-size:var(--ds-number);line-height:1;letter-spacing:-.055em}
+.app .co-home .cdb-hero-duration small{color:var(--ds-muted);font-size:10px}
+.app .co-home .cdb-next{margin:12px 0 2px;padding:8px 0 8px 12px;border-top:0;border-right:0;border-bottom:0;border-radius:0;background:transparent}
+.app .co-home .cdb-next p{margin:5px 0 0;font-size:14px;line-height:1.45}
+.app .co-home .cdb-actions{margin:12px 0 14px}
+.app .co-home .cdb-actions .cdb-primary{min-height:48px;font-size:14px;font-weight:800;flex:1}
+.app .co-home .cdb-weather{margin:6px 0}
+.app .co-home .cdb-reason-detail,.app .co-home .p10-data-details{border:0;border-top:1px solid var(--ds-divider);border-radius:0;background:none;margin:0;padding:0}
+.app .co-home .cdb-reason-detail summary,.app .co-home .p10-data-details summary{min-height:44px}
+.app .co-home .athlete-cockpit-card{gap:8px;background:var(--ds-quiet);border-color:var(--ds-divider)}
+.app .co-home .athlete-race-countdown strong{font-size:var(--ds-number)}
+.app .co-home .athlete-cockpit-card .athlete-run{border:0;border-bottom:1px solid var(--ds-divider);border-radius:0;background:transparent;padding:9px 0}
+.app .co-home .athlete-cockpit-action{background:none;border-color:var(--ds-divider)}
+.app .co-home .co-performance-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ds-page-gap);margin:var(--ds-page-gap) 0;align-items:start}
+.app .co-home .co-performance-grid>*{min-width:0;margin:0}
+@media(min-width:1200px){
+ .app .co-home .co-performance-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+/* Week and 12-week overview: use a single surface and evidence separators. */
+.app .page .wti-card,.app .page .ti-card{background:var(--ds-panel);border-color:var(--ds-divider);box-shadow:none}
+.app .page .wti-target{background:var(--ds-quiet);border-color:var(--ds-divider);padding:12px 16px}
+.app .page .wti-target strong{font-size:var(--ds-number);font-variant-numeric:tabular-nums;letter-spacing:-.05em}
+.app .page .wti-kpis>div,.app .page .ti-evidence>div{border:0;border-radius:0;background:none;padding:9px 10px 9px 0}
+.app .page .wti-kpis>div+div,.app .page .ti-evidence>div+div{border-left:1px solid var(--ds-divider);padding-left:12px}
+.app .page .wti-kpis,.app .page .ti-evidence{gap:0;border-block:1px solid var(--ds-divider)}
+.app .page .wti-kpis strong{font-size:clamp(23px,3vw,34px);line-height:1.2}
+.app .page .wti-preview-day{min-height:54px}
+.app .page .ti-card h2{font-size:clamp(24px,3vw,35px);line-height:1.12;letter-spacing:-.045em}
+.app .page .ti-card header p{font-size:13px;line-height:1.5}
+.app .page .ti-evidence strong,.app .page .ti-metrics strong{font-size:clamp(22px,2.7vw,32px);line-height:1.15;letter-spacing:-.045em}
+.app .page .ti-chart{gap:5px;padding-top:22px}
+.app .page .ti-chart.has-scale{grid-template-columns:minmax(24px,auto) repeat(12,minmax(0,1fr))}
+.app .page .ti-scale{display:flex;flex-direction:column;justify-content:space-between;color:var(--ds-muted);font-size:10px;font-variant-numeric:tabular-nums;text-align:right;padding-right:4px;box-sizing:border-box;height:clamp(112px,13vw,164px);min-width:0}
+.app .page .ti-bar-track{height:clamp(112px,13vw,164px);background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),var(--ds-divider) calc(25% - 1px),var(--ds-divider) 25%)}
+.app .page .ti-bar-value{top:auto;transform:translateY(-3px);font-size:10px}
+.app .page .ti-bar{width:64%;border-radius:3px 3px 0 0}
+.app .page .ti-metrics{gap:10px}
+.app .page .ti-metrics>div{background:var(--ds-quiet);border:0;border-top:2px solid var(--ds-border);padding:12px;border-radius:var(--ds-radius-inset)}
+.app .page .ti-metrics p{font-size:12px;line-height:1.5}
+.app .page .ti-legend,.app .page .ti-note{font-size:11px}
+.app .page .ti-details summary{font-weight:650}
+/* Calendar: remove the box-around-box feeling; retain each explicit state,
+   state-pattern and both date-selection and individual session targets. */
+.app .page .hc-weekpanel{background:transparent;border-color:transparent;padding:0}
+.app .page .hwb-title h3,.app .page .cmb-header h3{font-size:clamp(22px,2.8vw,30px);letter-spacing:-.035em}
+.app .page .hwb-period{border:0;border-radius:0;padding:5px 0;color:var(--ds-muted)}
+.app .page .hwb-day{background:var(--ds-quiet);border-color:var(--ds-divider)}
+.app .page .hwb-day.is-selected{border-color:var(--ds-accent);box-shadow:none}
+.app .page .hwb-day-header{background:transparent}
+.app .page .hwb-day.is-today .hwb-day-header{background:color-mix(in srgb,var(--ds-accent) 11%,var(--ds-quiet))}
+.app .page .hwb-date b{font-variant-numeric:tabular-nums}
+.app .page .hwb-card{min-height:var(--ds-touch);padding:9px 10px}
+.app .page .hwb-card strong{font-weight:800;letter-spacing:-.015em}
+.app .page .hwb-quick-segment .hwb-quick-accept{min-height:var(--ds-touch)}
+.app .page .cmb-grid{gap:3px}
+.app .page .cmb-day{background:var(--ds-quiet);border-color:var(--ds-divider);border-radius:6px}
+.app .page .cmb-day.is-today{background:color-mix(in srgb,var(--ds-accent) 13%,var(--ds-quiet))}
+.app .page .cmb-day[aria-pressed=true]{outline-color:var(--ds-accent)}
+.app .page .cmb-day strong{font-variant-numeric:tabular-nums}
+@media(max-width:1366px){
+ .app .page .hwb-days{gap:0}
+ .app .page .hwb-day{grid-template-columns:clamp(46px,8vw,76px) minmax(0,1fr);border-radius:0;border:0;border-bottom:1px solid var(--ds-divider);background:transparent}
+ .app .page .hwb-day.is-selected{border:0;border-bottom:1px solid var(--ds-accent);box-shadow:inset 3px 0 var(--ds-accent)}
+ .app .page .hwb-day-header{padding:7px 3px}
+ .app .page .hwb-day-cards{padding:7px 0 7px 7px;gap:5px}
+ .app .page .hwb-card{border-radius:var(--ds-radius-inset)}
+ .app .page .hwb-card.is-option:not(.is-discouraged):not(.is-muted){background:none}
+ .app .page .hwb-card.is-coach-info:not(.is-race){background:color-mix(in srgb,var(--ds-inset) 58%,transparent)}
+ .app .page .hwb-quick-segment{gap:5px}
+}
+/* Health: status first, prominent measured values, separate comparisons, no score. */
+.app .health-dashboard .hi-compass-lead{padding:clamp(15px,2.5vw,24px);background:var(--ds-hero);border:1px solid var(--ds-divider);border-radius:var(--ds-radius-card);margin-bottom:10px}
+.app .health-dashboard .hi-observe .hi-compass-lead{border-left:3px solid var(--ds-warning)}
+.app .health-dashboard .hi-limited .hi-compass-lead{border-left:3px solid var(--ds-muted)}
+.app .health-dashboard .hi-compass-lead h2{color:var(--ds-muted);font-size:12px;font-weight:750;letter-spacing:.045em}
+.app .health-dashboard .hi-compass-lead .hi-state{display:block;font-size:clamp(25px,3.2vw,38px);font-weight:840;letter-spacing:-.04em;line-height:1.14;border:0;padding:0;margin:8px 0;background:none}
+.app .health-dashboard .hi-compass-lead p{font-size:14px}
+.app .health-dashboard .hi-daily-grid,.app .health-dashboard .hi-trend-grid{gap:7px}
+.app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid) .hi-tile{background:var(--ds-quiet);border:0;border-top:2px solid var(--ds-divider);border-radius:var(--ds-radius-inset);padding:12px;gap:5px}
+.app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid) .hi-tone-mild,.app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid) .hi-tone-notice{border-top-color:var(--ds-warning)}
+.app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid) .hi-tile>strong{font-size:clamp(25px,3vw,36px);line-height:1.1;letter-spacing:-.045em}
+.app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid) .hi-tile>span{font-size:12px;font-weight:700}
+.app .health-dashboard .hi-daily-grid .hi-tile>.hi-baseline{border-top:1px solid var(--ds-divider);padding-top:5px}
+.app .health-dashboard .hi-findings .hi-tile,.app .health-dashboard .hi-tips>div{background:transparent;border:0;border-top:1px solid var(--ds-divider);border-radius:0;padding:12px 0}
+.app .health-dashboard .health-metric-grid article{background:var(--ds-quiet);border-color:var(--ds-divider)}
+.app .health-dashboard .health-metric-grid h3{font-size:var(--ds-number)}
+.app .health-dashboard .health-compare{background:transparent;border:0;border-top:1px solid var(--ds-divider);border-radius:0;padding:8px 0}
+/* Analysis is an actual chart-first workspace. Preserve the three existing
+   route controls and all existing development/session/history readers. */
+.app .performance-analysis .training-view-nav{background:transparent;border:0;border-bottom:1px solid var(--ds-divider);border-radius:0;padding:0 0 7px}
+.app .performance-analysis .training-view-nav button[aria-pressed=true]{background:color-mix(in srgb,var(--ds-focus) 14%,var(--ds-quiet));border-color:transparent;border-bottom:2px solid var(--ds-focus)}
+.app .performance-analysis .lsa-development{background:transparent;border-color:transparent;padding:0}
+.app .performance-analysis .training-view-heading{padding:8px 0 12px}
+.app .performance-analysis .lsa-development-body{padding:0;min-width:0}
+.app .performance-analysis .ti-card{margin-top:12px}
+.app .performance-analysis .lsa-development-body>.ii-details{margin-top:14px}
+/* Goal identity, event countdown, and chronological timeline get the same
+   hierarchy as the studio's main hero; no race mode/status changes. */
+.app .goals-page .cg-root:not(.cg-compact){background:radial-gradient(ellipse at 87% 2%,rgba(132,100,255,.2),transparent 64%),var(--ds-hero);border-color:var(--ds-divider)}
+.app .goals-page .cg-hero-content h2{font-size:clamp(25px,4vw,48px)}
+.app .goals-page .cg-hero-metrics strong{font-size:clamp(23px,3vw,34px);font-variant-numeric:tabular-nums}
+.app .goals-page .cg-goals-hero .cg-countdown strong{font-size:clamp(56px,8vw,112px)}
+.app .goals-page .cg-hero-edit{min-height:var(--ds-touch)}
+@media(max-width:600px){
+ .app :is(.co-home,.health-dashboard,.goals-page,.performance-analysis) :is(.co-header,.page-intro) h1,.app .page .hc-intro h1{font-size:clamp(32px,9vw,40px)}
+ .app .co-home .co-header{display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;margin-top:10px;margin-bottom:12px}
+ .app .co-home .co-header-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}
+ .app .co-home .co-header-actions>*{min-width:0;max-width:100%}
+ .app .co-home .co-header-actions button{width:100%;white-space:normal;overflow-wrap:normal;line-height:1.25}
+ .app .co-home .cdb-context h2{font-size:clamp(24px,6.8vw,32px)}
+ .app .co-home .cdb-hero-duration strong{font-size:34px}
+ .app .page .ti-chart{gap:2px}
+ .app .page .ti-chart.has-scale{grid-template-columns:24px repeat(12,minmax(0,1fr))}
+ .app .page .ti-scale{font-size:9px}
+ .app .page .ti-bar-value{font-size:8px}
+ .app .page .ti-metrics>div{padding:10px}
+ .app .page .ti-evidence>div{padding:8px 6px 8px 0}
+ .app .page .ti-evidence>div+div{padding-left:7px}
+ .app .page .ti-evidence strong,.app .page .ti-metrics strong{font-size:22px}
+ .app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid) .hi-tile{padding:10px}
+ .app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid) .hi-tile>strong{font-size:25px}
+}
+@media(max-width:360px){
+ .app .page .ti-evidence>div:last-child{border-left:0;border-top:1px solid var(--ds-divider);padding-left:0}
+ .app .page .ti-chart.has-scale{grid-template-columns:21px repeat(12,minmax(0,1fr))}
+ .app .page .ti-scale{font-size:8px}
+ .app .page .ti-column small{font-size:7px}
+}
+@media(prefers-reduced-motion:reduce){.app .page,.app .nav button,.footmobile button{animation:none;transition:none}}
