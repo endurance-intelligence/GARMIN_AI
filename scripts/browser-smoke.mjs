@@ -1662,10 +1662,10 @@ try{
  // P19: short participation and a protected next taper are distinct.
  {
   const ps=structuredClone(snapshot),date=ps.today,monday=coachMonday(date),prior=coachAddDays(date,-1)
-  const short={race_date:coachAddDays(date,-10),race_name:'Synthetic shorter event',distance_km:8,preparation_mode:'participation'}
-  const goal={race_date:coachAddDays(date,6),race_name:'Synthetic taper race',distance_km:55,preparation_mode:'classic'}
+  const short={id:'00000000-0000-4000-8000-000000000190',race_date:coachAddDays(date,-10),race_name:'Synthetic shorter event',distance_km:8,preparation_mode:'participation'}
+  const goal={id:'00000000-0000-4000-8000-000000000191',race_date:coachAddDays(date,6),race_name:'Synthetic taper race',distance_km:55,preparation_mode:'classic'}
   ps.goal={goal};ps.racePortfolio={primary:goal,others:[short]};delete ps.goalRoute;delete ps.health.gapReport
-  ps.life={context:{illness_state:'well',blocked_periods:[]},runs:[]}
+  ps.life={context:{illness_state:'well',return_started_on:null,blocked_periods:[],run_reviews:[]},runs:[],trainingRhythm:rhythm}
   ps.health.metrics=Array.from({length:31},(_,i)=>({metric_date:coachAddDays(date,i-30),hrv_ms:60,resting_heart_rate:48,sleep_seconds:28800}))
   ps.health.longRecoveryMetrics=ps.health.metrics
   ps.health.training={runKm7:32,previousRunKm7:32,historyStatus:'complete',truncated:false}
@@ -1685,8 +1685,14 @@ try{
   assert.ok(plan.raceReturn.active&&plan.days.some(d=>d.taperIntent?.conditional),'P19 guarded conditional preview')
   assert.ok(plan.days.filter(d=>d.taperIntent?.conditional).every(d=>!d.approvable&&d.kind==='recovery'))
   const flow={snapshot:ps,plan:null,writes:[]},view=await context('owner',390,844,flow),page=view.page
+  await page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
   const budget=page.getByRole('region',{name:'Dein Laufumfang und Wochenziele'})
-  await budget.getByRole('heading',{name:'Tapering',exact:true}).waitFor()
+  try{
+   await budget.getByRole('heading',{name:'Tapering',exact:true}).waitFor({timeout:15000})
+  }catch(error){
+   console.log('P19 rendered fixture:',(await page.locator('body').innerText()).slice(0,12000),'errors:',view.errors,'snapshot reads:',flow.snapshotReads)
+   throw error
+  }
   await budget.getByText('Fußball',{exact:true}).waitFor()
   await budget.getByText('Erledigt',{exact:true}).waitFor()
   await budget.getByText('ORC Run · locker',{exact:true}).waitFor()
