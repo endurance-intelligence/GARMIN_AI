@@ -173,7 +173,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
          <span className="hwb-card-label">{presentation.conditional?'✦ COACH / VORLÄUFIG':coach.kind==='race'?
           '🏁 RENNTAG / COACH':coach.approvable?
           '✦ COACH / VORSCHLAG':coach.decision==='declined'?'✕ COACH / ABGELEHNT':'✦ COACH / ANSAGE'}</span>
-         <strong>{presentation.title}</strong>{coach.kind!=='option'&&<TrainingQualityMark compact intent={coach.qualityIntent} blocked={coach.qualityBlocked}/>}{coach.recoveryMobility&&<small>Optional: 5–10 Min. sanfte Mobility</small>}
+         {presentation.taperRecovery?<strong>{presentation.title}</strong>:<strong>{coach.title}</strong>}{coach.kind!=='option'&&<TrainingQualityMark compact intent={coach.qualityIntent} blocked={coach.qualityBlocked}/>}{coach.recoveryMobility&&<small>Optional: 5–10 Min. sanfte Mobility</small>}
          {presentation.conditional?<span>{presentation.amount} · {presentation.detail}</span>:coach.minutes!==null&&<span>{coach.minutes} Minuten{coach.decision?'':' · noch nicht eingetragen'}</span>}
          {presentation.taperRecovery&&<small>{presentation.guardTitle?'Aktuell: '+presentation.guardTitle:presentation.detail}{presentation.conditional?' · nicht freigegeben': ''}</small>}
          {coach.weeklyAdjustment&&<small>Geändert · <del>{coach.weeklyAdjustment.from} Min.</del> → {coach.weeklyAdjustment.to} Min.</small>}

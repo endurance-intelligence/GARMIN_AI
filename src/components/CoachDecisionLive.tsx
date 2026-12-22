@@ -88,7 +88,7 @@ export function CoachDecisionLive({plan,snapshot,reviewDate,saving,onReview,onCa
     <div className="cdl-choice-body">
      <div className="cdl-comic-heading"><CoachAvatar small mood={coachMood(plan,day.date)} health={['illness','recovery','return_easy'].includes(day.kind)} role={day.kind==='completed'?'motivation':'training'}/><div>
      <span className="cdl-plan-kicker"><Icon name="activity"/> DEIN PLAN FÜR DIESEN TAG</span>
-     {day.selectedGroup?<h4>{day.selectedGroup.title}</h4>:<h4>{presentation.title}</h4>}</div></div>
+     {day.selectedGroup?<h4>{day.selectedGroup.title}</h4>:presentation.taperRecovery?<h4>{presentation.title}</h4>:<h4>{day.title}</h4>}</div></div>
      <TrainingQualityMark intent={day.qualityIntent} blocked={day.qualityBlocked} today={day.date===plan.today}/>
      <p className="cdl-decision-note">{x.summary}</p>
      {presentation.taperRecovery&&<div className="cdl-context-line" data-taper-guard><span>{presentation.detail}</span>{presentation.conditional&&<strong>{presentation.amount} · vorläufig, nicht freigegeben</strong>}{presentation.guardTitle&&<small>Aktuell: {presentation.guardTitle}</small>}{presentation.conditional&&<small>Die untenstehende Entscheidung betrifft nur die aktuelle Erholung, nicht die vorläufige Laufeinheit.</small>}</div>}

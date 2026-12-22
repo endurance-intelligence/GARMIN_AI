@@ -334,7 +334,7 @@ export function CoachSevenDay({active,focus,onCalendar,sharedSnapshot,onRacePrep
        setCustomAcknowledged(false);setNotice('')}}>
      <span className="c7-road-date"><span>{day.date===today?'HEUTE':new Intl.DateTimeFormat('de-DE',{timeZone:'UTC',weekday:'short'}).format(new Date(day.date+'T12:00:00Z')).replace('.','')}</span><strong>{day.date.slice(8,10)}</strong></span>
      <span className="c7-road-icon"><Icon name={day.kind==='race'?'flag':day.selectedGroup?'check-circle':['recovery','illness','blocked'].includes(day.kind)?'heart-pulse':'footprints'}/></span>
-     {day.selectedGroup?<strong title={day.selectedGroup.title}>{day.selectedGroup.title}</strong>:<strong title={coachDayPresentation(day).title}>{coachDayPresentation(day).title}</strong>}
+     {day.selectedGroup?<strong title={day.selectedGroup.title}>{day.selectedGroup.title}</strong>:coachDayPresentation(day).taperRecovery?<strong title={coachDayPresentation(day).title}>{coachDayPresentation(day).title}</strong>:<strong title={day.title}>{day.title}</strong>}
      <TrainingQualityMark compact intent={day.qualityIntent} blocked={day.qualityBlocked}/>
      {coachDayPresentation(day).conditional&&<small>{coachDayPresentation(day).amount} · Nur nach Neubewertung</small>}
      {day.selectedGroup&&<small className="c7-group-label">{day.selectedGroup.advice==='skip'?'Coach rät ab':day.selectedGroup.advice==='easy'?'Locker & verkürzt':'Bestätigt'}</small>}
