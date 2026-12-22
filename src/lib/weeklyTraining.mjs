@@ -82,9 +82,15 @@ export function buildWeeklyBudget({today,start,days=[],boards=[],plans=[],roadma
  const manual=source?.manual||[],weekActivities=(source?.activities||[]).filter(a=>dayOf(a)>=start&&dayOf(a)<=end&&dayOf(a)<=today)
  const actualEntries=collectActual(weekActivities,manual,today).filter(a=>a.date>=start&&a.date<=end)
  const distinctDays=kind=>new Set(actualEntries.filter(a=>a.kind===kind).map(a=>a.date)).size
+ const actualDays=[...new Set(actualEntries.filter(a=>a.date<today).map(a=>a.date))].sort().map(date=>{
+  const entries=actualEntries.filter(a=>a.date===date)
+  const kinds=[...new Set(entries.map(a=>a.kind))]
+  const km=entries.filter(a=>a.kind==='running')
+  return {date,kinds,km:km.length&&km.every(a=>finite(a.km))?round(km.reduce((n,a)=>n+a.km,0)):null}
+ })
  const phase=protectedPhase?(week?.phase==='recovery'||week?.phase==='race'||week?.phase==='taper'?week.phase:'paused'):week?.phase||'unknown'
  const labels={paused:'Erholung / Belastung prüfen',recovery:'Regeneration',race:'Rennwoche',taper:'Tapering',unknown:'Planungsbasis fehlt'}
- return {start,end,current,phase,strategicPhaseLabel:week?.strategicPhaseLabel||week?.phaseLabel||null,strategicTarget:week?.targetKm??null,phaseLabel:labels[phase]||(/Entlastungswoche/.test(week?.key||'')?'Entlastungswoche':week?.phaseLabel)||'Planungsbasis fehlt',target,actualKm,approvedKm,draftKm,suggestedKm,forecastKm:forecast,unknown,paceSeconds:pace,proposedParts,
+ return {start,end,current,phase,strategicPhaseLabel:week?.strategicPhaseLabel||week?.phaseLabel||null,strategicTarget:week?.strategicTargetKm??week?.targetKm??null,actualDays,phaseLabel:labels[phase]||(/Entlastungswoche/.test(week?.key||'')?'Entlastungswoche':week?.phaseLabel)||'Planungsbasis fehlt',target,actualKm,approvedKm,draftKm,suggestedKm,forecastKm:forecast,unknown,paceSeconds:pace,proposedParts,
   gapKm:target&&forecast!==null?round(Math.max(0,target.low-forecast)):null,
   longRunMinutes:target?week?.longRunMinutes??null:null,longestActualMinutes:source&&actual.every(a=>finite(a.duration_s)&&a.duration_s>=0)?Math.round(Math.max(0,...actual.map(a=>a.duration_s))/60):null,
   qualityOptions:target?week?.qualityOptions??0:0,
@@ -92,7 +98,9 @@ export function buildWeeklyBudget({today,start,days=[],boards=[],plans=[],roadma
   ...plannedSupplementDays({days,plans,start,end,today,occupied}),
   qualityPlanned:new Set(plans.filter(p=>p.training_date>=start&&p.training_date<=end&&savedQualityIntent(p)==='planned').map(p=>p.training_date).concat(days.filter(d=>d.date>=start&&d.date<=end&&d.qualityIntent==='planned').map(d=>d.date))).size,
   qualityCandidates:new Set(plans.filter(p=>p.training_date>=start&&p.training_date<=end&&savedQualityIntent(p)==='candidate').map(p=>p.training_date).concat(days.filter(d=>d.date>=start&&d.date<=end&&d.qualityIntent==='candidate'&&!d.qualityBlocked).map(d=>d.date))).size,
-  focus:target?week?.focus||'Laufspezifischen Umfang bewusst sichern.':'Erholung oder fehlende Planungsdaten haben Vorrang. Kein Kilometerziel erzwingen.'}
+  focus:target?week?.focus||'Laufspezifischen Umfang bewusst sichern.':week?.strategicPhase==='taper'?
+   (week.phase==='recovery'||week.phase==='paused'?week.focus:'Tapering: lockere, kürzere Reize; keine fehlenden Kilometer nachholen. Tagesform hat Vorrang.'):
+   week?.phase==='recovery'||week?.phase==='paused'?week.focus:'Aktuelle Belastung oder fehlende Planungsdaten haben Vorrang. Kein Kilometerziel erzwingen.'}
 }
 export function replacementImpact(budget,date){
  const part=budget?.proposedParts.find(p=>p.date===date)

@@ -1659,6 +1659,68 @@ try{
   await view.ctx.close()
   console.log('P17 isolated browser workflow: strategy, longer supported session, daily caution, 4 widths and reload.')
  }
+ // P19: short participation and a protected next taper are distinct.
+ {
+  const ps=structuredClone(snapshot),date=ps.today,monday=coachMonday(date),prior=coachAddDays(date,-1)
+  const short={id:'00000000-0000-4000-8000-000000000190',race_date:coachAddDays(date,-10),race_name:'Synthetic shorter event',distance_km:8,preparation_mode:'participation'}
+  const goal={id:'00000000-0000-4000-8000-000000000191',race_date:coachAddDays(date,6),race_name:'Synthetic taper race',distance_km:55,preparation_mode:'classic'}
+  ps.goal={goal};ps.racePortfolio={primary:goal,others:[short]};delete ps.goalRoute;delete ps.health.gapReport
+  ps.life={context:{illness_state:'well',return_started_on:null,blocked_periods:[],run_reviews:[]},runs:[],trainingRhythm:rhythm}
+  ps.health.metrics=Array.from({length:31},(_,i)=>({metric_date:coachAddDays(date,i-30),hrv_ms:60,resting_heart_rate:48,sleep_seconds:28800}))
+  ps.health.longRecoveryMetrics=ps.health.metrics
+  ps.health.training={runKm7:32,previousRunKm7:32,historyStatus:'complete',truncated:false}
+  const run=(d,id,km,rpe,feeling)=>({activity_id:id,sport_type:'running',start_time_local:d+'T09:00:00',distance_m:km*1000,duration_s:km*360,rpe_raw:rpe,feeling_raw:feeling})
+  ps.boards=[{start:monday,activities:[{activity_id:'p19-ball',sport_type:'soccer',start_time_local:prior+'T18:00:00',duration_s:4200,rpe_raw:70}],manual:[]},...Array.from({length:8},(_,i)=>{
+   const start=coachAddDays(monday,-7*(i+1))
+   return {start,manual:[],activities:[1,3,5,6].map((n,j)=>run(coachAddDays(start,n),'p19-'+i+'-'+j,8,40,75))}
+  })]
+  const rb=ps.boards.find(b=>b.start===coachMonday(short.race_date))
+  rb.activities=rb.activities.filter(a=>a.start_time_local.slice(0,10)!==short.race_date)
+  rb.activities.push(run(short.race_date,'p19-short',8,80,75))
+  ps.boards[1].activities.at(-1).feeling_raw=25
+  const option=(weekday,title,sport)=>({weekday,title,sport,code:'p19-slot-'+weekday,enabled:true,start_time:'18:00'})
+  ps.options={options:[option(1,'Football','football'),option(2,'ORC Track','running'),option(3,'ORC Run','running'),option(6,'ORC Track','running')],choices:[]}
+  ps.plans={entries:[],historyFrom:coachAddDays(date,-45)}
+  const plan=buildSevenDayCoach(ps)
+  assert.ok(plan.raceReturn.active&&plan.days.some(d=>d.taperIntent?.conditional),'P19 guarded conditional preview')
+  assert.ok(plan.days.filter(d=>d.taperIntent?.conditional).every(d=>!d.approvable&&d.kind==='recovery'))
+  const flow={snapshot:ps,plan:null,writes:[]},view=await context('owner',390,844,flow),page=view.page
+  await page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
+  const budget=page.getByRole('region',{name:'Dein Laufumfang und Wochenziele'})
+  try{
+   await budget.getByRole('heading',{name:'Tapering',exact:true}).waitFor({timeout:15000})
+  }catch(error){
+   console.log('P19 rendered fixture:',(await page.locator('body').innerText()).slice(0,12000),'errors:',view.errors,'snapshot reads:',flow.snapshotReads)
+   throw error
+  }
+  await budget.getByText('Fußball',{exact:true}).waitFor()
+  await budget.getByText('Erledigt',{exact:true}).waitFor()
+  await budget.getByText('ORC Run · locker',{exact:true}).waitFor()
+  assert.match(await budget.innerText(),/Nur nach Neubewertung/)
+  assert.match(await budget.innerText(),/Synthetic taper race/)
+  for(const width of [320,390,820,1440]){
+   await page.setViewportSize({width,height:900})
+   await page.evaluate(async()=>{await document.fonts.ready})
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P19 overflow '+width)
+   if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await budget.screenshot({path:join(dir,'p19-agenda-'+width+'.png'),animations:'disabled'})}
+  }
+  await page.setViewportSize({width:390,height:844})
+  await budget.locator('.wti-preview-day.is-conditional').first().click()
+  const modal=page.getByRole('dialog',{name:'Coach-Tagesentscheidung'})
+  await modal.waitFor()
+  await modal.getByText(/Erholung|Wiedereinstieg/).first().waitFor()
+  assert.match(await modal.innerText(),/Erholung|Wiedereinstieg/)
+  await page.keyboard.press('Escape')
+  await modal.waitFor({state:'hidden'})
+  await page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
+  await budget.getByText('ORC Run · locker',{exact:true}).waitFor()
+  await page.reload({waitUntil:'domcontentloaded'})
+  await budget.getByText('ORC Run · locker',{exact:true}).waitFor()
+  assert.deepEqual(flow.writes,[],'P19 conditional structure never writes')
+  assert.deepEqual(view.errors,[])
+  await view.ctx.close()
+  console.log('P19 taper agenda: guarded outlook, actual football, race, navigation, reload, four viewport widths, no writes.')
+ }
  // P18: the existing owner snapshot drives the real integrated Cockpit.
  {
   const cs=structuredClone(snapshot),date=cs.today,prior=coachAddDays(date,-1),raceDate=coachAddDays(date,2)

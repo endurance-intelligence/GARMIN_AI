@@ -191,6 +191,12 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
   const earlyDeload=adaptWeek(start,end)&&!hold&&!['race','recovery','taper','paused'].includes(phase)
   const deload=((useCapacity?stableCycleSlot(start,raceDate)===3:slotIsRecovery(i))||earlyDeload)&&!hold&&!['race','recovery','taper','paused'].includes(phase)
   let targetKm=null,longRunMinutes=null
+  // Keep the measured taper reference even when an acute recovery guard
+  // withholds the actionable target. Deliberately not a workout approval.
+  const taperReferenceBase=strategicPhase==='taper'&&boundedBase!==null?boundedBase*.6:null
+  const strategicTargetKm=taperReferenceBase===null?null:{
+   low:Math.round(taperReferenceBase*.87),high:Math.min(boundedBase,Math.round(taperReferenceBase*1.05))
+  }
   if(boundedBase!==null&&!hold&&!['race','recovery'].includes(phase)){
    // A rolling 3+1-week cycle with deliberate deload. These are indicative bands,
    // not exact prescriptions and never a guaranteed safe increase.
@@ -242,7 +248,7 @@ export function buildLongTermCoachPlan({today,goal,health,life,racePortfolio,his
    'Polarisiert: lockere Ausdauer und Erholung. Keine harte Einheit nur für eine 80/20-Quote.'
   weeks.push({index:i+1,start,end,phase,phaseLabel:routineWeek&&phase==='base'?'Mitlaufen · normale Trainingswoche':partialTaper&&['peak','base'].includes(phase)?'Übergang zum Tapering':phaseName[phase],deload,
    trainingMethod:'polarized',qualityOptions:controlledQuality?(athlete?1:Math.max(1,clubSlots)):0,polarization,
-   focus,key,targetKm,longRunMinutes,kind,strategicPhase,strategicPhaseLabel,keyStimulus:!hold&&!earlyDeload&&!deload?goalStimulus(target,life?.goalStrategy,phase,longRunMinutes):null,
+   focus,key,targetKm,longRunMinutes,kind,strategicPhase,strategicPhaseLabel,strategicTargetKm,keyStimulus:!hold&&!earlyDeload&&!deload?goalStimulus(target,life?.goalStrategy,phase,longRunMinutes):null,
    isCurrent:i===0,isRaceWeek:raceWeek,
    status:hold||earlyDeload?'caution':raceWeek?'race':'draft'})
   if(raceWeek)notes.push(prep.mode==='classic'?'Rennwoche: kein Kilometerziel aus dem normalen Training ableiten.':prep.reason+' Event zählt zur tatsächlichen Wochenbelastung; keine zusätzlichen Pflichtkilometer.')
