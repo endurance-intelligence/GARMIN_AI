@@ -1725,6 +1725,105 @@ try{
   await view.ctx.close()
   console.log('P19 taper agenda: guarded outlook, actual football, race, navigation, reload, four viewport widths, no writes.')
  }
+ // P20: exercise the fully populated read-only intelligence and an actual plan correction.
+ // The older boards deliberately arrive through the separate archive extension.
+ {
+  const ps=structuredClone(snapshot),date=ps.today,monday=coachMonday(date),race=coachAddDays(monday,45)
+  ps.goal={goal:{race_date:race,race_name:'Synthetic future race',distance_km:50,preparation_mode:'classic'}}
+  ps.racePortfolio={primary:ps.goal.goal,others:[]}
+  ps.life={context:{illness_state:'well',return_started_on:null,blocked_periods:[],run_reviews:[]},runs:[],trainingRhythm:rhythm}
+  delete ps.goalRoute;delete ps.health.gapReport
+  ps.health.metrics=Array.from({length:31},(_,i)=>({metric_date:coachAddDays(date,i-30),hrv_ms:60,resting_heart_rate:48,sleep_seconds:28800}))
+  ps.health.longRecoveryMetrics=ps.health.metrics
+  ps.health.training={runKm7:15,previousRunKm7:20,historyStatus:'complete',truncated:false}
+  ps.options={options:[],choices:[]};ps.plans={entries:[],historyFrom:coachAddDays(date,-45)}
+  const run=(d,id,km,pace)=>({activity_id:id,sport_type:'running',activity_name:'Synthetic road run '+id,start_time_local:d+'T09:00:00',distance_m:km*1000,duration_s:km*pace,average_heart_rate:144,elevation_gain_m:'20',rpe_raw:40,feeling_raw:75})
+  const history=Array.from({length:15},(_,i)=>{
+   const start=coachAddDays(monday,-7*(i+1))
+   return {start,manual:[],activities:[0,1,3,5].map(n=>run(coachAddDays(start,n),'p20-'+i+'-'+n,i<4?5:10,i<4?340:360))}
+  })
+  history[2].activities[0].sport_type='trail_running';history[2].activities[0].activity_name='Synthetic trail'
+  history[2].activities[1].elevation_gain_m='1000';history[2].activities[2].elevation_gain_m=null
+  ps.boards=[{start:monday,manual:[],activities:[run(monday,'p20-now',5,340),{activity_id:'p20-bike',sport_type:'cycling',start_time_local:monday+'T18:00:00',distance_m:100000,duration_s:14400}]},...history.slice(0,8)]
+  ps.trendBoards=history.slice(8)
+  const expected=buildSevenDayCoach(ps),changed=expected.days.filter(d=>d.weeklyAdjustment)
+  assert.equal(changed.length,1,'P20 fixture has exactly one real weekly budget adjustment')
+  assert.deepEqual(changed[0].weeklyAdjustment,{from:40,to:30})
+  const flow={snapshot:ps,plan:null,writes:[]},view=await context('owner',390,844,flow),page=view.page,nav=page.locator('.footmobile')
+  const intelligence=page.getByRole('region',{name:'Trainingsentwicklung'}),budget=page.getByRole('region',{name:'Dein Laufumfang und Wochenziele'})
+  async function captureP20(name,region){
+   for(const width of [320,390,820,1440]){
+    await page.setViewportSize({width,height:900})
+    await page.evaluate(async()=>{await document.fonts.ready})
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P20 overflow '+name+' '+width)
+    assert.ok(await region.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'P20 region overflow '+name+' '+width)
+    if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await region.screenshot({path:join(dir,'p20-'+name+'-'+width+'.png'),animations:'disabled'})}
+   }
+   await page.setViewportSize({width:390,height:844})
+  }
+  await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  await intelligence.getByRole('heading',{name:/Laufumfang ist deutlich zurückgegangen/}).waitFor()
+  assert.equal(await intelligence.locator('.ti-column').count(),12)
+  assert.equal(await intelligence.locator('.ti-column.is-alert').count(),4,'decline marks the four completed recent weeks')
+  assert.match(await intelligence.locator('.ti-column.is-partial').getAttribute('aria-label'),/5 km · unvollständig/)
+  assert.equal(await intelligence.locator('.ti-evidence > div').count(),3)
+  assert.match(await intelligence.locator('.ti-evidence').innerText(),/40 km[\s\S]*20 km[\s\S]*-50\s*%/)
+  assert.equal(await intelligence.locator('.ti-metrics > div').count(),4)
+  assert.match(await intelligence.locator('.ti-metrics').innerText(),/6:00.*5:40/)
+  assert.match(await intelligence.locator('.ti-metrics').innerText(),/11\/11/)
+  await intelligence.getByText('Wochenwerte und auffällige Einheiten',{exact:true}).click()
+  await intelligence.getByText(/3 Ausschlüsse aus dem Tempo-Vergleich/).click()
+  assert.match(await intelligence.innerText(),/Synthetic trail[\s\S]*Mehr als 15 Hm\/km[\s\S]*Höhenmeter fehlen/)
+  await captureP20('rich-expanded',intelligence)
+  await intelligence.getByText('Wochenwerte und auffällige Einheiten',{exact:true}).click()
+  await intelligence.getByText(/3 Ausschlüsse aus dem Tempo-Vergleich/).click()
+  await captureP20('rich',intelligence)
+  await budget.getByText('Diese Woche · Mo–So',{exact:true}).waitFor()
+  assert.equal(await budget.getByLabel('Laufende Kalenderwoche').locator('.wti-preview-day').count(),7)
+  assert.match(await budget.locator('.wti-past-day').innerText(),/Erledigt[\s\S]*5 km/)
+  assert.equal(await budget.locator('.wti-current-day').count(),1)
+  assert.equal(await budget.locator('.wti-adjusted-day').count(),1)
+  assert.match(await budget.locator('.wti-adjusted-day').innerText(),/Geändert[\s\S]*40 Min\.[\s\S]*30 Min\./)
+  await budget.getByText('Ich habe offene Vorschläge angepasst.',{exact:true}).waitFor()
+  await captureP20('plan-adjusted',budget)
+  await page.getByRole('button',{name:'Coach fragen',exact:true}).click()
+  const ask=page.getByRole('dialog',{name:'Coach fragen'})
+  await ask.waitFor()
+  const questions=[
+   ['Wie hat sich mein Umfang entwickelt?','Deine letzten vier Wochen im Vergleich.',/40 km\/Woche[\s\S]*20 km\/Woche/],
+   ['Wie konstant laufe ich?','Deine Trainingsroutine.',/11 von 11/],
+   ['Werde ich bei ähnlichem Puls schneller?','Tempo bei vergleichbarem Puls.',/6:00 → 5:40 min\/km bei 140–149 bpm/]
+  ]
+  for(const [question,title,evidence] of questions){
+   await ask.getByRole('button',{name:question,exact:true}).click()
+   const reply=ask.locator('.ask-turn').last()
+   await reply.getByText(title,{exact:true}).waitFor()
+   assert.match(await reply.innerText(),evidence)
+  }
+  await captureP20('ask',ask)
+  await page.keyboard.press('Escape')
+  await ask.waitFor({state:'hidden'})
+  await page.reload({waitUntil:'domcontentloaded'})
+  await intelligence.getByRole('heading',{name:/Laufumfang ist deutlich zurückgegangen/}).waitFor()
+  assert.equal(await budget.locator('.wti-adjusted-day').count(),1,'P20 derived correction survives reload without a write')
+  // An incomplete snapshot must not retain an earlier comparison or offer unsupported questions.
+  flow.snapshot.boards=flow.snapshot.boards.slice(0,3);flow.snapshot.trendBoards=[]
+  await page.reload({waitUntil:'domcontentloaded'})
+  await intelligence.getByRole('heading',{name:'Noch kein eindeutiger Trainingsbefund.'}).waitFor()
+  assert.equal(await intelligence.locator('.ti-evidence').count(),0)
+  assert.equal(await intelligence.locator('.ti-gap').count(),9)
+  assert.equal(await intelligence.getByText('TEMPO BEI ÄHNLICHEM PULS',{exact:true}).count(),0)
+  await captureP20('missing',intelligence)
+  await page.getByRole('button',{name:'Coach fragen',exact:true}).click()
+  await ask.waitFor()
+  for(const [question] of questions)assert.equal(await ask.getByRole('button',{name:question,exact:true}).count(),0)
+  await page.keyboard.press('Escape')
+  await ask.waitFor({state:'hidden'})
+  assert.deepEqual(flow.writes,[],'P20 read-only evidence and planning proposals never write')
+  assert.deepEqual(view.errors,[])
+  await view.ctx.close()
+  console.log('P20 Training Intelligence: 12 weeks, 4v4 decline, pulse exclusions, all metrics, actual current week, one visible plan correction, three data-grounded questions, missing-data fallback, reload, four viewport widths, no writes.')
+ }
  // P18: the existing owner snapshot drives the real integrated Cockpit.
  {
   const cs=structuredClone(snapshot),date=cs.today,prior=coachAddDays(date,-1),raceDate=coachAddDays(date,2)
