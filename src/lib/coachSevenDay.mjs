@@ -271,16 +271,18 @@ export function buildSevenDayCoach(input){
  const taperIntentFor=day=>{
   const remaining=raceDate&&prep.mode==='classic'?Math.round((Date.parse(raceDate+'T12:00:00Z')-Date.parse(day+'T12:00:00Z'))/ONE_DAY):null
   if(remaining===null||remaining<1||remaining>prep.days)return null
-  const opts=options.filter(o=>o.enabled&&o.weekday===weekday(day)&&!choices.some(c=>c.training_date===day&&c.option_code===o.code&&c.choice==='skipped'))
-  const group=opts.find(o=>o.sport==='running')
-  const football=opts.some(o=>o.sport==='football')
+  const opts=options.filter(o=>o.enabled&&o.weekday===weekday(day))
+  const group=opts.find(o=>(o.sport==='running'||!o.sport&&/run|track|lauf|bahn|intervall/i.test(o.title||''))&&!choices.some(c=>c.training_date===day&&c.option_code===o.code&&c.choice==='skipped'))
+  const football=opts.some(o=>o.sport==='football'||!o.sport&&/fußball|football/i.test(o.title||''))
   const recentFootball=day===today&&crossEvidence.rows.some(r=>r.kind==='football'&&r.date===coachAddDays(today,-1))
-  const rest=remaining===1||football||recentFootball||crossDay(day)||(!group&&!runDays.includes(weekday(day)))
-  if(rest)return {title:football?'Fußball auslassen':remaining===1?'Ruhetag / Anreise':'Ruhetag',minutes:null,reason:recentFootball?'Fußball vom Vortag ist als Belastung erfasst.':remaining===1?'Morgen ist der Wettkampf.':football?'Keine Sprints oder Zweikämpfe im Taper.':'Regeneration zwischen lockeren Reizen.'}
+  const rest=remaining<=2||football||recentFootball||crossDay(day)||(!group&&!runDays.includes(weekday(day)))
+  if(rest)return {title:football?'Fußball auslassen':remaining===1?'Ruhetag / Anfahrt':'Ruhetag',minutes:null,reason:recentFootball?'Fußball vom Vortag ist als Belastung erfasst.':remaining===1?'Morgen ist der Wettkampf.':football?'Sprints, Zweikämpfe und zusätzliche Ermüdung im Taper vermeiden.':'Regeneration zwischen lockeren Reizen.'}
   const track=group&&/track|bahn|intervall/i.test(group.title)
-  const ceiling=remaining===2?20:remaining<=4?30:40
+  const ceiling=remaining===3?25:remaining===4?30:40
   const minutes=Math.min(ceiling,capacity?.easyMinutes??30)
-  return {title:track?'Locker statt '+group.title:group?group.title+' · locker':remaining===2?'Kurze Aktivierung':'Lockerer Lauf',minutes,reason:'Taper vor '+goal.race_name+': kurzer lockerer Reiz, kein Tempo und keine fehlenden Kilometer nachholen.'}
+  return {title:track?'Locker statt '+group.title:group?group.title+' · locker':'Lockerer Lauf',minutes,
+   runTitle:track?minutes+' Min. locker statt Intervallen':group&&remaining===3?minutes+' Min. sehr locker statt vollem '+group.title:group?group.title+' · locker · '+minutes+' Min.':minutes+' Min. locker',
+   reason:'Taper vor '+goal.race_name+': kurzer lockerer Reiz im Sprechtempo, kein Tempo und keine fehlenden Kilometer nachholen.'}
  }
  let comebackCandidateUsed=false
  let raceCandidateUsed=plans.some(p=>p.training_date>=today&&p.training_date<=coachAddDays(today,6)&&p.archive_snapshot?.coachKind==='return_easy')
@@ -475,7 +477,7 @@ export function buildSevenDayCoach(input){
   const taper=taperIntentFor(day)
   if(taper)return taper.minutes===null?
    make(day,'recovery',taper.title,null,taper.reason+' Frische vor '+goal.race_name+' hat Vorrang.'):
-   make(day,'easy',taper.title+' · '+taper.minutes+' Min.',taper.minutes,taper.reason+' Nur bei Beschwerdefreiheit; Freigabe bleibt bei dir.')
+   make(day,'easy',taper.runTitle,taper.minutes,taper.reason+' Nur bei Beschwerdefreiheit; Freigabe bleibt bei dir.')
   if(eventPrep&&eventPrep.remaining>0&&(eventPrep.mode!=='classic'||eventPrep.secondary)){
    if(!dataReady||caution||dayFeedbackCaution||feedbackCaution||trendReducing||trendShortening||observationLimited)return make(day,'recovery','Erholung vor '+eventPrep.goal.race_name,null,'Aktuelle Erholungs- oder Belastungssignale haben Vorrang. '+eventPrep.reason)
    return eventPrep.remaining===1?make(day,'recovery','Entlastung / lockere Bewegung',null,eventPrep.reason+' Morgen '+eventPrep.goal.race_name+'.'):
