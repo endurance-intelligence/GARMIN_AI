@@ -39,3 +39,5 @@
 
 .co-home .wti-card{background:var(--ds-hero)}
 .wti-target{padding:10px 12px;border-radius:var(--ds-radius-inset);background:var(--ds-raised)}
+
+.wti-past-day{opacity:.85;color:var(--ds-ink)}.wti-past-day .wti-amount{color:var(--ds-actual)}.wti-current-day{border-left:3px solid var(--ds-plan)!important}.wti-adjusted-day{border-left:3px solid var(--ds-warning)!important}.wti-adjusted-day del{color:var(--ds-muted)}.wti-preview-day .wti-amount{white-space:normal;overflow-wrap:anywhere;max-width:100%}.wti-preview-day .wti-session{min-width:0;overflow-wrap:anywhere}

@@ -18,6 +18,8 @@ import {WeeklyTrainingCard} from '../components/WeeklyTrainingCard'
 import {CoachWeeklyCheckin} from '../components/CoachWeeklyCheckin'
 import {CoachDailyBrief} from '../components/CoachDailyBrief'
 import {AthleteCockpit} from '../components/AthleteCockpit'
+import {TrainingIntelligenceCard} from '../components/TrainingIntelligenceCard'
+import {snapshotTrainingIntelligence} from '../lib/trainingIntelligence.mjs'
 import {athleteCockpit} from '../lib/athleteCockpit.mjs'
 import type {RaceLocation} from '../lib/workspaceRoute.mjs'
 import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
@@ -51,6 +53,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   const dailyBrief=useMemo(()=>dailyPlan&&sharedSnapshot?
    buildCoachDailyBrief({today:coachToday,plan:dailyPlan,health:sharedSnapshot.health}):null,
    [dailyPlan,sharedSnapshot,coachToday])
+  const intelligence=useMemo(()=>snapshotTrainingIntelligence(sharedSnapshot,coachToday),[sharedSnapshot,coachToday])
   const cockpit=useMemo(()=>athleteCockpit(sharedSnapshot,coachToday),[sharedSnapshot,coachToday])
   const todayLoad=dailyPlan?.days.find(day=>day.date===coachToday)?.complementaryLoad||null
   const openCoachDecision=()=>onOpenDecision(coachToday)
@@ -158,6 +161,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   <CoachGlance active={active} onCalendar={()=>onOpenCalendar()} sharedSnapshot={snapshotError?null:sharedSnapshot} dailyPlan={snapshotLoading||snapshotError?null:dailyPlan} recoveryOnly metricsOnly compactToday={!!dailyBrief&&!snapshotLoading&&!snapshotError}>
    <span/>
   </CoachGlance>}
+ {intelligence&&!snapshotLoading&&!snapshotError&&<TrainingIntelligenceCard view={intelligence}/>}
  {currentBudget&&dailyPlan&&!snapshotLoading&&!snapshotError&&<WeeklyTrainingCard budget={currentBudget} days={dailyPlan.days} onOpenDay={onOpenDecision} onGoals={()=>onGo('goals')}/>}
  {sharedSnapshot&&dailyPlan&&!snapshotError&&<CoachWeeklyCheckin active={active} today={coachToday} snapshot={sharedSnapshot} plan={dailyPlan} onCalendar={()=>onOpenCalendar()}/>}
  {showFuelEvidence&&fuelEvidence&&!snapshotLoading&&!snapshotError&&<section className="co-daily-followup" aria-label="Dokumentierte Verpflegungserfahrung">

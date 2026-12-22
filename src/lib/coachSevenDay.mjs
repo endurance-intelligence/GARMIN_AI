@@ -1,3 +1,4 @@
+import {trainingIntelligence} from './trainingIntelligence.mjs'
 import {isolatedDailyCaution,confirmedLoop} from './coachPeriodization.mjs'
 import {applyFlexibleWeeks} from './flexibleWeek.mjs'
 import {preparationProfile,preparationForDay,routineParticipation,recommendPreparation} from './goalPreparation.mjs'
@@ -686,7 +687,9 @@ export function buildSevenDayCoach(input){
  const rhythmProtected=protectRhythmReplacements(polarized.days,rhythmProposed,budgetFor)
  const crossProposed=applyAthleteCrossPreferences(rhythmProtected,athlete,{today,protectedPhase:supplementInput.protectedPhase||globalCrossProtection,equipment:input.life?.equipmentProfile,rhythm:input.life?.trainingRhythm,evidence:crossEvidence.rows,qualityDay:polarized.qualityDay})
  const rhythmAdjusted=applyAthleteLimits(crossProposed,athlete,athleteContext)
- const allocation=allocateWeeklyRunning(rhythmAdjusted,budgetFor,{today,protectedPhase:supplementInput.protectedPhase||globalCrossProtection,volumeStatus:effectiveVolume.status,maxMinutes:athlete?athleteSessionCap(athlete):60,alreadyAdjusted:weekAdjusted||adapted.impact.effect==='shortened'||!!volumeStep.appliedDate||!!toleranceStep.appliedDate||!!learned.appliedDate})
+ const historicalVolume=trainingIntelligence({today,boards:input.boards??[]})
+ const volumeReference=historicalVolume?.weeks.at(-1)?.km!==null?historicalVolume?.weeks.slice(-5,-1).map(w=>w.km)??null:null
+ const allocation=allocateWeeklyRunning(rhythmAdjusted,budgetFor,{today,referenceWeeks:volumeReference,protectedPhase:supplementInput.protectedPhase||globalCrossProtection,volumeStatus:effectiveVolume.status,maxMinutes:athlete?athleteSessionCap(athlete):60,alreadyAdjusted:weekAdjusted||adapted.impact.effect==='shortened'||!!volumeStep.appliedDate||!!toleranceStep.appliedDate||!!learned.appliedDate})
  const clubWeeks=[...new Set([coachMonday(today),...allocation.days.map(d=>coachMonday(d.date))])].map(start=>clubQualityWeek({today,start,options,choices,days:allocation.days,boards:input.boards,plans})).filter(Boolean)
  const clubWeek=clubWeeks.find(w=>w.start===coachMonday(today))
  const standalone=clubWeek?proposeClubReplacement(allocation.days,{today,week:clubWeek,boards:input.boards,plans,archive:input.life?.workoutArchive,roadmap:roadmap.weeks,budget:budgetFor(allocation.days,today),protectedPhase:supplementInput.protectedPhase||globalCrossProtection||!!volumeStep.appliedDate||!!toleranceStep.appliedDate||allocation.changes.length>0,volumeStatus:effectiveVolume.status}):proposeStandaloneQuality(allocation.days,{today,boards:input.boards,plans,roadmap:roadmap.weeks,budget:budgetFor(allocation.days,today),polarized,protectedPhase:supplementInput.protectedPhase||globalCrossProtection||!!volumeStep.appliedDate||!!toleranceStep.appliedDate||allocation.changes.length>0,volumeStatus:effectiveVolume.status})
