@@ -56,3 +56,16 @@ test('no pulse/terrain evidence does not present pace; single week low evidence'
  const short=trainingIntelligence({today,boards:b.slice(-3)})
  assert.equal(short.trend,null);assert.equal(short.finding,null)
 })
+
+import {allocateWeeklyRunning} from '../src/lib/weeklyTraining.mjs'
+test('forecast adjustment changes only one open easy suggestion, not key or saved',()=>{
+ const day=(offset,kind,minutes,decision)=>({date:shift(today,offset),kind,minutes,decision,sport:'running',approvable:true,intensityIntent:'low',reason:'Fixture'})
+ const rows=[day(1,'easy',40),day(3,'easy',45),day(5,'long',90),day(6,'easy',30,'accepted')]
+ const budgetFor=ds=>({current:true,target:{low:35,high:70},actualKm:20,forecastKm:20+ds.reduce((s,d)=>s+d.minutes/6,0),paceSeconds:360,phase:'build',longRunMinutes:90,unknown:0,proposedParts:ds.filter(d=>!d.decision).map(d=>({date:d.date,km:d.minutes/6}))})
+ const adjusted=allocateWeeklyRunning(rows,budgetFor,{today,referenceWeeks:[35,35,35,35]})
+ assert.equal(adjusted.changes.length,1);assert.equal(adjusted.days[1].minutes,35);assert.deepEqual(adjusted.days.slice(2),rows.slice(2))
+ assert.match(adjusted.changes[0].reason,/vier belegte Vorwochen/)
+ assert.deepEqual(allocateWeeklyRunning(rows,budgetFor,{today,referenceWeeks:[35,35,35,35],protectedPhase:true}).days,rows)
+ const incomplete=ds=>({...budgetFor(ds),unknown:1})
+ assert.equal(allocateWeeklyRunning(rows,incomplete,{today,referenceWeeks:[35,35,35,35]}).changes.length,0)
+})

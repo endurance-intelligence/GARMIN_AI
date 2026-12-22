@@ -64,9 +64,9 @@ export function analyzeAdaptiveVolume({
   latestKm:latest}
  // Large deviations are reasons not to add training; don't "catch up" lost volume.
  if(latest>baseline*1.3&&latest-baseline>=8)
-  return base('reduce','Umfangssprung erkannt',
+  return base('reduce','Kurzfristige Umfangsvorsicht',
    'Letzte Garmin-Woche '+km(latest)+' gegenüber '+km(baseline)+
-   ' im Median der zwei Vorwochen. Keinen weiteren langen Lauf draufpacken; '+
+   ' im Median der zwei Vorwochen (kurzfristige Planungsgrenze, kein 4-Wochen-Umfangssprung). Keinen weiteren langen Lauf draufpacken; '+
    'allenfalls den nächsten offenen langen Vorschlag kürzen.',{
     ...context,changeMinutes:-15})
  if(latest<baseline*.65&&baseline-latest>=8)
@@ -122,7 +122,7 @@ export function applyAdaptiveVolume(days,assessment,{today}={}){
   appliedDate=day.date
   effect=assessment.status==='progress'?'progress':'reduced'
   const desc=assessment.status==='progress'?'Vorsichtiger Aufbau':'Umfang bewusst kürzen'
-  return {...day,kind:next<60?'easy':'long',minutes:next,
+  return {...day,kind:next<60?'easy':'long',minutes:next,weeklyAdjustment:{from:day.minutes,to:next},
    title:desc+' · '+next+' Min. locker',
    reason:day.reason+' Vierwochen-Coach: '+assessment.reason+
     ' Bisher '+day.minutes+' Minuten, neuer Vorschlag '+next+

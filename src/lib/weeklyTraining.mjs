@@ -4,6 +4,7 @@ import {archiveSnapshotMeters} from './clubQuality.mjs'
 import {plannedSupplementDays,savedQualityIntent} from './trainingIntent.mjs'
 import {collectActual} from './trainingHistory.mjs'
 import {normalizeGarminRpe} from './garminPerception.mjs'
+import {volumeJump} from './trainingIntelligence.mjs'
 const RUN=new Set(['running','track_running','treadmill_running','ultra_run','trail_running','virtual_running'])
 const finite=x=>typeof x==='number'&&Number.isFinite(x)
 const valid=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&Number.isFinite(Date.parse(s+'T12:00:00Z'))&&new Date(Date.parse(s+'T12:00:00Z')).toISOString().slice(0,10)===s
@@ -134,7 +135,7 @@ export function protectRhythmReplacements(original,proposed,budgetFor){
  * A five-minute increase is the same progression allowance already earned by
  * adaptive volume; it is not a second increase. Unknown distances stop increases.
  */
-export function allocateWeeklyRunning(days,budgetFor,{today,protectedPhase=false,volumeStatus,alreadyAdjusted=false,maxMinutes=60}={}){
+export function allocateWeeklyRunning(days,budgetFor,{today,protectedPhase=false,volumeStatus,alreadyAdjusted=false,maxMinutes=60,referenceWeeks=null}={}){
  if(!Array.isArray(days)||!valid(today)||protectedPhase||alreadyAdjusted)return {days,changes:[]}
  const start=weekStart(today),result=[...days],changes=[]
  const initial=budgetFor(result,start)
@@ -152,15 +153,20 @@ export function allocateWeeklyRunning(days,budgetFor,{today,protectedPhase=false
   const d=result[i]
   if(open(d)&&d.kind==='long'&&finite(initial.longRunMinutes)&&initial.longRunMinutes>=35&&d.minutes>initial.longRunMinutes)revise(i,initial.longRunMinutes,'Den langen Lauf am Richtwert der aktuellen Trainingsphase ausrichten.')
  }
- // Trim existing suggestions in small increments if known forecast is above
- // the ceiling. Never shorten below the supported draft minimum.
+ // Routine forecast reconciliation may adjust at most one open easy run.
+ // Existing roadmap long-run ceilings above are safety constraints, not a
+ // routine optimization. Never override a saved plan or key session.
  let budget=budgetFor(result,start)
- const order=result.map((d,i)=>({d,i})).filter(({d})=>open(d)).sort((a,b)=>(a.d.kind==='long'?1:0)-(b.d.kind==='long'?1:0)||b.d.date.localeCompare(a.d.date))
- for(const {i} of order){
-  if(budget.forecastKm<=budget.target.high)break
-  const d=result[i],floor=d.kind==='long'?35:20
-  const next=Math.max(floor,d.minutes-10)
-  if(next<d.minutes){revise(i,next,'Bekannte Wochenprognose liegt über dem oberen Richtwert; Belastung reduzieren.');budget=budgetFor(result,start)}
+ const projectedJump=budget.unknown===0?volumeJump(budget.forecastKm,referenceWeeks):null
+ const overTarget=budget.forecastKm>budget.target.high
+ const order=result.map((d,i)=>({d,i})).filter(({d})=>open(d)&&(d.kind==='easy'||overTarget&&d.kind==='long')).sort((a,b)=>(a.d.kind==='long'?1:0)-(b.d.kind==='long'?1:0)||b.d.date.localeCompare(a.d.date))
+ if(!changes.length&&(overTarget||projectedJump?.flag)){
+  const chosen=order.find(({d})=>d.minutes>(d.kind==='long'?35:20))
+  if(chosen){
+   const {i,d}=chosen,next=Math.max(d.kind==='long'?35:20,d.minutes-10)
+   const explain=projectedJump?.flag&&d.kind==='easy'?'Bekannte Prognose '+round(budget.forecastKm)+' km, Ø vier belegte Vorwochen '+round(projectedJump.baseline)+' km, '+round(projectedJump.change)+' % darüber. Einen offenen lockeren Lauf kürzen; Schlüsseleinheiten unverändert.':'Bekannte Wochenprognose liegt über dem oberen Richtwert; einen offenen Vorschlag kürzen.'
+   revise(i,next,explain);budget=budgetFor(result,start)
+  }
  }
  // Only Mon/Tue, complete quantified current week, a stable four-week
  // progression decision, no other adjustment, and two available easy slots.
