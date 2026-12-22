@@ -119,6 +119,7 @@ export function analyzeAutoRaceRecovery({today,goal,boards=[],health={},life={}}
   outcome.matchStatus==='ambiguous'?'ambiguous':'awaiting-sync'
  return {status,raceDate,raceName:String(goal.race_name||'Wettkampf'),
   daysSince,phase,title,next,matchStatus:outcome.matchStatus,
+  shortParticipation:goal.preparation_mode==='participation'&&Number(goal.distance_km)<=12&&numeric(outcome.actualKm)&&outcome.actualKm<=12&&numeric(outcome.actualMinutes)&&outcome.actualMinutes<=120,
   activityId:outcome.activityId,actualMinutes:outcome.actualMinutes,
   actualKm:outcome.actualKm,garminRpe:outcome.garminRpe,
   garminFeeling:outcome.garminFeeling,
@@ -211,7 +212,10 @@ export function assessRaceReturn({today,race,boards,health,life}={}){
  const credibleRuns=recentRuns.every(a=>['string','number'].includes(typeof a.activity_id)&&String(a.activity_id).trim()&&
   numeric(a.duration_s)&&a.duration_s>=600&&![0,25].includes(a.feeling_raw)&&
   running.filter(x=>String(x.activity_id)===String(a.activity_id)).length===1)
- const lateRoutine=race.daysSince>=15&&fullHistory&&recentDates.size>=3&&recentIds.size===recentRuns.length&&
+ // A verified short participation race is not an ultra. After a week,
+ // observed resumed routine can end the historical race phase; the same
+ // objective, symptom, coverage and positive evidence requirements remain.
+ const lateRoutine=race.daysSince>=(race.shortParticipation?7:15)&&fullHistory&&recentDates.size>=3&&recentIds.size===recentRuns.length&&
   latestDate&&latestDate>=shift(today,-3)&&credibleRuns&&stableDays>=2&&
   (priorPositive||confirmedEasy>=2)&&!check?.warning&&
   (!check||priorPositive)&&!recentSymptoms&&onlyHistoricalOrSleep&&isolatedSleep&&

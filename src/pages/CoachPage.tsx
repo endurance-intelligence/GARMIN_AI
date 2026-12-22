@@ -85,7 +85,9 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
    }
    if(group&&!entries.some(p=>p.key==='group-'+group.code))entries.push({key:'group-'+group.code,title:group.title,focus:trainingFocusLabel(nextDay),meta:[group.startTime?group.startTime+' Uhr':'',group.location,'Zugesagt'].filter(Boolean).join(' · ')})
    if(nextDay.kind==='race')entries.unshift({key:'race',title:nextDay.title,focus:'Wettkampf',meta:''})
-   if(!entries.length)entries.push({key:'coach',title:nextDay.title,focus:trainingFocusLabel(nextDay),meta:[nextDay.minutes?nextDay.minutes+' Min.':'',nextDay.approvable?'Coach-Vorschlag':'Ausblick'].filter(Boolean).join(' · ')})
+   if(!entries.length)entries.push(nextDay.taperIntent?.conditional?
+    {key:'coach',title:nextDay.taperIntent.title,focus:'Nur nach Neubewertung',meta:nextDay.taperIntent.minutes+' Min. · vorläufig'}:
+    {key:'coach',title:nextDay.title,focus:trainingFocusLabel(nextDay),meta:[nextDay.minutes?nextDay.minutes+' Min.':'',nextDay.approvable?'Coach-Vorschlag':'Ausblick'].filter(Boolean).join(' · ')})
    return entries
   },[nextDay,sharedSnapshot,tomorrow])
   const openProgressHistory=()=>{onGo('training');window.dispatchEvent(new Event('garmin-ai-open-training-development'))}

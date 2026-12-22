@@ -266,6 +266,22 @@ export function buildSevenDayCoach(input){
  if(!athlete&&capacity?.stable&&capacity.runDays.length>=3)runDays=capacity.runDays
  const isolated=capacity?.stable&&isolatedDailyCaution(healthRisk)&&!input.symptoms&&!sustainedRecovery&&!volumeRise
  const longWeekday=capacity?.longDay&&runDays.includes(capacity.longDay)?capacity.longDay:7
+ // The last days are relative to the race, but training slots are relative
+ // to the athlete's actual weekly rhythm, not a particular race weekday.
+ const taperIntentFor=day=>{
+  const remaining=raceDate&&prep.mode==='classic'?Math.round((Date.parse(raceDate+'T12:00:00Z')-Date.parse(day+'T12:00:00Z'))/ONE_DAY):null
+  if(remaining===null||remaining<1||remaining>prep.days)return null
+  const opts=options.filter(o=>o.enabled&&o.weekday===weekday(day)&&!choices.some(c=>c.training_date===day&&c.option_code===o.code&&c.choice==='skipped'))
+  const group=opts.find(o=>o.sport==='running')
+  const football=opts.some(o=>o.sport==='football')
+  const recentFootball=day===today&&crossEvidence.rows.some(r=>r.kind==='football'&&r.date===coachAddDays(today,-1))
+  const rest=remaining===1||football||recentFootball||crossDay(day)||(!group&&!runDays.includes(weekday(day)))
+  if(rest)return {title:football?'Fußball auslassen':remaining===1?'Ruhetag / Anreise':'Ruhetag',minutes:null,reason:recentFootball?'Fußball vom Vortag ist als Belastung erfasst.':remaining===1?'Morgen ist der Wettkampf.':football?'Keine Sprints oder Zweikämpfe im Taper.':'Regeneration zwischen lockeren Reizen.'}
+  const track=group&&/track|bahn|intervall/i.test(group.title)
+  const ceiling=remaining===2?20:remaining<=4?30:40
+  const minutes=Math.min(ceiling,capacity?.easyMinutes??30)
+  return {title:track?'Locker statt '+group.title:group?group.title+' · locker':remaining===2?'Kurze Aktivierung':'Lockerer Lauf',minutes,reason:'Taper vor '+goal.race_name+': kurzer lockerer Reiz, kein Tempo und keine fehlenden Kilometer nachholen.'}
+ }
  let comebackCandidateUsed=false
  let raceCandidateUsed=plans.some(p=>p.training_date>=today&&p.training_date<=coachAddDays(today,6)&&p.archive_snapshot?.coachKind==='return_easy')
  const items=days.map((day,i)=>{
@@ -454,41 +470,12 @@ export function buildSevenDayCoach(input){
     !dataReady?'Garmin-Daten unvollständig. Keine Laufeinheit freigeben, erst Daten prüfen.':
     'Aktuelle Erholungssignale / Umfang sprechen gegen zusätzliche Belastung. '+
     'Ruhen und Beschwerden prüfen; keine automatische Trainingsfreigabe.')
-  // Race-first coach: a generic weekly option MUST NOT displace the
-  // recommendation for a real goal. The final five days are deliberately
-  // very low-volume ahead of a long ultra (no football or hard track set).
-  // These are concrete recommendations, not a medical or Garmin clearance.
-  if(untilRace!==null&&untilRace>0&&untilRace<=10){
-   const event='vor '+goal.race_name
-   if(untilRace===5)
-    return make(day,'recovery','Fußball auslassen · Erholung',null,
-     'Coach-Entscheidung: kein Fußball '+event+
-     '. Sprints, Zweikämpfe und zusätzliche Ermüdung jetzt vermeiden. Optional sanfte Mobilität oder Spaziergang.')
-   if(untilRace===4)
-    return make(day,'easy','30 Min. locker statt Intervallen',30,
-     'Coach-Entscheidung: keine harten ORC-Intervalle vier Tage vor dem Ultra. '+
-     '30 Minuten ruhiger Lauf im Sprechtempo; kein Nachholen versäumter Belastung.')
-   if(untilRace===3)
-    return make(day,'easy','25 Min. sehr locker statt vollem ORC Run',25,
-     'Coach-Entscheidung: Gruppenlauf höchstens stark verkürzt und sehr locker. '+
-     '25 Minuten genügen; keine Tempoeinheit, keine zusätzliche Belastung.')
-   if(untilRace===2)
-    return make(day,'recovery','Ruhetag',null,
-     'Zwei Tage bis zum Rennen: kein Training nachholen. Bewegung nur bei Bedarf und ohne Ermüdung.')
-   if(untilRace===1)
-    return make(day,'recovery','Ruhetag / Anfahrt',null,
-     'Morgen ist '+goal.race_name+'. Ausruhen, Ausrüstung, Verpflegung und Anreise organisieren. Kein ORC-Training.')
-   if(untilRace>=6&&untilRace<=10){
-    if(weekday(day)===6)
-     return make(day,'easy','30 Min. locker statt ORC Track',30,
-      'Wettkampfvorbereitung: kein hartes Bahntraining. 30 Minuten sehr locker; frisch bleiben.')
-    if(weekday(day)===7)
-     return make(day,'easy','30 Min. locker im Taper',30,
-      'Umfang verringern, locker laufen, ausreichend Erholung. Kein langer Lauf mehr.')
-    return make(day,'recovery','Erholung / lockere Mobilität',null,
-     'Taper vor '+goal.race_name+': Training reduzieren, Frische priorisieren.')
-   }
-  }
+  // Race-first coach: use actual days and saved group options, not a
+  // hard-coded weekday offset from one particular race.
+  const taper=taperIntentFor(day)
+  if(taper)return taper.minutes===null?
+   make(day,'recovery',taper.title,null,taper.reason+' Frische vor '+goal.race_name+' hat Vorrang.'):
+   make(day,'easy',taper.title+' · '+taper.minutes+' Min.',taper.minutes,taper.reason+' Nur bei Beschwerdefreiheit; Freigabe bleibt bei dir.')
   if(eventPrep&&eventPrep.remaining>0&&(eventPrep.mode!=='classic'||eventPrep.secondary)){
    if(!dataReady||caution||dayFeedbackCaution||feedbackCaution||trendReducing||trendShortening||observationLimited)return make(day,'recovery','Erholung vor '+eventPrep.goal.race_name,null,'Aktuelle Erholungs- oder Belastungssignale haben Vorrang. '+eventPrep.reason)
    return eventPrep.remaining===1?make(day,'recovery','Entlastung / lockere Bewegung',null,eventPrep.reason+' Morgen '+eventPrep.goal.race_name+'.'):
@@ -717,7 +704,24 @@ export function buildSevenDayCoach(input){
   return intent?{...day,qualityIntent:intent,qualityBlocked:day.kind==='existing'&&(supplementInput.protectedPhase||globalCrossProtection||polarized.status==='protected'||polarized.status==='recover')}:day
  })
  const flexible=applyFlexibleWeeks(rhythmDaysBeforeAvailability,{today,weeks:(Array.isArray(input.life?.flexibleWeeks)?input.life.flexibleWeeks:[]).flatMap(r=>r?.week?[r.week]:[]),budgetFor})
- const rhythmDays=flexible.days
+ const intentEligible=d=>{
+  const intent=taperIntentFor(d.date)
+  return d.kind==='recovery'&&intent?.minutes!=null&&d.date>today&&dataReady&&!!capacity?.ready&&
+   (d.availabilityMaxMinutes==null||intent.minutes<=d.availabilityMaxMinutes)&&raceReturn.active&&
+   autoRaceRecovery.shortParticipation===true&&!purposeFeedback.findings.some(f=>f.date>=today)&&
+   !d.selectedGroup&&!d.decision&&!ill&&!returning&&!input.symptoms&&!raceCheck?.warning
+ }
+ // Check the *hypothetical* future rhythm against the same athlete cap.
+ // Keep it separate from the executable decisions used for saving/export.
+ const previewDays=applyAthleteLimits(flexible.days.map(d=>intentEligible(d)?
+  {...d,kind:'easy',sport:'running',minutes:taperIntentFor(d.date).minutes,approvable:true}:d),athlete,athleteContext)
+ const rhythmDays=flexible.days.map(d=>{
+  const intent=taperIntentFor(d.date)
+  if(!intent||d.date<today||['illness','blocked','completed','existing','race'].includes(d.kind)||d.decision||d.selectedGroup||raceCheck?.warning||ill||returning||input.symptoms)return d
+  const candidate=previewDays.find(p=>p.date===d.date)
+  const conditional=intentEligible(d)&&candidate?.kind==='easy'&&candidate.approvable===true
+  return {...d,taperIntent:{...intent,minutes:conditional?candidate.minutes:intent.minutes,conditional}}
+ })
  const availabilityQualityBlocked=effectiveQualityDay&&rhythmDays.some(d=>d.date===effectiveQualityDay&&d.availabilityMaxMinutes!=null&&(d.kind==='recovery'||d.qualityBlocked&&!d.decision))
  const allowedByAvailability=a=>{const d=rhythmDays.find(x=>x.date===a.date);return !d||d.availabilityMaxMinutes==null||a.minutes<=d.availabilityMaxMinutes}
  for(const s of flexible.summaries)flags.push('Flexible Woche '+s.weekStart+': '+s.note)

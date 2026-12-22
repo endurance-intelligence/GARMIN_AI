@@ -4,3 +4,38 @@
 .wti-preview{border-top:1px solid var(--wti-line);padding-top:15px;display:grid;gap:10px;min-width:0}
 .wti-preview-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.wti-preview-head h4{margin:0;font-size:16px}.wti-goals-link{display:flex;align-items:center;gap:4px;min-height:36px;background:transparent;border:0;color:#a6d0f8;font-size:12px;cursor:pointer;padding:4px 0}.wti-goals-link .ic{width:15px;height:15px}
 .wti-preview-days{display:grid;gap:6px;grid-template-columns:repeat(2,minmax(0,1fr))}.wti-preview-day{font:inherit;text-align:left;display:grid;grid-template-columns:42px minmax(0,1fr) 16px;align-items:center;gap:9px;min-height:52px;min-width:0;padding:8px 10px;background:#142236;color:var(--wti-text);border:1px solid var(--wti-line);border-radius:11px;cursor:pointer}.wti-preview-day>span:first-child{display:grid;gap:2px;color:var(--wti-muted);font-size:12px}.wti-preview-day>span:nth-child(2){min-width:0;overflow-wrap:anywhere;font-size:13px;font-weight:650;line-height:1.35}.wti-preview-day .ic{width:16px;height:16px;color:var(--wti-muted)}.wti-day-easy,.wti-day-long{border-left:3px solid var(--wti-green)}.wti-day-completed,.wti-day-existing,.wti-day-chosen{border-left:3px solid var(--wti-blue)}.wti-preview>small{font-size:11px;color:var(--wti-muted);line-height:1.5}.wti-preview-day:focus-visible,.wti-goals-link:focus-visible{outline:2px solid #a6d0f8;outline-offset:2px}@media(max-width:620px){.wti-preview-days{grid-template-columns:minmax(0,1fr)}}
+
+/* P19 — compact training agenda; the shared design tokens remain authoritative.
+   Conditional intent is visually distinct from both approved and actual work. */
+.wti-card{gap:14px;padding:var(--ds-pad);font-variant-numeric:tabular-nums}
+.wti-header{align-items:flex-start}.wti-header small{letter-spacing:.045em;font-size:11px;color:var(--ds-muted)}
+.wti-header h3{margin:4px 0;font-size:clamp(23px,3vw,32px)}
+.wti-icon{width:44px;height:44px;border-radius:var(--ds-radius-inset);background:var(--ds-raised)}
+.wti-target{align-items:flex-end;min-width:0}.wti-target>div{min-width:0}
+.wti-target small{text-transform:none;letter-spacing:0;font-size:12px;color:var(--ds-muted)}
+.wti-target strong{font-size:clamp(29px,4vw,47px);overflow-wrap:break-word}
+.wti-status{flex:0 1 36%;font-size:11px;line-height:1.35;color:var(--ds-muted)}
+.wti-kpis{grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:7px}
+.wti-kpis>div{padding:9px 10px}.wti-kpis strong{font-size:clamp(21px,3vw,28px)}
+.wti-preview{gap:8px;padding-top:10px}.wti-preview-head h4{font-size:16px}
+.wti-goals-link{min-height:var(--ds-touch);color:var(--ds-plan)}
+.wti-actual{display:grid;gap:4px;margin-bottom:3px}.wti-actual>div{display:grid;grid-template-columns:61px minmax(0,1fr) auto;gap:8px;align-items:center;padding:5px 8px;color:var(--ds-muted);font-size:12px;min-width:0}
+.wti-actual strong{color:var(--ds-ink);overflow-wrap:anywhere}.wti-actual span{color:var(--ds-actual);font-size:11px}
+.wti-preview-days{display:grid;grid-template-columns:minmax(0,1fr);gap:0}
+.wti-preview-day{min-height:54px;padding:8px 4px;grid-template-columns:45px minmax(0,1fr) auto;border:0;border-bottom:1px solid var(--ds-border);border-radius:0;background:transparent;gap:9px}
+.wti-preview-day:last-child{border-bottom:0}
+.wti-preview-day .wti-date{display:grid;gap:1px;font-size:12px;color:var(--ds-muted)}
+.wti-date small,.wti-session small{font-size:10px;font-weight:450;line-height:1.3}
+.wti-preview-day .wti-session{display:grid;gap:3px;min-width:0;line-height:1.3;overflow-wrap:anywhere}
+.wti-session strong{font-weight:650;font-size:13px}.wti-session small{color:var(--ds-muted)}
+.wti-amount{display:flex;align-items:center;gap:5px;max-width:85px;white-space:nowrap;font-size:11px;color:var(--ds-muted)}
+.wti-amount .ic{width:14px;height:14px;flex:none}
+.wti-preview-day.is-conditional .wti-session small,.wti-preview-day.is-conditional .wti-amount{color:var(--ds-warning)}
+.wti-day-race .wti-session strong{color:var(--ds-accent)}.wti-day-completed .wti-session small{color:var(--ds-actual)}
+.wti-preview-day:hover{background:var(--ds-inset)}
+.wti-next{padding-top:12px}.wti-next strong{font-size:13px}
+@media(min-width:820px){.wti-preview-days{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:18px}}
+@media(max-width:360px){.wti-target strong{font-size:26px}.wti-amount{max-width:65px;font-size:10px}.wti-preview-day{gap:6px;grid-template-columns:39px minmax(0,1fr) auto}.wti-session strong{font-size:12px}}
+
+.co-home .wti-card{background:var(--ds-hero)}
+.wti-target{padding:10px 12px;border-radius:var(--ds-radius-inset);background:var(--ds-raised)}
