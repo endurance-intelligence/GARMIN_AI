@@ -6,6 +6,7 @@ import {analyzeGoalProgress} from './goalProgress.mjs'
 import {buildCoachMemory} from './coachMemory.mjs'
 import {normalizeGarminRpe,garminFeelingLabel} from './garminPerception.mjs'
 import {coachAddDays,coachMonday} from './coachSevenDay.mjs'
+import {snapshotTrainingIntelligence,intelligenceQuestions} from './trainingIntelligence.mjs'
 
 export const COACH_QUESTIONS=[
  {id:'today',label:'Warum diese Einheit heute?'},
@@ -78,7 +79,8 @@ export function availableCoachQuestions({today,snapshot,plan,weather}={}){
  progress:progress?.status==='complete'&&progress.activeWeeks>0,
  goal:!!snapshot.goal?.goal?.race_name&&!!snapshot.goal?.goal?.race_date&&complete,
  week:plan.days.some(d=>d.date>=today),memory:memory.entries.some(x=>x.outcome==='matched')||!!plan.fourWeekReview?.workoutTolerance?.some(t=>t.rated>=3)}
- return COACH_QUESTIONS.filter(q=>permitted[q.id])
+ const intelligence=intelligenceQuestions(snapshotTrainingIntelligence(snapshot,today)).map(({id,label})=>({id,label}))
+ return [...intelligence,...COACH_QUESTIONS.filter(q=>permitted[q.id])]
 }
 
 export function answerCoachQuestion({topic,today,snapshot,plan,weather,query,previousQuery}={}){
@@ -90,6 +92,10 @@ export function answerCoachQuestion({topic,today,snapshot,plan,weather,query,pre
   return answer('Aktuelle Coach-Daten fehlen.',[
    'Ohne den aktuellen gemeinsamen Snapshot ist keine persönliche Aussage möglich.'
   ],'Daten nicht verfügbar')
+ if(typeof topic==='string'&&topic.startsWith('intelligence')){
+  const a=intelligenceQuestions(snapshotTrainingIntelligence(snapshot,today)).find(q=>q.id===topic)
+  return a?answer(a.title,a.body,'Garmin · Trainingsentwicklung','progress',a.details):answer('Für diese Frage fehlen noch vergleichbare Daten.',[],'Garmin · Trainingsentwicklung')
+ }
  if(topic==='weather'){
   const q=String(query||'').toLowerCase()
   const weekday=new Intl.DateTimeFormat('de-DE',{weekday:'long',timeZone:'UTC'}).format(new Date(today+'T12:00:00Z')).toLowerCase()

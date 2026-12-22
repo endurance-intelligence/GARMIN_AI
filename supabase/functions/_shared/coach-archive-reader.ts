@@ -31,7 +31,7 @@ async function one(q:PromiseLike<{data:any;error:any}>,name:string){
 async function week(db:DB,userId:string,start:string){
  const end=coachAddDays(start,7)
  const [activities,health,manual]=await Promise.all([
-  rows(db.from('garmin_activities').select(activityFields+',feeling_raw').gte('start_time_local',start).lt('start_time_local',end).order('start_time_local',{ascending:true}).limit(250),'week activities',250),
+  rows(db.from('garmin_activities').select(activityFields+',feeling_raw,elevation_gain_m:raw_activity->>elevationGain').gte('start_time_local',start).lt('start_time_local',end).order('start_time_local',{ascending:true}).limit(250),'week activities',250),
   rows(db.from('garmin_daily_metrics').select(metricFields).gte('metric_date',start).lt('metric_date',end).order('metric_date',{ascending:true}).limit(7),'week health'),
   rows(db.from('garmin_cross_training_sessions').select('id,session_date,kind,duration_minutes,rowing_distance_m,rpe,exercise_ids,exercise_performance,recording_source,garmin_activity_id').eq('user_id',userId).gte('session_date',start).lt('session_date',end).order('session_date',{ascending:true}).limit(80),'manual training',80)
  ])
@@ -69,6 +69,9 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  // Older capacity evidence is optional; a failed old week is never an invented zero week.
  const older=await Promise.all(Array.from({length:4},(_,i)=>coachAddDays(first,-7*(i+5))).filter(w=>!weeks.includes(w)).map(w=>week(db,userId,w).catch(()=>null)))
  for(const b of older)if(b)boards.push(b)
+ // Interactive analysis only: four comparison weeks preceding the chart and
+ // the remaining older weeks. Optional failures leave gaps; no influence on planning.
+ const trendBoards=visibleWeek?await Promise.all(Array.from({length:7},(_,i)=>coachAddDays(first,-7*(i+9))).filter(w=>!boards.some(b=>b.start===w)).map(w=>week(db,userId,w).catch(()=>null))).then(xs=>xs.filter(Boolean)):[]
  const goalStrategy=goal?await one(db.from('garmin_race_strategy').select('race_date,race_name,course_mode,loop_km').eq('user_id',userId).eq('race_date',goal.race_date).eq('race_name',goal.race_name).maybeSingle(),'goal loop strategy').catch(()=>null):null
  // Never archive defaults before the user's legacy settings have been migrated.
  const trainingRhythm=normalizeRhythm(rhythm?.rhythm)
@@ -125,5 +128,5 @@ export async function readArchiveCoachInput(db:DB,userId:string,today:string,vis
  const purposeEvidence=[...easyPurposeEvidence,...structuredEvidence]
  if(training.truncated)throw Error('Incomplete training evidence')
  const recentFuelEvidence=await readCoachFuelEvidence(db,userId,today,boards.flatMap(board=>board.activities))
- return {recentFuelEvidence,health:{metrics:metrics.map(publicRecoveryRow),training,gapReport,longRecoveryMetrics:longRecovery.map(publicRecoveryRow)},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,sessionAssignments,athleteProfile,flexibleWeeks,goalStrategy},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
+ return {recentFuelEvidence,trendBoards,health:{metrics:metrics.map(publicRecoveryRow),training,gapReport,longRecoveryMetrics:longRecovery.map(publicRecoveryRow)},boards,options:{options,choices},plans:{entries,historyFrom:since},goal:{goal},life:{context:c,runs,equipmentProfile,trainingRhythm,workoutArchive,weekRevisions,purposeEvidence,sessionAssignments,athleteProfile,flexibleWeeks,goalStrategy},goalRoute:exactGoalRoute(goal,research),racePortfolio:{primary:goal,others}}
 }
