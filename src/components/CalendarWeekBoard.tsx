@@ -7,6 +7,7 @@ import '../styles/calendar-week-board.css'
 import {completedWeeklyOption} from '../lib/weeklyOptionCompletion'
 import {FixedTrainingWeather} from './FixedTrainingWeather'
 import type {CoachDay} from '../lib/coachSevenDay.mjs'
+import {coachDayPresentation} from '../lib/coachDayPresentation.mjs'
 import type {QuickCoachAction,QuickDecisionChoice} from '../lib/calendarQuickAccept.mjs'
 import {TrainingQualityMark} from './TrainingQualityMark'
 import {savedQualityIntent} from '../lib/trainingIntent.mjs'
@@ -29,7 +30,7 @@ type Daily={metric_date:string;hrv_ms:number|null;resting_heart_rate:number|null
  sleep_seconds:number|null;stress_avg:number|null;body_battery_max:number|null}
 type Manual={id:string;session_date:string;kind:string;duration_minutes:number;rowing_distance_m:number|null;rpe:number|null;exercise_ids?:string[];exercise_performance?:Array<{exerciseId:string;weightKg:number;reps:number|null;seconds:number|null}>;recording_source?:string;garmin_activity_id?:string|null}
 type WeekResponse={start:string;endExclusive:string;activities:CalendarActivity[];health:Daily[];manual:Manual[];logicalGroups?:unknown[];logicalConflicts?:unknown[]}
-type Opportunity={code:string;weekday:number;start_time:string;title:string;location_label:string;location_lat:number;location_lon:number;enabled?:boolean}
+type Opportunity={code:string;weekday:number;start_time:string;title:string;sport?:string;location_label:string;location_lat:number;location_lon:number;enabled?:boolean}
 type Choice={option_code:string;training_date:string;choice:string}
 export type BoardPlan={id:string;training_date:string;title:string;state:string;session_type:string;archive_snapshot?:unknown}
 type Props={active:boolean;start:string;selected:string;today:string;
@@ -110,7 +111,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
   const coach=day>=today&&candidate&&!races.length&&
    (candidate.kind==='race'||(!candidate.selectedGroup&&!local.length&&!acts.length&&!manual.length&&
     !['existing','completed','chosen','option'].includes(candidate.kind)))?candidate:null
-  return {day,index,acts,manual,local,slot,linked,completion,coach,races,raceDay,groupAdvice:candidate?.selectedGroup,dayIntent:candidate,rhythm:candidate?.rhythm||[]}
+  return {day,index,acts,manual,local,slot,linked,completion,coach,presentation:coach?coachDayPresentation(coach):null,races,raceDay,groupAdvice:candidate?.selectedGroup,dayIntent:candidate,rhythm:candidate?.rhythm||[]}
  })
  return <section className="hwb-root" aria-label="Wochenübersicht mit echten Garmin-Aktivitäten und Gesundheitsdaten">
   <div className="hwb-title">
@@ -121,7 +122,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
   <div className="hwb-layout">
    <div className="hwb-scroll" role="region" aria-label="Sieben Wochentage" tabIndex={0}>
     <div className="hwb-days">
-     {calendarDays.map(({day,acts,manual,local,slot,linked,completion,coach,races,raceDay,groupAdvice,dayIntent,rhythm})=>
+     {calendarDays.map(({day,acts,manual,local,slot,linked,completion,coach,presentation,races,raceDay,groupAdvice,dayIntent,rhythm})=>
       <section key={day} className={'hwb-day'+(day===selected?' is-selected':'')+(day===today?' is-today':'')}
        aria-label={shortDay(day)+' '+dayLabel(day)}>
        <button type="button" className="hwb-day-header"
@@ -167,16 +168,18 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
          {day>=today&&<TrainingQualityMark compact intent={savedQualityIntent(plan)} blocked={dayIntent?.qualityBlocked}/>}
          <small>{plannedTrainingFocus(plan,dayIntent?.qualityBlocked)}</small>
         </button>)}
-        {coach&&<div key={'coach-'+day} className="hwb-coach-stack"><button type="button" onClick={()=>onSelect(day)}
+        {coach&&presentation&&<div key={'coach-'+day} className="hwb-coach-stack" data-coach-day={day}><button type="button" onClick={()=>onSelect(day)}
          className={'hwb-card is-coach'+(coach.kind==='race'?' is-race':coach.approvable?' is-coach-offer':' is-coach-info')+(coach.decision==='declined'?' is-rejected':'')}>
-         <span className="hwb-card-label">{coach.kind==='race'?
+         <span className="hwb-card-label">{presentation.conditional?'✦ COACH / VORLÄUFIG':coach.kind==='race'?
           '🏁 RENNTAG / COACH':coach.approvable?
           '✦ COACH / VORSCHLAG':coach.decision==='declined'?'✕ COACH / ABGELEHNT':'✦ COACH / ANSAGE'}</span>
-         <strong>{coach.title}</strong>{coach.kind!=='option'&&<TrainingQualityMark compact intent={coach.qualityIntent} blocked={coach.qualityBlocked}/>}{coach.recoveryMobility&&<small>Optional: 5–10 Min. sanfte Mobility</small>}
-         {coach.minutes!==null&&<span>{coach.minutes} Minuten{coach.decision?'':' · noch nicht eingetragen'}</span>}
+         {presentation.taperRecovery?<strong>{presentation.title}</strong>:<strong>{coach.title}</strong>}{coach.kind!=='option'&&<TrainingQualityMark compact intent={coach.qualityIntent} blocked={coach.qualityBlocked}/>}{coach.recoveryMobility&&<small>Optional: 5–10 Min. sanfte Mobility</small>}
+         {presentation.conditional?<span>{presentation.amount} · {presentation.detail}</span>:coach.minutes!==null&&<span>{coach.minutes} Minuten{coach.decision?'':' · noch nicht eingetragen'}</span>}
+         {presentation.taperRecovery&&<span className="hwb-coach-guard">{presentation.guardTitle?'Aktuell: '+presentation.guardTitle:presentation.detail}{presentation.conditional?' · nicht freigegeben': ''}</span>}
+         {coach.weeklyAdjustment&&<span className="hwb-coach-adjustment">Geändert · <del>{coach.weeklyAdjustment.from} Min.</del> → {coach.weeklyAdjustment.to} Min.</span>}
          <small>{trainingFocusLabel(coach)}{coach.decision==='accepted'?' · angenommen':coach.decision==='declined'?' · abgelehnt':''}</small>
-        </button>{quickDecision?.(day)&&onQuickAccept&&<div className="hwb-quick-segment" role="group" aria-label={'Entscheidung '+dayLabel(day)}>
-         {([{choice:'accepted',symbol:'✓',label:quickAction?.(day)==='choose'?'Variante wählen':'Annehmen'},{choice:'open',symbol:'50:50',label:'Vielleicht'},{choice:'declined',symbol:'✕',label:'Ablehnen'}] as const).map(item=><button key={item.choice} type="button" className={'hwb-quick-accept hwb-quick-'+item.choice} aria-label={item.label+' · '+coach.title+' · '+dayLabel(day)} title={item.label} aria-pressed={(coach.decision||'open')===item.choice} disabled={quickBusy||loading||!visibleData} onClick={()=>onQuickAccept(coach,item.choice)}>{item.symbol}</button>)}
+        </button>{!presentation.conditional&&quickDecision?.(day)&&onQuickAccept&&<div className="hwb-quick-segment" role="group" aria-label={'Entscheidung '+dayLabel(day)}>
+         {([{choice:'accepted',symbol:'✓',label:quickAction?.(day)==='choose'?'Variante wählen':presentation.taperRecovery?'Erholungstag annehmen':'Annehmen'},{choice:'open',symbol:'50:50',label:'Vielleicht'},{choice:'declined',symbol:'✕',label:'Ablehnen'}] as const).map(item=><button key={item.choice} type="button" className={'hwb-quick-accept hwb-quick-'+item.choice} aria-label={item.label+' · '+coach.title+' · '+dayLabel(day)} title={item.label} aria-pressed={(coach.decision||'open')===item.choice} disabled={quickBusy||loading||!visibleData} onClick={()=>onQuickAccept(coach,item.choice)}>{item.symbol}</button>)}
         </div>}{quickDecision?.(day)&&quickAction?.(day)==='draft'&&coach.sport==='running'&&<small className="hwb-quick-note">✓ Entwurf · 18:00</small>}{quickDecision?.(day)&&quickAction?.(day)==='choose'&&<small className="hwb-quick-note">✓ Variante wählen</small>}</div>}
         {rhythm.filter(e=>e.status==='paused').map(e=><button type="button" className="hwb-card is-rhythm is-paused" key={'rhythm-'+e.kind} onClick={()=>onSelect(day)}><span className="hwb-card-label">WUNSCHTAG · PAUSIERT</span><strong>{e.title}</strong><small>{e.minutes} Min. · {e.reason}</small></button>)}
         {slot.map(option=>{
@@ -193,6 +196,7 @@ export function CalendarWeekBoard({active,start,selected,today,onSelect,plans,pl
           {selected&&raceDay&&<small className="hwb-group-guidance">Zusätzliches Training am Eventtag · Belastung prüfen</small>}
           {selected&&guidance&&<small className="hwb-group-guidance">{guidance.advice==='skip'?'Coach rät ab · Hinweise ansehen':guidance.advice==='easy'?'Coach: verkürzt & sehr locker':'Coach-Hinweise ansehen'}</small>}
           {discouraged&&!selected&&choice!=='skipped'&&<small>Coach-Empfehlung oben hat Vorrang; keine automatische Trainingsfreigabe.</small>}
+          {presentation?.taperRecovery&&!discouraged&&choice==='open'&&option.sport==='running'&&<small>{presentation.conditional?'Nur die lockere Variante nach Neubewertung prüfen.':'Aktuell Erholung empfohlen.'} Gruppentermin ist keine Trainingsfreigabe.</small>}
           <span>{option.start_time.slice(0,5)} Uhr · {option.location_label}</span>
           {choice!=='skipped'&&<FixedTrainingWeather active={active} compact date={day} time={option.start_time}
            location={option.location_label} latitude={option.location_lat} longitude={option.location_lon}/>}
