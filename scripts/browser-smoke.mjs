@@ -367,7 +367,7 @@ async function context(mode,width,height,flow=null,deviceScaleFactor=1,equipment
     if(geographic)flow.geographicRequested=true
     return send(200,{connected:true,zones:null,activity:{matched:true,context:{activityDate:flow.sessionFixture.activity.date.slice(0,10),elevationGainM:18,weatherTemperatureC:3,weatherWindMps:2}},routePreview:relativeActivityRoute(streams),...(geographic?{geographicRoute:geographicActivityRoute(streams)}:{})})
    }
-   if(flow.sessionFixture&&name==='garmin-coach-review'&&req.method()==='GET')return send(200,{source:'fixture',week:{},reviews:[flow.sessionFixture.review]})
+   if(flow.sessionFixture&&name==='garmin-coach-review'&&req.method()==='GET')return send(200,{source:'fixture',week:{},reviews:flow.sessionFixture.review?[flow.sessionFixture.review]:[]})
 
    // Calendar → Workouts navigation reads private library metadata. The
    // existing ORC list API uses POST for a read-only action; keep all other
@@ -1694,6 +1694,8 @@ try{
   await runs.locator('.athlete-run').click()
   await page.locator('.page.active .training-view-nav').waitFor()
   assert.equal(await page.evaluate(()=>history.state.garminAiNavigation.route.activityId),activity.id)
+  await page.locator('.page.active [aria-label="Persönliches Coach-Fazit"]').waitFor()
+  assert.deepEqual(view.errors,[],'session analysis is rendered without errors')
   await nav.getByRole('button',{name:'Coach',exact:true}).click()
   await cockpit.waitFor()
   await page.reload({waitUntil:'domcontentloaded'})
