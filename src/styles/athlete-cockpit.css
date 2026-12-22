@@ -1,0 +1,24 @@
+/* Athlete Cockpit — same design system and canonical Coach snapshot.
+   The recommendation retains first position on every viewport. */
+.athlete-cockpit{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ds-gap);margin:0 0 var(--ds-page-gap);min-width:0}
+.athlete-cockpit-brief,.athlete-cockpit-side{min-width:0}
+.athlete-cockpit-brief>.cdb-root{margin:0}
+.athlete-cockpit-side{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--ds-gap)}
+.athlete-cockpit-card{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:var(--ds-pad);border:1px solid var(--ds-border);background:var(--ds-panel);color:var(--ds-ink);border-radius:var(--ds-radius-card)}
+.athlete-cockpit-label{display:flex;align-items:center;gap:8px;color:var(--ds-muted);font-size:var(--ds-body);font-weight:750}
+.athlete-cockpit-label .ic{width:18px;height:18px;color:var(--ds-accent);flex-shrink:0}
+.athlete-race-countdown{display:flex;align-items:baseline;gap:8px;color:var(--ds-accent);font-variant-numeric:tabular-nums}
+.athlete-race-countdown strong{font-size:clamp(34px,4.2vw,48px);line-height:1.04;letter-spacing:-.045em;font-weight:840}
+.athlete-race-countdown span{font-size:14px;font-weight:650}
+.athlete-cockpit-card h3{margin:0;font-size:clamp(17px,2vw,21px);line-height:1.26;overflow-wrap:anywhere;letter-spacing:-.025em}
+.athlete-cockpit-card p{margin:0;color:var(--ds-muted);font-size:var(--ds-body);line-height:1.45;overflow-wrap:anywhere}
+.athlete-cockpit-action{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin-top:auto;min-height:var(--ds-touch);padding:8px 11px;background:var(--ds-inset);border:1px solid var(--ds-border);border-radius:var(--ds-radius-button);color:var(--ds-ink);font-size:var(--ds-body);font-weight:750;text-align:left;cursor:pointer}
+.athlete-cockpit-action .ic,.athlete-run>.ic{width:16px;height:16px;flex-shrink:0;color:var(--ds-accent)}
+.athlete-run-list{list-style:none;padding:0;margin:0;width:100%;display:grid;gap:7px;min-width:0}
+.athlete-run{width:100%;min-height:var(--ds-touch);display:flex;justify-content:space-between;align-items:center;gap:10px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);background:var(--ds-inset);color:var(--ds-ink);padding:10px 11px;text-align:left;cursor:pointer}
+.athlete-run>div{display:grid;min-width:0;gap:4px}
+.athlete-run strong{font-size:var(--ds-body);line-height:1.35;overflow-wrap:anywhere}
+.athlete-run small,.athlete-run span{font-size:12px;line-height:1.4;color:var(--ds-muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.athlete-cockpit :is(button):focus-visible{outline:2px solid var(--ds-focus);outline-offset:3px}
+@media(min-width:640px) and (max-width:1199px){.athlete-cockpit-side{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1200px){.athlete-cockpit{grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);align-items:start}}
