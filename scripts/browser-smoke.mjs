@@ -69,7 +69,18 @@ async function visualWorkspace(page,name){
  try{
   for(const width of [320,390,820,1440]){
    await page.setViewportSize({width,height:900})
-   await page.evaluate(async()=>{await document.fonts.ready;window.scrollTo(0,0)})
+   await page.evaluate(async()=>{
+    await document.fonts.ready
+    window.scrollTo({top:0,left:0,behavior:'instant'})
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+   })
+   // The app uses smooth scrolling normally; this capture must show the top,
+   // not whatever section an earlier element screenshot scrolled into view.
+   await page.waitForFunction(()=>window.scrollY<=1&&document.querySelector('.page.active')?.getBoundingClientRect().top>=-1)
+   if(name==='coach'&&width>=1200){
+    const tracks=await page.locator('.co-home.active .co-performance-grid .wti-preview-days').evaluateAll(elements=>elements.map(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length))
+    assert.ok(tracks.length>0&&tracks.every(n=>n===1),'P21 narrow desktop week cards keep a single day column')
+   }
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P21 workspace overflow '+name+' '+width)
    if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await page.screenshot({path:join(dir,'p21-'+name+'-'+width+'.png'),animations:'disabled'})}
   }

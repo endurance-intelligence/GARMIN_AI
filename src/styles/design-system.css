@@ -248,3 +248,31 @@
  .app .page .ti-column small{font-size:7px}
 }
 @media(prefers-reduced-motion:reduce){.app .page,.app .nav button,.footmobile button{animation:none;transition:none}}
+
+/* P21 visual review: viewport width is not the width of a two-column coach card.
+   Preserve legible day titles and the previous/new duration on desktop. */
+@media(min-width:1200px){
+ .app .co-home .co-performance-grid .wti-preview-days{grid-template-columns:minmax(0,1fr)}
+}
+.app .page .ti-metrics>div:only-child{grid-column:1/-1}
+/* The shared Studio baseline is loaded later. Give these intentionally flatter
+   workspace surfaces sufficient specificity without changing Studio itself. */
+.app .page.active .hc-weekpanel{background:transparent;border:0;padding:0}
+.app .page.active.performance-analysis .lsa-development.training-view-panel{background:transparent;border:0;padding:0}
+.app .page.active.performance-analysis .training-view-nav button[aria-pressed=true]{background:color-mix(in srgb,var(--ds-focus) 14%,var(--ds-quiet));border-color:transparent;border-bottom:2px solid var(--ds-focus)}
+/* A missing race logo is an icon, not an empty white artwork canvas. Real
+   organizer artwork retains the existing light backing and original dimensions. */
+.app .goals-page .cg-hero-identity>.cg-goal-emblem:has(.cg-goal-emblem-fallback){background:var(--ds-quiet);border-color:var(--ds-border);box-shadow:none;width:clamp(54px,8vw,80px)}
+.app .goals-page .cg-hero-identity .cg-goal-emblem-fallback{color:var(--ds-accent)}
+.app .goals-page .cg-hero-identity .cg-goal-emblem-fallback .ic{width:28px;height:28px}
+@media(min-width:561px){
+ .app .goals-page .cg-hero-identity:has(.cg-goal-emblem-fallback){grid-template-columns:clamp(54px,8vw,80px) minmax(0,1fr)}
+}
+@media(max-width:360px){
+ .app .page.active .hc-toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px}
+ .app .page.active .hc-toolbar>div:first-child{display:contents}
+ .app .page.active .hc-toolbar h2{grid-column:1/-1}
+ .app .page.active .hc-toolbar .cmb-switch{flex-wrap:nowrap}
+ .app .page.active .hc-weekactions{gap:0;padding:0}
+ .app .page.active .hc-weekactions button{min-width:44px;min-height:44px;padding:5px}
+}
