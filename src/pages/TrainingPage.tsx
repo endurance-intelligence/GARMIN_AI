@@ -17,7 +17,7 @@ export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar,vie
   <div className="page-intro introduction-v3">
    <div><div className="eyebrow">SESSION INTELLIGENCE / ECHTE GARMIN-DATEN</div>
     <h1>Dein Training</h1>
-    <p>Laufanalyse, Fortschritt und Trainingshistorie.</p>
+    <p>Laufanalyse, Fortschritt und Trainingshistorie. Dein Coach erkennt den Trainingstyp automatisch.</p>
    </div>
   </div>
   <nav className="training-view-nav" aria-label="Trainingsanalyse auswählen">

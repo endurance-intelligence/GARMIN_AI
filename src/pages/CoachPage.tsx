@@ -120,6 +120,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
    <span className="co-eyebrow">GARMIN_AI / COACH</span>
    <h1>Dein Coach</h1>
    <time className="co-header-date" dateTime={coachToday}>{new Intl.DateTimeFormat("de-DE",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"}).format(new Date(coachToday+"T12:00:00Z"))}</time>
+   <p>I fall. I rise. I show up. I improve.</p>
   </div>
   <div className="co-header-actions">
    <CoachHeaderWeather active={active}/>
