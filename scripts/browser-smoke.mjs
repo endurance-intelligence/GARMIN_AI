@@ -71,19 +71,29 @@ async function visualWorkspace(page,name){
    await page.setViewportSize({width,height:900})
    await page.locator('.page.active').waitFor({state:'visible'})
    await page.evaluate(()=>document.fonts.ready)
-   // Calendar day selection schedules its own smooth scroll in rAF. It may
-   // start after a resize/initial reset. Retry the *capture positioning* until
-   // the actual active page is stably at the top; do not change navigation,
-   // its normal scrolling behavior or any existing workflow assertions.
-   await page.waitForFunction(async()=>{
-    const atTop=()=>window.scrollY<=1&&document.querySelector('.page.active')?.getBoundingClientRect().top>=-1
+   // Day selection can schedule a delayed smooth scroll. Evaluate the entire
+   // bounded retry in the page: waitForFunction treats an async predicate's
+   // Promise as truthy even when it eventually resolves false.
+   // Keep normal navigation untouched and require a settled top before capture.
+   const settled=await page.evaluate(async()=>{
+    const until=performance.now()+8000
+    const position=()=>({y:window.scrollY,top:document.querySelector('.page.active')?.getBoundingClientRect().top??null})
+    let stableSince=null
     window.scrollTo({top:0,left:0,behavior:'instant'})
-    for(let frame=0;frame<4;frame++){
+    while(performance.now()<until){
      await new Promise(resolve=>requestAnimationFrame(resolve))
-     if(!atTop())return false
+     const p=position()
+     if(p.y<=1&&p.top!==null&&p.top>=-1){
+      stableSince??=performance.now()
+      if(performance.now()-stableSince>=250)return {ok:true,...p}
+     }else{
+      stableSince=null
+      window.scrollTo({top:0,left:0,behavior:'instant'})
+     }
     }
-    return true
+    return {ok:false,...position()}
    })
+   assert.ok(settled.ok,'P21 stable top '+name+' '+width+' '+JSON.stringify(settled))
    assert.ok(await page.evaluate(()=>window.scrollY<=1&&document.querySelector('.page.active')?.getBoundingClientRect().top>=-1),'P21 capture starts at the active page top '+name+' '+width)
    if(name==='coach'&&width>=1200){
     const tracks=await page.locator('.co-home.active .co-performance-grid .wti-preview-days').evaluateAll(elements=>elements.map(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length))
