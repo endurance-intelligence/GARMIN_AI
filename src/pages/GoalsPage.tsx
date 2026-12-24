@@ -55,7 +55,7 @@ export function GoalsPage({active,onGo,onOpenRaceWeather}:{active:boolean;onGo:(
   <header className="page-intro goals-intro">
    <div><div className="eyebrow">GARMIN_AI / GOALS</div>
     <h1>Meine Ziele</h1>
-    <p>Dein nächstes Abenteuer. Dein Plan.</p></div>
+   </div>
    <div className="goals-header-actions">
     <button type="button" className="goals-race-link goals-portfolio-link" onClick={openPortfolio}><Icon name="target"/> Weitere Ziele</button>
     <button type="button" className="goals-race-link" onClick={()=>onGo('race')}>

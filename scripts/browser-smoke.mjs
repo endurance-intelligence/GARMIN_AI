@@ -64,6 +64,47 @@ async function assertPortraits(page,name,required=false){
  }
  return rows
 }
+async function visualWorkspace(page,name){
+ const initial=page.viewportSize()
+ try{
+  for(const width of [320,390,820,1440]){
+   await page.setViewportSize({width,height:900})
+   await page.locator('.main-in > .page.active').waitFor({state:'visible'})
+   await page.evaluate(()=>document.fonts.ready)
+   // Day selection can schedule a delayed smooth scroll. Evaluate the entire
+   // bounded retry in the page: waitForFunction treats an async predicate's
+   // Promise as truthy even when it eventually resolves false.
+   // Keep normal navigation untouched and require a settled top before capture.
+   const settled=await page.evaluate(async()=>{
+    const until=performance.now()+8000
+    const position=()=>({y:window.scrollY,top:document.querySelector('.main-in > .page.active')?.getBoundingClientRect().top??null})
+    let stableSince=null
+    window.scrollTo({top:0,left:0,behavior:'instant'})
+    while(performance.now()<until){
+     await new Promise(resolve=>requestAnimationFrame(resolve))
+     const p=position()
+     if(p.y<=1&&p.top!==null&&p.top>=-1){
+      stableSince??=performance.now()
+      if(performance.now()-stableSince>=250)return {ok:true,...p}
+     }else{
+      stableSince=null
+      window.scrollTo({top:0,left:0,behavior:'instant'})
+     }
+    }
+    return {ok:false,...position()}
+   })
+   assert.ok(settled.ok,'P21 stable top '+name+' '+width+' '+JSON.stringify(settled))
+   assert.ok(await page.evaluate(()=>window.scrollY<=1&&document.querySelector('.main-in > .page.active')?.getBoundingClientRect().top>=-1),'P21 capture starts at the active page top '+name+' '+width)
+   if(name==='coach'&&width>=1200){
+    const tracks=await page.locator('.co-home.active .co-performance-grid .wti-preview-days').evaluateAll(elements=>elements.map(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length))
+    assert.ok(tracks.length>0&&tracks.every(n=>n===1),'P21 narrow desktop week cards keep a single day column')
+   }
+   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P21 workspace overflow '+name+' '+width)
+   if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await page.screenshot({path:join(dir,'p21-'+name+'-'+width+'.png'),animations:'disabled'})}
+   assert.ok(await page.evaluate(()=>window.scrollY<=1),'P21 overview remained at the top '+name+' '+width)
+  }
+ }finally{if(initial)await page.setViewportSize(initial)}
+}
 async function visual(page,name){
  if(!visualDir)return
  const dir=join(visualDir,secondary?'secondary':'primary')
@@ -1554,10 +1595,26 @@ try{
     await page.setViewportSize({width,height:width>=820?1000:844})
     await development.getByRole('button',{name:'7 Tage',exact:true}).click()
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P16 Health fits '+width)
+    const checkFiveTileRows=async(grid,name)=>{
+     const rows=await grid.evaluate(el=>{
+      const rect=el.getBoundingClientRect(),tiles=Array.from(el.children).map(child=>child.getBoundingClientRect()),groups=[]
+      for(const tile of tiles){
+       const row=groups.find(group=>Math.abs(group.top-tile.top)<=1)
+       if(row){row.count++;row.right=Math.max(row.right,tile.right)}
+       else groups.push({top:tile.top,count:1,left:tile.left,right:tile.right})
+      }
+      return {counts:groups.map(row=>row.count),fills:groups.every(row=>Math.abs(row.left-rect.left)<=2&&Math.abs(row.right-rect.right)<=2)}
+     })
+     assert.deepEqual(rows.counts,width<=600?[2,2,1]:width<1200?[3,2]:[5],'P21 balanced Health '+name+' '+width)
+     assert.equal(rows.fills,true,'P21 Health tiles fill each row '+name+' '+width)
+    }
+    await checkFiveTileRows(compass.locator('.hi-daily-grid'),'current')
+    await checkFiveTileRows(development.locator('.hi-trend-grid'),'7 days')
     for(const [name,loc] of [['compass',compass],['weekly',development],['patterns',patterns]])await loc.screenshot({path:join(dir,'p16-health-'+name+'-'+width+'.png'),animations:'disabled'})
     await development.getByRole('button',{name:'28 Tage',exact:true}).click()
     await development.getByRole('heading',{name:'Dein 28-Tage-Report'}).waitFor()
-    if(width===390||width===1440)await development.screenshot({path:join(dir,'p16-health-month-'+width+'.png'),animations:'disabled'})
+    await checkFiveTileRows(development.locator('.hi-trend-grid'),'28 days')
+    await development.screenshot({path:join(dir,'p16-health-month-'+width+'.png'),animations:'disabled'})
     if(width===390||width===1440){
      await weightContext.screenshot({path:join(dir,'p16-health-weight-context-'+width+'.png'),animations:'disabled'})
      if(secondary)await page.locator('.hi-cycle').screenshot({path:join(dir,'p16-health-cycle-'+width+'.png'),animations:'disabled'})
@@ -1565,6 +1622,7 @@ try{
    }
    await page.setViewportSize({width:390,height:844})
   }
+  await visualWorkspace(page,'health')
   await compass.getByRole('button',{name:'Training im Coach prüfen'}).click()
   await page.locator('.co-home.active').waitFor()
   await goHealth()
@@ -1722,6 +1780,14 @@ try{
     await page.evaluate(async()=>{await document.fonts.ready})
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Coach/calendar overflow '+name+' '+width)
     assert.ok(await region.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Coach/calendar region overflow '+name+' '+width)
+    if(name==='week'){
+     const dateLabels=await region.locator('.hwb-day-header .hwb-day-hint').evaluateAll(labels=>labels.filter(el=>el.textContent.trim()).map(el=>{
+      const range=document.createRange();range.selectNodeContents(el)
+      const text=range.getBoundingClientRect(),header=el.closest('.hwb-day-header').getBoundingClientRect()
+      return {text:el.textContent,fit:text.left>=header.left+2&&text.right<=header.right-2}
+     }))
+     assert.ok(dateLabels.some(label=>label.text==='Ausgewählt')&&dateLabels.every(label=>label.fit),'P21 calendar date labels fit '+width+' '+JSON.stringify(dateLabels))
+    }
     if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await region.screenshot({path:join(dir,'p20a-'+name+'-'+width+'.png'),animations:'disabled'})}
    }
    await page.setViewportSize({width:390,height:844})
@@ -1811,7 +1877,7 @@ try{
   assert.equal(changed.length,1,'P20 fixture has exactly one real weekly budget adjustment')
   assert.deepEqual(changed[0].weeklyAdjustment,{from:40,to:30})
   const flow={snapshot:ps,plan:null,writes:[]},view=await context('owner',390,844,flow),page=view.page,nav=page.locator('.footmobile')
-  const intelligence=page.getByRole('region',{name:'Trainingsentwicklung'}),budget=page.getByRole('region',{name:'Dein Laufumfang und Wochenziele'})
+  const intelligence=page.locator('.page.active').getByRole('region',{name:'Trainingsentwicklung'}),budget=page.getByRole('region',{name:'Dein Laufumfang und Wochenziele'})
   async function captureP20(name,region){
    for(const width of [320,390,820,1440]){
     await page.setViewportSize({width,height:900})
@@ -1840,6 +1906,10 @@ try{
   await intelligence.getByText('Wochenwerte und auffällige Einheiten',{exact:true}).click()
   await intelligence.getByText(/3 Ausschlüsse aus dem Tempo-Vergleich/).click()
   await captureP20('rich',intelligence)
+  assert.equal(await intelligence.locator('.ti-scale').count(),1,'P21 chart scale is based on actual values')
+  assert.match(await intelligence.locator('.ti-scale').innerText(),/40[\s\S]*20[\s\S]*0/)
+  assert.ok(await page.locator('.co-home.active .cdb-primary').evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector('.co-home.active .cdb-reason-detail')) & Node.DOCUMENT_POSITION_FOLLOWING)),'P21 primary action precedes optional evidence')
+  await visualWorkspace(page,'coach')
   await budget.getByText('Diese Woche · Mo–So',{exact:true}).waitFor()
   assert.equal(await budget.getByLabel('Laufende Kalenderwoche').locator('.wti-preview-day').count(),7)
   assert.match(await budget.locator('.wti-past-day').innerText(),/Erledigt[\s\S]*5 km/)
@@ -1848,6 +1918,18 @@ try{
   assert.match(await budget.locator('.wti-adjusted-day').innerText(),/Geändert[\s\S]*40 Min\.[\s\S]*30 Min\./)
   await budget.getByText('Ich habe offene Vorschläge angepasst.',{exact:true}).waitFor()
   await captureP20('plan-adjusted',budget)
+  assert.ok(await budget.evaluate(el=>Boolean(el.compareDocumentPosition(document.querySelector('.co-home.active .ti-card')) & Node.DOCUMENT_POSITION_FOLLOWING)),'P21 weekly agenda comes before historical evidence')
+  await nav.getByRole('button',{name:'Analyse',exact:true}).click()
+  await page.getByRole('button',{name:'Entwicklung Fortschritt & Trends'}).click()
+  await intelligence.getByRole('heading',{name:/Laufumfang ist deutlich zurückgegangen/}).waitFor()
+  assert.equal(await intelligence.locator('.ti-column').count(),12)
+  assert.equal(await intelligence.locator('.ti-column.is-alert').count(),4)
+  assert.match(await intelligence.locator('.ti-evidence').innerText(),/40 km[\s\S]*20 km[\s\S]*-50\s*%/)
+  assert.deepEqual(flow.writes,[],'P21 analysis uses existing read-only evidence')
+  await visualWorkspace(page,'analysis')
+  await captureP20('analysis-rich',intelligence)
+  await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  await budget.locator('.wti-adjusted-day').waitFor()
   // Actual budget correction must follow the same dated proposal into Calendar.
   const adjustment=changed[0]
   await budget.locator('.wti-adjusted-day').click()
@@ -1892,6 +1974,14 @@ try{
   assert.equal(await intelligence.locator('.ti-gap').count(),9)
   assert.equal(await intelligence.getByText('TEMPO BEI ÄHNLICHEM PULS',{exact:true}).count(),0)
   await captureP20('missing',intelligence)
+  await nav.getByRole('button',{name:'Analyse',exact:true}).click()
+  await page.getByRole('button',{name:'Entwicklung Fortschritt & Trends'}).click()
+  await intelligence.getByRole('heading',{name:'Noch kein eindeutiger Trainingsbefund.'}).waitFor()
+  assert.equal(await intelligence.locator('.ti-evidence').count(),0)
+  assert.equal(await intelligence.locator('.ti-gap').count(),9)
+  await visualWorkspace(page,'analysis-missing')
+  await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  await intelligence.getByRole('heading',{name:'Noch kein eindeutiger Trainingsbefund.'}).waitFor()
   await page.getByRole('button',{name:'Coach fragen',exact:true}).click()
   await ask.waitFor()
   for(const [question] of questions)assert.equal(await ask.getByRole('button',{name:question,exact:true}).count(),0)
@@ -2137,6 +2227,7 @@ try{
  await monthPanel.getByRole('button',{name:'Heute',exact:true}).click()
  for(const width of [320,390,820,1440]){await flowPage.setViewportSize({width,height:844});assert.ok(await flowPage.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'month grid fits '+width)}
  await flowPage.setViewportSize({width:390,height:844})
+ await visualWorkspace(flowPage,'calendar-month')
  await visual(flowPage,'calendar-month')
  const focusDate=coachAddDays(today,1)
  const focusLabel=new Intl.DateTimeFormat('de-DE',{timeZone:'UTC',dateStyle:'full'}).format(new Date(focusDate+'T12:00:00Z'))
@@ -2163,6 +2254,7 @@ try{
  assert.deepEqual(flow.writes,[],'month navigation never saves or publishes a workout')
  const accept=flowPage.getByRole('group',{name:'Entscheidung '+dayLabel,exact:true}).getByRole('button',{name:/^Annehmen/})
  await accept.waitFor()
+ await visualWorkspace(flowPage,'calendar-week')
  await visual(flowPage,'calendar-week')
  assert.deepEqual(flow.writes,[],'no implicit draft, approval or publish')
  await accept.click()
@@ -2294,6 +2386,7 @@ try{
  await designNav.getByRole('button',{name:'Goals',exact:true}).click()
  await design.page.locator('.goals-page .cg-root').getByText('Synthetic race',{exact:false}).first().waitFor()
  await designSurface('.goals-page .cg-root','design-goals')
+ await visualWorkspace(design.page,'goals')
  {
   // Capture the changed controls rather than only the closed Goals overview.
   async function goalVisual(locator,name){
@@ -2812,6 +2905,7 @@ try{
  if(visualDir){
   await library.page.locator('.footmobile').getByRole('button',{name:'Workouts',exact:true}).click()
   await library.page.getByRole('button',{name:'Stabi & Mobility',exact:true}).waitFor()
+  await visualWorkspace(library.page,'workouts-reference')
   await visual(library.page,'library-strength-reference')
   await library.page.getByRole('button',{name:'Lauftraining & Intervalle',exact:true}).click()
   await library.page.locator('.wa-orc-list').getByRole('button',{name:/Bibliothek Fixture 1000 m/}).waitFor()

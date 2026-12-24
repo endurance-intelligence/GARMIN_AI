@@ -13,11 +13,11 @@ const views=[
 /** One visible analysis scope and one active reader at a time. */
 export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar,view,onView,onSelection,historyFocus,navigationToken,onHistory}:{active:boolean;onGo:(page:Page)=>void;onOpenSession:(id:string)=>void;onOpenCalendar:(date?:string)=>void;view:TrainingView;onView:(view:TrainingView)=>void;onSelection:(id:string,mode:'push'|'replace')=>void;historyFocus?:HistoryFocus;navigationToken:number;onHistory:(focus:HistoryFocus,mode?:'push'|'replace')=>void;
  focus?:{activityId:string;token:number}|null}){
- return <section className={active?'page active':'page'}>
+ return <section className={active?'page active performance-analysis':'page performance-analysis'}>
   <div className="page-intro introduction-v3">
    <div><div className="eyebrow">SESSION INTELLIGENCE / ECHTE GARMIN-DATEN</div>
     <h1>Dein Training</h1>
-    <p>Analysiere deinen Lauf, verfolge deine Entwicklung oder vergleiche geplantes und absolviertes Training. Dein Coach erkennt den Trainingstyp automatisch.</p>
+    <p>Laufanalyse, Fortschritt und Trainingshistorie. Dein Coach erkennt den Trainingstyp automatisch.</p>
    </div>
   </div>
   <nav className="training-view-nav" aria-label="Trainingsanalyse auswählen">

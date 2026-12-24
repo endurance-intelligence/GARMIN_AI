@@ -15,11 +15,11 @@ const outcome:Record<Model['status'],{title:string;description:string}> = {
 export function HealthCompass({model,onCoach}:{model:Model;onCoach:()=>void}){
  const o=outcome[model.status]
  return <section className={'health-section hi-compass hi-'+model.status} aria-label="Gesundheitskompass">
-  <div className="hi-heading"><div><h2>Dein Gesundheitskompass</h2><p>{o.description}</p></div><strong className="hi-state">{o.title}</strong></div>
+  <div className="hi-heading hi-compass-lead"><div><h2>Dein Gesundheitskompass</h2><strong className="hi-state">{o.title}</strong><p>{o.description}</p></div></div>
   <p className="hi-coverage">{model.observed}/5 erwartete Tagesmesswerte für die Einordnung nutzbar · {model.compared}/5 mit persönlichem Vergleich{model.limited?' · Einordnung eingeschränkt':''}</p>
   <div className="hi-daily-grid">{model.daily.map(m=><article key={m.key} className={'hi-tile hi-tone-'+m.tone}>
    <small>{m.label} · {date(m.day)}</small><strong>{measurement(m.current,m.unit)}</strong>
-   <span>{m.status}</span><small>14 Tage davor: {measurement(m.previous,m.unit)} · {m.count}/14</small>
+   <span>{m.status}</span><small className="hi-baseline">14 Tage davor: {measurement(m.previous,m.unit)} · {m.count}/14</small>
    {m.delta!==null&&<small>Abweichung: {signed(m.delta)} {m.unit}</small>}
   </article>)}</div>
   <div className="hi-findings">
