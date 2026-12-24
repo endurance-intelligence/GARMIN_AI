@@ -180,7 +180,7 @@
 .app .page .cmb-day strong{font-variant-numeric:tabular-nums}
 @media(max-width:1366px){
  .app .page .hwb-days{gap:0}
- .app .page .hwb-day{grid-template-columns:clamp(46px,8vw,76px) minmax(0,1fr);border-radius:0;border:0;border-bottom:1px solid var(--ds-divider);background:transparent}
+ .app .page .hwb-day{grid-template-columns:clamp(60px,8vw,76px) minmax(0,1fr);border-radius:0;border:0;border-bottom:1px solid var(--ds-divider);background:transparent}
  .app .page .hwb-day.is-selected{border:0;border-bottom:1px solid var(--ds-accent);box-shadow:inset 3px 0 var(--ds-accent)}
  .app .page .hwb-day-header{padding:7px 3px}
  .app .page .hwb-day-cards{padding:7px 0 7px 7px;gap:5px}

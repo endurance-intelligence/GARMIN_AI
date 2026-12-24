@@ -1764,6 +1764,14 @@ try{
     await page.evaluate(async()=>{await document.fonts.ready})
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'Coach/calendar overflow '+name+' '+width)
     assert.ok(await region.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Coach/calendar region overflow '+name+' '+width)
+    if(name==='week'){
+     const dateLabels=await region.locator('.hwb-day-header .hwb-day-hint').evaluateAll(labels=>labels.filter(el=>el.textContent.trim()).map(el=>{
+      const range=document.createRange();range.selectNodeContents(el)
+      const text=range.getBoundingClientRect(),header=el.closest('.hwb-day-header').getBoundingClientRect()
+      return {text:el.textContent,fit:text.left>=header.left+2&&text.right<=header.right-2}
+     }))
+     assert.ok(dateLabels.some(label=>label.text==='Ausgewählt')&&dateLabels.every(label=>label.fit),'P21 calendar date labels fit '+width+' '+JSON.stringify(dateLabels))
+    }
     if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await region.screenshot({path:join(dir,'p20a-'+name+'-'+width+'.png'),animations:'disabled'})}
    }
    await page.setViewportSize({width:390,height:844})
