@@ -69,7 +69,7 @@ async function visualWorkspace(page,name){
  try{
   for(const width of [320,390,820,1440]){
    await page.setViewportSize({width,height:900})
-   await page.locator('.page.active').waitFor({state:'visible'})
+   await page.locator('.main-in > .page.active').waitFor({state:'visible'})
    await page.evaluate(()=>document.fonts.ready)
    // Day selection can schedule a delayed smooth scroll. Evaluate the entire
    // bounded retry in the page: waitForFunction treats an async predicate's
@@ -77,7 +77,7 @@ async function visualWorkspace(page,name){
    // Keep normal navigation untouched and require a settled top before capture.
    const settled=await page.evaluate(async()=>{
     const until=performance.now()+8000
-    const position=()=>({y:window.scrollY,top:document.querySelector('.page.active')?.getBoundingClientRect().top??null})
+    const position=()=>({y:window.scrollY,top:document.querySelector('.main-in > .page.active')?.getBoundingClientRect().top??null})
     let stableSince=null
     window.scrollTo({top:0,left:0,behavior:'instant'})
     while(performance.now()<until){
@@ -94,7 +94,7 @@ async function visualWorkspace(page,name){
     return {ok:false,...position()}
    })
    assert.ok(settled.ok,'P21 stable top '+name+' '+width+' '+JSON.stringify(settled))
-   assert.ok(await page.evaluate(()=>window.scrollY<=1&&document.querySelector('.page.active')?.getBoundingClientRect().top>=-1),'P21 capture starts at the active page top '+name+' '+width)
+   assert.ok(await page.evaluate(()=>window.scrollY<=1&&document.querySelector('.main-in > .page.active')?.getBoundingClientRect().top>=-1),'P21 capture starts at the active page top '+name+' '+width)
    if(name==='coach'&&width>=1200){
     const tracks=await page.locator('.co-home.active .co-performance-grid .wti-preview-days').evaluateAll(elements=>elements.map(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length))
     assert.ok(tracks.length>0&&tracks.every(n=>n===1),'P21 narrow desktop week cards keep a single day column')
