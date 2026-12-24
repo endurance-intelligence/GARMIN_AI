@@ -1595,10 +1595,26 @@ try{
     await page.setViewportSize({width,height:width>=820?1000:844})
     await development.getByRole('button',{name:'7 Tage',exact:true}).click()
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P16 Health fits '+width)
+    const checkFiveTileRows=async(grid,name)=>{
+     const rows=await grid.evaluate(el=>{
+      const rect=el.getBoundingClientRect(),tiles=Array.from(el.children).map(child=>child.getBoundingClientRect()),groups=[]
+      for(const tile of tiles){
+       const row=groups.find(group=>Math.abs(group.top-tile.top)<=1)
+       if(row){row.count++;row.right=Math.max(row.right,tile.right)}
+       else groups.push({top:tile.top,count:1,left:tile.left,right:tile.right})
+      }
+      return {counts:groups.map(row=>row.count),fills:groups.every(row=>Math.abs(row.left-rect.left)<=2&&Math.abs(row.right-rect.right)<=2)}
+     })
+     assert.deepEqual(rows.counts,width<=600?[2,2,1]:width<1200?[3,2]:[5],'P21 balanced Health '+name+' '+width)
+     assert.equal(rows.fills,true,'P21 Health tiles fill each row '+name+' '+width)
+    }
+    await checkFiveTileRows(compass.locator('.hi-daily-grid'),'current')
+    await checkFiveTileRows(development.locator('.hi-trend-grid'),'7 days')
     for(const [name,loc] of [['compass',compass],['weekly',development],['patterns',patterns]])await loc.screenshot({path:join(dir,'p16-health-'+name+'-'+width+'.png'),animations:'disabled'})
     await development.getByRole('button',{name:'28 Tage',exact:true}).click()
     await development.getByRole('heading',{name:'Dein 28-Tage-Report'}).waitFor()
-    if(width===390||width===1440)await development.screenshot({path:join(dir,'p16-health-month-'+width+'.png'),animations:'disabled'})
+    await checkFiveTileRows(development.locator('.hi-trend-grid'),'28 days')
+    await development.screenshot({path:join(dir,'p16-health-month-'+width+'.png'),animations:'disabled'})
     if(width===390||width===1440){
      await weightContext.screenshot({path:join(dir,'p16-health-weight-context-'+width+'.png'),animations:'disabled'})
      if(secondary)await page.locator('.hi-cycle').screenshot({path:join(dir,'p16-health-cycle-'+width+'.png'),animations:'disabled'})

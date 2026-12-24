@@ -277,13 +277,13 @@
  .app .page.active .hc-weekactions button{min-width:44px;min-height:44px;padding:5px}
 }
 
-/* Keep the five measured compass tiles balanced at tablet/mobile widths,
+/* Keep the five measured compass and report tiles balanced at tablet/mobile widths,
    instead of a lonely narrow fifth tile and a large empty remainder. */
 @media(max-width:600px){
- .app .health-dashboard .hi-daily-grid:has(>.hi-tile:nth-child(5):last-child)>.hi-tile:last-child{grid-column:1/-1}
+ .app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid):has(>.hi-tile:nth-child(5):last-child)>.hi-tile:last-child{grid-column:1/-1}
 }
 @media(min-width:601px) and (max-width:1199px){
- .app .health-dashboard .hi-daily-grid:has(>.hi-tile:nth-child(5):last-child){grid-template-columns:repeat(6,minmax(0,1fr))}
- .app .health-dashboard .hi-daily-grid:has(>.hi-tile:nth-child(5):last-child)>.hi-tile{grid-column:span 2}
- .app .health-dashboard .hi-daily-grid:has(>.hi-tile:nth-child(5):last-child)>.hi-tile:nth-last-child(-n+2){grid-column:span 3}
+ .app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid):has(>.hi-tile:nth-child(5):last-child){grid-template-columns:repeat(6,minmax(0,1fr))}
+ .app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid):has(>.hi-tile:nth-child(5):last-child)>.hi-tile{grid-column:span 2}
+ .app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid):has(>.hi-tile:nth-child(5):last-child)>.hi-tile:nth-last-child(-n+2){grid-column:span 3}
 }
