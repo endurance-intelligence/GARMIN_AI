@@ -7,7 +7,8 @@ import {normalizeGarminRpe} from '../lib/garminPerception.mjs'
 import {summarizeRunMetrics} from '../lib/runMetrics.mjs'
 import {SessionIntensityDetails} from './SessionIntensityDetails'
 import {CoachEvidenceSummary} from './CoachEvidenceSummary'
-import {CoachAvatar} from './CoachAvatar'
+import {AssessmentMark} from './AssessmentMark'
+import {sessionAssessmentTone} from '../lib/workspaceAssessment.mjs'
 import {Icon} from './Icon'
 import type {SessionZoneSummary} from './SessionVisualInsights'
 import {completedWeeklyOption} from '../lib/weeklyOptionCompletion'
@@ -162,8 +163,8 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
  const routeFields=[...(hasNumber(matchedContext?.elevationGainM)?['elevationGainM']:[]),...(hasNumber(matchedContext?.weatherTemperatureC)?['weatherTemperatureC']:[]),...(hasNumber(matchedContext?.weatherWindMps)?['weatherWindMps']:[])]
  return <div className="p113-analysis-flow">
  <article className={"cr-card lsa-coach-review lsa-coach-"+context.mode} aria-label="Persönliches Coach-Fazit">
-  <div className="lsa-coach-hero"><div className="lsa-coach-copy"><div className="cr-label">DEIN COACH · TRAININGSBEWERTUNG</div><span className="lsa-coach-mode">{context.modeLabel}</span><h3>{context.verdict}</h3>{context.recommendation&&<details className="p10-recommendation-detail" open={context.mode==='caution'||undefined}><summary>Warum diese Bewertung?</summary><p>{context.recommendation}</p></details>}<small>Einordnung der verfügbaren Daten, keine medizinische Trainingsfreigabe.</small></div><CoachAvatar mood={context.mood}/></div>
-  {(!nextAction||primaryGuard)&&<div className="lsa-next-step"><Icon name="arrow-up-right"/><div><div className="cr-label">DEIN NÄCHSTER SCHRITT</div><h4>{context.mode==='caution'?'Regeneration und Belastung bewusst steuern':'So geht es weiter'}</h4><p>{context.next}</p></div></div>}
+  <div className="lsa-coach-hero"><div className="lsa-coach-copy"><AssessmentMark tone={sessionAssessmentTone(context)} label={context.modeLabel}/><h3>{context.verdict}</h3>{context.recommendation&&<details className="p10-recommendation-detail" open={context.mode==='caution'||undefined}><summary>Warum diese Bewertung?</summary><p>{context.recommendation}</p></details>}<small>Einordnung der verfügbaren Daten, keine medizinische Trainingsfreigabe.</small></div></div>
+  {(!nextAction||primaryGuard)&&<div className="lsa-next-step"><Icon name="arrow-up-right"/><div><h4>{context.mode==='caution'?'Regeneration und Belastung bewusst steuern':'So geht es weiter'}</h4><p>{context.next}</p></div></div>}
   {nextAction&&<section className="p113-feedback" aria-label="Konkretes Coach-Feedback"><h4>Dein nächstes vergleichbares Training</h4><dl className="p11-feedback"><div><dt>Das lief gut</dt><dd>{nextAction.good}</dd></div><div><dt>Abweichungen</dt><dd>{nextAction.deviation}</dd></div><div><dt>Nächste Einheit</dt><dd>{nextAction.next}</dd></div><div><dt>Deine Trainingswoche</dt><dd>{nextAction.week}</dd></div></dl></section>}
  </article>
  <section className="p113-section p113-comparison" aria-label="Soll-Ist und Trainingszuweisung">
@@ -199,7 +200,7 @@ function SessionCoachContext({activity,list,terrain,session,active,zoneSummary,s
    <div className="lsa-evidence-label"><Icon name={f.icon}/><span>{f.label}</span></div>
    { !['effort','hr','duration','weather'].includes(f.key)&&!f.key.startsWith('purpose-')&&<div className="lsa-evidence-value">{f.value} <small>{f.unit}</small></div>}
    <strong>{f.key==='hr'&&zoneSummary?zoneSummary.lowShare.toLocaleString('de-DE',{maximumFractionDigits:1})+' % in Intervals Z1 + Z2':f.status}</strong>
-   <details className="p10-factor-details"><summary>Einordnung</summary><p>{f.key==='hr'&&zoneSummary?'Anteil von '+zoneSummary.valid.toLocaleString('de-DE')+' gültigen HF-Messpunkten nach den aktuell verfügbaren Intervals-Grenzen. Kein Nachweis für LT1 oder vollständige Erholung.':f.detail}</p></details>
+   <div className="p10-factor-details"><p>{f.key==='hr'&&zoneSummary?'Anteil von '+zoneSummary.valid.toLocaleString('de-DE')+' gültigen HF-Messpunkten nach den aktuell verfügbaren Intervals-Grenzen. Kein Nachweis für LT1 oder vollständige Erholung.':f.detail}</p></div>
   </div>)}</div></details>
   <details className="lsa-coach-evidence"><summary>FIT-Abschnitte und Hauptziel · ergänzende Messdaten</summary><CoachEvidenceSummary active={active} mode="training" activityId={activity.id} embedded onReview={setPurposeReview}/></details>
   {renderAdvanced(routeFields)}
@@ -349,9 +350,7 @@ export function LiveSessionAnalyst({ active, focus,onSelection }: { active: bool
   if (!active) return null
   return <section ref={sectionRef} className="lsa-wrap" aria-label="Echter Garmin Session Analyst">
     <div className="lsa-head">
-      <div><span className="micro-label">GARMIN / SESSION INTELLIGENCE · LIVE</span>
-        <h2>Mein Lauf</h2>
-        <p>Deine Leistung, das Coach-Fazit und die wichtigsten Messwerte.</p></div>
+      <div><h2>Mein Lauf</h2></div>
       {session && <button className="secondary" type="button" onClick={()=>setRefresh(r=>r+1)} disabled={loading}>Aktualisieren</button>}
     </div>
     {!garminSupabaseReady && <p className="lsa-note">Supabase ist lokal noch nicht konfiguriert.</p>}

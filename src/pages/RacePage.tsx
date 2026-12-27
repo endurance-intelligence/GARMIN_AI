@@ -1,3 +1,4 @@
+import {WorkspaceHeader} from '../components/WorkspaceSections'
 import {useEffect,useRef,useState} from 'react'
 import {Icon} from '../components/Icon'
 import {RaceEventDossier} from '../components/RaceEventDossier'
@@ -56,10 +57,7 @@ export function RacePage({active,onGo,location,navigationToken,onLocation}:{acti
   if(goal){setFocusWeather(false);onLocation({goalId:goal.id,goalKey:goalIdentity(goal)})}
  }
  return <section className={active?'page active race-prep-page':'page race-prep-page'} aria-label="Vorbereitung auf das kommende Event">
-  <header className="page-intro race-prep-intro">
-   <div><div className="eyebrow">GARMIN_AI / RACE PREP</div><h1>Bereit für den Start.</h1><p>Deine Veranstaltung. Dein Plan.</p></div>
-   <button type="button" className="race-prep-goals-link" onClick={()=>onGo('goals')}><Icon name="target"/> Ziele verwalten <Icon name="arrow-up-right"/></button>
-  </header>
+  <WorkspaceHeader title="Race Prep" className="race-prep-intro" actions={<button type="button" className="race-prep-goals-link" onClick={()=>onGo('goals')}><Icon name="target"/> Ziele verwalten <Icon name="arrow-up-right"/></button>}/>
   {active&&(loading?<p role="status">Veranstaltungen werden geladen …</p>:error?<div role="alert" className="race-prep-empty"><p>{error}</p><button type="button" onClick={retry}>Erneut laden</button></div>:!selected?<div className="race-prep-empty"><strong>{unavailable?'Das ausgewählte Event ist nicht mehr verfügbar.':'Kein kommendes Event gespeichert.'}</strong><p>{unavailable?'Der gespeicherte Navigationskontext stimmt nicht mehr mit deinem Zielportfolio überein. Wähle bewusst ein anderes Event.':'Lege unter Goals eine Veranstaltung an.'}</p>{unavailable&&upcoming.length>0&&<button type="button" onClick={()=>selectGoal(upcoming[0].id)}>Nächstes Event öffnen</button>}{past.length>0&&<button type="button" onClick={()=>selectGoal(past[0].id)}>Letztes Event ansehen</button>}</div>:
    <RaceWorkspace key={selected.id+goalIdentity(selected)} goal={selected} upcoming={upcoming} past={past} revision={revision}
     focusWeather={focusWeather} onInitialHandled={()=>setFocusWeather(false)}

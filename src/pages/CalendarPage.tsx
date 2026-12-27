@@ -1,3 +1,4 @@
+import {WorkspaceHeader} from '../components/WorkspaceSections'
 import {useEffect,useMemo,useRef,useState} from 'react'
 import {workspaceDate} from '../lib/workspaceRoute.mjs'
 import type {CalendarLocation,CalendarView} from '../lib/workspaceRoute.mjs'
@@ -100,8 +101,8 @@ async function ownerGet<T>(session:Session,endpoint:string):Promise<T>{
  return await res.json() as T
 }
 
-export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpenSession,onOpenLibrary,onLocation,onDismissDecision}:{
- active:boolean;focus:{date:string;token:number;view?:CalendarView;month?:string}|null;onOpenCoach:(date?:string)=>void;decisionFocus?:{date:string;token:number}|null;onGo:(page:Page)=>void;onOpenSession:(id:string)=>void;onOpenLibrary:(date:string)=>void;onLocation:(location:CalendarLocation,mode?:'push'|'replace')=>void;onDismissDecision:()=>void
+export function CalendarPage({active,focus,onOpenTrainingSettings,onOpenCoach,decisionFocus,onGo,onOpenSession,onOpenLibrary,onLocation,onDismissDecision}:{
+ active:boolean;onOpenTrainingSettings:()=>void;focus:{date:string;token:number;view?:CalendarView;month?:string}|null;onOpenCoach:(date?:string)=>void;decisionFocus?:{date:string;token:number}|null;onGo:(page:Page)=>void;onOpenSession:(id:string)=>void;onOpenLibrary:(date:string)=>void;onLocation:(location:CalendarLocation,mode?:'push'|'replace')=>void;onDismissDecision:()=>void
 }){
  const today=useMemo(todayBerlin,[])
  const [selected,setSelected]=useState(today)
@@ -582,14 +583,10 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
   setNotice('')
  }
  return <section className={active?'page active':'page'} aria-label="Trainingskalender">
-  <div className="hc-intro">
-   <div className="hc-eyebrow"><span className="hc-pulse"/> DEINE TRAININGSWOCHE</div>
-   <h1>Trainingskalender</h1>
-   <p>Deine Einheiten, Termine und nächsten Schritte.</p>
-  </div>
+  <WorkspaceHeader title="Trainingskalender" className="hc-intro"/>
   <div className="hc-overview">
    <div><small>WOCHE</small><strong>{monthTitle(start)}</strong><span>{countInWeek} gespeicherte Trainings · {suggestionsInWeek} Coach-Vorschläge</span></div>
-  <button type="button" className="hc-refresh" onClick={()=>onGo('settings')}><Icon name="settings"/> Trainingsrhythmus in Einstellungen</button>
+  <button type="button" className="hc-refresh" onClick={onOpenTrainingSettings}><Icon name="settings"/> Trainingsrhythmus in Einstellungen</button>
    <button type="button" className="hc-refresh hc-group-action" onClick={openGroupWeek}><Icon name="calendar-days"/> Gruppentermine planen</button>
    <button type="button" className="hc-refresh" onClick={()=>setRefresh(v=>v+1)} disabled={busy}>
     <Icon name="refresh-cw"/>{busy?'Prüfe …':'Aktualisieren'}
@@ -621,7 +618,6 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
      ORC-Einheit am Renntag. Die vorgeschlagenen Trainingstage sind auf den Start ausgerichtet.</small>
    </div>}
 
-  <IntervalsCalendarProjection active={active} today={today} weekStart={monday(today)} revision={projectionRevision} pending={busy||acting!==null||moving}/>
   <div className="hc-weekpanel">
    <div className="hc-toolbar">
     <div><small>DEIN TRAININGSKALENDER</small><h2>{calendarView==='week'?'Wochenansicht':'Monatsansicht'}</h2><div className="cmb-switch" role="group" aria-label="Kalenderansicht"><button type="button" aria-pressed={calendarView==='week'} onClick={()=>{setCalendarView('week');onLocation({date:selected,view:'week'})}}>Woche</button><button type="button" aria-pressed={calendarView==='month'} onClick={()=>{setVisibleMonth(selected.slice(0,7));setCalendarView('month');onLocation({date:selected,view:'month',month:selected.slice(0,7)})}}>Monat</button></div></div>
@@ -817,6 +813,7 @@ export function CalendarPage({active,focus,onOpenCoach,decisionFocus,onGo,onOpen
    {decisionOpen&&<div hidden={!decisionReady}><CoachSevenDay key={decisionFocus?.token||0} active={active&&decisionOpen&&decisionReady} focus={decisionFocus} onCalendar={date=>{decisionDialog.current?.close();if(date){setSelected(date);setCoachReview(null);onLocation({date,view:calendarView,...(calendarView==='month'?{month:date.slice(0,7)}:{})},'replace')}}} sharedSnapshot={coachSnapshot} reviewStart={planStart} snapshotWeek={start} onRacePrep={()=>{decisionDialog.current?.close();onGo('race')}} singleDay/></div>}
   </dialog>
 
+   <IntervalsCalendarProjection active={active} today={today} weekStart={monday(today)} revision={projectionRevision} pending={busy||acting!==null||moving}/>
  </section>
 }
 

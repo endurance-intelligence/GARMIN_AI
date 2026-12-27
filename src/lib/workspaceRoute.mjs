@@ -40,6 +40,12 @@ export function normalizeWorkspaceRoute(v){
  }else if(v.page==='training'){
   if(!keys(v,['page','view','activityId','history'])||!optional(v,'view',one('session','history','development'))||!optional(v,'activityId',id)||v.activityId&&v.view!=='session'||Object.hasOwn(v,'history')&&(v.view!=='history'||!historyFocus(v.history)))return null
   if(v.history)return {...v,history:historyFocus(v.history)}
+ }else if(v.page==='home'){
+  if(!keys(v,['page','view'])||!optional(v,'view',one('today','morning','week')))return null
+ }else if(v.page==='health'){
+  if(!keys(v,['page','view'])||!optional(v,'view',one('overview','measurements','trends','patterns','weight')))return null
+ }else if(v.page==='settings'){
+  if(!keys(v,['page','section'])||!optional(v,'section',one('health','training','equipment','connections','account')))return null
  }else if(!keys(v,['page']))return null
  return {...v}
 }

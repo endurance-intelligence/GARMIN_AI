@@ -1,3 +1,4 @@
+import {WorkspaceHeader} from '../components/WorkspaceSections'
 import type {TrainingView,HistoryFocus} from '../lib/workspaceRoute.mjs'
 import {TrainingHistory} from '../components/TrainingHistory'
 import {LiveSessionAnalyst} from '../components/LiveSessionAnalyst'
@@ -14,12 +15,7 @@ const views=[
 export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar,view,onView,onSelection,historyFocus,navigationToken,onHistory}:{active:boolean;onGo:(page:Page)=>void;onOpenSession:(id:string)=>void;onOpenCalendar:(date?:string)=>void;view:TrainingView;onView:(view:TrainingView)=>void;onSelection:(id:string,mode:'push'|'replace')=>void;historyFocus?:HistoryFocus;navigationToken:number;onHistory:(focus:HistoryFocus,mode?:'push'|'replace')=>void;
  focus?:{activityId:string;token:number}|null}){
  return <section className={active?'page active performance-analysis':'page performance-analysis'}>
-  <div className="page-intro introduction-v3">
-   <div><div className="eyebrow">SESSION INTELLIGENCE / ECHTE GARMIN-DATEN</div>
-    <h1>Dein Training</h1>
-    <p>Laufanalyse, Fortschritt und Trainingshistorie. Dein Coach erkennt den Trainingstyp automatisch.</p>
-   </div>
-  </div>
+  <WorkspaceHeader title="Dein Training" className="introduction-v3"/>
   <nav className="training-view-nav" aria-label="Trainingsanalyse auswählen">
    {views.map(item=><button type="button" key={item.id} aria-pressed={view===item.id} onClick={()=>onView(item.id)}>
     <strong>{item.title}</strong><small>{item.description}</small>

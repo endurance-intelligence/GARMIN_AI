@@ -1,3 +1,4 @@
+import {WorkspaceHeader} from '../components/WorkspaceSections'
 import {useEffect,useRef,useState} from 'react'
 import {CoachGoalPanel} from '../components/CoachGoalPanel'
 import {GoalTimeline} from '../components/GoalTimeline'
@@ -52,17 +53,12 @@ export function GoalsPage({active,onGo,onOpenRaceWeather}:{active:boolean;onGo:(
  const changed=()=>{setRouteSummary(null);setLoading(true);setRevision(x=>x+1);window.dispatchEvent(new Event('garmin-ai-coach-changed'))}
  return <section className={active?'page active goals-page':'page goals-page'}
   aria-label="Goals und langfristige Trainingsziele">
-  <header className="page-intro goals-intro">
-   <div><div className="eyebrow">GARMIN_AI / GOALS</div>
-    <h1>Meine Ziele</h1>
-   </div>
-   <div className="goals-header-actions">
+  <WorkspaceHeader title="Meine Ziele" actions={<div className="goals-header-actions">
     <button type="button" className="goals-race-link goals-portfolio-link" onClick={openPortfolio}><Icon name="target"/> Weitere Ziele</button>
     <button type="button" className="goals-race-link" onClick={()=>onGo('race')}>
      <Icon name="flag"/> Race Prep öffnen <Icon name="arrow-up-right"/>
     </button>
-   </div>
-  </header>
+   </div>} className="goals-intro"/>
   <CoachGoalPanel key={'primary-'+revision} active={active} onSaved={changed} routeSummary={routeSummary} onForecastOpen={onOpenRaceWeather}/>
   <GoalTimeline active={active} onOpen={()=>onGo('race')} onManage={openPortfolio}/>
   {loading&&<p role="status" className="goals-status">Trainingsfahrplan wird aktualisiert …</p>}

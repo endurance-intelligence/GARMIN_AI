@@ -4,35 +4,35 @@ import type {ReactNode} from 'react'
 import type {GoalSupplementSuggestion} from '../lib/goalTrainingFocus.mjs'
 import {SupplementSessionDetails} from './SupplementSessionDetails'
 import {TrainingQualityMark} from './TrainingQualityMark'
-import {CoachAvatar} from './CoachAvatar'
-import type {CoachMood} from '../lib/coachPersonality.mjs'
+import {AssessmentMark} from './AssessmentMark'
+import {dailyAssessmentTone} from '../lib/workspaceAssessment.mjs'
+import type {AssessmentTone} from '../lib/workspaceAssessment.mjs'
 import '../styles/coach-daily-brief.css'
 
 const dateLabel=(d:string)=>d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4)
-export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood='neutral',supplement}:{
- brief:Brief;onDecision:()=>void;onReportSymptoms?:()=>void;weather?:ReactNode;mood?:CoachMood;supplement?:GoalSupplementSuggestion|null
+export function CoachDailyBrief({brief,tone,onDecision,onReportSymptoms,weather,supplement}:{
+ brief:Brief;tone?:AssessmentTone;onDecision:()=>void;onReportSymptoms?:()=>void;weather?:ReactNode;supplement?:GoalSupplementSuggestion|null
 }){
  const cautious=['illness','recovery','blocked'].includes(brief.kind)||
   Boolean(brief.race?.daysSince!==undefined&&brief.race.daysSince<=5)
  return <section className={'cdb-root'+(cautious?' cdb-cautious':'')}
   aria-label="Dein Coach heute: Empfehlung, Begründung und nächster Schritt">
   <div className="cdb-heading">
-   <span className="cdb-eyebrow"><Icon name="sparkles"/> DEIN TRAINING HEUTE</span>
+   <span className="cdb-eyebrow">Training heute</span>
    <time dateTime={brief.date}>{dateLabel(brief.date)}</time>
   </div>
   <div className="cdb-hero-main">
-   <CoachAvatar mood={mood} health={brief.kind==='illness'||brief.kind==='return_easy'||brief.kind==='recovery'} role={brief.kind==='completed'?'motivation':'training'}/>
    <div className="cdb-context">
-    <span className="cdb-label">{brief.label}</span>
+    <AssessmentMark tone={tone??dailyAssessmentTone(brief)} label={brief.label}/>
     <h2>{brief.title}</h2>
     <p className="cdb-guidance">{brief.guidance}</p>
     {brief.shortReason&&<p className="p10-short-reason">{brief.shortReason}</p>}
    </div>
-   {brief.minutes!==null&&brief.label!=='TEILNAHME BESTÄTIGT'&&<div className="cdb-hero-duration"><strong>{brief.minutes}<em> min</em></strong><small>VORGESCHLAGENE DAUER</small></div>}
+   {brief.minutes!==null&&brief.label!=='TEILNAHME BESTÄTIGT'&&<div className="cdb-hero-duration"><strong>{brief.minutes}<em> min</em></strong><small>Vorschlag</small></div>}
   </div>
   <TrainingQualityMark intent={brief.qualityIntent} blocked={brief.qualityBlocked} compact today/>
   <div className="cdb-next">
-   <strong><Icon name="check-circle"/> DAS MACHST DU HEUTE</strong>
+   <strong>Dein nächster Schritt</strong>
    <p>{brief.next}</p>
   </div>
   {supplement&&<div className="cdb-supplement"><small>{supplement.mode==='alternative'?'ODER · TRAININGSALTERNATIVE':'ZIELGERICHTETER SCHWERPUNKT'}</small><strong>{supplement.title} · {supplement.minutes} Min.</strong><p>{supplement.reason}</p><SupplementSessionDetails suggestion={supplement}/><small>{supplement.intensity} · {supplement.mode==='alternative'?'Über die Tagesentscheidung eine Variante auswählen.':'Keine automatische Planänderung.'}</small></div>}
@@ -49,7 +49,9 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
    <summary><Icon name="activity"/> Coach-Einschätzung <Icon name="chevron-down"/></summary>
    <p>{brief.reason}</p><p className="cdb-source">{brief.source}. Keine automatische Planänderung, kein künstlicher Readiness-Score.</p>
   </details>
-  <details className="p10-data-details"><summary>{brief.race?.routine?'Datenbasis & Rennrückblick':'Datenbasis & Erholungsphase'}</summary>
+  {brief.dataNote&&<p className="cdb-data-note"><Icon name="alert-triangle"/>{brief.dataNote}</p>}
+  {brief.symptomNote&&<p className="cdb-symptom-note"><Icon name="info"/>{brief.symptomNote}</p>}
+  {brief.race&&<details className="p10-data-details"><summary>{brief.race?.routine?'Datenbasis & Rennrückblick':'Datenbasis & Erholungsphase'}</summary>
   {brief.race&&<p className="cdb-race">
    <Icon name="flag"/>
    <span>{brief.race.name}: {brief.race.daysSince===0?'Renntag':
@@ -61,10 +63,6 @@ export function CoachDailyBrief({brief,onDecision,onReportSymptoms,weather,mood=
     {' '}{brief.race.routine?'Trainingsroutine wieder aufgenommen – heutige Erholung separat prüfen.':'Erholungsphase – keine automatische Trainingsfreigabe.'}
    </span>
   </p>}
-  {brief.dataNote&&<p className="cdb-data-note"><Icon name="alert-triangle"/>{brief.dataNote}</p>}
-  {brief.symptomNote&&<p className="cdb-symptom-note"><Icon name="info"/>{brief.symptomNote}</p>}
-  </details>
-
-
+  </details>}
  </section>
 }

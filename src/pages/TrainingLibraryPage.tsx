@@ -1,3 +1,4 @@
+import {WorkspaceHeader} from '../components/WorkspaceSections'
 import {useEffect,useState} from 'react'
 import type {LibraryLocation} from '../lib/workspaceRoute.mjs'
 import {StrengthPage} from './StrengthPage'
@@ -22,7 +23,7 @@ export function TrainingLibraryPage({active,focus,onCalendar,onLocation}:{active
  const candidate=plan?.days.find(d=>d.date===date)
  const eligible=Boolean(!loading&&!error&&plan&&!plan.attention&&plan.basedOnActual&&date>=today&&candidate?.qualityIntent&&!candidate.qualityBlocked&&!candidate.decision&&candidate.kind!=='existing')
  return <section className={active?"page active library-page":"page library-page"} aria-label="Workouts und Übungen">
-  <header className="page-intro"><div><div className="eyebrow">GARMIN_AI · WORKOUTS</div><h1>Deine Workouts.</h1><p>Stabi, Mobility, Kettlebell sowie Lauf- und Intervall-Workouts ansehen, starten oder bewusst in deinen Kalender übernehmen.</p></div></header>
+  <WorkspaceHeader title="Deine Workouts."/>
   <div className="library-tabs" role="group" aria-label="Workout-Bereich">
    <button type="button" aria-pressed={tab==='strength'} onClick={()=>chooseTab('strength')}><Icon name="dumbbell"/> Stabi &amp; Mobility</button>
    <button type="button" aria-pressed={tab==='running'} onClick={()=>chooseTab('running')}><Icon name="activity"/> Lauftraining &amp; Intervalle</button>

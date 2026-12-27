@@ -1,0 +1,21 @@
+/** UI-only presentation of existing evidence, never a new score or training gate. */
+export function sessionAssessmentTone(context){
+ if(!context)return 'neutral'
+ if(context.mode==='positive')return 'positive'
+ // A verified purpose-specific deviation is distinct from general caution.
+ // An overriding recovery guard remains caution, not a grade of the run.
+ if(context.mode==='caution')return context.purpose?.mode==='caution'&&context.verdict===context.purpose.verdict?'negative':'caution'
+ if(context.mode==='review'&&context.modeLabel==='Mit Einschränkung')return 'caution'
+ return 'neutral'
+}
+export function dailyAssessmentTone(day){
+ if(!day)return 'neutral'
+ if(day.kind==='illness'||day.selectedGroup?.advice==='skip')return 'negative'
+ if(day.qualityBlocked||day.kind==='return_easy'||day.kind==='recovery'||day.selectedGroup?.advice==='easy')return 'caution'
+ // A plan, an accepted decision or a merely recorded completion is not
+ // evidence that its execution was good.
+ return 'neutral'
+}
+export function recoveryAssessmentTone(level){
+ return level==='pause'?'negative':level==='caution'?'caution':'neutral'
+}

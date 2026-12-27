@@ -5,7 +5,10 @@ export type HistoryFocus={mode:'month'|'weeks'|'year'|'block';month?:string;week
 export type CalendarLocation={date:string;view:CalendarView;month?:string;coach?:boolean}
 export type RaceLocation={goalId?:string;goalKey?:string;weather?:boolean}
 export type LibraryLocation={tab?:'strength'|'running';date?:string}
-export type WorkspaceRoute=({page:'calendar'}&Partial<CalendarLocation>)|({page:'race'}&RaceLocation)|({page:'strength'}&LibraryLocation)|{page:'training';view?:TrainingView;activityId?:string;history?:HistoryFocus}|{page:Exclude<Page,'calendar'|'race'|'strength'|'training'>}
+export type CoachView='today'|'morning'|'week'
+export type HealthView='overview'|'measurements'|'trends'|'patterns'|'weight'
+export type SettingsSection='health'|'training'|'equipment'|'connections'|'account'
+export type WorkspaceRoute={page:'home';view?:CoachView}|{page:'health';view?:HealthView}|{page:'settings';section?:SettingsSection}|({page:'calendar'}&Partial<CalendarLocation>)|({page:'race'}&RaceLocation)|({page:'strength'}&LibraryLocation)|{page:'training';view?:TrainingView;activityId?:string;history?:HistoryFocus}|{page:Exclude<Page,'calendar'|'race'|'strength'|'training'|'home'|'health'|'settings'>}
 export type WorkspaceEntry={route:WorkspaceRoute;backPage:Page|null}
 export function workspaceDate(v:unknown):v is string
 export function normalizeWorkspaceRoute(v:unknown):WorkspaceRoute|null

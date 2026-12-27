@@ -1,5 +1,6 @@
 import {useState} from 'react'
 import {Icon} from './Icon'
+import {AssessmentMark} from './AssessmentMark'
 import type {HealthIntelligence as Model,HealthWindow} from '../lib/healthIntelligence.mjs'
 
 const fmt=(n:number)=>n.toLocaleString('de-DE',{maximumFractionDigits:1})
@@ -15,7 +16,7 @@ const outcome:Record<Model['status'],{title:string;description:string}> = {
 export function HealthCompass({model,onCoach}:{model:Model;onCoach:()=>void}){
  const o=outcome[model.status]
  return <section className={'health-section hi-compass hi-'+model.status} aria-label="Gesundheitskompass">
-  <div className="hi-heading hi-compass-lead"><div><h2>Dein Gesundheitskompass</h2><strong className="hi-state">{o.title}</strong><p>{o.description}</p></div></div>
+  <div className="hi-heading hi-compass-lead"><div><h2>Dein Gesundheitskompass</h2><AssessmentMark tone={model.status==='observe'?'caution':'neutral'} label={o.title}/><p>{o.description}</p></div></div>
   <p className="hi-coverage">{model.observed}/5 erwartete Tagesmesswerte für die Einordnung nutzbar · {model.compared}/5 mit persönlichem Vergleich{model.limited?' · Einordnung eingeschränkt':''}</p>
   <div className="hi-daily-grid">{model.daily.map(m=><article key={m.key} className={'hi-tile hi-tone-'+m.tone}>
    <small>{m.label} · {date(m.day)}</small><strong>{measurement(m.current,m.unit)}</strong>

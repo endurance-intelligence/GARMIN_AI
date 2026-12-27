@@ -8,9 +8,9 @@ import {replacementImpact} from '../lib/weeklyTraining.mjs'
 import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
 import {TrainingQualityMark} from './TrainingQualityMark'
 import {Icon} from './Icon'
-import {CoachAvatar} from './CoachAvatar'
+import {AssessmentMark} from './AssessmentMark'
+import {dailyAssessmentTone} from '../lib/workspaceAssessment.mjs'
 import {CoachUnitOverride} from './CoachUnitOverride'
-import {coachMood} from '../lib/coachPersonality.mjs'
 import '../styles/coach-decision-live.css'
 
 const dated=(date:string)=>new Intl.DateTimeFormat('de-DE',{timeZone:'UTC',
@@ -86,8 +86,8 @@ export function CoachDecisionLive({plan,snapshot,reviewDate,saving,onReview,onCa
      </span>
     </div>
     <div className="cdl-choice-body">
-     <div className="cdl-comic-heading"><CoachAvatar small mood={coachMood(plan,day.date)} health={['illness','recovery','return_easy'].includes(day.kind)} role={day.kind==='completed'?'motivation':'training'}/><div>
-     <span className="cdl-plan-kicker"><Icon name="activity"/> DEIN PLAN FÜR DIESEN TAG</span>
+     <div className="cdl-comic-heading"><div>
+     <AssessmentMark tone={dailyAssessmentTone(day)} label={day.kind==='illness'||day.kind==='blocked'?'Training geschützt':day.qualityBlocked?'Intensität prüfen':'Tagesplan'}/>
      {day.selectedGroup?<h4>{day.selectedGroup.title}</h4>:presentation.taperRecovery?<h4>{presentation.title}</h4>:<h4>{day.title}</h4>}</div></div>
      <TrainingQualityMark intent={day.qualityIntent} blocked={day.qualityBlocked} today={day.date===plan.today}/>
      <p className="cdl-decision-note">{x.summary}</p>
