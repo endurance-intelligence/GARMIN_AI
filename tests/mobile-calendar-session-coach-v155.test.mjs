@@ -34,7 +34,7 @@ test('calendar uses the same loaded week data, opens exact activity and suppress
  assert.match(page,/onOpenSession\(String\(a.activity_id\)\)/)
  assert.match(page,/!completedActivities.length&&!selectedRaces.length&&<div className="hc-empty">/)
  assert.match(app,/<CalendarPage[^\n]+onOpenSession=\{openSession\}/)
- assert.match(analyst,/<AssessmentMark tone=\{sessionAssessmentTone\(context\)\}/)
+ assert.match(analyst,/<AssessmentMark tone=\{sessionAssessmentTone\(context,intervalComparison\)\}/)
 })
 test('optional gentle mobility remains visible on accepted recovery without rewriting the decision',()=>{
  const today='2026-11-26'

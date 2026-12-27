@@ -23,7 +23,7 @@ import {dailyAssessmentTone} from '../lib/workspaceAssessment.mjs'
 import {WorkspaceHeader,WorkspaceSections} from '../components/WorkspaceSections'
 import {snapshotTrainingIntelligence} from '../lib/trainingIntelligence.mjs'
 import {athleteCockpit} from '../lib/athleteCockpit.mjs'
-import type {RaceLocation,CoachView} from '../lib/workspaceRoute.mjs'
+import type {RaceLocation,CoachView,SessionSection} from '../lib/workspaceRoute.mjs'
 import {trainingAlternativeForDate} from '../lib/goalTrainingFocus.mjs'
 import {AskCoachCard} from '../components/AskCoachCard'
 import {trainingFocusLabel,plannedTrainingFocus} from '../lib/trainingFocusLabel'
@@ -36,7 +36,7 @@ import type {Page} from '../navigation'
 
 const views=[{id:'today',label:'Heute'},{id:'morning',label:'Morgencheck'},{id:'week',label:'Trainingswoche'}] as const
 export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSession,onOpenRace,view,onView,onOpenRoadmap}: {
- active:boolean;view:CoachView;onView:(v:CoachView)=>void;onOpenRoadmap:()=>void;onGo:(page:Page)=>void;onOpenCalendar:(date?:string)=>void;onOpenDecision:(date:string)=>void;onOpenSession:(id:string)=>void;onOpenRace:(route:RaceLocation)=>void
+ active:boolean;view:CoachView;onView:(v:CoachView)=>void;onOpenRoadmap:()=>void;onGo:(page:Page)=>void;onOpenCalendar:(date?:string)=>void;onOpenDecision:(date:string)=>void;onOpenSession:(id:string,section?:SessionSection)=>void;onOpenRace:(route:RaceLocation)=>void
 }) {
   const [weightOpen,setWeightOpen]=useState(false)
   const [askOpen,setAskOpen]=useState(false)
@@ -169,7 +169,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
   <h2>Verpflegungserfahrung</h2>
   <p>{fuelEvidence.date.split('-').reverse().join('.')} · {fuelEvidence.tolerances.map(t=>fuelLabels[t]).join(' · ')}</p>
   <p>Deine persönliche Rückmeldung zu einer konkreten Aufzeichnung. Keine automatische Änderung deiner Trainingsempfehlung oder Verpflegungsplanung.</p>
-  <button type="button" className="secondary" onClick={()=>onOpenSession(fuelEvidence.activityId)}>Aufzeichnung ansehen <Icon name="arrow-up-right"/></button>
+  <button type="button" className="secondary" onClick={()=>onOpenSession(fuelEvidence.activityId,'comparison')}>Aufzeichnung ansehen <Icon name="arrow-up-right"/></button>
  </section>}
  {view==='morning'&&<ManualCycleCard active={active&&!snapshotLoading&&!snapshotError} coach onHealth={()=>onGo('settings')}/>}
  {view==='morning'&&<HealthCoachContextCard active={active&&!snapshotLoading&&!snapshotError} today={coachToday} health={sharedSnapshot?.health.metrics} onHealth={()=>onGo('health')}/>}

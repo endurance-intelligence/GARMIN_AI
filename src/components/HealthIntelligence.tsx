@@ -1,5 +1,4 @@
 import {useState} from 'react'
-import {Icon} from './Icon'
 import {AssessmentMark} from './AssessmentMark'
 import type {HealthIntelligence as Model,HealthWindow} from '../lib/healthIntelligence.mjs'
 

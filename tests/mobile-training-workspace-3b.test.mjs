@@ -16,7 +16,7 @@ test('training workspace has three mutually exclusive active analysis scopes',()
 })
 test('calendar activity and archive navigation reach the right scope',()=>{
  const app=read('src/App.tsx')
- assert.match(app,/function openSession\(activityId:string\)\{const route=normalizeWorkspaceRoute\(\{page:'training',view:'session',activityId\}\)/)
+ assert.match(app,/function openSession\(activityId:string,sessionSection\?[^)]*\)\{const route=normalizeWorkspaceRoute\(\{page:'training',view:'session',activityId/)
  assert.match(app,/const history=\(\)=>apply\(\{page:'training',view:'history',history:\{mode:'month',month:berlinDateToday\(\).slice\(0,7\)\}\}/)
  assert.match(history,/const month=location\?\.month&&location.month<=shiftMonth\(current,1\)\?location.month:current/)
  assert.match(app,/addEventListener\('garmin-ai-open-training-development',development\)/)

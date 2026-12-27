@@ -361,3 +361,8 @@
  .app .goals-page .cltp-roadmap{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x proximity;padding:3px 3px 9px;margin:0 0 12px;max-width:100%}
  .app .goals-page .cltp-roadmap .cltp-step{width:146px;min-width:146px;min-height:94px;flex:0 0 146px;scroll-snap-align:start}
 }
+
+/* Session views keep the exact private evidence reader mounted, but never render
+   unrelated panels in the active reading flow. */
+.app .p113-analysis-flow>[hidden]{display:none!important}
+.app .lsa-wrap .workspace-sections{margin-top:12px}

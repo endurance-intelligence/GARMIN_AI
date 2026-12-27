@@ -1,11 +1,15 @@
 /** UI-only presentation of existing evidence, never a new score or training gate. */
-export function sessionAssessmentTone(context){
+export function sessionAssessmentTone(context,comparison){
  if(!context)return 'neutral'
  if(context.mode==='positive')return 'positive'
  // A verified purpose-specific deviation is distinct from general caution.
  // An overriding recovery guard remains caution, not a grade of the run.
  if(context.mode==='caution')return context.purpose?.mode==='caution'&&context.verdict===context.purpose.verdict?'negative':'caution'
  if(context.mode==='review'&&context.modeLabel==='Mit Einschränkung')return 'caution'
+ if(context.mode==='review'&&context.purpose?.kind==='intervals'&&comparison?.status==='plausible'){
+  const pauses=comparison.ordered?.status==='plausible'?comparison.ordered.rows.filter(row=>['jog','drink','set','float','standing','unknown-pause'].includes(row.role)):[]
+  if(comparison.fast+comparison.slow>0||pauses.some(row=>['fast','slow'].includes(row.status)||['shorter','longer'].includes(row.timeStatus)))return 'caution'
+ }
  return 'neutral'
 }
 export function dailyAssessmentTone(day){

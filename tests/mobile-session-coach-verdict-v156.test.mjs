@@ -28,7 +28,7 @@ test('one visible verdict with a labeled status, embedded evidence and unchanged
  const css=read('src/styles/session-live.css')
  assert.equal((view.match(/<CoachEvidenceSummary /g)||[]).length,1)
  assert.ok(view.includes('activityId={activity.id} embedded'))
- assert.ok(view.includes('<AssessmentMark tone={sessionAssessmentTone(context)}'))
+ assert.ok(view.includes('<AssessmentMark tone={sessionAssessmentTone(context,intervalComparison)}'))
  assert.ok(view.includes('context.modeLabel'))
  assert.ok(evidence.includes("embedded&&mode==='training'"))
  assert.ok(evidence.includes('r.attention'))

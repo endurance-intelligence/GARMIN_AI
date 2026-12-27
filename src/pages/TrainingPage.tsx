@@ -1,5 +1,5 @@
 import {WorkspaceHeader} from '../components/WorkspaceSections'
-import type {TrainingView,HistoryFocus,DevelopmentView} from '../lib/workspaceRoute.mjs'
+import type {TrainingView,HistoryFocus,DevelopmentView,SessionSection} from '../lib/workspaceRoute.mjs'
 import {TrainingHistory} from '../components/TrainingHistory'
 import {LiveSessionAnalyst} from '../components/LiveSessionAnalyst'
 import {TrainingDevelopment} from '../components/TrainingDevelopment'
@@ -12,7 +12,7 @@ const views=[
  {id:'history',title:'Historie',description:'Wochen, Monate & Jahre'}
 ] as const
 /** One visible analysis scope and one active reader at a time. */
-export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar,view,onView,onSelection,historyFocus,navigationToken,onHistory,development,onDevelopment}:{active:boolean;onGo:(page:Page)=>void;onOpenSession:(id:string)=>void;onOpenCalendar:(date?:string)=>void;view:TrainingView;development:DevelopmentView;onDevelopment:(view:DevelopmentView)=>void;onView:(view:TrainingView)=>void;onSelection:(id:string,mode:'push'|'replace')=>void;historyFocus?:HistoryFocus;navigationToken:number;onHistory:(focus:HistoryFocus,mode?:'push'|'replace')=>void;
+export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar,view,onView,onSelection,historyFocus,navigationToken,onHistory,development,onDevelopment,sessionSection,onSessionSection}:{active:boolean;onGo:(page:Page)=>void;onOpenSession:(id:string)=>void;onOpenCalendar:(date?:string)=>void;view:TrainingView;sessionSection:SessionSection;onSessionSection:(section:SessionSection)=>void;development:DevelopmentView;onDevelopment:(view:DevelopmentView)=>void;onView:(view:TrainingView)=>void;onSelection:(id:string,mode:'push'|'replace')=>void;historyFocus?:HistoryFocus;navigationToken:number;onHistory:(focus:HistoryFocus,mode?:'push'|'replace')=>void;
  focus?:{activityId:string;token:number}|null}){
  return <section className={active?'page active performance-analysis':'page performance-analysis'}>
   <WorkspaceHeader title="Dein Training" className="introduction-v3"/>
@@ -23,7 +23,7 @@ export function TrainingPage({active,focus,onGo,onOpenSession,onOpenCalendar,vie
   </nav>
   <TrainingHistory active={active&&view==='history'} location={historyFocus} navigationToken={navigationToken} onLocation={onHistory} onCalendar={onOpenCalendar} onOpenSession={onOpenSession}/>
   <TrainingDevelopment active={active&&view==='development'} view={development} onView={onDevelopment} onGoals={()=>onGo('goals')} onRacePrep={()=>onGo('race')} onOpenSession={onOpenSession} onOpenCalendar={onOpenCalendar} onStrength={()=>onGo('strength')}/>
-  <LiveSessionAnalyst active={active&&view==='session'} focus={focus} onSelection={onSelection}/>
+  <LiveSessionAnalyst active={active&&view==='session'} focus={focus} onSelection={onSelection} section={sessionSection} onSection={onSessionSection}/>
   <p className="page-disclaimer">Nur verfügbare Garmin- und Intervals.icu-Daten. Keine künstlichen Trainingsnoten,
    keine vorgetäuschten Analyseergebnisse und keine automatischen Änderungen am Trainingsplan.</p>
  </section>

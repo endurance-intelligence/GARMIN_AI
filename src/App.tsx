@@ -17,7 +17,7 @@ import {TrainingLibraryPage} from './pages/TrainingLibraryPage'
 import type {Page} from './navigation'
 import {berlinDateToday} from './lib/coachGoal'
 import {homeRoute,normalizeWorkspaceRoute,readWorkspaceState,sameWorkspaceRoute,workspaceDate,workspaceState} from './lib/workspaceRoute.mjs'
-import type {WorkspaceRoute,WorkspaceEntry,CalendarLocation,RaceLocation,LibraryLocation,TrainingView,HistoryFocus} from './lib/workspaceRoute.mjs'
+import type {WorkspaceRoute,WorkspaceEntry,CalendarLocation,RaceLocation,LibraryLocation,TrainingView,HistoryFocus,SessionSection} from './lib/workspaceRoute.mjs'
 import './styles/horizon.css'
 import './styles/mobile-first.css'
 import './styles/mobile-ux-v084.css'
@@ -119,7 +119,7 @@ function Workspace(){
  }
  function openLibrary(date:string){if(workspaceDate(date))apply({page:'strength',tab:'running',date})}
  function openCoach(date?:string){if(date&&workspaceDate(date))apply({page:'calendar',date,view:'week',coach:true});else openCalendar()}
- function openSession(activityId:string){const route=normalizeWorkspaceRoute({page:'training',view:'session',activityId});if(route)apply(route)}
+ function openSession(activityId:string,sessionSection?:SessionSection){const route=normalizeWorkspaceRoute({page:'training',view:'session',activityId,...(sessionSection?{sessionSection}:{})});if(route)apply(route)}
  function openRace(location:RaceLocation){const route=normalizeWorkspaceRoute({page:'race',...location});if(route)apply(route)}
  function openRaceWeather(){apply({page:'race',goalId:'primary',weather:true})}
  function openCalendar(date?:string){if(date&&workspaceDate(date))apply({page:'calendar',date,view:'week'});else go('calendar')}
@@ -138,7 +138,8 @@ function Workspace(){
  }
  function changeTrainingView(view:TrainingView){if(current.current.route.page==='training')apply(trainingViews.current[view]??{page:'training',view},'push',false)}
  function changeSession(activityId:string,mode:'push'|'replace'){
-  if(current.current.route.page==='training'&&(current.current.route.view||'session')==='session')apply({page:'training',view:'session',activityId},mode,false)
+  const route=current.current.route
+  if(route.page==='training'&&(route.view||'session')==='session')apply({page:'training',view:'session',activityId,...(mode==='replace'&&route.sessionSection?{sessionSection:route.sessionSection}:{})},mode,false)
  }
  function changeHistory(history:HistoryFocus,mode:'push'|'replace'='replace'){
   if(current.current.route.page==='training'&&current.current.route.view==='history')apply({page:'training',view:'history',history},mode,false)
@@ -169,7 +170,7 @@ function Workspace(){
       <CoachPage active={page==='home'} onGo={go} onOpenRoadmap={()=>apply({page:'goals',view:'roadmap'},'push')} view={entry.route.page==='home'?entry.route.view||'today':'today'} onView={view=>apply({page:'home',view},'push')} onOpenCalendar={openCalendar} onOpenDecision={openCoach} onOpenSession={openSession} onOpenRace={openRace}/>
       <CalendarPage active={page==='calendar'} focus={calendarFocus} decisionFocus={coachFocus} onOpenCoach={openCoach} onOpenTrainingSettings={()=>apply({page:'settings',section:'training'},'push')} onOpenLibrary={openLibrary} onGo={go} onOpenSession={openSession} onLocation={changeCalendar} onDismissDecision={dismissCoach}/>
       <GoalsPage active={page==='goals'} onGo={go} view={entry.route.page==='goals'?entry.route.view||'events':'events'} onView={view=>apply({page:'goals',view},'push')} onOpenRaceWeather={openRaceWeather}/>
-      <TrainingPage active={page==='training'} development={training?.development||'volume'} onDevelopment={development=>apply({page:'training',view:'development',development},'push')} onGo={go} focus={sessionFocus} onOpenSession={openSession} onOpenCalendar={openCalendar} view={training?.view||'session'} onView={changeTrainingView} onSelection={changeSession} historyFocus={training?.history} navigationToken={entry.token} onHistory={changeHistory}/>
+      <TrainingPage active={page==='training'} sessionSection={training?.sessionSection||'overview'} onSessionSection={sessionSection=>{const route=current.current.route;if(route.page==='training'&&(route.view||'session')==='session')apply({...route,view:'session',sessionSection},'replace',false)}} development={training?.development||'volume'} onDevelopment={development=>apply({page:'training',view:'development',development},'push')} onGo={go} focus={sessionFocus} onOpenSession={openSession} onOpenCalendar={openCalendar} view={training?.view||'session'} onView={changeTrainingView} onSelection={changeSession} historyFocus={training?.history} navigationToken={entry.token} onHistory={changeHistory}/>
       <TrainingLibraryPage active={page==='strength'} focus={libraryFocus} onCalendar={openCalendar} onLocation={changeLibrary}/>
       {import.meta.env.DEV && <LiveGarminActivities active={page==='training'}/>}
       {page==='race'&&<button type="button" className="workspace-back" onClick={()=>back('goals')}><Icon name="chevron-left"/> Zurück zu {fallbackLabel[entry.backPage||'goals']}</button>}

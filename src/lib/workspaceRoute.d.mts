@@ -6,11 +6,12 @@ export type CalendarLocation={date:string;view:CalendarView;month?:string;coach?
 export type RaceLocation={goalId?:string;goalKey?:string;weather?:boolean}
 export type LibraryLocation={tab?:'strength'|'running';date?:string}
 export type GoalsView='events'|'roadmap'
+export type SessionSection='overview'|'comparison'|'route'|'evidence'
 export type DevelopmentView='volume'|'performance'|'learning'
 export type CoachView='today'|'morning'|'week'
 export type HealthView='overview'|'measurements'|'trends'|'patterns'|'weight'
 export type SettingsSection='health'|'training'|'equipment'|'connections'|'account'
-export type WorkspaceRoute={page:'goals';view?:GoalsView}|{page:'home';view?:CoachView}|{page:'health';view?:HealthView}|{page:'settings';section?:SettingsSection}|({page:'calendar'}&Partial<CalendarLocation>)|({page:'race'}&RaceLocation)|({page:'strength'}&LibraryLocation)|{page:'training';view?:TrainingView;activityId?:string;history?:HistoryFocus;development?:DevelopmentView}|{page:Exclude<Page,'calendar'|'race'|'strength'|'training'|'home'|'health'|'settings'|'goals'>}
+export type WorkspaceRoute={page:'goals';view?:GoalsView}|{page:'home';view?:CoachView}|{page:'health';view?:HealthView}|{page:'settings';section?:SettingsSection}|({page:'calendar'}&Partial<CalendarLocation>)|({page:'race'}&RaceLocation)|({page:'strength'}&LibraryLocation)|{page:'training';view?:TrainingView;activityId?:string;history?:HistoryFocus;development?:DevelopmentView;sessionSection?:SessionSection}|{page:Exclude<Page,'calendar'|'race'|'strength'|'training'|'home'|'health'|'settings'|'goals'>}
 export type WorkspaceEntry={route:WorkspaceRoute;backPage:Page|null}
 export function workspaceDate(v:unknown):v is string
 export function normalizeWorkspaceRoute(v:unknown):WorkspaceRoute|null
