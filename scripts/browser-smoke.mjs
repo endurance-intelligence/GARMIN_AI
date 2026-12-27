@@ -1644,6 +1644,10 @@ try{
    }
    await page.setViewportSize({width:390,height:844})
   }
+  for(const [label,name] of [['Entwicklung','health-trends'],['Zusammenhänge','health-patterns'],['Gewicht','health-weight']]){
+   await chooseHealth(page,label)
+   await visualWorkspace(page,name)
+  }
   await chooseHealth(page,'Übersicht')
   await visualWorkspace(page,'health')
   await compass.getByRole('button',{name:'Training im Coach prüfen'}).click()
@@ -2840,7 +2844,7 @@ try{
  await design.page.getByRole('button',{name:'Zurück zu Mehr'}).click()
  await design.page.getByRole('button',{name:/Einstellungen/}).click()
  await design.page.locator('.page.active #settings-health').waitFor()
- await designSurface('.page.active #settings-health','design-settings')
+ await designSurface('.page.active #settings-health .health-profile-card','design-settings')
  await visualWorkspace(design.page,'settings-health')
  for(const [label,id] of [['Training','settings-rhythm'],['Ausrüstung','settings-equipment'],['Konto','settings-account']]){
   await chooseSettings(design.page,label)
