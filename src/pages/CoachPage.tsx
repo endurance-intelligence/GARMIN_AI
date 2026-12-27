@@ -126,7 +126,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
     <Icon name="scale"/> Gewicht
    </button>
   </div>}><time className="co-header-date" dateTime={coachToday}>{new Intl.DateTimeFormat("de-DE",{weekday:"long",day:"numeric",month:"long",timeZone:"UTC"}).format(new Date(coachToday+"T12:00:00Z"))}</time>
- </WorkspaceHeader>
+ {view==='today'&&<p>I fall. I rise. I show up. I improve.</p>}</WorkspaceHeader>
  <WorkspaceSections label="Coach-Bereich" items={views} value={view} onChange={onView}/>
  <WeighReminder active={active} today={coachToday} onWeigh={()=>setWeightOpen(true)}/>
  {savedWeight!==null&&<p role="status" className="co-saved-note">
