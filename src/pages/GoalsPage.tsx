@@ -1,4 +1,4 @@
-import {WorkspaceHeader} from '../components/WorkspaceSections'
+import {WorkspaceHeader,WorkspaceSections} from '../components/WorkspaceSections'
 import {useEffect,useRef,useState} from 'react'
 import {CoachGoalPanel} from '../components/CoachGoalPanel'
 import {GoalTimeline} from '../components/GoalTimeline'
@@ -12,10 +12,12 @@ import {garminSupabase} from '../lib/garminSupabase'
 import {berlinDateToday} from '../lib/coachGoal'
 import {loadCoachSnapshot} from '../lib/coachSnapshot'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
+import type {GoalsView} from '../lib/workspaceRoute.mjs'
 import type {Page} from '../navigation'
 import '../styles/goals-page.css'
 
-export function GoalsPage({active,onGo,onOpenRaceWeather}:{active:boolean;onGo:(page:Page)=>void;onOpenRaceWeather?:()=>void}){
+const views=[{id:'events',label:'Ziele & Events'},{id:'roadmap',label:'Trainingsfahrplan'}] as const
+export function GoalsPage({active,onGo,onOpenRaceWeather,view,onView}:{active:boolean;view:GoalsView;onView:(view:GoalsView)=>void;onGo:(page:Page)=>void;onOpenRaceWeather?:()=>void}){
  const [revision,setRevision]=useState(0)
  const [routeSummary,setRouteSummary]=useState<GoalRouteSummary|null>(null)
  const [snapshot,setSnapshot]=useState<CoachSnapshot|null>(null)
@@ -59,11 +61,12 @@ export function GoalsPage({active,onGo,onOpenRaceWeather}:{active:boolean;onGo:(
      <Icon name="flag"/> Race Prep öffnen <Icon name="arrow-up-right"/>
     </button>
    </div>} className="goals-intro"/>
-  <CoachGoalPanel key={'primary-'+revision} active={active} onSaved={changed} routeSummary={routeSummary} onForecastOpen={onOpenRaceWeather}/>
-  <GoalTimeline active={active} onOpen={()=>onGo('race')} onManage={openPortfolio}/>
-  {loading&&<p role="status" className="goals-status">Trainingsfahrplan wird aktualisiert …</p>}
-  {error&&<p role="alert" className="goals-status">{error}</p>}
-  {snapshot&&!loading&&!error&&<CoachLongTermPlan today={berlinDateToday()} snapshot={snapshot}/>}
+  <WorkspaceSections label="Zielbereich" items={views} value={view} onChange={onView}/>
+  {view==='events'&&<><CoachGoalPanel key={'primary-'+revision} active={active} onSaved={changed} routeSummary={routeSummary} onForecastOpen={onOpenRaceWeather}/>
+  <GoalTimeline active={active} onOpen={()=>onGo('race')} onManage={openPortfolio}/></>}
+  {view==='roadmap'&&loading&&<p role="status" className="goals-status">Trainingsfahrplan wird aktualisiert …</p>}
+  {view==='roadmap'&&error&&<p role="alert" className="goals-status">{error}</p>}
+  {view==='roadmap'&&snapshot&&!loading&&!error&&<CoachLongTermPlan today={berlinDateToday()} snapshot={snapshot}/>}
   <ChallengeSetup active={active} revision={revision+courseRevision} onSaved={changed} onRouteSummary={setRouteSummary} summaryOnly/>
   <dialog ref={portfolioDialog} className="goals-portfolio-dialog" aria-labelledby="goals-portfolio-title" onClose={()=>setShowEventScout(false)}>
    <header className="goals-portfolio-header"><h2 id="goals-portfolio-title">Ziele verwalten</h2><button type="button" className="goals-dialog-close" aria-label="Zielverwaltung schließen" onClick={()=>portfolioDialog.current?.close()}><Icon name="x"/></button></header>

@@ -35,8 +35,8 @@ import '../styles/coach-roadmap.css'
 import type {Page} from '../navigation'
 
 const views=[{id:'today',label:'Heute'},{id:'morning',label:'Morgencheck'},{id:'week',label:'Trainingswoche'}] as const
-export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSession,onOpenRace,view,onView}: {
- active:boolean;view:CoachView;onView:(v:CoachView)=>void;onGo:(page:Page)=>void;onOpenCalendar:(date?:string)=>void;onOpenDecision:(date:string)=>void;onOpenSession:(id:string)=>void;onOpenRace:(route:RaceLocation)=>void
+export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSession,onOpenRace,view,onView,onOpenRoadmap}: {
+ active:boolean;view:CoachView;onView:(v:CoachView)=>void;onOpenRoadmap:()=>void;onGo:(page:Page)=>void;onOpenCalendar:(date?:string)=>void;onOpenDecision:(date:string)=>void;onOpenSession:(id:string)=>void;onOpenRace:(route:RaceLocation)=>void
 }) {
   const [weightOpen,setWeightOpen]=useState(false)
   const [askOpen,setAskOpen]=useState(false)
@@ -156,7 +156,7 @@ export function CoachPage({active,onGo,onOpenCalendar,onOpenDecision,onOpenSessi
  </section>}
 
  {view==='week'&&(!snapshotLoading&&!snapshotError&&(intelligence||currentBudget&&dailyPlan))&&<div className="co-performance-grid">
-  {currentBudget&&dailyPlan&&<WeeklyTrainingCard budget={currentBudget} days={dailyPlan.days} onOpenDay={onOpenDecision} onGoals={()=>onGo('goals')}/>}
+  {currentBudget&&dailyPlan&&<WeeklyTrainingCard budget={currentBudget} days={dailyPlan.days} onOpenDay={onOpenDecision} onGoals={onOpenRoadmap}/>}
   {intelligence&&<article className="workspace-summary"><h2>Trainingsentwicklung</h2><strong>{intelligence.finding?.title??'Noch kein eindeutiger Trainingsbefund.'}</strong><button type="button" className="secondary" onClick={openProgressHistory}>Trainingsentwicklung öffnen <Icon name="arrow-up-right"/></button></article>}
  </div>}
  {(view==='morning'||snapshotError)&&(!snapshotLoading||sharedSnapshot||snapshotError)&&

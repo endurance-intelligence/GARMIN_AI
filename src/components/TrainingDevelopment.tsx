@@ -13,21 +13,22 @@ import {CoachNextImpactCard} from './CoachNextImpactCard'
 import {CoachAdaptiveVolumeCard} from './CoachAdaptiveVolumeCard'
 import {CoachFourWeekCard} from './CoachFourWeekCard'
 import {CoachMemoryCard} from './CoachMemoryCard'
-import {WeeklyTrainingCard} from './WeeklyTrainingCard'
 import {WeeklyPlanActualCard} from './WeeklyPlanActualCard'
 import {buildSevenDayCoach,coachAddDays,coachMonday} from '../lib/coachSevenDay.mjs'
 import {CoachLongTermCard} from './CoachLongTermCard'
 import {IntervalsCoachContext} from './IntervalsCoachContext'
+import {WorkspaceSections} from './WorkspaceSections'
+import type {DevelopmentView} from '../lib/workspaceRoute.mjs'
 import {TrainingIntelligenceCard} from './TrainingIntelligenceCard'
 import {snapshotTrainingIntelligence} from '../lib/trainingIntelligence.mjs'
 
 /** Deliberately on demand: opening a particular Garmin run never loads older weeks. */
-export function TrainingDevelopment({active,onGoals,onRacePrep,onOpenSession,onOpenCalendar,onStrength}:{
- active:boolean;onGoals:()=>void;onRacePrep:()=>void;onOpenSession:(id:string)=>void;onOpenCalendar:()=>void;onStrength:()=>void
+const views=[{id:'volume',label:'Umfang & Konstanz'},{id:'performance',label:'Leistung & Ziele'},{id:'learning',label:'Lernsignale'}] as const
+export function TrainingDevelopment({active,onGoals,onRacePrep,onOpenSession,onOpenCalendar,onStrength,view,onView}:{
+ active:boolean;view:DevelopmentView;onView:(view:DevelopmentView)=>void;onGoals:()=>void;onRacePrep:()=>void;onOpenSession:(id:string)=>void;onOpenCalendar:()=>void;onStrength:()=>void
 }){
- const [evidenceOpen,setEvidenceOpen]=useState(false)
  const [intervalsOpen,setIntervalsOpen]=useState(false)
- useEffect(()=>{if(!active)setIntervalsOpen(false)},[active])
+ useEffect(()=>{if(!active||view!=='volume')setIntervalsOpen(false)},[active,view])
  const [snapshot,setSnapshot]=useState<CoachSnapshot|null>(null)
  const [error,setError]=useState('')
  const [loading,setLoading]=useState(false)
@@ -50,35 +51,34 @@ export function TrainingDevelopment({active,onGoals,onRacePrep,onOpenSession,onO
  },[active,today,refresh])
  if(!active)return null
  return <section className="lsa-development training-view-panel" aria-label="Meine Entwicklung">
-  <header className="training-view-heading"><h2>Meine Entwicklung</h2><p>4, 8 und 12 Wochen · Tempo/Puls · Referenzstrecken</p></header>
+  <header className="training-view-heading"><h2>Meine Entwicklung</h2></header>
+  <WorkspaceSections label="Entwicklungsbereich" items={views} value={view} onChange={onView}/>
   <div className="lsa-development-body">
    {loading&&<p role="status" className="lsa-note">Garmin-Historie wird geladen …</p>}
    {error&&<p role="alert" className="lsa-error">{error}</p>}
    {!garminSupabase&&<p className="lsa-note">Garmin-Verbindung nicht konfiguriert.</p>}
    {garminSupabase&&!loading&&<button type="button" className="secondary" onClick={()=>setRefresh(n=>n+1)}>Entwicklung aktualisieren</button>}
-   {snapshot&&!loading&&!error&&intelligence&&<TrainingIntelligenceCard view={intelligence}/>}
-   <details className="ii-details" open={intervalsOpen} onToggle={event=>setIntervalsOpen(event.currentTarget.open)}>
+   {view==='volume'&&snapshot&&!loading&&!error&&intelligence&&<TrainingIntelligenceCard view={intelligence}/>}
+   {view==='volume'&&<details className="ii-details" open={intervalsOpen} onToggle={event=>setIntervalsOpen(event.currentTarget.open)}>
     <summary>Intervals.icu · Belastungs- &amp; Leistungsentwicklung</summary>
     {intervalsOpen&&<IntervalsCoachContext key={today+':'+refresh} active={active} mode="week" weekStart={coachMonday(today)} presentation="development" refreshKey={refresh}/>}
-   </details>
+   </details>}
    {snapshot&&!loading&&!error&&<>
-    <WeeklyTrainingCard budget={plan?.weeklyBudgets?.find(w=>w.current)}/>
+    {view==='performance'&&<>
     <GoalProgressCard today={today} snapshot={snapshot} onRacePrep={onRacePrep}/>
     <CoachProgressPulse today={today} snapshot={snapshot}
      onOpenLongTerm={()=>window.dispatchEvent(new Event('garmin-ai-open-long-term-progress'))} onGoals={onGoals}/>
     <CoachLongTermCard today={today} snapshot={snapshot} active={active}/>
-    <CoachSessionBridge snapshot={snapshot} today={today} onOpenSession={onOpenSession}/>
-    <details open={evidenceOpen} onToggle={event=>setEvidenceOpen(event.currentTarget.open)}><summary>Coach-Lernsignale &amp; Trainingsbelastung</summary>
-     {evidenceOpen&&<>
+    <CoachSessionBridge snapshot={snapshot} today={today} onOpenSession={onOpenSession}/></>}
+    {view==='learning'&&<>
      <GarminFeedbackCard snapshot={snapshot} today={today}/>
      <CoachNextImpactCard impact={plan?.nextImpact}/>
      {plan?.adaptiveVolume&&<CoachAdaptiveVolumeCard review={plan.adaptiveVolume}/>}
      <CoachFourWeekCard today={today} snapshot={snapshot}/><CoachMemoryCard today={today} snapshot={snapshot}/>
      {plan?.completedWeek&&<WeeklyPlanActualCard review={plan.completedWeek} onCalendar={onOpenCalendar}/>}
-     <CoachEvidenceSummary active={active&&evidenceOpen} mode="weekly" weekStart={coachAddDays(coachMonday(today),-7)}/>
-     <CrossTrainingCoachCard active={active&&evidenceOpen} onOpen={onStrength}/>
-     </>}
-    </details>
+     <CoachEvidenceSummary active={active&&view==='learning'} mode="weekly" weekStart={coachAddDays(coachMonday(today),-7)}/>
+     <CrossTrainingCoachCard active={active&&view==='learning'} onOpen={onStrength}/>
+    </>}
    </>}
   </div>
  </section>

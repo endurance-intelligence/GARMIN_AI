@@ -28,7 +28,7 @@ test('history keeps canonical archive; development only requests extra evidence 
  assert.match(history,/historyModel\(data\)/)
  assert.match(development,/if\(!active\|\|!garminSupabase\)/)
  assert.match(development,/goalRoute:snapshot.goalRoute/)
- assert.match(development,/\{evidenceOpen&&<>[\s\S]*<CoachEvidenceSummary/)
+ assert.match(development,/\{view==='learning'&&<>[\s\S]*<CoachEvidenceSummary/)
  assert.match(development,/<WeeklyPlanActualCard/)
  assert.match(development,/<CoachLongTermCard/)
  assert.match(read('src/styles/training-workspace.css'),/min-height:58px/)

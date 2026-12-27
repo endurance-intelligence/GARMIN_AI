@@ -18,6 +18,6 @@ test('assessment uses existing evidence and never grades missing or merely plann
  assert.equal(recoveryAssessmentTone('pause'),'negative')
 })
 test('section routes are allowlisted and preserve owner-scoped navigation',()=>{
- for(const r of [{page:'home',view:'morning'},{page:'home',view:'week'},{page:'health',view:'weight'},{page:'settings',section:'connections'}])assert.deepEqual(normalizeWorkspaceRoute(r),r)
- for(const r of [{page:'home',view:'bad'},{page:'health',view:'invalid'},{page:'settings',section:'password'},{page:'settings',section:'account',owner:'private'}])assert.equal(normalizeWorkspaceRoute(r),null)
+ for(const r of [{page:'home',view:'morning'},{page:'home',view:'week'},{page:'health',view:'weight'},{page:'settings',section:'connections'},{page:'goals',view:'roadmap'},{page:'training',view:'development',development:'learning'}])assert.deepEqual(normalizeWorkspaceRoute(r),r)
+ for(const r of [{page:'home',view:'bad'},{page:'health',view:'invalid'},{page:'settings',section:'password'},{page:'settings',section:'account',owner:'private'},{page:'goals',view:'private'},{page:'training',view:'session',development:'learning'}])assert.equal(normalizeWorkspaceRoute(r),null)
 })
