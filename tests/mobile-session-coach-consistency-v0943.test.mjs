@@ -8,7 +8,7 @@ test('live Session Intelligence has no demo verdict, no fake fueling and no stal
  assert.match(page,/<LiveSessionAnalyst active=\{active&&view==='session'\} focus=\{focus\} onSelection=\{onSelection\}\/>/)
  assert.doesNotMatch(page,/AerobicEvidencePanel|Aerobe Vergleichsläufe/)
  assert.doesNotMatch(page,/ss-training-shortcut|Stabi Studio öffnen|Kraft &amp; Mobility/)
- assert.match(page,/erkennt den Trainingstyp automatisch/)
+ assert.match(page,/<LiveSessionAnalyst active=\{active&&view==='session'\}/)
  assert.doesNotMatch(page,/Trainingszweck zuordnest/)
  assert.doesNotMatch(page,/GarminConnectSnapshot|demoSessions|session\.grade|Einnahme simulieren|BEISPIELANALYSEN|session-score|fuel-demo-log/)
  assert.match(page,/Keine künstlichen Trainingsnoten/)

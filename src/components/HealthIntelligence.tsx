@@ -35,7 +35,7 @@ export function HealthCompass({model,onCoach}:{model:Model;onCoach:()=>void}){
   </div>
   <div className="hi-actions"><div><h3>Für deinen Alltag</h3><div className="hi-tips">{model.tips.map(t=><div key={t.title}><strong>{t.title}</strong><p>{t.text}</p></div>)}</div></div>
    <div className="hi-tile hi-training"><h3>Für dein Training</h3>{model.load?<><strong className="hi-load-number">{fmt(model.load.km)} km <small>letzte 7 Tage</small></strong><p>Vorherige 7 Tage: {fmt(model.load.previousKm)} km{model.load.minutes!==null&&model.load.previousMinutes!==null?' · Trainingszeit '+fmt(model.load.minutes)+' statt '+fmt(model.load.previousMinutes)+' Min.':''}.</p></>:<p>Trainingsbelastung derzeit nicht vollständig verfügbar.</p>}
-    <p>Der Coach verbindet diese Erholungssignale mit deinen tatsächlichen Einheiten, Zielen, Rückmeldungen und deinem Kalender.</p><button className="secondary" type="button" onClick={onCoach}>Training im Coach prüfen</button>
+<button className="secondary" type="button" onClick={onCoach}>Training im Coach prüfen</button>
    </div></div>
  </section>
 }

@@ -2220,6 +2220,7 @@ try{
   await fw2Visual('gap-saved-health')
   await p.reload()
   await nav.getByRole('button',{name:'Coach',exact:true}).click()
+  await chooseCoach(p,'Morgencheck')
   await gap.getByText(/Deine Angabe: Uhr geladen \/ nicht getragen/).waitFor()
   await gap.getByLabel('Grund für heute').selectOption('sync_pending')
   await gap.getByRole('button',{name:'Angabe speichern'}).click()

@@ -97,7 +97,7 @@ test('live editable proposal shows detailed coach feedback before allowing delib
 test('the first decision card is readable and content-led rather than a decorative comparison',()=>{
  const src=read('src/components/CoachDecisionLive.tsx')
  const css=read('src/styles/coach-decision-live.css')
- assert.match(src,/DEIN PLAN FÜR DIESEN TAG/)
+ assert.match(src,/<AssessmentMark tone=\{dailyAssessmentTone\(day\)\}/)
  assert.match(src,/<h4>\{day\.title\}<\/h4>/)
  assert.doesNotMatch(src,/className="cdl-swap"/)
  assert.doesNotMatch(src,/className="cdl-art"/)

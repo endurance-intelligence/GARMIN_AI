@@ -321,3 +321,18 @@
  .app .page .training-view-nav>button{padding:6px;font-size:12px}
 }
 @media(max-width:360px){.app .co-home .cdb-hero-main{grid-template-columns:minmax(0,1fr)}}
+
+/* Preserve functional readability formerly coupled to the now retired atlas. */
+.app .co-home .cdb-hero-main .cdb-context{min-width:0;margin:0}
+.app .co-home .cdb-hero-duration{padding:6px 12px}
+.cdb-guidance,.co-recovery-lead{max-width:70ch;overflow-wrap:break-word}
+.cdl-comic-heading>div:last-child,.cpp-head>.cpp-header-copy{min-width:0;flex:1}
+.cdb-reason-detail summary,.co-recovery-why summary,.cdl-why-detail summary{min-height:44px;align-content:center;cursor:pointer}
+.cdb-reason-detail summary:focus-visible,.co-recovery-why summary:focus-visible,.cdl-why-detail summary:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
+.ask-chat-header>div:first-child{flex:1;min-width:0}
+.ask-chat .ask-bubble{max-width:100%;width:100%;border-radius:var(--ds-radius-inset);background:var(--ds-inset);border-color:var(--ds-border)}
+.ask-chat .ask-welcome{min-height:0;padding:6px 0}
+@media(max-width:680px){
+ .app .co-home .cdb-hero-duration{padding:0;max-width:100%;font-size:12px}
+ .cpp-head{flex-wrap:wrap}.cpp-head .cpp-coverage{flex:0 0 100%}
+}

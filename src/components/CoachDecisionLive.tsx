@@ -87,7 +87,7 @@ export function CoachDecisionLive({plan,snapshot,reviewDate,saving,onReview,onCa
     </div>
     <div className="cdl-choice-body">
      <div className="cdl-comic-heading"><div>
-     <AssessmentMark tone={dailyAssessmentTone(day)} label={day.kind==='illness'||day.kind==='blocked'?'Training geschützt':day.qualityBlocked?'Intensität prüfen':'Tagesplan'}/>
+     <AssessmentMark tone={dailyAssessmentTone(day)} label={day.kind==='illness'?'Training pausieren':day.selectedGroup?.advice==='skip'?'Teilnahme nicht empfohlen':day.qualityBlocked?'Intensität prüfen':'Tagesplan'}/>
      {day.selectedGroup?<h4>{day.selectedGroup.title}</h4>:presentation.taperRecovery?<h4>{presentation.title}</h4>:<h4>{day.title}</h4>}</div></div>
      <TrainingQualityMark intent={day.qualityIntent} blocked={day.qualityBlocked} today={day.date===plan.today}/>
      <p className="cdl-decision-note">{x.summary}</p>
