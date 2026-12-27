@@ -1604,6 +1604,7 @@ try{
   const weightContext=page.locator('.hi-weight-context')
   await weightContext.getByText('Deine Entwicklung im Zusammenhang',{exact:true}).waitFor()
   assert.match(await weightContext.innerText(),/Gewichtsmedian ist gestiegen/)
+  await chooseHealth(page,'Übersicht')
   if(secondary)await page.getByRole('region',{name:'Persönlicher Zykluskontext'}).getByText(/Der Coach lernt noch/).waitFor()
   else assert.equal(await page.locator('.hi-cycle').count(),0,'no cycle data on primary')
   if(visualDir){
@@ -1628,6 +1629,7 @@ try{
     }
     await checkFiveTileRows(compass.locator('.hi-daily-grid'),'current')
     await compass.screenshot({path:join(dir,'p16-health-compass-'+width+'.png'),animations:'disabled'})
+    if(secondary)await page.locator('.hi-cycle').screenshot({path:join(dir,'p16-health-cycle-'+width+'.png'),animations:'disabled'})
     await chooseHealth(page,'Entwicklung')
     await development.getByRole('button',{name:'7 Tage',exact:true}).click()
     await checkFiveTileRows(development.locator('.hi-trend-grid'),'7 days')
@@ -1641,7 +1643,6 @@ try{
     if(width===390||width===1440){
      await chooseHealth(page,'Gewicht')
      await weightContext.screenshot({path:join(dir,'p16-health-weight-context-'+width+'.png'),animations:'disabled'})
-     if(secondary)await page.locator('.hi-cycle').screenshot({path:join(dir,'p16-health-cycle-'+width+'.png'),animations:'disabled'})
     }
    }
    await page.setViewportSize({width:390,height:844})
