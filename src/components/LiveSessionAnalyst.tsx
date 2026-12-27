@@ -126,7 +126,7 @@ function SessionHeadlineMetrics({activity,comparison,isIntervals,hidden}:{hidden
  </section>
 }
 
-const sessionViews=[{id:'overview',label:'Fazit & Kennzahlen'},{id:'comparison',label:'Soll-Ist'},{id:'route',label:'Strecke'},{id:'evidence',label:'Messdaten'}] as const
+const sessionViews=[{id:'overview',label:'Fazit'},{id:'comparison',label:'Soll-Ist'},{id:'route',label:'Strecke'},{id:'evidence',label:'Messdaten'}] as const
 function SessionCoachContext({section,onSection,activity,list,terrain,session,active,zoneSummary,samples,planActual,planEntries,assignments,assignmentPanel,planLoading,planError,renderAdvanced}:{section:SessionSection;onSection:(s:SessionSection)=>void;activity:SessionResponse['activity'];list:Activity[];terrain:TerrainWindow[];session:Session;active:boolean;zoneSummary:SessionZoneSummary|null;samples:SessionSample[];planActual:PlanActualMatch|null;planEntries:PlanActualPlan[];assignments:SessionAssignment[];assignmentPanel:ReactNode;planLoading:boolean;planError:string;renderAdvanced:(omitRouteFields:string[])=>ReactNode}){
  const [purposeReview,setPurposeReview]=useState<PurposeReview|null>(null)
  const [felt,setFelt]=useState('')

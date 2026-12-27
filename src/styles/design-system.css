@@ -316,7 +316,7 @@
 @media(max-width:600px){
  .app .page .workspace-header{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
  .app .page .workspace-header-actions{width:100%;min-width:0}
- .app .page .workspace-sections>button{flex:1 1 30%;padding:7px 8px;font-size:12px}
+ .app .page .workspace-sections>button{flex:1 1 auto;padding:7px 7px;font-size:12px;overflow-wrap:normal;word-break:normal}
  .app .co-home .cdb-hero-main{grid-template-columns:minmax(0,1fr) auto;gap:8px}
  .app .page .training-view-nav>button{padding:6px;font-size:12px}
 }
@@ -366,3 +366,6 @@
    unrelated panels in the active reading flow. */
 .app .p113-analysis-flow>[hidden]{display:none!important}
 .app .lsa-wrap .workspace-sections{margin-top:12px}
+
+.app .lsa-logical-training>summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px}
+.app .lsa-logical-training{margin:8px 0}

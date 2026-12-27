@@ -91,6 +91,8 @@ async function visualWorkspace(page,name){
     assert.ok(tracks.length>0&&tracks.every(n=>n===1),'P21 narrow desktop week cards keep a single day column')
    }
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P21 workspace overflow '+name+' '+width)
+   const clippedTabs=await page.locator('.page.active .workspace-sections>button').evaluateAll(nodes=>nodes.filter(el=>{const box=el.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(el);return [...range.getClientRects()].some(r=>r.right>box.right+1||r.left<box.left-1)}).map(el=>el.textContent))
+   assert.deepEqual(clippedTabs,[],'P22 section labels fit '+name+' '+width)
    if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await page.screenshot({path:join(dir,'p22-'+name+'-'+width+'.png'),animations:'disabled'})}
    assert.ok(await page.evaluate(()=>window.scrollY<=1),'P21 overview remained at the top '+name+' '+width)
   }
@@ -1308,7 +1310,7 @@ try{
  await workRows.first().waitFor()
  assert.equal(await workRows.count(),3)
  assert.ok(await workRows.first().isVisible(),'actual efforts directly visible, not hidden in deep dive')
- await chooseSession(fitBrowser.page,'Fazit & Kennzahlen')
+ await chooseSession(fitBrowser.page,'Fazit')
  const kpis=fitBrowser.page.getByRole('region',{name:'Kompakte Laufkennzahlen'})
  assert.equal(await kpis.locator('.p113-kpi-grid > div').count(),3)
  assert.match(await kpis.innerText(),/5:06/)
@@ -1330,7 +1332,7 @@ try{
  await fitBrowser.page.setViewportSize({width:320,height:780})
  assert.ok(await fitBrowser.page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'analysis fits narrow mobile')
  await fitBrowser.page.setViewportSize({width:390,height:844})
- await chooseSession(fitBrowser.page,'Fazit & Kennzahlen')
+ await chooseSession(fitBrowser.page,'Fazit')
  await assertAssessmentMarks(fitBrowser.page,'Session analysis',true)
  await visualWorkspace(fitBrowser.page,'session-overview')
  await visual(fitBrowser.page,'session-analysis')
