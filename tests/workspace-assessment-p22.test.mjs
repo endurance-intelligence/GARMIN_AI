@@ -14,7 +14,9 @@ test('assessment uses existing evidence and never grades missing or merely plann
  assert.equal(dailyAssessmentTone({kind:'blocked'}),'neutral')
  assert.equal(dailyAssessmentTone({kind:'chosen',selectedGroup:{advice:'skip'}}),'negative')
  assert.equal(dailyAssessmentTone({kind:'illness'}),'negative')
- assert.equal(dailyAssessmentTone({kind:'recovery'}),'caution')
+ assert.equal(dailyAssessmentTone({kind:'recovery'}),'neutral')
+ assert.equal(dailyAssessmentTone({kind:'recovery',qualityBlocked:true}),'caution')
+ assert.equal(recoveryAssessmentTone('rest'),'caution')
  assert.equal(recoveryAssessmentTone('pause'),'negative')
 })
 test('section routes are allowlisted and preserve owner-scoped navigation',()=>{

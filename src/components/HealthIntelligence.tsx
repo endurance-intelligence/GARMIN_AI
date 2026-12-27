@@ -15,24 +15,19 @@ const outcome:Record<Model['status'],{title:string;description:string}> = {
 }
 export function HealthCompass({model,onCoach}:{model:Model;onCoach:()=>void}){
  const o=outcome[model.status]
+ // Individual daily values already show their status and personal median.
+ // Keep only additional evidence here (multi-day, quality, absolute or modeled signals).
+ const dailyRisk:Record<string,string>={sleep:'sleep_seconds',hrv:'hrv_ms',pulse:'resting_heart_rate',stress:'stress_avg',battery:'body_battery_max'}
+ const extra=model.signals.filter(signal=>!model.daily.some(m=>m.key===dailyRisk[signal.key]&&m.current!==null&&m.previous!==null&&['notice','mild'].includes(m.tone))&&!(model.load&&['run-volume','training-time'].includes(signal.key)))
  return <section className={'health-section hi-compass hi-'+model.status} aria-label="Gesundheitskompass">
-  <div className="hi-heading hi-compass-lead"><div><h2>Dein Gesundheitskompass</h2><AssessmentMark tone={model.status==='observe'?'caution':'neutral'} label={o.title}/><p>{o.description}</p></div></div>
+  <div className="hi-heading hi-compass-lead"><div><h2><AssessmentMark tone={model.status==='observe'?'caution':'neutral'} label={o.title}/></h2><p>{o.description}</p></div></div>
   <p className="hi-coverage">{model.observed}/5 erwartete Tagesmesswerte für die Einordnung nutzbar · {model.compared}/5 mit persönlichem Vergleich{model.limited?' · Einordnung eingeschränkt':''}</p>
   <div className="hi-daily-grid">{model.daily.map(m=><article key={m.key} className={'hi-tile hi-tone-'+m.tone}>
    <small>{m.label} · {date(m.day)}</small><strong>{measurement(m.current,m.unit)}</strong>
    <span>{m.status}</span><small className="hi-baseline">14 Tage davor: {measurement(m.previous,m.unit)} · {m.count}/14</small>
    {m.delta!==null&&<small>Abweichung: {signed(m.delta)} {m.unit}</small>}
   </article>)}</div>
-  <div className="hi-findings">
-   <div className="hi-tile"><h3><Icon name="activity"/> Was fällt auf?</h3>
-    {model.signals.length?<ul>{model.signals.slice(0,3).map((s,i)=><li key={s.key+i}>{s.text}</li>)}</ul>:<p>{model.limited?'Keine verlässliche Entwarnung aus den fehlenden Werten.':'Keine zusätzliche Auffälligkeit in den derzeit verfügbaren Signalen erkannt.'}</p>}
-    {model.signals.length>3&&<details><summary>Weitere Beobachtungen ({model.signals.length-3})</summary><ul>{model.signals.slice(3).map((s,i)=><li key={s.key+i}>{s.text}</li>)}</ul></details>}
-   </div>
-   <div className="hi-tile hi-positive"><h3><Icon name="check-circle"/> Positive Beobachtungen</h3>
-    {model.positive.length?<ul>{model.positive.map(s=><li key={s.key}>{s.text}</li>)}</ul>:<p>Heute kein zusätzlicher günstiger Vergleich hinreichend belegt. Stabile Werte sind ebenfalls wertvoll.</p>}
-    <small>Vergleich mit deiner eigenen Historie, keine Norm oder Trainingsfreigabe.</small>
-   </div>
-  </div>
+  {extra.length>0&&<div className="hi-extra-findings"><h3>Weitere Beobachtungen</h3><ul>{extra.map((signal,i)=><li key={signal.key+i}>{signal.text}</li>)}</ul></div>}
   <div className="hi-actions"><div><h3>Für deinen Alltag</h3><div className="hi-tips">{model.tips.map(t=><div key={t.title}><strong>{t.title}</strong><p>{t.text}</p></div>)}</div></div>
    <div className="hi-tile hi-training"><h3>Für dein Training</h3>{model.load?<><strong className="hi-load-number">{fmt(model.load.km)} km <small>letzte 7 Tage</small></strong><p>Vorherige 7 Tage: {fmt(model.load.previousKm)} km{model.load.minutes!==null&&model.load.previousMinutes!==null?' · Trainingszeit '+fmt(model.load.minutes)+' statt '+fmt(model.load.previousMinutes)+' Min.':''}.</p></>:<p>Trainingsbelastung derzeit nicht vollständig verfügbar.</p>}
 <button className="secondary" type="button" onClick={onCoach}>Training im Coach prüfen</button>

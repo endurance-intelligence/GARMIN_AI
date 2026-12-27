@@ -11,11 +11,11 @@ export function sessionAssessmentTone(context){
 export function dailyAssessmentTone(day){
  if(!day)return 'neutral'
  if(day.kind==='illness'||day.selectedGroup?.advice==='skip')return 'negative'
- if(day.qualityBlocked||day.kind==='return_easy'||day.kind==='recovery'||day.selectedGroup?.advice==='easy')return 'caution'
+ if(day.qualityBlocked||day.kind==='return_easy'||day.taperIntent?.conditional||day.complementaryLoad?.qualityCaution||['easy','review'].includes(day.selectedGroup?.advice))return 'caution'
  // A plan, an accepted decision or a merely recorded completion is not
  // evidence that its execution was good.
  return 'neutral'
 }
 export function recoveryAssessmentTone(level){
- return level==='pause'?'negative':level==='caution'?'caution':'neutral'
+ return level==='pause'?'negative':['caution','rest'].includes(level)?'caution':'neutral'
 }

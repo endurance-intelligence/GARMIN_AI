@@ -1572,7 +1572,7 @@ try{
   await compass.getByText('45 ms',{exact:true}).waitFor()
   await compass.getByText('20 /100',{exact:true}).waitFor()
   assert.match(await compass.innerText(),/5\/5 erwartete Tagesmesswerte/)
-  assert.match(await compass.innerText(),/Positive Beobachtungen/)
+  await compass.locator('.hi-daily-grid .hi-tile').filter({hasText:'Tagesstress'}).getByText('Weniger als sonst',{exact:true}).waitFor()
   assert.match(await compass.innerText(),/Schlaf Raum geben/)
   const development=page.getByRole('region',{name:'Gesundheitsentwicklung'})
   const patterns=page.getByRole('region',{name:'Persönliche Muster'})
@@ -1809,11 +1809,13 @@ try{
    }
    await page.setViewportSize({width:390,height:844})
   }
+  await chooseCoach(page,'Heute')
   const tomorrow=page.getByRole('region',{name:'Ausblick auf morgen'})
   await tomorrow.getByText(title,{exact:true}).waitFor()
   assert.ok((await tomorrow.innerText()).includes(amount+' · vorläufig'))
   assert.match(await tomorrow.innerText(),/Nur nach Neubewertung/)
   await captureHarmony('tomorrow',tomorrow)
+  await chooseCoach(page,'Trainingswoche')
   await agenda.getByText(title,{exact:true}).waitFor()
   assert.ok((await agenda.innerText()).includes(amount))
   await agenda.click()

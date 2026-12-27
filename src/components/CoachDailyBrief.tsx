@@ -9,18 +9,14 @@ import {dailyAssessmentTone} from '../lib/workspaceAssessment.mjs'
 import type {AssessmentTone} from '../lib/workspaceAssessment.mjs'
 import '../styles/coach-daily-brief.css'
 
-const dateLabel=(d:string)=>d.slice(8,10)+'.'+d.slice(5,7)+'.'+d.slice(0,4)
 export function CoachDailyBrief({brief,tone,onDecision,onReportSymptoms,weather,supplement}:{
  brief:Brief;tone?:AssessmentTone;onDecision:()=>void;onReportSymptoms?:()=>void;weather?:ReactNode;supplement?:GoalSupplementSuggestion|null
 }){
+ const showDuration=brief.minutes!==null&&brief.label!=='TEILNAHME BESTÄTIGT'&&!new RegExp('\\b'+brief.minutes+'\\s*(?:Minuten|Min\\b)','i').test(brief.title)
  const cautious=['illness','recovery','blocked'].includes(brief.kind)||
   Boolean(brief.race?.daysSince!==undefined&&brief.race.daysSince<=5)
  return <section className={'cdb-root'+(cautious?' cdb-cautious':'')}
   aria-label="Dein Coach heute: Empfehlung, Begründung und nächster Schritt">
-  <div className="cdb-heading">
-   <span className="cdb-eyebrow">Training heute</span>
-   <time dateTime={brief.date}>{dateLabel(brief.date)}</time>
-  </div>
   <div className="cdb-hero-main">
    <div className="cdb-context">
     <AssessmentMark tone={tone??dailyAssessmentTone(brief)} label={brief.label}/>
@@ -28,7 +24,7 @@ export function CoachDailyBrief({brief,tone,onDecision,onReportSymptoms,weather,
     <p className="cdb-guidance">{brief.guidance}</p>
     {brief.shortReason&&<p className="p10-short-reason">{brief.shortReason}</p>}
    </div>
-   {brief.minutes!==null&&brief.label!=='TEILNAHME BESTÄTIGT'&&<div className="cdb-hero-duration"><strong>{brief.minutes}<em> min</em></strong><small>Vorschlag</small></div>}
+   {showDuration&&<div className="cdb-hero-duration"><strong>{brief.minutes}<em> min</em></strong><small>Vorschlag</small></div>}
   </div>
   <TrainingQualityMark intent={brief.qualityIntent} blocked={brief.qualityBlocked} compact today/>
   <div className="cdb-next">
