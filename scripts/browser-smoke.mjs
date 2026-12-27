@@ -85,12 +85,12 @@ async function visualWorkspace(page,name){
    })
    assert.ok(settled.ok,'P21 stable top '+name+' '+width+' '+JSON.stringify(settled))
    assert.ok(await page.evaluate(()=>window.scrollY<=1&&document.querySelector('.main-in > .page.active')?.getBoundingClientRect().top>=-1),'P21 capture starts at the active page top '+name+' '+width)
-   if(name==='coach'&&width>=1200){
+   if(name==='coach-week'&&width>=1200){
     const tracks=await page.locator('.co-home.active .co-performance-grid .wti-preview-days').evaluateAll(elements=>elements.map(el=>getComputedStyle(el).gridTemplateColumns.split(' ').length))
     assert.ok(tracks.length>0&&tracks.every(n=>n===1),'P21 narrow desktop week cards keep a single day column')
    }
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+2),'P21 workspace overflow '+name+' '+width)
-   if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await page.screenshot({path:join(dir,'p21-'+name+'-'+width+'.png'),animations:'disabled'})}
+   if(visualDir){const dir=join(visualDir,secondary?'secondary':'primary');mkdirSync(dir,{recursive:true});await page.screenshot({path:join(dir,'p22-'+name+'-'+width+'.png'),animations:'disabled'})}
    assert.ok(await page.evaluate(()=>window.scrollY<=1),'P21 overview remained at the top '+name+' '+width)
   }
  }finally{if(initial)await page.setViewportSize(initial)}
@@ -1048,6 +1048,7 @@ try{
  await chooseDevelopment(fallbackPage,'Lernsignale')
  const weekEvidence=fallbackPage.locator('.page.active .cr-week')
  await weekEvidence.getByRole('heading',{name:'2 Läufe · 20 km'}).waitFor()
+ await visualWorkspace(fallbackPage,'analysis-learning')
  const weekDetails=weekEvidence.locator('.ii-details')
  await weekDetails.locator('summary').click()
  await weekDetails.getByText('110 / 100',{exact:true}).waitFor()
@@ -1102,6 +1103,7 @@ try{
  await panel.getByText('Garmin Sleep Score',{exact:false}).waitFor()
  await panel.getByText('87 / 100',{exact:true}).waitFor()
  await panel.getByText('24 / 100',{exact:true}).waitFor()
+ await visualWorkspace(morning.page,'coach-morning')
  assert.equal(await panel.locator('.co-sleep-bar .co-sleep-stage').count(),4)
  assert.equal(await panel.locator('.co-metric-status').count(),6)
  assert.equal(await panel.locator('.co-metric-reference').count(),1,'one shared personal comparison below the tiles')
@@ -1148,6 +1150,7 @@ try{
  const distinctHealthIcons=await metricIcons.evaluateAll(nodes=>new Set(nodes.map(n=>n.innerHTML)).size)
  assert.equal(distinctHealthIcons,5,'health icons represent different metrics')
  await visual(morning.page,'health-complete')
+ await visualWorkspace(morning.page,'health-measurements')
  await chooseHealth(morning.page,'Gewicht')
  assert.equal(await morning.page.locator('.p10-weight-entry').getAttribute('open'),null,'weight entry is secondary')
  await morning.page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
@@ -1699,6 +1702,7 @@ try{
   const roadmap=page.getByRole('region',{name:'Dein langfristiger Trainingsfahrplan'})
   await roadmap.waitFor()
   await roadmap.getByText(/Schlüsselreiz:/).waitFor()
+  await visualWorkspace(page,'goals-roadmap')
   assert.match(await roadmap.innerText(),/Rundenrhythmus/)
   await roadmap.getByText('Wie dein Coach plant',{exact:true}).click()
   assert.match(await roadmap.innerText(),/8 gemessenen/)
@@ -1857,6 +1861,7 @@ try{
   await row.getByText(title,{exact:true}).waitFor()
   assert.equal(await row.locator('.hwb-quick-segment').count(),0)
   await page.locator('.footmobile').getByRole('button',{name:'Coach',exact:true}).click()
+  await chooseCoach(page,'Trainingswoche')
   await budget.getByText('ORC Run · locker',{exact:true}).waitFor()
   await page.reload({waitUntil:'domcontentloaded'})
   await budget.getByText('ORC Run · locker',{exact:true}).waitFor()
@@ -1932,6 +1937,7 @@ try{
   await visualWorkspace(page,'coach')
   await chooseCoach(page,'Trainingswoche')
   await budget.getByText('Diese Woche · Mo–So',{exact:true}).waitFor()
+  await visualWorkspace(page,'coach-week')
   assert.equal(await budget.getByLabel('Laufende Kalenderwoche').locator('.wti-preview-day').count(),7)
   assert.match(await budget.locator('.wti-past-day').innerText(),/Erledigt[\s\S]*5 km/)
   assert.equal(await budget.locator('.wti-current-day').count(),1)
@@ -2818,8 +2824,17 @@ try{
  await design.page.getByRole('button',{name:/Einstellungen/}).click()
  await design.page.locator('.page.active #settings-health').waitFor()
  await designSurface('.page.active #settings-health','design-settings')
+ await visualWorkspace(design.page,'settings-health')
+ for(const [label,id] of [['Training','settings-rhythm'],['Ausrüstung','settings-equipment'],['Konto','settings-account']]){
+  await chooseSettings(design.page,label)
+  await design.page.locator('#'+id).waitFor()
+  assert.equal(await design.page.locator('#settings-health').count(),0,'only selected settings category is mounted')
+  await visualWorkspace(design.page,'settings-'+id)
+ }
+ await chooseSettings(design.page,'Gesundheit')
  await chooseSettings(design.page,'Verbindungen')
  await design.page.locator('#settings-sync').waitFor()
+ await visualWorkspace(design.page,'settings-connections')
  assert.equal(await design.page.locator('#settings-health').count(),0)
  await design.page.reload({waitUntil:'domcontentloaded'})
  await design.page.locator('#settings-sync').waitFor()
@@ -2831,6 +2846,7 @@ try{
  await chooseDevelopment(design.page,'Leistung & Ziele')
  const progress=design.page.locator('.cpp-root')
  await progress.locator('.cpp-coach-head [data-assessment-tone]').waitFor()
+ await visualWorkspace(design.page,'analysis-performance')
  assert.equal(await progress.locator('.cpp-head .coach-avatar').count(),0,'progress header prioritizes metrics, not artwork')
  assert.ok(await progress.locator('.cpp-metrics').isVisible())
  await assertAssessmentMarks(design.page,'Development',true)
