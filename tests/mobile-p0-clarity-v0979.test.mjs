@@ -57,7 +57,7 @@ test('analysis and archive have dedicated pages; group invitations open on deman
  assert.match(calendar,/onOpenLibrary\(selected\)/)
  assert.match(calendar,/showWeekOptions&&<WeeklyTrainingOptions active=\{active&&showWeekOptions\}/)
  assert.match(read('src/pages/TrainingLibraryPage.tsx'),/<WorkoutArchivePanel showLibrary active=\{active\}/)
- assert.match(read('src/components/TrainingDevelopment.tsx'),/<CoachEvidenceSummary active=\{active&&evidenceOpen\}/)
+ assert.match(read('src/components/TrainingDevelopment.tsx'),/<CoachEvidenceSummary active=\{active&&view==='learning'\}/)
  assert.doesNotMatch(home,/<WeeklyTrainingOptions active=\{active\}/)
  assert.match(calendar,/Gruppentermine planen/)
 })
@@ -67,7 +67,8 @@ test('no legacy demo branding while keeping truthful limitations and explicit pu
  assert.doesNotMatch(app,/COACH DEMO|COACH TEILWEISE DEMO|DESIGN CONCEPT/)
  assert.doesNotMatch(settings,/Trainingsempfehlungen sind derzeit eine Demo/)
  assert.match(settings,/ohne bestätigte Einheiten eigenmächtig zu überschreiben/)
- assert.match(app,/DATEN LIVE · FREIGABE DURCH DICH/)
+ assert.doesNotMatch(app,/DATEN LIVE · FREIGABE DURCH DICH/)
+ assert.match(settings,/Übertragungen an Intervals\.icu erfolgen erst nach deiner Freigabe/);
  const coach=read('src/components/CoachSevenDay.tsx')
  assert.doesNotMatch(coach,/className="c7-evidence"/)
  assert.match(read('src/components/CoachDecisionLive.tsx'),/Trainingsdaten und Begründung aufklappen/)

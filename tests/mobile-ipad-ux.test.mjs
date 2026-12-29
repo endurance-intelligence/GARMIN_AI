@@ -26,11 +26,11 @@ test('real Garmin recovery appears before REAL Coach decision and no fake protot
 
 test('training data source disclaimer does not falsely describe real sessions as demo',()=>{
   const training=read('src/pages/TrainingPage.tsx')
-  assert.match(training,/SESSION INTELLIGENCE \/ ECHTE GARMIN-DATEN/)
+  assert.match(training,/<WorkspaceHeader title="Dein Training"/)
   assert.match(training,/Nur verfügbare Garmin- und Intervals\.icu-Daten\. Keine künstlichen Trainingsnoten,\s*keine vorgetäuschten Analyseergebnisse und keine automatischen Änderungen am Trainingsplan\./)
   assert.match(read('src/components/TrainingDevelopment.tsx'),/presentation="development"/)
   assert.doesNotMatch(training,/demoSessions|BEISPIELANALYSEN|DIE BEISPIELANALYSEN/)
-  assert.match(training,/<LiveSessionAnalyst active=\{active&&view==='session'\} focus=\{focus\} onSelection=\{onSelection\}\/>/)
+  assert.match(training,/<LiveSessionAnalyst active=\{active&&view==='session'\} focus=\{focus\} onSelection=\{onSelection\} section=\{sessionSection\} onSection=\{onSessionSection\}\/>/)
 })
 
 test('equipment cards, charts and recovery data are touch-sized on iPhone',()=>{
@@ -42,18 +42,15 @@ test('equipment cards, charts and recovery data are touch-sized on iPhone',()=>{
   assert.match(css,/@media \(max-width:390px\)/)
 })
 
-test('settings shortcuts reach real non-destructive sections',()=>{
+test('settings navigation opens only the chosen real section',()=>{
   const settings=read('src/pages/SettingsPage.tsx')
-  for(const id of ['settings-sync','settings-account','settings-zones']){
-    assert.ok(settings.includes("getElementById('"+id+"')"))
-    assert.ok(settings.includes('id="'+id+'"'))
-  }
-  assert.match(settings,/className="settings-shortcuts"/)
+  for(const id of ['settings-sync','settings-account','settings-zones'])assert.ok(settings.includes('id="'+id+'"'))
+  assert.match(settings,/<WorkspaceSections label="Einstellungsbereich"/)
+  assert.doesNotMatch(settings,/scrollIntoView/)
   assert.match(settings,/<SyncCenter active=\{active\} mode="status"\/>/)
   assert.match(settings,/<GarminAuthSettings\/>/)
   assert.match(settings,/<HeartRateZonesSettings active=\{active\}\/>/)
 })
-
 test('layout-only release preserves owner gate, weight writes and all private services',()=>{
   const app=read('src/App.tsx')
   assert.match(app,/import '.\/styles\/mobile-first.css'/)

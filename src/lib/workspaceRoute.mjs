@@ -38,8 +38,16 @@ export function normalizeWorkspaceRoute(v){
  }else if(v.page==='strength'){
   if(!keys(v,['page','tab','date'])||!optional(v,'tab',one('strength','running'))||!optional(v,'date',workspaceDate)||v.date&&v.tab!=='running')return null
  }else if(v.page==='training'){
-  if(!keys(v,['page','view','activityId','history'])||!optional(v,'view',one('session','history','development'))||!optional(v,'activityId',id)||v.activityId&&v.view!=='session'||Object.hasOwn(v,'history')&&(v.view!=='history'||!historyFocus(v.history)))return null
+  if(!keys(v,['page','view','activityId','history','development','sessionSection'])||!optional(v,'view',one('session','history','development'))||!optional(v,'activityId',id)||!optional(v,'sessionSection',one('overview','comparison','route','evidence'))||Object.hasOwn(v,'sessionSection')&&v.view!=='session'||!optional(v,'development',one('volume','performance','learning'))||Object.hasOwn(v,'development')&&v.view!=='development'||v.activityId&&v.view!=='session'||Object.hasOwn(v,'history')&&(v.view!=='history'||!historyFocus(v.history)))return null
   if(v.history)return {...v,history:historyFocus(v.history)}
+ }else if(v.page==='goals'){
+  if(!keys(v,['page','view'])||!optional(v,'view',one('events','roadmap')))return null
+ }else if(v.page==='home'){
+  if(!keys(v,['page','view'])||!optional(v,'view',one('today','morning','week')))return null
+ }else if(v.page==='health'){
+  if(!keys(v,['page','view'])||!optional(v,'view',one('overview','measurements','trends','patterns','weight')))return null
+ }else if(v.page==='settings'){
+  if(!keys(v,['page','section'])||!optional(v,'section',one('health','training','equipment','connections','account')))return null
  }else if(!keys(v,['page']))return null
  return {...v}
 }

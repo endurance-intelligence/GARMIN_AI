@@ -17,7 +17,7 @@ import {TrainingLibraryPage} from './pages/TrainingLibraryPage'
 import type {Page} from './navigation'
 import {berlinDateToday} from './lib/coachGoal'
 import {homeRoute,normalizeWorkspaceRoute,readWorkspaceState,sameWorkspaceRoute,workspaceDate,workspaceState} from './lib/workspaceRoute.mjs'
-import type {WorkspaceRoute,WorkspaceEntry,CalendarLocation,RaceLocation,LibraryLocation,TrainingView,HistoryFocus} from './lib/workspaceRoute.mjs'
+import type {WorkspaceRoute,WorkspaceEntry,CalendarLocation,RaceLocation,LibraryLocation,TrainingView,HistoryFocus,SessionSection} from './lib/workspaceRoute.mjs'
 import './styles/horizon.css'
 import './styles/mobile-first.css'
 import './styles/mobile-ux-v084.css'
@@ -119,7 +119,7 @@ function Workspace(){
  }
  function openLibrary(date:string){if(workspaceDate(date))apply({page:'strength',tab:'running',date})}
  function openCoach(date?:string){if(date&&workspaceDate(date))apply({page:'calendar',date,view:'week',coach:true});else openCalendar()}
- function openSession(activityId:string){const route=normalizeWorkspaceRoute({page:'training',view:'session',activityId});if(route)apply(route)}
+ function openSession(activityId:string,sessionSection?:SessionSection){const route=normalizeWorkspaceRoute({page:'training',view:'session',activityId,...(sessionSection?{sessionSection}:{})});if(route)apply(route)}
  function openRace(location:RaceLocation){const route=normalizeWorkspaceRoute({page:'race',...location});if(route)apply(route)}
  function openRaceWeather(){apply({page:'race',goalId:'primary',weather:true})}
  function openCalendar(date?:string){if(date&&workspaceDate(date))apply({page:'calendar',date,view:'week'});else go('calendar')}
@@ -138,7 +138,8 @@ function Workspace(){
  }
  function changeTrainingView(view:TrainingView){if(current.current.route.page==='training')apply(trainingViews.current[view]??{page:'training',view},'push',false)}
  function changeSession(activityId:string,mode:'push'|'replace'){
-  if(current.current.route.page==='training'&&(current.current.route.view||'session')==='session')apply({page:'training',view:'session',activityId},mode,false)
+  const route=current.current.route
+  if(route.page==='training'&&(route.view||'session')==='session')apply({page:'training',view:'session',activityId,...(mode==='replace'&&route.sessionSection?{sessionSection:route.sessionSection}:{})},mode,false)
  }
  function changeHistory(history:HistoryFocus,mode:'push'|'replace'='replace'){
   if(current.current.route.page==='training'&&current.current.route.view==='history')apply({page:'training',view:'history',history},mode,false)
@@ -160,23 +161,23 @@ function Workspace(){
         {navigation.map(item=><button type="button" key={item.id} className={navActive(page,item.id)?'active':''} aria-current={navActive(page,item.id)?'page':undefined} onClick={()=>go(item.id)}><Icon name={item.icon}/><span>{item.name}</span></button>)}
       </nav>
       <div className="sidebar-fill"/>
-      <div className="sidebar-bottom"><span className="micro">● GARMIN_AI / PERSÖNLICHER COACH</span><p>Garmin-Daten live.<br/>Coach-Empfehlungen prüfbar.<br/>Planänderungen nur nach Freigabe.</p></div>
+      
       <div className="profile"><div className="avatar">DK</div><div><b>Personal workspace</b><span>Single athlete · Privat</span></div></div>
     </aside>
     <main className="main"><div className="main-in">
-      <header className="topbar"><div className="crumbs"><span>WORKSPACE</span><span className="slash">/</span><strong>{(page==='gear'?'Equipment':page==='settings'?'Einstellungen':page==='race'?'Race Prep':page==='strength'?'Workouts':page==='health'?'Health':navigation.find(n=>n.id===page)?.name)}</strong></div><div className="top-actions"><div className="mobile-brand" style={{display:'none'}}><div className="brand-logo"><Icon name="activity"/></div>GARMIN_AI</div><span className="date">GARMIN_AI / DEIN TRAINING</span><span className="pill"><span className="pulse"/> DATEN LIVE · FREIGABE DURCH DICH</span><AppVersion/></div></header>
-      {['gear','settings'].includes(page)&&<button type="button" className="workspace-back" onClick={()=>back('more')}><Icon name="chevron-left"/> Zurück zu {fallbackLabel[entry.backPage||'more']}</button>}
-      <CoachPage active={page==='home'} onGo={go} onOpenCalendar={openCalendar} onOpenDecision={openCoach} onOpenSession={openSession} onOpenRace={openRace}/>
-      <CalendarPage active={page==='calendar'} focus={calendarFocus} decisionFocus={coachFocus} onOpenCoach={openCoach} onOpenLibrary={openLibrary} onGo={go} onOpenSession={openSession} onLocation={changeCalendar} onDismissDecision={dismissCoach}/>
-      <GoalsPage active={page==='goals'} onGo={go} onOpenRaceWeather={openRaceWeather}/>
-      <TrainingPage active={page==='training'} onGo={go} focus={sessionFocus} onOpenSession={openSession} onOpenCalendar={openCalendar} view={training?.view||'session'} onView={changeTrainingView} onSelection={changeSession} historyFocus={training?.history} navigationToken={entry.token} onHistory={changeHistory}/>
+      <header className="topbar"><div className="crumbs"><span>WORKSPACE</span><span className="slash">/</span><strong>{(page==='gear'?'Equipment':page==='settings'?'Einstellungen':page==='race'?'Race Prep':page==='strength'?'Workouts':page==='health'?'Health':navigation.find(n=>n.id===page)?.name)}</strong></div><div className="top-actions"><div className="mobile-brand" style={{display:'none'}}><div className="brand-logo"><Icon name="activity"/></div>GARMIN_AI</div><AppVersion/></div></header>
+      {['gear','settings'].includes(page)&&<button type="button" className="workspace-back" onClick={()=>back('more')}><Icon name="chevron-left"/> {entry.backPage===page?'Zurück':'Zurück zu '+fallbackLabel[entry.backPage||'more']}</button>}
+      <CoachPage active={page==='home'} onGo={go} onOpenRoadmap={()=>apply({page:'goals',view:'roadmap'},'push')} view={entry.route.page==='home'?entry.route.view||'today':'today'} onView={view=>apply({page:'home',view},'push')} onOpenCalendar={openCalendar} onOpenDecision={openCoach} onOpenSession={openSession} onOpenRace={openRace}/>
+      <CalendarPage active={page==='calendar'} focus={calendarFocus} decisionFocus={coachFocus} onOpenCoach={openCoach} onOpenTrainingSettings={()=>apply({page:'settings',section:'training'},'push')} onOpenLibrary={openLibrary} onGo={go} onOpenSession={openSession} onLocation={changeCalendar} onDismissDecision={dismissCoach}/>
+      <GoalsPage active={page==='goals'} onGo={go} view={entry.route.page==='goals'?entry.route.view||'events':'events'} onView={view=>apply({page:'goals',view},'push')} onOpenRaceWeather={openRaceWeather}/>
+      <TrainingPage active={page==='training'} sessionSection={training?.sessionSection||'overview'} onSessionSection={sessionSection=>{const route=current.current.route;if(route.page==='training'&&(route.view||'session')==='session')apply({...route,view:'session',sessionSection},'replace',false)}} development={training?.development||'volume'} onDevelopment={development=>apply({page:'training',view:'development',development},'push')} onGo={go} focus={sessionFocus} onOpenSession={openSession} onOpenCalendar={openCalendar} view={training?.view||'session'} onView={changeTrainingView} onSelection={changeSession} historyFocus={training?.history} navigationToken={entry.token} onHistory={changeHistory}/>
       <TrainingLibraryPage active={page==='strength'} focus={libraryFocus} onCalendar={openCalendar} onLocation={changeLibrary}/>
       {import.meta.env.DEV && <LiveGarminActivities active={page==='training'}/>}
       {page==='race'&&<button type="button" className="workspace-back" onClick={()=>back('goals')}><Icon name="chevron-left"/> Zurück zu {fallbackLabel[entry.backPage||'goals']}</button>}
       <RacePage active={page==='race'} onGo={go} location={race} navigationToken={entry.token} onLocation={changeRace}/>
       <GearPage active={page==='gear'} onGo={go}/>
-      <SettingsPage active={page==='settings'} onGo={go}/>
-      <HealthPage active={page==='health'} onGo={go}/>
+      <SettingsPage active={page==='settings'} section={entry.route.page==='settings'?entry.route.section||'health':'health'} onSection={section=>apply({page:'settings',section},'push')} onGo={go}/>
+      <HealthPage active={page==='health'} view={entry.route.page==='health'?entry.route.view||'overview':'overview'} onView={view=>apply({page:'health',view},'push')} onGo={go}/>
       <MorePage active={page==='more'} onGo={go}/>
       <div className="footer"><span>GARMIN_AI / PERSONAL TRAINING</span><span>GARMIN-DATEN · COACH MIT DEINER FREIGABE</span></div>
     </div></main>

@@ -2,7 +2,7 @@ import {useMemo} from 'react'
 import type {CoachSnapshot} from '../lib/coachSnapshot'
 import {buildCoachProgressStory} from '../lib/coachProgressStory.mjs'
 import {Icon} from './Icon'
-import {CoachAvatar} from './CoachAvatar'
+import {AssessmentMark} from './AssessmentMark'
 import '../styles/coach-progress-pulse.css'
 
 const fmt=(n:number|null)=>
@@ -70,8 +70,7 @@ export function CoachProgressPulse({today,snapshot,onOpenLongTerm,onGoals}:{
     <p className="cpp-trend">{progress.trendText}</p>
    </div>
    <div className="cpp-interpretation">
-    <div className="cpp-coach-head"><CoachAvatar small role="motivation" mood={progress.loadCaution?'reflective':progress.status==='complete'?'supportive':'neutral'}/><strong><Icon name={progress.loadCaution?'heart-pulse':'check-circle'}/>
-     WAS DER COACH DARAUS ABLEITET</strong></div>
+    <div className="cpp-coach-head"><AssessmentMark tone={progress.loadCaution?'caution':'neutral'} label={progress.loadCaution?'Belastung prüfen':'Einordnung'}/></div>
     <p>{progress.loadNote}</p>
     <p>{progress.next}</p>
    </div>

@@ -52,7 +52,7 @@ test('only a valid future goal triggers race-day advice',()=>{
 test('real reviews are visible in analysis and session analyst, not duplicated in calendar',()=>{
  const fs=requireSourceFiles()
  assert.ok(!fs.calendar.includes('<CoachEvidenceSummary'))
- assert.ok(fs.coach.includes('<CoachEvidenceSummary active={active&&evidenceOpen} mode="weekly"'))
+ assert.ok(fs.coach.includes('<CoachEvidenceSummary active={active&&view===\'learning\'} mode="weekly"'))
  assert.ok(fs.analyst.includes('<CoachEvidenceSummary active={active} mode="training" activityId={activity.id} embedded onReview={setPurposeReview}/>'))
  assert.ok(fs.analyst.includes("<SessionCoachContext key={session.user.id+':'+details.activity.id}"))
  assert.ok(fs.component.includes("embedded&&mode==='training'"))

@@ -58,7 +58,7 @@ test('P12.5 Player is the only completion surface and navigation says Workouts',
  assert.doesNotMatch(studio,/Einheit dokumentieren/)
  assert.match(app,/name:'Workouts'/)
  assert.doesNotMatch(app,/name:'Bibliothek'/)
- assert.match(library,/GARMIN_AI · WORKOUTS/)
+ assert.match(library,/<WorkspaceHeader title="Deine Workouts\."/)
  assert.match(library,/Deine Workouts\./)
 })
 

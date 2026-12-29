@@ -5,7 +5,7 @@ const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8')
 
 test('Coach uses focused daily hero and real recovery glance',()=>{
  const c=read('src/pages/CoachPage.tsx')
- assert.match(c,/<h1>Dein Coach<\/h1>/)
+ assert.match(c,/<WorkspaceHeader title="Dein Coach"/)
  assert.match(c,/<CoachDailyBrief brief=\{dailyBrief\}/)
  assert.match(c,/<CoachGlance active=\{active\}/)
  assert.match(c,/<CoachTodayWeather active=\{active\} snapshot=/)

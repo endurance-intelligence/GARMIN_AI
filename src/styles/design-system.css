@@ -287,3 +287,85 @@
  .app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid):has(>.hi-tile:nth-child(5):last-child)>.hi-tile{grid-column:span 2}
  .app .health-dashboard :is(.hi-daily-grid,.hi-trend-grid):has(>.hi-tile:nth-child(5):last-child)>.hi-tile:nth-last-child(-n+2){grid-column:span 3}
 }
+
+/* P22 — same page rhythm and focused navigation across workspaces. */
+:root{--assessment-positive:#8ee4af;--assessment-caution:#ffc17d;--assessment-negative:#ffa19e;--assessment-neutral:var(--ds-muted)}
+.app .page .workspace-header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:0 0 var(--ds-page-gap);padding:16px 0 0;min-width:0}
+.app .page .workspace-header h1{font-size:var(--ds-title);line-height:1.13;margin:0 0 6px;letter-spacing:-.035em;color:var(--ds-ink)}
+.app .page .workspace-header p{margin:4px 0;color:var(--ds-muted);font-size:var(--ds-body)}
+.workspace-header-actions{min-width:0;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.workspace-header-actions button{min-height:var(--ds-touch)}
+.app .page .workspace-sections,.app .page .training-view-nav,.app .page .library-tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 var(--ds-page-gap);padding:4px;background:var(--ds-inset);border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);min-width:0}
+.app .page :is(.workspace-sections,.training-view-nav,.library-tabs)>button{flex:1 1 auto;min-width:0;min-height:var(--ds-touch);border:1px solid transparent;border-radius:var(--ds-radius-button);padding:8px 12px;color:var(--ds-muted);background:transparent;font:inherit;font-weight:650;white-space:normal;box-shadow:none}
+.app .page :is(.workspace-sections,.training-view-nav,.library-tabs)>button[aria-pressed=true]{color:var(--ds-ink);background:var(--ds-tile);border-color:var(--ds-focus)}
+.app .page :is(.workspace-sections,.training-view-nav,.library-tabs)>button:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
+.workspace-panel{display:grid;gap:var(--ds-page-gap);min-width:0}
+.workspace-summary{padding:var(--ds-pad);border-radius:var(--ds-radius-card);background:var(--ds-panel);border:1px solid var(--ds-border);display:grid;gap:10px;justify-items:start;min-width:0}
+.workspace-summary h2{margin:0;font-size:var(--ds-heading)}
+.workspace-note{color:var(--ds-muted);font-size:var(--ds-body)}
+.assessment-mark{display:inline-flex;align-items:center;gap:7px;max-width:100%;font-size:12px;font-weight:750;line-height:1.35;color:var(--assessment-neutral);border:1px solid currentColor;border-radius:8px;padding:5px 9px;overflow-wrap:anywhere}
+.assessment-mark .ic{width:16px;height:16px;flex:0 0 16px}
+.assessment-positive{color:var(--assessment-positive)}
+.assessment-caution{color:var(--assessment-caution)}
+.assessment-negative{color:var(--assessment-negative)}
+.assessment-neutral{color:var(--assessment-neutral)}
+.app .co-home .cdb-hero-main{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start}
+.app .lsa-coach-review .lsa-coach-hero{grid-template-columns:minmax(0,1fr);padding:8px 0;min-height:0}
+.app .co-home .co-recovery-insight,.app .cdl-comic-heading{display:block}
+.app .co-home .co-recovery-coach-copy{min-width:0}
+@media(max-width:600px){
+ .app .page .workspace-header{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+ .app .page .workspace-header-actions{width:100%;min-width:0}
+ .app .page .workspace-sections>button{flex:1 1 auto;padding:7px 7px;font-size:12px;overflow-wrap:normal;word-break:normal}
+ .app .co-home .cdb-hero-main{grid-template-columns:minmax(0,1fr) auto;gap:8px}
+ .app .page .training-view-nav>button{padding:6px;font-size:12px}
+}
+@media(max-width:360px){.app .co-home .cdb-hero-main{grid-template-columns:minmax(0,1fr)}}
+
+/* Preserve functional readability formerly coupled to the now retired atlas. */
+.app .co-home .cdb-hero-main .cdb-context{min-width:0;margin:0}
+.app .co-home .cdb-hero-duration{padding:6px 12px}
+.cdb-guidance,.co-recovery-lead{max-width:70ch;overflow-wrap:break-word}
+.cdl-comic-heading>div:last-child,.cpp-head>.cpp-header-copy{min-width:0;flex:1}
+.cdb-reason-detail summary,.co-recovery-why summary,.cdl-why-detail summary{min-height:44px;align-content:center;cursor:pointer}
+.cdb-reason-detail summary:focus-visible,.co-recovery-why summary:focus-visible,.cdl-why-detail summary:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
+.ask-chat-header>div:first-child{flex:1;min-width:0}
+.ask-chat .ask-bubble{max-width:100%;width:100%;border-radius:var(--ds-radius-inset);background:var(--ds-inset);border-color:var(--ds-border)}
+.ask-chat .ask-welcome{min-height:0;padding:6px 0}
+@media(max-width:680px){
+ .app .co-home .cdb-hero-duration{padding:0;max-width:100%;font-size:12px}
+ .cpp-head{flex-wrap:wrap}.cpp-head .cpp-coverage{flex:0 0 100%}
+}
+
+/* From the initial rendered P22 review: reduce empty header/hero space,
+   keep form controls compact and move week navigation into one mobile row. */
+.assessment-mark{background:color-mix(in srgb,currentColor 8%,transparent)}
+.app .co-home .cdb-hero-main:not(:has(.cdb-hero-duration)){grid-template-columns:minmax(0,1fr)}
+.app .co-home .cdb-hero-main .cdb-context h2{margin:8px 0 3px}
+.app .co-home .cdb-root{background:var(--ds-panel)}
+.app .co-home .cdb-context .cdb-guidance{margin:6px 0}
+.app .health-dashboard .hi-compass-lead h2{margin:0}
+.app .health-dashboard .hi-compass-lead .assessment-mark{font-size:clamp(16px,2vw,21px);border:0;background:transparent;padding:0;gap:8px}
+.app .health-dashboard .hi-compass-lead .assessment-mark .ic{width:20px;height:20px;flex-basis:20px}
+.hi-extra-findings{margin:12px 0;padding:12px 16px;border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);background:var(--ds-inset)}
+.hi-extra-findings h3{margin:0 0 6px;font-size:15px}
+.hi-extra-findings ul{margin:0;padding-left:20px}
+.co-morning-gap-controls{display:flex;align-items:flex-end;flex-wrap:wrap;gap:8px}
+.co-morning-gap-controls label{flex:1 1 240px;max-width:500px}
+.app .co-home .co-morning-gap{gap:7px;background:var(--ds-panel);border-color:var(--ds-border);margin-bottom:var(--ds-gap)}
+.app .co-home .co-morning-gap select{background:var(--ds-inset);border:1px solid var(--ds-border);border-radius:var(--ds-radius-button);color:var(--ds-ink);padding:8px;font:inherit}
+@media(max-width:600px){
+ .app .page:not(.co-home) .workspace-header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+ .app .page:not(.co-home) .workspace-header-actions{width:auto;flex-wrap:wrap}
+ .app .health-dashboard .workspace-header{justify-content:space-between}
+ .app .goals-page .cltp-roadmap{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-inline:contain;scroll-snap-type:x proximity;padding:3px 3px 9px;margin:0 0 12px;max-width:100%}
+ .app .goals-page .cltp-roadmap .cltp-step{width:146px;min-width:146px;min-height:94px;flex:0 0 146px;scroll-snap-align:start}
+}
+
+/* Session views keep the exact private evidence reader mounted, but never render
+   unrelated panels in the active reading flow. */
+.app .p113-analysis-flow>[hidden]{display:none!important}
+.app .lsa-wrap .workspace-sections{margin-top:12px}
+
+.app .lsa-logical-training>summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:8px 12px}
+.app .lsa-logical-training{margin:8px 0}

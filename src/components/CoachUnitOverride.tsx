@@ -4,7 +4,6 @@ import type {CoachSnapshot} from '../lib/coachSnapshot'
 import {UNIT_CHOICES,resolveOverrideTargets} from '../lib/coachUnitOverride.mjs'
 import type {UnitChoice,OverrideTarget} from '../lib/coachUnitOverride.mjs'
 import {garminSupabase,garminSupabaseUrl,garminPublishableKey} from '../lib/garminSupabase'
-import {CoachAvatar} from './CoachAvatar'
 import '../styles/coach-unit-override.css'
 
 export function CoachUnitOverride({plan,snapshot,date,disabled=false,compact=false}:{plan:SevenDayPlan|null;snapshot:CoachSnapshot|null;date:string;disabled?:boolean;compact?:boolean}){
@@ -35,7 +34,7 @@ export function CoachUnitOverride({plan,snapshot,date,disabled=false,compact=fal
   finally{lock.current=false;setSaving(null)}
  }
  return <section className={'cuo-card'+(compact?' cuo-compact':'')} aria-label="Deine Entscheidung pro Trainingseinheit">
-  <header>{!compact&&<CoachAvatar small mood="supportive" role="training"/>}<div><h4>Du entscheidest.</h4><p>Die Coach-Empfehlung bleibt sichtbar. Deine Entscheidung gilt nur für die gewählte Einheit.</p></div></header>
+  <header><div><h4>Du entscheidest.</h4><p>Die Coach-Empfehlung bleibt sichtbar. Deine Entscheidung gilt nur für die gewählte Einheit.</p></div></header>
   {targets.map(target=><article className="cuo-unit" key={target.key}>
    <strong>{target.title}</strong>
    <details><summary>Coach-Empfehlung</summary><p>{target.reason}</p></details>
