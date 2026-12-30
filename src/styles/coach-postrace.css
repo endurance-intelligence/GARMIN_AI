@@ -23,6 +23,6 @@
 .prb-warning input{accent-color:#e6b08a;width:17px;height:17px;flex-shrink:0}
 .prb-bottom{display:flex;align-items:end;gap:15px;justify-content:space-between;flex-wrap:wrap;margin-top:13px}
 .prb-bottom p{font-size:10px;line-height:1.6;color:#adc1dc;max-width:560px;flex:1 1 230px;margin:0}
-.prb-bottom button{background:#c8ed89;color:#172714;border:0;border-radius:10px;padding:12px 15px;min-height:45px;font-size:12px;font-weight:850}
+.prb-bottom button{background:var(--ds-accent);color:var(--ds-on-accent);border:0;border-radius:10px;padding:12px 15px;min-height:45px;font-size:12px;font-weight:850}
 .prb-bottom button:disabled{opacity:.5;cursor:wait}
 @media(max-width:640px){.prb-root{padding:14px}.prb-sliders{grid-template-columns:1fr;gap:14px}.prb-bottom button{width:100%}}

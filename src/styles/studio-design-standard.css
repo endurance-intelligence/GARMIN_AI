@@ -52,7 +52,7 @@
 .app .page .library-tabs,.app .page .training-view-nav{margin-bottom:var(--ds-page-gap);gap:7px}
 .app .page .library-tabs button,.app .page .training-view-nav button,.app .page .ss-tabs button{min-height:var(--ds-touch);min-width:0;border-radius:var(--ds-radius-button);line-height:1.35}
 .app .page .library-tabs button{background:var(--ds-inset);color:var(--ds-muted);border-color:var(--ds-border)}
-.app .page .library-tabs button[aria-pressed=true],.app .page .training-view-nav button[aria-pressed=true]{background:linear-gradient(125deg,var(--ds-selection),#283c67);color:var(--ds-ink);border-color:var(--ds-focus)}
+.app .page .library-tabs button[aria-pressed=true],.app .page .training-view-nav button[aria-pressed=true]{background:color-mix(in srgb,var(--ds-accent) 15%,var(--ds-tile));color:var(--ds-ink);border-color:var(--ds-accent)}
 .app .page .wa-product-library.wa-root{background:transparent;border:0;padding:0;box-shadow:none}
 .app .page .wa-product-library .wa-orc-list{gap:var(--ds-gap)}
 .app .page .wa-product-library .wa-orc-list button{min-height:112px;padding:13px;border-radius:var(--ds-radius-inset);background:var(--ds-raised);border-color:var(--ds-border);gap:8px;min-width:0}

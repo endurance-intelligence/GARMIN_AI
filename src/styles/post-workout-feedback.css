@@ -25,7 +25,7 @@
 .pwf-actions{display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap;margin-top:14px}
 .pwf-actions>span{color:#9db3d2;font-size:10px;flex:1 1 200px;line-height:1.5}
 .pwf-actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:45px;
- border:0;border-radius:10px;padding:11px 14px;background:#c9ee8d;color:#1b2a17;font-size:12px;font-weight:870}
+ border:0;border-radius:10px;padding:11px 14px;background:var(--ds-accent);color:var(--ds-on-accent);font-size:12px;font-weight:870}
 .pwf-actions button .ic{width:15px;height:15px}
 .pwf-actions button:disabled{opacity:.48;cursor:not-allowed}
 @media(max-width:620px){.pwf-root{padding:13px}.pwf-form{grid-template-columns:1fr}

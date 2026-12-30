@@ -46,7 +46,7 @@
 .co-health-actions{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 8px}
 .co-health-primary,.co-health-secondary,.co-health-return button{min-height:44px;border-radius:10px;
  padding:11px 14px;font-size:12px;font-weight:850;cursor:pointer}
-.co-health-primary,.co-health-return button{color:#1a2030;background:#d3f68a;border:1px solid #d3f68a}
+.co-health-primary,.co-health-return button{color:var(--ds-on-accent);background:var(--ds-accent);border:1px solid var(--ds-accent)}
 .co-health-secondary{background:rgba(96,112,162,.2);border:1px solid rgba(171,188,228,.3);color:#eaf0ff}
 .co-health-dialog button:disabled{opacity:.48;cursor:not-allowed}
 .co-health-dialog button:focus-visible,.co-health-button:focus-visible{outline:2px solid #b4d8ff;outline-offset:3px}

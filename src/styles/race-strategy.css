@@ -36,7 +36,7 @@
 .rsp-estimate small{font-size:10px;color:#a0b5ce;line-height:1.55}
 .rsp-actions{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:9px}
 .rsp-actions p{font-size:10px;color:#91acc8;line-height:1.5;margin:0}
-.rsp-actions button{border:0;border-radius:10px;background:#c7ed8d;color:#1e2b17;
+.rsp-actions button{border:0;border-radius:10px;background:var(--ds-accent);color:var(--ds-on-accent);
  min-height:43px;display:inline-flex;align-items:center;justify-content:center;gap:8px;
  padding:10px 14px;font-size:11px;font-weight:850;white-space:nowrap}
 .rsp-actions button .ic{width:16px;height:16px}

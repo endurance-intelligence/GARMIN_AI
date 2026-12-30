@@ -40,8 +40,8 @@
  gap:9px;min-height:44px;padding:10px 15px;border-radius:10px;
  font-size:11px;font-weight:800;cursor:pointer}
 .cdb-actions button .ic{width:15px;height:15px;flex-shrink:0}
-.cdb-actions .cdb-primary{background:#c8eca8;border:1px solid rgba(202,236,173,.85);
- color:#18372c}
+.cdb-actions .cdb-primary{background:var(--ds-accent);border:1px solid var(--ds-accent);
+ color:var(--ds-on-accent)}
 .cdb-actions .cdb-secondary{background:transparent;color:#d9e8f5;
  border:1px solid rgba(170,196,219,.36)}
 .cdb-actions button:focus-visible{outline:2px solid #c9f2df;outline-offset:3px}
