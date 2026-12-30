@@ -62,6 +62,19 @@ async function visualWorkspace(page,name){
    await page.setViewportSize({width,height:900})
    await page.locator('.main-in > .page.active').waitFor({state:'visible'})
    await page.evaluate(()=>document.fonts.ready)
+   const colors=await page.evaluate(()=>{
+    const visible=el=>!!(el.offsetWidth||el.offsetHeight||el.getClientRects().length)
+    const root=getComputedStyle(document.documentElement)
+    return {brand:root.getPropertyValue('--ds-accent').trim(),actual:root.getPropertyValue('--ds-actual').trim(),logos:[...document.querySelectorAll('.brand-logo')].filter(visible).map(el=>getComputedStyle(el).backgroundColor),nav:[...document.querySelectorAll('.nav button[aria-current=page] .ic,.footmobile button[aria-current=page] .ic')].filter(visible).map(el=>getComputedStyle(el).stroke),marks:[...document.querySelectorAll('[data-assessment-tone]')].filter(visible).map(el=>({tone:el.dataset.assessmentTone,color:getComputedStyle(el).color}))}
+   })
+   assert.equal(colors.brand,'#ff805f','Coral Orange design token '+name+' '+width)
+   assert.equal(colors.actual,'#a8e6c0','actual green stays independent '+name+' '+width)
+   assert.ok(colors.logos.length>0&&colors.logos.every(c=>c==='rgb(255, 128, 95)'),'Coral Orange brand mark '+name+' '+width)
+   assert.ok(colors.nav.length>0&&colors.nav.every(c=>c==='rgb(255, 128, 95)'),'Coral Orange active navigation '+name+' '+width)
+   for(const mark of colors.marks){
+    const tones={positive:'rgb(142, 228, 175)',caution:'rgb(255, 193, 125)',negative:'rgb(255, 161, 158)',neutral:'rgb(179, 194, 221)'}
+    assert.equal(mark.color,tones[mark.tone],'assessment stays semantic '+name+' '+width)
+   }
    // Day selection can schedule a delayed smooth scroll. Evaluate the entire
    // bounded retry in the page: waitForFunction treats an async predicate's
    // Promise as truthy even when it eventually resolves false.

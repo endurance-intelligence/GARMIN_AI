@@ -22,6 +22,6 @@
 .far-root button{padding:10px 12px;border:1px solid var(--ds-border,#354361);border-radius:var(--ds-radius-button,11px);background:var(--ds-raised,#263554);color:var(--ds-ink,#f3f5ff);font-weight:700;cursor:pointer;line-height:1.35;touch-action:manipulation}
 .far-root button:not(:disabled):hover{border-color:var(--ds-focus,#b1a3ff)}
 .far-root button:disabled{opacity:.5;cursor:not-allowed}
-.far-root .far-save:not(:disabled){background:var(--ds-accent,#a8e6c0);color:var(--ds-on-accent,#152b21);border-color:transparent}
+.far-root .far-save:not(:disabled){background:var(--ds-accent);color:var(--ds-on-accent);border-color:transparent}
 .far-root .far-confirmed{color:var(--ds-actual,#a8e6c0)}.far-root .far-error{color:var(--ds-error,#f3bbad)}
 @media(min-width:821px){.far-root input,.far-root select,.far-root textarea{font-size:var(--ds-body,13px)}}

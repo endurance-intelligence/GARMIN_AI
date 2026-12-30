@@ -36,8 +36,8 @@
 .cdl-root button{min-height:44px;display:inline-flex;gap:8px;align-items:center;justify-content:center;
  border-radius:10px;font-weight:850;font-size:11px;padding:10px 13px;cursor:pointer}
 .cdl-root button .ic{height:15px;width:15px}
-.cdl-root .cdl-primary{background:#d4f781;border:1px solid rgba(208,243,130,.5);color:#142019}
-.cdl-root .cdl-primary:hover{background:#e6ffa7}
+.cdl-root .cdl-primary{background:var(--ds-accent);border:1px solid var(--ds-accent);color:var(--ds-on-accent)}
+.cdl-root .cdl-primary:hover{background:var(--ds-accent-hover)}
 .cdl-root .cdl-primary.cdl-nonwrite{background:rgba(135,155,234,.2);color:#ecedff;border-color:rgba(151,163,230,.32)}
 .cdl-root .cdl-secondary{background:rgba(246,248,255,.035);color:#d4def2;border:1px solid rgba(170,185,229,.21)}
 .cdl-root .cdl-secondary:hover{background:rgba(148,164,232,.13)}

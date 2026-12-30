@@ -30,8 +30,8 @@
  color:#e6f8ef;background:#203b4e;border:1px solid rgba(174,220,204,.38);
  padding:10px;border-radius:8px;font-size:12px}
 .raa-link button{display:flex;align-items:center;justify-content:center;gap:6px;
- min-height:44px;padding:10px 13px;border:1px solid rgba(186,223,207,.45);
- border-radius:9px;color:#133e35;background:#c1efd6;font-size:11px;font-weight:800;cursor:pointer}
+ min-height:44px;padding:10px 13px;border:1px solid var(--ds-accent);
+ border-radius:9px;color:var(--ds-on-accent);background:var(--ds-accent);font-size:11px;font-weight:800;cursor:pointer}
 .raa-link button:disabled,.raa-unlink:disabled{opacity:.5;cursor:not-allowed}
 .raa-link button .ic{width:15px;height:15px}
 .raa-unlink{margin-top:12px;display:inline-flex;min-height:40px;align-items:center;

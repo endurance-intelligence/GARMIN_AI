@@ -10,15 +10,17 @@
  --ds-raised:linear-gradient(135deg,#263554,#1d2a44);
  --ds-hero:linear-gradient(135deg,#1b2743,#11182c 72%);
  --ds-focus:#b1a3ff;
- --ds-selection:#534c8f;
+ --ds-selection:#573934;
  --ds-pad:clamp(14px,2.1vw,21px);
  --ds-page-gap:clamp(14px,2vw,20px);
  --ds-title:clamp(26px,3.8vw,40px);
  --ds-heading:clamp(19px,2.3vw,25px);
  --ds-body:13px;
  --ds-small:11px;
- --ds-accent:#a8e6c0;
- --ds-on-accent:#152b21;
+ /* Coral Orange is brand/interaction only; actual and assessments remain semantic. */
+ --ds-accent:#ff805f;
+ --ds-accent-hover:#ffa18a;
+ --ds-on-accent:#261510;
  --ds-actual:#a8e6c0;
  --ds-plan:#91c7f4;
  --ds-draft:#b9b3f0;
@@ -70,12 +72,12 @@
 .co-home .cdb-actions .cdb-primary,.cdl-root .cdl-primary:not(.cdl-nonwrite),.hc-coach-accept{
  background:var(--ds-accent);color:var(--ds-on-accent);border-color:var(--ds-accent);
 }
-.co-home .cdb-actions .cdb-primary:hover:not(:disabled),.cdl-root .cdl-primary:not(.cdl-nonwrite):hover:not(:disabled),.hc-coach-accept:hover:not(:disabled){background:#c5f3d8}
+.co-home .cdb-actions .cdb-primary:hover:not(:disabled),.cdl-root .cdl-primary:not(.cdl-nonwrite):hover:not(:disabled),.hc-coach-accept:hover:not(:disabled){background:var(--ds-accent-hover)}
 .co-home .cdb-actions button,.cdl-root .cdl-actions button,.hc-coach-accept,.hc-coach-cancel,.hc-refresh,.hc-intervals-button,.training-view-nav button,.goals-race-link,.race-prep-goals-link,.th-secondary{
  min-height:var(--ds-touch);border-radius:var(--ds-radius-button);touch-action:manipulation;
 }
 .training-view-nav{background:var(--ds-inset);border-color:var(--ds-border);color:var(--ds-muted)}
-.training-view-nav button[aria-pressed=true]{background:linear-gradient(125deg,var(--ds-selection),#283c67);border-color:var(--ds-focus);color:var(--ds-ink)}
+.training-view-nav button[aria-pressed=true]{background:color-mix(in srgb,var(--ds-accent) 15%,var(--ds-tile));border-color:var(--ds-accent);color:var(--ds-ink)}
 .training-view-nav button:focus-visible,.co-home .cdb-actions button:focus-visible,.hc-coach-accept:focus-visible,.hc-refresh:focus-visible,.hc-intervals-button:focus-visible,.cdl-root .cdl-actions button:focus-visible,.th-secondary:focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.page{animation:none}}
 
@@ -209,7 +211,7 @@
 /* Analysis is an actual chart-first workspace. Preserve the three existing
    route controls and all existing development/session/history readers. */
 .app .performance-analysis .training-view-nav{background:transparent;border:0;border-bottom:1px solid var(--ds-divider);border-radius:0;padding:0 0 7px}
-.app .performance-analysis .training-view-nav button[aria-pressed=true]{background:color-mix(in srgb,var(--ds-focus) 14%,var(--ds-quiet));border-color:transparent;border-bottom:2px solid var(--ds-focus)}
+.app .performance-analysis .training-view-nav button[aria-pressed=true]{background:color-mix(in srgb,var(--ds-accent) 14%,var(--ds-quiet));border-color:transparent;border-bottom:2px solid var(--ds-accent)}
 .app .performance-analysis .lsa-development{background:transparent;border-color:transparent;padding:0}
 .app .performance-analysis .training-view-heading{padding:8px 0 12px}
 .app .performance-analysis .lsa-development-body{padding:0;min-width:0}
@@ -259,7 +261,7 @@
    workspace surfaces sufficient specificity without changing Studio itself. */
 .app .page.active .hc-weekpanel{background:transparent;border:0;padding:0}
 .app .page.active.performance-analysis .lsa-development.training-view-panel{background:transparent;border:0;padding:0}
-.app .page.active.performance-analysis .training-view-nav button[aria-pressed=true]{background:color-mix(in srgb,var(--ds-focus) 14%,var(--ds-quiet));border-color:transparent;border-bottom:2px solid var(--ds-focus)}
+.app .page.active.performance-analysis .training-view-nav button[aria-pressed=true]{background:color-mix(in srgb,var(--ds-accent) 14%,var(--ds-quiet));border-color:transparent;border-bottom:2px solid var(--ds-accent)}
 /* A missing race logo is an icon, not an empty white artwork canvas. Real
    organizer artwork retains the existing light backing and original dimensions. */
 .app .goals-page .cg-hero-identity>.cg-goal-emblem:has(.cg-goal-emblem-fallback){background:var(--ds-quiet);border-color:var(--ds-border);box-shadow:none;width:clamp(54px,8vw,80px)}
@@ -297,7 +299,7 @@
 .workspace-header-actions button{min-height:var(--ds-touch)}
 .app .page .workspace-sections,.app .page .training-view-nav,.app .page .library-tabs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:0 0 var(--ds-page-gap);padding:4px;background:var(--ds-inset);border:1px solid var(--ds-border);border-radius:var(--ds-radius-inset);min-width:0}
 .app .page :is(.workspace-sections,.training-view-nav,.library-tabs)>button{flex:1 1 auto;min-width:0;min-height:var(--ds-touch);border:1px solid transparent;border-radius:var(--ds-radius-button);padding:8px 12px;color:var(--ds-muted);background:transparent;font:inherit;font-weight:650;white-space:normal;box-shadow:none}
-.app .page :is(.workspace-sections,.training-view-nav,.library-tabs)>button[aria-pressed=true]{color:var(--ds-ink);background:var(--ds-tile);border-color:var(--ds-focus)}
+.app .page :is(.workspace-sections,.training-view-nav,.library-tabs)>button[aria-pressed=true]{color:var(--ds-ink);background:color-mix(in srgb,var(--ds-accent) 12%,var(--ds-tile));border-color:var(--ds-accent)}
 .app .page :is(.workspace-sections,.training-view-nav,.library-tabs)>button:focus-visible{outline:2px solid var(--ds-focus);outline-offset:2px}
 .workspace-panel{display:grid;gap:var(--ds-page-gap);min-width:0}
 .workspace-summary{padding:var(--ds-pad);border-radius:var(--ds-radius-card);background:var(--ds-panel);border:1px solid var(--ds-border);display:grid;gap:10px;justify-items:start;min-width:0}

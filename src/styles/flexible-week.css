@@ -1,4 +1,4 @@
-.fw-card summary{cursor:pointer;min-height:44px}.fw-card summary:focus-visible,.fw-card input:focus-visible,.fw-card select:focus-visible{outline:2px solid var(--ds-accent,#9ae6cb);outline-offset:2px}
+.fw-card summary{cursor:pointer;min-height:44px}.fw-card summary:focus-visible,.fw-card input:focus-visible,.fw-card select:focus-visible{outline:2px solid var(--ds-accent);outline-offset:2px}
 .fw-target,.fw-fields label{min-width:0;display:grid;gap:6px;color:var(--ds-text-muted,#bfcee4);font-size:12px}
 .fw-target{margin:8px 0}.fw-target input,.fw-target select,.fw-fields input{min-width:0;width:100%;min-height:44px;box-sizing:border-box;padding:8px;border:1px solid var(--ds-border,#4b648a);border-radius:8px;background:var(--ds-inset,#162742);color:inherit;font:inherit;color-scheme:dark}
 .fw-days{display:grid;gap:8px;margin:12px 0}.fw-day{min-width:0;border:1px solid var(--ds-border,#4b648a);border-radius:var(--ds-radius-inset,12px);padding:4px 10px;background:var(--ds-inset,#162742)}

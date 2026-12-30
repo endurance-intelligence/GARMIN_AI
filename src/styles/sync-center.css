@@ -11,7 +11,7 @@
   background:#0b1324;border:1px solid #405074;border-radius:12px;color:#fff;
   padding:12px;font-size:16px;outline-offset:2px}
 .sync-weigh-form button{min-height:49px;white-space:nowrap;padding:12px 17px;
-  font-size:13px;font-weight:780;color:#10171d;background:#c8ef86;border:0;border-radius:12px}
+  font-size:13px;font-weight:780;color:var(--ds-on-accent);background:var(--ds-accent);border:0;border-radius:12px}
 .sync-weigh-form button:disabled{opacity:.5;cursor:wait}
 .sync-source-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:20px}
 .sync-source{padding:14px;border:1px solid rgba(158,177,216,.17);background:#11192b;border-radius:12px;

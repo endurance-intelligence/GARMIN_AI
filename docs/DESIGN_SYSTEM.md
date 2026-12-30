@@ -3,9 +3,9 @@
 Shared tokens live in `src/styles/design-system.css`, loaded after feature CSS by App. Feature CSS owns layout and specialized safety/quality visuals. This pass covers Coach, Calendar, Analysis, Goals and Race Prep forecast surfaces.
 
 - Dark neutral surfaces, distinct inset evidence, 18 px outer and 12 px inset radius, consistent tabular numbers.
-- Mint: actual/verified or explicit primary action; blue: saved/approved plan; lavender: draft and violet/dashed: Coach proposal; outlined muted teal: optional group offer. Text labels and border patterns remain mandatory, never color alone. Draft is not approved; approved is not remotely confirmed.
+- Mint: actual/verified; Coral Orange (`--ds-accent`, `#FF805F`): branding, active navigation, selected interactive controls and explicit primary actions only; blue: saved/approved plan; lavender: draft and violet/dashed: Coach proposal; outlined muted teal: optional group offer. Text labels and border patterns remain mandatory, never color alone. Draft is not approved; approved is not remotely confirmed.
 - Amber: caution or pending, rose: warning. Training-quality, race-day and decline states retain their own explicit text and styling.
-- Primary actions share the mint treatment; secondary, publish, destructive and non-write actions remain distinct.
+- Primary actions share the Coral Orange treatment (`--ds-on-accent: #261510`; hover `#FFA18A`); green actual/positive indicators and distinct amber/rose assessment labels are unchanged; secondary, publish, destructive and non-write actions remain distinct.
 - 44 px minimum for the listed main action controls; visible keyboard focus; respect reduced-motion preference for page animation.
 - No change to readiness, evidence, status mapping, approvals, persistence, external writes or navigation. Actual browser visual verification on an authenticated session remains part of the end-to-end pass.
 
@@ -28,6 +28,9 @@ Diese Regeln gelten für jede neue Funktion und jede Änderung, nicht nur für S
 2. Keine unnötigen Duplikate oder neuen Designs; gemeinsam genutzte Komponenten und Tokens einsetzen. 44px Touch-Flächen und verständliche Zustände, keine abgeschnittenen Titel oder horizontalen Überläufe.
 3. Beide App-Builds testen (320, 390, 820, 1440 px); tatsächlich gerenderte Screenshots von Übersicht, Detail und relevanten Interaktionen visuell mit Referenz vergleichen. Jede neue Illustration einzeln prüfen. Automatisierte Tests, Asset-Vorhandensein und Screenshot-Erzeugung allein sind keine visuelle Abnahme.
 4. Releasebericht trennt technische CI/Pages-Veröffentlichung, visuelle Abnahme und persönliche Funktionsprüfung. Bei Abweichungen offen lassen. Keine Testdaten in Produktion, keine unbeabsichtigten Garmin-/Intervals-Schreibvorgänge; beide Supabase-Instanzen bleiben isoliert.
+
+### P22.1 – Coral Orange (#363)
+- Coral Orange ist die gemeinsame Marken- und Bedienfarbe, nicht die Trainingsbewertung. Dunkles Dashboard sowie bestehende Plan-, Entwurfs-, Coach-, Freigabe- und Warnfarben bleiben. Selektierte allgemeine Bedienelemente verwenden Coral Orange; fachlich farbcodierte Zustände behalten ihre eigene Farbe und Beschriftung. Die Illustrationen bleiben unverändert.
 
 ### P22 – Fokus statt Dokumentansicht (#361)
 - Dashboard zuerst: ein gemeinsamer Seitentitel, eine primäre Entscheidung bzw. Frage und maximal eine zugehörige Statuszeile. Keine redundanten Eyebrows, Slogans oder permanenten Freigabebanner. Notwendige Herkunft, Datenlücke und Freigabehinweise bleiben an der betroffenen Kennzahl bzw. Aktion.
